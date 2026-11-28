@@ -192,3 +192,17 @@ A live test is complete only when each applicable check has evidence and failure
 - [ ] Unlink a user and disable a channel while a response is queued; verify no reply is emitted after revocation.
 - [ ] Verify Welsh and English replies follow each linked user's Orinoco language preference.
 - [ ] Confirm no token, linking code, message content, prompt or response is written to logs.
+
+
+## Discord text-worker acceptance (requires explicit staging approval)
+
+- [ ] Keep `ENABLE_DISCORD=false` and verify the worker exits without installing its optional venv or connecting.
+- [ ] Enable Discord only on a disposable staging Orinoco instance and configure `DISCORD_TOKEN` as a hidden secret; never include it in logs or diagnostics.
+- [ ] Verify slash commands `/link`, `/unlink`, and `/status` are available in bot DMs only.
+- [ ] Link two separate Orinoco users and verify their memories, documents, preferences and conversations never cross.
+- [ ] Confirm DMs and unconfigured channels are ignored; mention-only is the default.
+- [ ] Enable one channel in natural mode only after Message Content Intent is approved/enabled in the Discord Developer Portal.
+- [ ] Test queue-full, duplicate event, user/channel rate limit, reconnect and worker restart behaviour.
+- [ ] Unlink a user and disable a channel while a response is queued; verify no reply is emitted after revocation.
+- [ ] Verify Welsh and English replies follow each linked user's Orinoco language preference.
+- [ ] Confirm no token, linking code, message content, prompt or response is written to logs.

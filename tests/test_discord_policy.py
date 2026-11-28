@@ -47,3 +47,31 @@ def test_discord_reply_splitter_respects_message_limit():
     chunks = split_discord_message("paragraph one\n" + ("word " * 900), limit=100)
     assert all(0 < len(chunk) <= 100 for chunk in chunks)
     assert "paragraph one" in chunks[0]
+
+
+def test_optional_discord_startup_is_a_noop_when_disabled():
+    import os
+    import subprocess
+
+    environment = os.environ.copy()
+    environment["ENABLE_DISCORD"] = "false"
+    environment.pop("DISCORD_TOKEN", None)
+    result = subprocess.run(
+        ["sh", "docker/discord-start.sh"],
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert "disabled" in result.stdout.lower()
+    assert "Preparing" not in result.stdout
+
+
+def test_optional_discord_worker_source_parses_without_importing_discordpy():
+    import ast
+    from pathlib import Path
+
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    ast.parse(source)

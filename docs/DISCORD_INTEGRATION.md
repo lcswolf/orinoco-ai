@@ -90,3 +90,12 @@ Users generate a 10-minute one-time code in Orinoco Account settings and consume
 The worker has a bounded queue, duplicate-event suppression, per-user/channel rate limits, bot/webhook filtering, a message-size cap and a final link/channel-policy recheck before sending. It does not log message content, prompts, replies, link codes or the bot token. Discord replies use the shared local model, private memories and account preferences; web research is off by default for Discord.
 
 The worker code and UI still require staging with a real bot token and an approved Discord test server. Do not paste the token into ChatGPT or commit it. Voice remains out of scope for this text-worker milestone.
+
+
+## Text worker implementation notes
+
+The optional worker is supervised by the container but exits immediately when Discord is disabled. When enabled with a token, it installs `requirements-discord.lock` into a data-directory virtual environment using hashes and starts the `discord.py` text adapter. The core runtime requirements remain Discord-free.
+
+Account linking is initiated from Account settings; the 10-minute code is consumed by a DM-only `/link` command. The account settings UI also exposes unlink/status and administrator channel allowlist controls. The worker ignores DMs for chat, unconfigured/disabled channels, bots and webhooks; mention-only is the default. It uses a bounded queue, deduplication and rate limits, and checks link/policy revocation again before replying.
+
+Natural participation requests the privileged Message Content intent only when an enabled channel is configured for that mode. The bot must also have that intent enabled in the Discord Developer Portal. No voice extras are installed in this text milestone.
