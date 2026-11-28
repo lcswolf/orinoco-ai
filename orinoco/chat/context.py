@@ -105,7 +105,7 @@ async def build_chat_context(
             search_client = search_client_factory()
             web_sources = await search_client.search(message, limit=5)
         except (SearchUnavailable, ValueError) as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+            raise WebSearchUnavailable(str(exc)) from exc
         finally:
             if search_client is not None:
                 await search_client.aclose()

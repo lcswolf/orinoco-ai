@@ -34,7 +34,6 @@ from orinoco.llm.ollama import OllamaClient, OllamaContextError, OllamaError
 from orinoco.llm.runtime import generation_capacity, generation_lock
 from orinoco.chat.service import generate_chat_answer
 from orinoco.chat.context import (
-    ChatContext,
     ConversationNotFound,
     WebSearchUnavailable,
     build_chat_context,
