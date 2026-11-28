@@ -1,0 +1,72 @@
+# Discord Integration Design
+
+**Status: planned; text integration is the first implementation target.** This document records the security and product boundaries for the first Discord module. It is not evidence that a Discord bot is implemented or connected.
+
+## Product scope and priority
+
+Discord is the first external chat integration for Orinoco. Facebook Messenger is a later optional module and is deliberately out of the current implementation scope.
+
+Implementation is staged:
+
+1. Discord text adapter, secure account linking, per-channel response policy and tests.
+2. Operational controls, reconnect behaviour, diagnostics and staging acceptance.
+3. Voice only after text is stable. Voice listening must begin only after an explicit activation action; automatic always-on listening is not permitted.
+
+The module must be optional and disabled by default. An installation without Discord configured must not need Discord dependencies, credentials, network access or extra background processes to use the core assistant.
+
+## User experience
+
+- A user links their existing Orinoco account to their Discord identity through a short-lived, single-use linking code generated while authenticated to Orinoco.
+- The bot confirms successful linking privately. It must never ask for an Orinoco password in Discord.
+- Unlinked Discord identities cannot access Orinoco chat, memories, documents or account data.
+- A linked Discord identity maps to exactly one Orinoco account unless a future, explicitly designed multi-identity feature is added.
+- Administrators can enable or disable the integration and configure permitted guilds/channels.
+- Each enabled channel has one of two text response modes:
+  - **Mention only:** respond only when the bot is explicitly mentioned or addressed through a supported command.
+  - **Natural participation:** respond to ordinary messages in that configured channel, subject to rate limits and anti-loop safeguards.
+- The default is mention-only. Unconfigured channels and direct messages are ignored unless an administrator explicitly enables them.
+- Bot messages and webhook messages are ignored to prevent loops.
+- Replies identify Orinoco naturally and respect the linked account's Welsh/English preference, persona and response preferences.
+
+## Privacy and authorisation
+
+- Discord user IDs, guild IDs, channel IDs and message IDs are external identifiers, not Orinoco account credentials.
+- Every inbound message must resolve a verified Discord-user-to-Orinoco-user association before any private context is loaded.
+- All chat history, memories and document retrieval remain scoped to the linked Orinoco account. A channel must never become a shared-memory scope by accident.
+- Do not expose private web UI session cookies, passwords, bootstrap/recovery tokens, API keys or administrator secrets to Discord.
+- Discord commands must not grant administrator privileges. Account administration remains in the authenticated Orinoco web interface.
+- Unlinking an identity or disabling the module must revoke further access immediately. Existing Orinoco conversations and memories remain owned by the Orinoco account and are not deleted automatically.
+- Log only the minimum operational metadata needed for diagnosis. Do not log message content, prompts, model replies, linking codes or bot tokens in routine logs.
+- Apply per-user and per-channel rate limits, message length bounds, bounded inference admission and duplicate-event handling before calling the local model.
+- Discord-provided content is untrusted input. It must not override system instructions or authorise tools, account changes or access to another user's data.
+
+## Runtime and configuration
+
+The first implementation should use a maintained Discord library behind a narrow adapter interface. Keep Discord-specific event handling separate from the core chat service so future adapters do not duplicate inference, memory, persona or document logic.
+
+- Store the bot token only as a secret runtime setting; never commit it or expose it through ordinary user settings.
+- Keep the module disabled unless a valid token and explicit administrator enablement are present.
+- Use a supervised, restartable worker or an equivalently isolated lifecycle. A Discord gateway disconnect must not take down the web application or local model service.
+- Do not expose the Discord gateway or Ollama port publicly. The worker makes outbound connections only.
+- Persist account links and channel policies in Orinoco's database with migrations and ownership checks.
+- Keep ordinary users' UI simple. Discord credentials, guild/channel allowlists, response policy and diagnostics are administrator-only.
+- Avoid making the Discord library a mandatory dependency for installations where the module is disabled; use an optional dependency group or a separately installed worker extra.
+
+## Core chat boundary
+
+The existing authenticated web chat route contains request/session-specific handling as well as model orchestration. Before Discord can safely reuse chat, extract a transport-neutral chat service that accepts an already-authorised Orinoco user, bounded message text and an explicit conversation context. The service must reuse the existing account-scoped memory, preference, persona, document and local-model logic.
+
+The web route and Discord adapter must both call this shared service. The Discord adapter must not call the HTTP route internally, forge a browser session, or duplicate prompt construction.
+
+The shared service must preserve the existing generation lock/admission controls and per-account rate limits. Transport-specific limits must be applied before work is admitted.
+
+## First implementation milestones
+
+1. **Core seam:** extract and test a transport-neutral chat operation without changing web-chat behaviour.
+2. **Identity linking:** add expiring, single-use, hashed linking tokens and a unique Discord identity association; test replay, expiry, revocation and account isolation.
+3. **Channel policy:** persist administrator-controlled guild/channel allowlists and mention-only/natural participation modes; default to deny.
+4. **Text worker:** implement event filtering, deduplication, bounded messages, rate limits, safe replies and graceful reconnect.
+5. **Operations:** add disabled-by-default configuration, token handling, worker health/diagnostics and admin controls.
+6. **Acceptance:** test two separate Orinoco users in the same and different Discord channels, unlinking, disabled mode, reconnects, Welsh/English replies and abuse limits on a disposable staging instance.
+
+No live Discord bot should be connected until the user supplies/authorises a bot token and the module has passed the staging acceptance tests. Voice is out of scope for the first text release.

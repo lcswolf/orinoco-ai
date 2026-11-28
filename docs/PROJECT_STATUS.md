@@ -48,7 +48,7 @@ This page separates confirmed project decisions from implementation work. A plan
 - Configurable per-user personal-memory count cap (100 by default), with atomic quota enforcement and graceful automatic-extraction behaviour when full.
 - Network deployment design for Caddy public TLS, Nginx loopback edge limits, HTTPS public-IP access and private Tailscale Serve; Uvicorn forwarded-header trust is disabled by default.
 
-Latest merged `main`: PR #40, security hardening for support-bundle correlation IDs, merge commit `49549c19043bb17de45f02fb9f897e28e89f64c0`. On this exact commit, [Python tests](https://github.com/lcswolf/orinoco-ai/actions/runs/46142495525), [container build and service smoke test](https://github.com/lcswolf/orinoco-ai/actions/runs/46142495508), and [CodeQL analysis](https://github.com/lcswolf/orinoco-ai/actions/runs/46142495509) all passed. The five post-merge check-runs completed successfully: Python tests, container build/smoke, and CodeQL for Python, GitHub Actions and JavaScript/TypeScript. The container was built without publishing and started for service verification. PR #40 restricts exported support-bundle correlation IDs to generated 32-character lowercase hexadecimal values and adds regression coverage for secret-like client-supplied IDs. CodeQL analysis success does not establish that the repository alert inventory is empty; that inventory remains unreviewed. The local Welsh/English model-quality benchmark has not been run. The published GHCR test image predates current `main`; anonymous/public pull access and live Panel import remain unverified.
+Latest merged `main`: PR #47 pins the Pterodactyl Egg to the verified immutable GHCR image; merge commit `00df6587198a6dc0bab9d1e4cb9e4e59edd74dbc`. PR #46 aligned the Panel test plan with that image. The image was built and published from its source commit; this merge does not publish a new image for the updated `main`. On this exact commit, [Python tests](https://github.com/lcswolf/orinoco-ai/actions/runs/46142495525), [container build and service smoke test](https://github.com/lcswolf/orinoco-ai/actions/runs/46142495508), and [CodeQL analysis](https://github.com/lcswolf/orinoco-ai/actions/runs/46142495509) all passed. The five post-merge check-runs completed successfully: Python tests, container build/smoke, and CodeQL for Python, GitHub Actions and JavaScript/TypeScript. The container was built without publishing and started for service verification. PR #40 restricts exported support-bundle correlation IDs to generated 32-character lowercase hexadecimal values and adds regression coverage for secret-like client-supplied IDs. CodeQL analysis success does not establish that the repository alert inventory is empty; that inventory remains unreviewed. The local Welsh/English model-quality benchmark has not been run. The published GHCR test image predates current `main`; anonymous/public pull access and live Panel import remain unverified.
 
 - GPU detection, memory-based model-fit recommendations and performance history remain future resource-awareness work. The current implementation detects CPU and memory limits and adapts inference thread selection; it does not automatically select a model or context length based on RAM.
 - The Orinoco-managed automatic backup scheduler is intended to be optional and disabled by default; Pterodactyl's own backup system remains a valid primary backup mechanism.
@@ -65,7 +65,7 @@ Latest merged `main`: PR #40, security hardening for support-bundle correlation 
 - Stable releases are preferred for updates.
 - Curated model list: Qwen 2.5 0.5B, 1.5B and 3B; 1.5B is the default.
 - Initial context target is 2048 tokens and one model request at a time.
-- Discord text integration is planned; voice listening must require explicit activation.
+- Discord text integration is the next integration priority; the secure adapter, account-linking and channel-policy design is documented in [Discord Integration Design](DISCORD_INTEGRATION.md). Voice remains later and listening must require explicit activation.
 - Private chats, memories and documents must be isolated per account.
 - Public registration should be disabled by default.
 
@@ -74,7 +74,7 @@ Latest merged `main`: PR #40, security hardening for support-bundle correlation 
 - Remote bucket lifecycle retention and restore-from-remote convenience; automated image switching and a live update/rollback drill (a manual operator runbook and backup-gated migration CLI are implemented).
 - Conversation editing, pagination and streaming responses.
 - Advanced semantic/vector document search and OCR for scanned PDFs.
-- Discord integration and voice features.
+- Discord integration and voice features; text integration is the next implementation priority, with the design documented but no bot code or live connection implemented yet.
 - Anonymous GHCR pull verification, live Egg import and Pterodactyl node deployment.
 - Host-level Caddy/Nginx configuration, firewall rules, certificate issuance/renewal and Tailscale Serve are documented but not applied or tested on the Leaseweb VPS.
 - Production security review, MFA, live trusted-proxy configuration, chat retention and multi-worker quota coordination. Panel-triggered password recovery is implemented in `main` but still needs live Panel and browser verification.
