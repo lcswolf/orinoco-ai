@@ -52,6 +52,7 @@ RUN useradd --create-home --home-dir /home/container --shell /usr/sbin/nologin c
 WORKDIR /opt/orinoco
 
 COPY requirements.lock ./requirements.lock
+COPY requirements-discord.lock ./requirements-discord.lock
 RUN pip install --no-cache-dir --require-hashes -r requirements.lock \
     && /usr/local/bin/ollama --version \
     && supervisord --version
@@ -61,12 +62,14 @@ COPY docker/entrypoint.py /usr/local/bin/orinoco-entrypoint
 COPY docker/ollama-start.sh /usr/local/bin/orinoco-ollama-start
 COPY docker/model-init.sh /usr/local/bin/orinoco-model-init
 COPY docker/web-start.sh /usr/local/bin/orinoco-web-start
+COPY docker/discord-start.sh /usr/local/bin/orinoco-discord-start
 COPY docker/supervisord.conf /opt/orinoco/docker/supervisord.conf
 
 RUN chmod 755 /usr/local/bin/orinoco-entrypoint \
         /usr/local/bin/orinoco-ollama-start \
         /usr/local/bin/orinoco-model-init \
         /usr/local/bin/orinoco-web-start \
+        /usr/local/bin/orinoco-discord-start \
     && chown -R root:root /opt/orinoco \
     && chmod -R a-w /opt/orinoco \
     && chown -R container:container /home/container

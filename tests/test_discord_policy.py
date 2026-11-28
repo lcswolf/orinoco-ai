@@ -1,0 +1,49 @@
+"""Pure tests for Discord message policy, rate limits and reply splitting."""
+
+from orinoco.discord.policy import DiscordRateLimiter, should_handle_message, split_discord_message
+
+
+def test_discord_policy_defaults_to_deny_and_ignores_bots_webhooks_and_dms():
+    enabled = {"enabled": True, "mode": "natural"}
+    assert should_handle_message(
+        guild_id=None, author_is_bot=False, webhook_id=None,
+        policy=enabled, bot_mentioned=False, content="hello",
+    ) is False
+    assert should_handle_message(
+        guild_id="1", author_is_bot=True, webhook_id=None,
+        policy=enabled, bot_mentioned=False, content="hello",
+    ) is False
+    assert should_handle_message(
+        guild_id="1", author_is_bot=False, webhook_id="2",
+        policy=enabled, bot_mentioned=False, content="hello",
+    ) is False
+    assert should_handle_message(
+        guild_id="1", author_is_bot=False, webhook_id=None,
+        policy=None, bot_mentioned=True, content="hello",
+    ) is False
+
+
+def test_discord_mention_only_and_natural_channel_modes():
+    mention_only = {"enabled": True, "mode": "mention_only"}
+    natural = {"enabled": True, "mode": "natural"}
+    args = {"guild_id": "1", "author_is_bot": False, "webhook_id": None, "content": "hello"}
+    assert should_handle_message(**args, policy=mention_only, bot_mentioned=False) is False
+    assert should_handle_message(**args, policy=mention_only, bot_mentioned=True) is True
+    assert should_handle_message(**args, policy=natural, bot_mentioned=False) is True
+    assert should_handle_message(**args, policy={"enabled": False, "mode": "natural"}, bot_mentioned=True) is False
+
+
+def test_discord_rate_limiter_bounds_user_and_channel_traffic():
+    limiter = DiscordRateLimiter(user_limit=2, channel_limit=3, window_seconds=60, max_keys=2)
+    assert limiter.allow("user-a", "channel-a", now=100)
+    assert limiter.allow("user-a", "channel-a", now=101)
+    assert limiter.allow("user-b", "channel-a", now=102)
+    assert limiter.allow("user-a", "channel-a", now=103) is False
+    assert limiter.allow("user-c", "channel-a", now=104) is False
+    assert limiter.allow("user-a", "channel-b", now=161) is True
+
+
+def test_discord_reply_splitter_respects_message_limit():
+    chunks = split_discord_message("paragraph one\n" + ("word " * 900), limit=100)
+    assert all(0 < len(chunk) <= 100 for chunk in chunks)
+    assert "paragraph one" in chunks[0]

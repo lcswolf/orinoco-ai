@@ -1,0 +1,341 @@
+"""Optional Discord text worker. Imported only inside its isolated venv."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+import os
+import re
+from collections import OrderedDict
+from typing import Any
+
+import discord
+from discord import app_commands
+
+from orinoco.chat.turn import run_chat_turn
+from orinoco.db import (
+    consume_discord_link_code,
+    delete_discord_channel_policy,
+    get_database_path,
+    get_discord_channel_policy,
+    get_discord_conversation_id,
+    get_discord_linked_user_id,
+    is_discord_account_linked,
+    list_discord_channel_policies,
+    set_discord_conversation_id,
+    unlink_discord_account,
+)
+from orinoco.discord.policy import DiscordRateLimiter, should_handle_message, split_discord_message
+from orinoco.discord.routes import discord_integration_enabled
+
+logger = logging.getLogger("orinoco.discord")
+MAX_MESSAGE_CHARS = 1800
+MAX_SEEN_MESSAGES = 10_000
+MAX_UNLINKED_NOTICES = 10_000
+QUEUE_SIZE = 8
+
+
+class OrinocoDiscordClient(discord.Client):
+    """Small text-only adapter that calls Orinoco's shared chat-turn service."""
+
+    def __init__(self) -> None:
+        policies = list_discord_channel_policies(database_path=get_database_path())
+        intents = discord.Intents.default()
+        intents.message_content = any(
+            bool(item["enabled"]) and item["mode"] == "natural"
+            for item in policies
+        )
+        super().__init__(intents=intents)
+        self.tree = app_commands.CommandTree(self)
+        self.queue: asyncio.Queue[discord.Message] = asyncio.Queue(maxsize=QUEUE_SIZE)
+        self.rate_limiter = DiscordRateLimiter()
+        self.seen_messages: OrderedDict[str, None] = OrderedDict()
+        self.unlinked_notices: OrderedDict[str, float] = OrderedDict()
+        self.worker_task: asyncio.Task[None] | None = None
+        self.message_content_intent = intents.message_content
+
+    async def setup_hook(self) -> None:
+        self.worker_task = asyncio.create_task(self._queue_worker(), name="orinoco-discord-queue")
+        self._register_commands()
+        await self.tree.sync()
+
+    def _register_commands(self) -> None:
+        @self.tree.command(name="link", description="Link your existing Orinoco account")
+        @app_commands.dm_only()
+        async def link(interaction: discord.Interaction, code: str) -> None:
+            """Consume a short-lived Orinoco linking code in a private bot DM."""
+            if not discord_integration_enabled():
+                await interaction.response.send_message(
+                    "Discord integration is not enabled in Orinoco.",
+                    ephemeral=True,
+                )
+                return
+            code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
+            try:
+                await asyncio.to_thread(
+                    consume_discord_link_code,
+                    code_hash,
+                    str(interaction.user.id),
+                    database_path=get_database_path(),
+                )
+            except Exception as exc:
+                # Do not log the supplied code or exception text.
+                logger.info("Discord account-link attempt rejected (%s).", type(exc).__name__)
+                await interaction.response.send_message(
+                    "That linking code is invalid, expired or already used. Generate a new one in Orinoco.",
+                    ephemeral=True,
+                )
+                return
+            await interaction.response.send_message(
+                "Your Discord account is now linked to Orinoco.",
+                ephemeral=True,
+            )
+
+        @self.tree.command(name="unlink", description="Disconnect your Discord account from Orinoco")
+        @app_commands.dm_only()
+        async def unlink(interaction: discord.Interaction) -> None:
+            """Revoke only the invoking Discord identity's account link."""
+            linked_user_id = await asyncio.to_thread(
+                get_discord_linked_user_id,
+                str(interaction.user.id),
+                database_path=get_database_path(),
+            )
+            if linked_user_id is None:
+                await interaction.response.send_message(
+                    "No Orinoco account is linked to this Discord identity.",
+                    ephemeral=True,
+                )
+                return
+            await asyncio.to_thread(
+                unlink_discord_account,
+                linked_user_id,
+                database_path=get_database_path(),
+            )
+            await interaction.response.send_message(
+                "Your Discord account has been unlinked. Your Orinoco conversations and memories remain in your Orinoco account.",
+                ephemeral=True,
+            )
+
+        @self.tree.command(name="status", description="Check your Orinoco account link")
+        @app_commands.dm_only()
+        async def status(interaction: discord.Interaction) -> None:
+            linked = await asyncio.to_thread(
+                get_discord_linked_user_id,
+                str(interaction.user.id),
+                database_path=get_database_path(),
+            )
+            await interaction.response.send_message(
+                "Your Discord identity is linked to Orinoco."
+                if linked is not None
+                else "No Orinoco account is linked to this Discord identity.",
+                ephemeral=True,
+            )
+
+    async def on_ready(self) -> None:
+        if self.user is not None:
+            logger.info(
+                "Discord text worker connected as bot ID %s; message-content intent requested=%s.",
+                self.user.id,
+                self.message_content_intent,
+            )
+
+    def _mark_seen(self, message_id: str) -> bool:
+        if message_id in self.seen_messages:
+            return False
+        self.seen_messages[message_id] = None
+        if len(self.seen_messages) > MAX_SEEN_MESSAGES:
+            self.seen_messages.popitem(last=False)
+        return True
+
+    def _should_notify_unlinked(self, user_id: str) -> bool:
+        now = asyncio.get_running_loop().time()
+        previous = self.unlinked_notices.get(user_id)
+        if previous is not None and now - previous < 600:
+            return False
+        self.unlinked_notices[user_id] = now
+        if len(self.unlinked_notices) > MAX_UNLINKED_NOTICES:
+            self.unlinked_notices.popitem(last=False)
+        return True
+
+    async def on_message(self, message: discord.Message) -> None:
+        if self.user is None or not self._mark_seen(str(message.id)):
+            return
+        policy = await asyncio.to_thread(
+            get_discord_channel_policy,
+            str(message.guild.id) if message.guild else "",
+            str(message.channel.id),
+            database_path=get_database_path(),
+        )
+        content = message.content
+        mentioned = self.user in message.mentions
+        if not should_handle_message(
+            guild_id=str(message.guild.id) if message.guild else None,
+            author_is_bot=bool(message.author.bot),
+            webhook_id=str(message.webhook_id) if message.webhook_id else None,
+            policy=policy,
+            bot_mentioned=mentioned,
+            content=content,
+        ):
+            return
+        if len(content) > MAX_MESSAGE_CHARS:
+            if mentioned:
+                await message.reply(
+                    "Please keep Discord messages under 1,800 characters.",
+                    mention_author=False,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            return
+        if not self.rate_limiter.allow(str(message.author.id), str(message.channel.id)):
+            if mentioned:
+                await message.reply(
+                    "Orinoco is receiving messages too quickly. Please wait a little before trying again.",
+                    mention_author=False,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            return
+        linked_user_id = await asyncio.to_thread(
+            get_discord_linked_user_id,
+            str(message.author.id),
+            database_path=get_database_path(),
+        )
+        if linked_user_id is None:
+            if self._should_notify_unlinked(str(message.author.id)):
+                await message.reply(
+                    "Link your Orinoco account first using /link in a direct message with Orinoco.",
+                    mention_author=False,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            return
+        if not self.queue.full():
+            self.queue.put_nowait(message)
+        elif mentioned:
+            await message.reply(
+                "Orinoco is busy with other requests. Please try again shortly.",
+                mention_author=False,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+
+    async def _queue_worker(self) -> None:
+        while True:
+            message = await self.queue.get()
+            try:
+                await self._process_message(message)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                # Exception messages may include remote or user-provided text; log type only.
+                logger.warning("Discord message processing failed (%s).", type(exc).__name__)
+            finally:
+                self.queue.task_done()
+
+    async def _process_message(self, message: discord.Message) -> None:
+        if not discord_integration_enabled() or message.guild is None:
+            return
+        policy = await asyncio.to_thread(
+            get_discord_channel_policy,
+            str(message.guild.id),
+            str(message.channel.id),
+            database_path=get_database_path(),
+        )
+        if policy is None or not bool(policy["enabled"]):
+            return
+        if self.user is None:
+            return
+        if policy["mode"] == "mention_only" and self.user not in message.mentions:
+            return
+
+        linked_user_id = await asyncio.to_thread(
+            get_discord_linked_user_id,
+            str(message.author.id),
+            database_path=get_database_path(),
+        )
+        if linked_user_id is None:
+            return
+
+        content = re.sub(rf"<@!?{self.user.id}>", "", message.content).strip()
+        if not content or len(content) > MAX_MESSAGE_CHARS:
+            return
+
+        conversation_id = await asyncio.to_thread(
+            get_discord_conversation_id,
+            str(message.author.id),
+            str(message.guild.id),
+            str(message.channel.id),
+            linked_user_id,
+            database_path=get_database_path(),
+        )
+        turn = await run_chat_turn(
+            user_id=linked_user_id,
+            message=content,
+            conversation_id=conversation_id,
+            web_search=False,
+            database_path=get_database_path(),
+        )
+        if conversation_id is None:
+            mapped = await asyncio.to_thread(
+                set_discord_conversation_id,
+                str(message.author.id),
+                str(message.guild.id),
+                str(message.channel.id),
+                turn.conversation_id,
+                linked_user_id,
+                database_path=get_database_path(),
+            )
+            if not mapped:
+                return
+
+        # Recheck link and channel policy before emitting a reply: unlink/disable
+        # revokes access immediately, even if inference was already queued.
+        current_user = await asyncio.to_thread(
+            get_discord_linked_user_id,
+            str(message.author.id),
+            database_path=get_database_path(),
+        )
+        current_policy = await asyncio.to_thread(
+            get_discord_channel_policy,
+            str(message.guild.id),
+            str(message.channel.id),
+            database_path=get_database_path(),
+        )
+        if current_user != linked_user_id or current_policy is None or not bool(current_policy["enabled"]):
+            return
+
+        chunks = split_discord_message(turn.answer)
+        for index, chunk in enumerate(chunks):
+            if index == 0:
+                await message.reply(
+                    chunk,
+                    mention_author=False,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            else:
+                await message.channel.send(
+                    chunk,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+
+
+async def run() -> None:
+    """Start the optional Discord gateway client without exposing its token."""
+    if not discord_integration_enabled():
+        logger.info("Discord integration is disabled; worker will exit.")
+        return
+    token = os.environ.get("DISCORD_TOKEN", "")
+    client = OrinocoDiscordClient()
+    try:
+        await client.start(token)
+    except discord.LoginFailure:
+        logger.error("Discord authentication failed; check the hidden DISCORD_TOKEN setting.")
+    finally:
+        await client.close()
+
+
+def main() -> None:
+    """Worker process entry point."""
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    asyncio.run(run())
+
+
+if __name__ == "__main__":
+    main()
