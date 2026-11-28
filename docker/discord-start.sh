@@ -31,7 +31,7 @@ fi
 if [ ! -x "$VENV_DIR/bin/python" ] || [ "$CURRENT_HASH" != "$LOCK_HASH" ]; then
     echo "Preparing the optional hash-locked Discord text-worker environment."
     rm -rf "$VENV_DIR"
-    python -m venv "$VENV_DIR"
+    python -m venv --system-site-packages "$VENV_DIR"
     "$VENV_DIR/bin/python" -m pip install --no-cache-dir --require-hashes -r "$LOCK_FILE"
     printf '%s\n' "$LOCK_HASH" > "$MARKER.tmp"
     mv "$MARKER.tmp" "$MARKER"

@@ -159,11 +159,17 @@ class OrinocoDiscordClient(discord.Client):
         return True
 
     async def on_message(self, message: discord.Message) -> None:
-        if self.user is None or not self._mark_seen(str(message.id)):
+        if (
+            self.user is None
+            or message.guild is None
+            or message.author.bot
+            or message.webhook_id is not None
+            or not self._mark_seen(str(message.id))
+        ):
             return
         policy = await asyncio.to_thread(
             get_discord_channel_policy,
-            str(message.guild.id) if message.guild else "",
+            str(message.guild.id),
             str(message.channel.id),
             database_path=get_database_path(),
         )
