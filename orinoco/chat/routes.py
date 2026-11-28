@@ -30,6 +30,7 @@ from orinoco.llm.runtime import generation_capacity, generation_lock
 from orinoco.research.searxng import SearXNGClient
 from orinoco.chat.memory import extract_memory_candidates, save_automatic_memories as _save_automatic_memories
 from orinoco.chat.turn import run_chat_turn
+from orinoco.chat.context import ConversationNotFound, WebSearchUnavailable
 
 router = APIRouter(prefix="/api", tags=["chat"])
 logger = logging.getLogger(__name__)
