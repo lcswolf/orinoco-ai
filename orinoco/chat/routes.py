@@ -28,6 +28,7 @@ from orinoco.db import (
     get_user_by_id,
     initialise_database,
     list_conversations,
+    list_memories,
     save_exchange,
 )
 from orinoco.llm.ollama import OllamaClient, OllamaContextError, OllamaError
