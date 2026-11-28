@@ -376,19 +376,3 @@ h1 em { color: #8bd9bd; font-style: normal; }
 .discord-channel-policy button {
   flex-shrink: 0;
 }
-
-.discord-channel-policy {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line, rgba(120, 130, 140, 0.2));
-}
-.discord-channel-policy span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.discord-channel-policy button {
-  flex-shrink: 0;
-}
