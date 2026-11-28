@@ -79,3 +79,14 @@ The Discord text worker uses the separately hash-locked `discord.py 2.7.1` depen
 The default mention-only policy uses slash commands and does not request Discord's privileged Message Content intent. An administrator choosing natural participation must also enable that privileged intent in the Discord Developer Portal; the worker should request it only when at least one enabled channel needs it.
 
 Voice remains a later milestone. Discord's DAVE protocol is now required for ordinary voice calls, so voice will use a library/version with DAVE support and will remain separate from this text-only dependency.
+
+
+## Current implementation and staging boundary
+
+The shared chat-turn service, account-linking APIs, hashed single-use code storage, unlink/status endpoints and administrator channel-policy APIs are merged. The optional text worker now uses a separate hash-locked `discord.py 2.7.1` virtual environment, installed only when `ENABLE_DISCORD=true` and `DISCORD_TOKEN` is configured. With Discord disabled, the startup check exits without installing the package or opening a gateway connection.
+
+Users generate a 10-minute one-time code in Orinoco Account settings and consume it with `/link` in a direct message. `/unlink` and `/status` are also DM-only. Administrators manage channel allowlists in Account settings; unconfigured channels and all DMs are ignored. Each linked user's conversation is stored separately per guild/channel and is removed from the mapping when they unlink; the underlying Orinoco conversation remains in their account.
+
+The worker has a bounded queue, duplicate-event suppression, per-user/channel rate limits, bot/webhook filtering, a message-size cap and a final link/channel-policy recheck before sending. It does not log message content, prompts, replies, link codes or the bot token. Discord replies use the shared local model, private memories and account preferences; web research is off by default for Discord.
+
+The worker code and UI still require staging with a real bot token and an approved Discord test server. Do not paste the token into ChatGPT or commit it. Voice remains out of scope for this text-worker milestone.

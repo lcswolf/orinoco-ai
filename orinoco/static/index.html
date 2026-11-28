@@ -258,6 +258,24 @@
         </div>
         <p class="settings-feedback" id="discord-link-feedback" role="status" hidden></p>
       </section>
+      <section class="settings-section" aria-labelledby="discord-link-heading">
+        <h3 id="discord-link-heading">Discord account</h3>
+        <p class="settings-description">Connect your existing Orinoco account to Discord. Generate a short-lived code here, then use <code>/link</code> in a direct message with the Orinoco bot. Never share the code in a server channel.</p>
+        <p class="settings-feedback" id="discord-link-status" role="status">Checking Discord integration…</p>
+        <div class="settings-actions">
+          <button class="login-submit" id="discord-link-generate" type="button" disabled>Generate linking code</button>
+          <button class="dialog-cancel" id="discord-link-unlink" type="button" hidden>Unlink Discord</button>
+        </div>
+        <div class="settings-form" id="discord-link-code-result" hidden>
+          <label for="discord-link-code">One-time code — copy it now</label>
+          <input id="discord-link-code" type="text" readonly autocomplete="off" spellcheck="false">
+          <div class="settings-actions">
+            <button class="login-submit" id="discord-link-code-copy" type="button">Copy code</button>
+            <button class="dialog-cancel" id="discord-link-code-clear" type="button">Clear code</button>
+          </div>
+        </div>
+        <p class="settings-feedback" id="discord-link-feedback" role="status" hidden></p>
+      </section>
       <section class="settings-section" aria-labelledby="password-heading">
         <h3 id="password-heading">Change password</h3>
         <form class="settings-form" id="password-form">
@@ -271,6 +289,28 @@
       <section class="settings-section" id="admin-tools" hidden aria-labelledby="admin-heading">
         <h3 id="admin-heading">User management</h3>
         <p class="settings-description">Create private accounts for people you trust. Share passwords securely.</p>
+        <section class="settings-section" aria-labelledby="discord-channels-heading">
+          <h3 id="discord-channels-heading">Discord channel access</h3>
+          <p class="settings-description">Discord is default-deny. Add a guild and channel ID to allow the bot there. Mention-only is recommended; natural participation requires Message Content Intent enabled in Discord’s Developer Portal.</p>
+          <form class="settings-form" id="discord-channel-form">
+            <label for="discord-guild-id">Guild ID</label>
+            <input id="discord-guild-id" inputmode="numeric" pattern="[1-9][0-9]{0,19}" maxlength="20" required>
+            <label for="discord-channel-id">Channel ID</label>
+            <input id="discord-channel-id" inputmode="numeric" pattern="[1-9][0-9]{0,19}" maxlength="20" required>
+            <label for="discord-channel-mode">Response mode</label>
+            <select id="discord-channel-mode">
+              <option value="mention_only">Mention-only (recommended)</option>
+              <option value="natural">Natural participation</option>
+            </select>
+            <label class="checkbox-label" for="discord-channel-enabled">
+              <input id="discord-channel-enabled" type="checkbox" checked>
+              Enable Orinoco in this channel
+            </label>
+            <button class="login-submit" id="discord-channel-submit" type="submit">Save channel policy</button>
+            <p class="settings-feedback" id="discord-channel-feedback" role="status" hidden></p>
+          </form>
+          <div class="user-list" id="discord-channel-list" aria-live="polite"></div>
+        </section>
         <section class="settings-section" aria-labelledby="discord-channels-heading">
           <h3 id="discord-channels-heading">Discord channel access</h3>
           <p class="settings-description">Discord is default-deny. Add a guild and channel ID to allow the bot there. Mention-only is the default; natural participation requires Message Content Intent enabled in Discord’s Developer Portal.</p>
