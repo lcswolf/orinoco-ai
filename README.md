@@ -18,7 +18,7 @@ Orinoco is designed to give individuals, communities and hosting teams a friendl
 - **Flexible deployment:** standalone Docker Compose or Pterodactyl Panel using the same Orinoco image.
 - **Encrypted backups and recovery tooling**, with optional S3-compatible off-site uploads.
 
-Discord text integration and voice features are planned, not currently available. See [Project Status](docs/PROJECT_STATUS.md) for the implementation breakdown.
+Discord text integration is the next integration priority; it is planned, not currently available. Voice is a later stage and must require explicit activation. See the [Discord Integration Design](docs/DISCORD_INTEGRATION.md) and [Project Status](docs/PROJECT_STATUS.md).
 
 ## Design principles
 
