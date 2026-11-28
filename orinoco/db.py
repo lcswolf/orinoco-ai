@@ -26,7 +26,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 9
+CURRENT_SCHEMA_VERSION = 10
 
 
 class MemoryLimitExceeded(ValueError):
@@ -311,6 +311,47 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 (1, 'Be friendly, practical, curious and encouraging. Use British English spelling and UK-friendly examples when relevant.', 65, ?)
             """,
             (datetime.now(UTC).isoformat(),),
+        )
+        # v10 adds optional Discord identity links, one-time linking codes and channel policy.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS discord_link_codes (
+                code_hash TEXT PRIMARY KEY CHECK (length(code_hash) = 64),
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                consumed_at TEXT
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_link_codes_user "
+            "ON discord_link_codes(user_id, expires_at)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS discord_account_links (
+                discord_user_id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+                linked_at TEXT NOT NULL,
+                CHECK (length(discord_user_id) BETWEEN 1 AND 20)
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS discord_channel_policies (
+                guild_id TEXT NOT NULL,
+                channel_id TEXT NOT NULL,
+                enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+                mode TEXT NOT NULL CHECK (mode IN ('mention_only', 'natural')),
+                updated_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (guild_id, channel_id),
+                CHECK (length(guild_id) BETWEEN 1 AND 20),
+                CHECK (length(channel_id) BETWEEN 1 AND 20)
+            )
+            """
         )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
@@ -1316,3 +1357,294 @@ def authenticate_user(
         created_at=str(row["created_at"]),
         session_version=int(row["session_version"]),
     )
+
+
+class DiscordLinkError(ValueError):
+    """Raised when a Discord account link cannot be created or consumed."""
+
+
+_DISCORD_SNOWFLAKE_PATTERN = re.compile(r"^[1-9][0-9]{0,19}$")
+_DISCORD_CODE_HASH_PATTERN = re.compile(r"^[a-f0-9]{64}$")
+
+
+def _validate_discord_snowflake(value: str) -> str:
+    """Validate a Discord snowflake without converting it to a lossy number."""
+    normalized = str(value).strip()
+    if not _DISCORD_SNOWFLAKE_PATTERN.fullmatch(normalized) or int(normalized) > 18446744073709551615:
+        raise DiscordLinkError("Discord IDs must be decimal snowflake strings.")
+    return normalized
+
+
+def create_discord_link_code(
+    user_id: int,
+    code_hash: str,
+    expires_at: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> None:
+    """Store only a hashed, short-lived linking code; cap outstanding codes per account."""
+    if not _DISCORD_CODE_HASH_PATTERN.fullmatch(code_hash):
+        raise DiscordLinkError("Invalid Discord linking code hash.")
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        account = connection.execute(
+            "SELECT active FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+        if account is None or not bool(account["active"]):
+            raise DiscordLinkError("The Orinoco account is unavailable.")
+        linked = connection.execute(
+            "SELECT 1 FROM discord_account_links WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        if linked is not None:
+            raise DiscordLinkError("This Orinoco account is already linked to Discord.")
+        connection.execute(
+            """
+            DELETE FROM discord_link_codes
+            WHERE user_id = ? AND (consumed_at IS NOT NULL OR expires_at <= ?)
+            """,
+            (user_id, now),
+        )
+        outstanding = int(connection.execute(
+            """
+            SELECT COUNT(*) FROM discord_link_codes
+            WHERE user_id = ? AND consumed_at IS NULL AND expires_at > ?
+            """,
+            (user_id, now),
+        ).fetchone()[0])
+        if outstanding >= 5:
+            raise DiscordLinkError("Too many active linking codes. Wait for one to expire.")
+        connection.execute(
+            """
+            INSERT INTO discord_link_codes
+                (code_hash, user_id, created_at, expires_at, consumed_at)
+            VALUES (?, ?, ?, ?, NULL)
+            """,
+            (code_hash, user_id, now, expires_at),
+        )
+
+
+def consume_discord_link_code(
+    code_hash: str,
+    discord_user_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> int:
+    """Atomically consume a valid code and bind one Discord identity to one Orinoco user."""
+    if not _DISCORD_CODE_HASH_PATTERN.fullmatch(code_hash):
+        raise DiscordLinkError("That Discord linking code is invalid or expired.")
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    now = datetime.now(UTC).isoformat()
+    try:
+        with _database(database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """
+                SELECT user_id, expires_at, consumed_at
+                FROM discord_link_codes WHERE code_hash = ?
+                """,
+                (code_hash,),
+            ).fetchone()
+            if row is None or row["consumed_at"] is not None or str(row["expires_at"]) <= now:
+                raise DiscordLinkError("That Discord linking code is invalid or expired.")
+            account = connection.execute(
+                "SELECT active FROM users WHERE id = ?",
+                (int(row["user_id"]),),
+            ).fetchone()
+            if account is None or not bool(account["active"]):
+                raise DiscordLinkError("The Orinoco account is unavailable.")
+            updated = connection.execute(
+                """
+                UPDATE discord_link_codes SET consumed_at = ?
+                WHERE code_hash = ? AND consumed_at IS NULL AND expires_at > ?
+                """,
+                (now, code_hash, now),
+            )
+            if updated.rowcount != 1:
+                raise DiscordLinkError("That Discord linking code is invalid or expired.")
+            connection.execute(
+                """
+                INSERT INTO discord_account_links (discord_user_id, user_id, linked_at)
+                VALUES (?, ?, ?)
+                """,
+                (discord_user_id, int(row["user_id"]), now),
+            )
+            return int(row["user_id"])
+    except sqlite3.IntegrityError as exc:
+        raise DiscordLinkError(
+            "That Discord identity or Orinoco account is already linked."
+        ) from exc
+
+
+def get_discord_linked_user_id(
+    discord_user_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> int | None:
+    """Resolve a linked Discord identity only to an active Orinoco account."""
+    try:
+        discord_user_id = _validate_discord_snowflake(discord_user_id)
+    except DiscordLinkError:
+        return None
+    with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT u.id, u.active
+            FROM discord_account_links l
+            JOIN users u ON u.id = l.user_id
+            WHERE l.discord_user_id = ?
+            """,
+            (discord_user_id,),
+        ).fetchone()
+    if row is None or not bool(row["active"]):
+        return None
+    return int(row["id"])
+
+
+def is_discord_account_linked(
+    user_id: int,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Return whether an Orinoco account currently owns a Discord identity link."""
+    with _database(database_path) as connection:
+        row = connection.execute(
+            "SELECT 1 FROM discord_account_links WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+    return row is not None
+
+
+def unlink_discord_account(
+    user_id: int,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Revoke a user's Discord link immediately without deleting Orinoco data."""
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            "DELETE FROM discord_account_links WHERE user_id = ?",
+            (user_id,),
+        )
+        connection.execute(
+            "DELETE FROM discord_link_codes WHERE user_id = ?",
+            (user_id,),
+        )
+    return cursor.rowcount > 0
+
+
+def _validate_discord_channel_ids(guild_id: str, channel_id: str) -> tuple[str, str]:
+    return (
+        _validate_discord_snowflake(guild_id),
+        _validate_discord_snowflake(channel_id),
+    )
+
+
+def get_discord_channel_policy(
+    guild_id: str,
+    channel_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object] | None:
+    """Return a configured channel policy; None means default-deny."""
+    guild_id, channel_id = _validate_discord_channel_ids(guild_id, channel_id)
+    with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT guild_id, channel_id, enabled, mode, updated_at
+            FROM discord_channel_policies
+            WHERE guild_id = ? AND channel_id = ?
+            """,
+            (guild_id, channel_id),
+        ).fetchone()
+    if row is None:
+        return None
+    return {
+        "guild_id": str(row["guild_id"]),
+        "channel_id": str(row["channel_id"]),
+        "enabled": bool(row["enabled"]),
+        "mode": str(row["mode"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def list_discord_channel_policies(
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[dict[str, object]]:
+    """List administrator-configured channel policies without exposing secrets."""
+    with _database(database_path) as connection:
+        rows = connection.execute(
+            """
+            SELECT guild_id, channel_id, enabled, mode, updated_at
+            FROM discord_channel_policies
+            ORDER BY guild_id, channel_id
+            """
+        ).fetchall()
+    return [
+        {
+            "guild_id": str(row["guild_id"]),
+            "channel_id": str(row["channel_id"]),
+            "enabled": bool(row["enabled"]),
+            "mode": str(row["mode"]),
+            "updated_at": str(row["updated_at"]),
+        }
+        for row in rows
+    ]
+
+
+def set_discord_channel_policy(
+    guild_id: str,
+    channel_id: str,
+    *,
+    enabled: bool,
+    mode: str,
+    updated_by_user_id: int,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object]:
+    """Upsert an administrator-controlled allowlist and response mode."""
+    guild_id, channel_id = _validate_discord_channel_ids(guild_id, channel_id)
+    if mode not in {"mention_only", "natural"}:
+        raise DiscordLinkError("Discord channel mode must be mention_only or natural.")
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO discord_channel_policies
+                (guild_id, channel_id, enabled, mode, updated_by_user_id, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(guild_id, channel_id) DO UPDATE SET
+                enabled = excluded.enabled,
+                mode = excluded.mode,
+                updated_by_user_id = excluded.updated_by_user_id,
+                updated_at = excluded.updated_at
+            """,
+            (guild_id, channel_id, 1 if enabled else 0, mode, updated_by_user_id, now),
+        )
+    return {
+        "guild_id": guild_id,
+        "channel_id": channel_id,
+        "enabled": bool(enabled),
+        "mode": mode,
+        "updated_at": now,
+    }
+
+
+def delete_discord_channel_policy(
+    guild_id: str,
+    channel_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Remove a channel allowlist entry, returning it to default-deny."""
+    guild_id, channel_id = _validate_discord_channel_ids(guild_id, channel_id)
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            """
+            DELETE FROM discord_channel_policies
+            WHERE guild_id = ? AND channel_id = ?
+            """,
+            (guild_id, channel_id),
+        )
+    return cursor.rowcount > 0
