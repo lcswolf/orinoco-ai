@@ -1,0 +1,90 @@
+"""Unit tests for the transport-neutral chat generation service."""
+
+import asyncio
+
+from orinoco.chat.service import generate_chat_answer
+
+
+class FakeClient:
+    def __init__(self, answer="A local answer."):
+        self.answer = answer
+        self.closed = False
+
+    async def chat(self, messages):
+        self.messages = messages
+        return self.answer
+
+    async def aclose(self):
+        self.closed = True
+
+
+def test_generation_service_runs_local_turn_and_closes_client():
+    client = FakeClient()
+    saved = []
+
+    async def save_memories(client_arg, user_id, history, latest):
+        saved.append((user_id, history, latest))
+        return ["A safe saved fact."]
+
+    async def exercise():
+        return await generate_chat_answer(
+            [{"role": "system", "content": "system"}, {"role": "user", "content": "hello"}],
+            user_id=7,
+            history=[{"role": "user", "content": "prior"}],
+            latest="hello",
+            auto_save_memories=True,
+            memory_saver=save_memories,
+            client_factory=lambda: client,
+        )
+
+    answer, memories = asyncio.run(exercise())
+    assert answer == "A local answer."
+    assert memories == ["A safe saved fact."]
+    assert saved == [(7, [{"role": "user", "content": "prior"}], "hello")]
+    assert client.closed is True
+
+
+def test_generation_service_does_not_fail_reply_when_memory_saving_fails():
+    client = FakeClient()
+
+    async def fail_memory_save(*args, **kwargs):
+        raise RuntimeError("test failure")
+
+    async def exercise():
+        return await generate_chat_answer(
+            [{"role": "user", "content": "hello"}],
+            user_id=12,
+            history=[],
+            latest="hello",
+            auto_save_memories=True,
+            memory_saver=fail_memory_save,
+            client_factory=lambda: client,
+        )
+
+    answer, memories = asyncio.run(exercise())
+    assert answer == "A local answer."
+    assert memories == []
+    assert client.closed is True
+
+
+def test_generation_service_skips_memory_saving_when_disabled():
+    client = FakeClient()
+
+    async def should_not_run(*args, **kwargs):
+        raise AssertionError("memory saver should be skipped")
+
+    async def exercise():
+        return await generate_chat_answer(
+            [{"role": "user", "content": "hello"}],
+            user_id=13,
+            history=[],
+            latest="hello",
+            auto_save_memories=False,
+            memory_saver=should_not_run,
+            client_factory=lambda: client,
+        )
+
+    answer, memories = asyncio.run(exercise())
+    assert answer == "A local answer."
+    assert memories == []
+    assert client.closed is True

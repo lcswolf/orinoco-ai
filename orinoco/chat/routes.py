@@ -38,6 +38,7 @@ from orinoco.db import (
 )
 from orinoco.llm.ollama import OllamaClient, OllamaContextError, OllamaError
 from orinoco.llm.runtime import generation_capacity, generation_lock
+from orinoco.chat.service import generate_chat_answer
 from orinoco.research.searxng import SearchUnavailable, SearXNGClient
 
 router = APIRouter(prefix="/api", tags=["chat"])
@@ -520,37 +521,27 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
     messages.append({"role": "user", "content": payload.message})
 
 
-    async with generation_lock:
-        client = OllamaClient()
-        try:
-            answer = await client.chat(messages)
-            try:
-                if preferences["auto_save_memories"]:
-                    saved_memories = await _save_automatic_memories(
-                        client,
-                        user.id,
-                        history,
-                        payload.message,
-                    )
-                else:
-                    saved_memories = []
-            except Exception:
-                # A memory-extraction or persistence problem must never discard
-                # an otherwise successful assistant reply. Keep details in logs.
-                logger.exception("Automatic memory saving failed for user ID %s.", user.id)
-                saved_memories = []
-        except OllamaContextError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=str(exc),
-            ) from exc
-        except OllamaError as exc:
-            raise HTTPException(
-                status_code=503,
-                detail="Orinoco cannot reach its local AI model right now. Please try again shortly.",
-            ) from exc
-        finally:
-            await client.aclose()
+    try:
+        answer, saved_memories = await generate_chat_answer(
+            messages,
+            user_id=user.id,
+            history=history,
+            latest=payload.message,
+            auto_save_memories=bool(preferences["auto_save_memories"]),
+            memory_saver=_save_automatic_memories,
+            client_factory=OllamaClient,
+            lock=generation_lock,
+        )
+    except OllamaContextError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    except OllamaError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Orinoco cannot reach its local AI model right now. Please try again shortly.",
+        ) from exc
 
     if payload.conversation_id is None:
         title = " ".join(payload.message.split())[:60] or "New conversation"
