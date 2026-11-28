@@ -333,6 +333,8 @@ async def run() -> None:
         await client.start(token)
     except discord.LoginFailure:
         logger.error("Discord authentication failed; check the hidden DISCORD_TOKEN setting.")
+    except discord.PrivilegedIntentsRequired:
+        logger.error("Discord requires Message Content Intent for a configured natural-participation channel. Enable it in the Developer Portal or switch the channel back to mention-only, then restart Orinoco.")
     finally:
         await client.close()
 

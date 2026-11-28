@@ -98,4 +98,7 @@ The optional worker is supervised by the container but exits immediately when Di
 
 Account linking is initiated from Account settings; the 10-minute code is consumed by a DM-only `/link` command. The account settings UI also exposes unlink/status and administrator channel allowlist controls. The worker ignores DMs for chat, unconfigured/disabled channels, bots and webhooks; mention-only is the default. It uses a bounded queue, deduplication and rate limits, and checks link/policy revocation again before replying.
 
-Natural participation requests the privileged Message Content intent only when an enabled channel is configured for that mode. The bot must also have that intent enabled in the Discord Developer Portal. No voice extras are installed in this text milestone.
+Natural participation requests the privileged Message Content intent only when an enabled channel is configured for that mode. The bot must also have that intent enabled in the Discord Developer Portal. Restart Orinoco after adding or removing natural-participation channels so the gateway intents are recalculated. The worker reports a safe configuration error if Discord rejects the privileged intent. No voice extras are installed in this text milestone.
+
+
+The bot needs the `bot` and `applications.commands` OAuth scopes, plus channel permissions to view the configured channel, read message history and send messages. The bot token is configured only through the hidden `DISCORD_TOKEN` runtime setting. Do not paste it into ChatGPT or a repository.

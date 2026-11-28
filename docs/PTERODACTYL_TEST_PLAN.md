@@ -187,7 +187,7 @@ A live test is complete only when each applicable check has evidence and failure
 - [ ] Verify slash commands `/link`, `/unlink`, and `/status` are available in bot DMs only.
 - [ ] Link two separate Orinoco users and verify their memories, documents, preferences and conversations never cross.
 - [ ] Confirm DMs and unconfigured channels are ignored; mention-only is the default.
-- [ ] Enable one channel in natural mode only after Message Content Intent is approved/enabled in the Discord Developer Portal.
+- [ ] Enable one channel in natural mode only after Message Content Intent is approved/enabled in the Discord Developer Portal, then restart Orinoco.
 - [ ] Test queue-full, duplicate event, user/channel rate limit, reconnect and worker restart behaviour.
 - [ ] Unlink a user and disable a channel while a response is queued; verify no reply is emitted after revocation.
 - [ ] Verify Welsh and English replies follow each linked user's Orinoco language preference.
