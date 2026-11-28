@@ -79,3 +79,26 @@ The Discord text worker uses the separately hash-locked `discord.py 2.7.1` depen
 The default mention-only policy uses slash commands and does not request Discord's privileged Message Content intent. An administrator choosing natural participation must also enable that privileged intent in the Discord Developer Portal; the worker should request it only when at least one enabled channel needs it.
 
 Voice remains a later milestone. Discord's DAVE protocol is now required for ordinary voice calls, so voice will use a library/version with DAVE support and will remain separate from this text-only dependency.
+
+
+## Current implementation and staging boundary
+
+The shared chat-turn service, account-linking APIs, hashed single-use code storage, unlink/status endpoints and administrator channel-policy APIs are merged. The optional text worker now uses a separate hash-locked `discord.py 2.7.1` virtual environment, installed only when `ENABLE_DISCORD=true` and `DISCORD_TOKEN` is configured. With Discord disabled, the startup check exits without installing the package or opening a gateway connection.
+
+Users generate a 10-minute one-time code in Orinoco Account settings and consume it with `/link` in a direct message. `/unlink` and `/status` are also DM-only. Administrators manage channel allowlists in Account settings; unconfigured channels and all DMs are ignored. Each linked user's conversation is stored separately per guild/channel and is removed from the mapping when they unlink; the underlying Orinoco conversation remains in their account.
+
+The worker has a bounded queue, duplicate-event suppression, per-user/channel rate limits, bot/webhook filtering, a message-size cap and a final link/channel-policy recheck before sending. It does not log message content, prompts, replies, link codes or the bot token. Discord replies use the shared local model, private memories and account preferences; web research is off by default for Discord.
+
+The worker code and UI still require staging with a real bot token and an approved Discord test server. Do not paste the token into ChatGPT or commit it. Voice remains out of scope for this text-worker milestone.
+
+
+## Text worker implementation notes
+
+The optional worker is supervised by the container but exits immediately when Discord is disabled. When enabled with a token, it installs `requirements-discord.lock` into a data-directory virtual environment using hashes and starts the `discord.py` text adapter. The core runtime requirements remain Discord-free.
+
+Account linking is initiated from Account settings; the 10-minute code is consumed by a DM-only `/link` command. The account settings UI also exposes unlink/status and administrator channel allowlist controls. The worker ignores DMs for chat, unconfigured/disabled channels, bots and webhooks; mention-only is the default. It uses a bounded queue, deduplication and rate limits, and checks link/policy revocation again before replying.
+
+Natural participation requests the privileged Message Content intent only when an enabled channel is configured for that mode. The bot must also have that intent enabled in the Discord Developer Portal. Restart Orinoco after adding or removing natural-participation channels so the gateway intents are recalculated. The worker reports a safe configuration error if Discord rejects the privileged intent. No voice extras are installed in this text milestone.
+
+
+The bot needs the `bot` and `applications.commands` OAuth scopes, plus channel permissions to view the configured channel, read message history and send messages. The bot token is configured only through the hidden `DISCORD_TOKEN` runtime setting. Do not paste it into ChatGPT or a repository.

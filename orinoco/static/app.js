@@ -970,6 +970,83 @@ async function loadAdminPersona() {
   }
 }
 
+async function loadDiscordStatus() {
+  const status = document.getElementById("discord-link-status");
+  const generate = document.getElementById("discord-link-generate");
+  const unlink = document.getElementById("discord-link-unlink");
+  try {
+    const response = await fetch("/api/discord/status", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load Discord status.");
+    if (!result.enabled) {
+      status.textContent = "Discord is not enabled on this Orinoco server.";
+    } else if (result.linked) {
+      status.textContent = "Your Orinoco account is linked to Discord.";
+    } else {
+      status.textContent = "Discord is enabled. Your account is not linked yet.";
+    }
+    generate.disabled = !result.enabled || result.linked;
+    unlink.hidden = !result.linked;
+  } catch (error) {
+    status.textContent = error.message || "Could not load Discord status.";
+    generate.disabled = true;
+    unlink.hidden = true;
+  }
+}
+
+async function loadDiscordChannelPolicies() {
+  const list = document.getElementById("discord-channel-list");
+  const feedback = document.getElementById("discord-channel-feedback");
+  list.replaceChildren();
+  try {
+    const response = await fetch("/api/discord/admin/channels", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load Discord channel policies.");
+    if (!result.channels.length) {
+      const empty = document.createElement("p");
+      empty.className = "settings-description";
+      empty.textContent = "No Discord channels are configured. The bot will not respond in any channel.";
+      list.appendChild(empty);
+      return;
+    }
+    for (const policy of result.channels) {
+      const item = document.createElement("div");
+      item.className = "discord-channel-policy";
+      const description = document.createElement("span");
+      description.textContent = "Guild " + policy.guild_id + " · Channel " + policy.channel_id +
+        " · " + (policy.mode === "natural" ? "Natural" : "Mention-only") +
+        " · " + (policy.enabled ? "Enabled" : "Disabled");
+      const remove = document.createElement("button");
+      remove.className = "dialog-cancel";
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", "Remove Discord channel " + policy.channel_id);
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try {
+          const csrf = await getCsrfToken();
+          const deleted = await fetch(
+            "/api/discord/admin/channels/" + encodeURIComponent(policy.guild_id) + "/" + encodeURIComponent(policy.channel_id),
+            { method: "DELETE", headers: { "X-CSRF-Token": csrf } }
+          );
+          const result = await deleted.json();
+          if (!deleted.ok) throw new Error(result.detail || "Could not remove channel policy.");
+          showFeedback(feedback, "Channel policy removed. The channel is now default-deny.");
+          await loadDiscordChannelPolicies();
+        } catch (error) {
+          showFeedback(feedback, error.message || "Could not remove channel policy.", true);
+        } finally {
+          remove.disabled = false;
+        }
+      });
+      item.append(description, remove);
+      list.appendChild(item);
+    }
+  } catch (error) {
+    showFeedback(feedback, error.message || "Could not load Discord channel policies.", true);
+  }
+}
+
 settingsButton.addEventListener("click", async () => {
   if (!currentUser) return;
   document.getElementById("password-feedback").hidden = true;
@@ -980,7 +1057,8 @@ settingsButton.addEventListener("click", async () => {
   document.getElementById("create-user-form").reset();
   settingsDialog.showModal();
   await loadPreferences();
-  if (currentUser.role === "admin") { await loadAdminPersona(); await loadAdminIdentity(); }
+  await loadDiscordStatus();
+  if (currentUser.role === "admin") { await loadAdminPersona(); await loadAdminIdentity(); await loadDiscordChannelPolicies(); }
   await loadMemories();
   await loadDocuments();
   if (currentUser.role === "admin") {
@@ -989,7 +1067,105 @@ settingsButton.addEventListener("click", async () => {
 });
 
 document.getElementById("settings-close").addEventListener("click", () => settingsDialog.close());
+document.getElementById("settings-dialog").addEventListener("close", () => {
+  document.getElementById("discord-link-code").value = "";
+  document.getElementById("discord-link-code-result").hidden = true;
+  document.getElementById("discord-link-feedback").hidden = true;
+});
 
+
+document.getElementById("discord-link-generate").addEventListener("click", async () => {
+  const button = document.getElementById("discord-link-generate");
+  const feedback = document.getElementById("discord-link-feedback");
+  button.disabled = true;
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/discord/link-code", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not generate a Discord linking code.");
+    document.getElementById("discord-link-code").value = result.code;
+    document.getElementById("discord-link-code-result").hidden = false;
+    showFeedback(feedback, "Copy this code and use /link in a direct message with Orinoco. It expires in 10 minutes and can only be used once.");
+  } catch (error) {
+    showFeedback(feedback, error.message || "Could not generate a Discord linking code.", true);
+  } finally {
+    await loadDiscordStatus();
+  }
+});
+
+document.getElementById("discord-link-code-copy").addEventListener("click", async () => {
+  const feedback = document.getElementById("discord-link-feedback");
+  const code = document.getElementById("discord-link-code").value;
+  try {
+    await navigator.clipboard.writeText(code);
+    showFeedback(feedback, "Linking code copied. Keep it private.");
+  } catch {
+    document.getElementById("discord-link-code").select();
+    showFeedback(feedback, "Select and copy the code manually. Keep it private.");
+  }
+});
+
+document.getElementById("discord-link-code-clear").addEventListener("click", () => {
+  document.getElementById("discord-link-code").value = "";
+  document.getElementById("discord-link-code-result").hidden = true;
+  document.getElementById("discord-link-feedback").hidden = true;
+});
+
+document.getElementById("discord-link-unlink").addEventListener("click", async () => {
+  const button = document.getElementById("discord-link-unlink");
+  const feedback = document.getElementById("discord-link-feedback");
+  button.disabled = true;
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/discord/unlink", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not unlink Discord.");
+    document.getElementById("discord-link-code").value = "";
+    document.getElementById("discord-link-code-result").hidden = true;
+    showFeedback(feedback, result.unlinked ? "Discord has been unlinked. Your Orinoco conversations and memories remain." : "No Discord account was linked.");
+    await loadDiscordStatus();
+  } catch (error) {
+    showFeedback(feedback, error.message || "Could not unlink Discord.", true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.getElementById("discord-channel-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = document.getElementById("discord-channel-submit");
+  const feedback = document.getElementById("discord-channel-feedback");
+  button.disabled = true;
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/discord/admin/channels", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      body: JSON.stringify({
+        guild_id: document.getElementById("discord-guild-id").value.trim(),
+        channel_id: document.getElementById("discord-channel-id").value.trim(),
+        enabled: document.getElementById("discord-channel-enabled").checked,
+        mode: document.getElementById("discord-channel-mode").value,
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not save Discord channel policy.");
+    showFeedback(feedback, "Channel policy saved. Discord access remains limited to configured channels.");
+    document.getElementById("discord-guild-id").value = "";
+    document.getElementById("discord-channel-id").value = "";
+    await loadDiscordChannelPolicies();
+  } catch (error) {
+    showFeedback(feedback, error.message || "Could not save Discord channel policy.", true);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 document.getElementById("preferences-form").addEventListener("submit", async (event) => {
   event.preventDefault();

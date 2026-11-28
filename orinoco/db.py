@@ -26,7 +26,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 10
+CURRENT_SCHEMA_VERSION = 11
 
 
 class MemoryLimitExceeded(ValueError):
@@ -352,6 +352,27 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 CHECK (length(channel_id) BETWEEN 1 AND 20)
             )
             """
+        )
+        # v11 adds account-private conversation continuity for Discord text channels.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS discord_conversations (
+                discord_user_id TEXT NOT NULL
+                    REFERENCES discord_account_links(discord_user_id) ON DELETE CASCADE,
+                guild_id TEXT NOT NULL,
+                channel_id TEXT NOT NULL,
+                conversation_id INTEGER NOT NULL
+                    REFERENCES conversations(id) ON DELETE CASCADE,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (discord_user_id, guild_id, channel_id),
+                CHECK (length(guild_id) BETWEEN 1 AND 20),
+                CHECK (length(channel_id) BETWEEN 1 AND 20)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_conversations_user "
+            "ON discord_conversations(discord_user_id, updated_at DESC)"
         )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
@@ -1648,3 +1669,90 @@ def delete_discord_channel_policy(
             (guild_id, channel_id),
         )
     return cursor.rowcount > 0
+
+
+def get_discord_conversation_id(
+    discord_user_id: str,
+    guild_id: str,
+    channel_id: str,
+    user_id: int,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> int | None:
+    """Return a Discord channel's conversation only for its linked active account."""
+    discord_user_id, guild_id, channel_id = (
+        _validate_discord_snowflake(discord_user_id),
+        _validate_discord_snowflake(guild_id),
+        _validate_discord_snowflake(channel_id),
+    )
+    with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT dc.conversation_id
+            FROM discord_conversations dc
+            JOIN discord_account_links l
+                ON l.discord_user_id = dc.discord_user_id
+            JOIN users u ON u.id = l.user_id
+            JOIN conversations c ON c.id = dc.conversation_id
+            WHERE dc.discord_user_id = ?
+              AND dc.guild_id = ?
+              AND dc.channel_id = ?
+              AND l.user_id = ?
+              AND u.active = 1
+              AND c.user_id = ?
+            """,
+            (discord_user_id, guild_id, channel_id, user_id, user_id),
+        ).fetchone()
+    return int(row["conversation_id"]) if row is not None else None
+
+
+def set_discord_conversation_id(
+    discord_user_id: str,
+    guild_id: str,
+    channel_id: str,
+    conversation_id: int,
+    user_id: int,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Persist per-linked-user/channel continuity without permitting cross-account mapping."""
+    discord_user_id, guild_id, channel_id = (
+        _validate_discord_snowflake(discord_user_id),
+        _validate_discord_snowflake(guild_id),
+        _validate_discord_snowflake(channel_id),
+    )
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        link = connection.execute(
+            """
+            SELECT l.user_id, u.active
+            FROM discord_account_links l
+            JOIN users u ON u.id = l.user_id
+            WHERE l.discord_user_id = ?
+            """,
+            (discord_user_id,),
+        ).fetchone()
+        conversation = connection.execute(
+            "SELECT user_id FROM conversations WHERE id = ?",
+            (conversation_id,),
+        ).fetchone()
+        if (
+            link is None
+            or int(link["user_id"]) != user_id
+            or not bool(link["active"])
+            or conversation is None
+            or int(conversation["user_id"]) != user_id
+        ):
+            return False
+        connection.execute(
+            """
+            INSERT INTO discord_conversations
+                (discord_user_id, guild_id, channel_id, conversation_id, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(discord_user_id, guild_id, channel_id) DO UPDATE SET
+                conversation_id = excluded.conversation_id,
+                updated_at = excluded.updated_at
+            """,
+            (discord_user_id, guild_id, channel_id, conversation_id, now),
+        )
+    return True

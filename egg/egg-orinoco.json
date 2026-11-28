@@ -83,7 +83,7 @@
     },
     {
       "name": "Enable Discord",
-      "description": "Discord integration is planned and is not active yet.",
+      "description": "Enable the optional Discord text worker. Requires a Discord bot token and a restart. The worker installs its separately hash-locked dependency only when enabled. Voice is not included yet.",
       "env_variable": "ENABLE_DISCORD",
       "default_value": "false",
       "user_viewable": true,
@@ -92,7 +92,7 @@
     },
     {
       "name": "Discord Bot Token",
-      "description": "Reserved for future Discord integration. Keep blank; do not add a real token until secret handling is finalised.",
+      "description": "Secret Discord bot token used only by the optional text worker. Keep hidden; never paste it into chat or logs. Leave blank unless Discord is enabled.",
       "env_variable": "DISCORD_TOKEN",
       "default_value": "",
       "user_viewable": false,

@@ -74,7 +74,7 @@ Latest merged `main`: PR #47 pins the Pterodactyl Egg to the verified immutable 
 - Remote bucket lifecycle retention and restore-from-remote convenience; automated image switching and a live update/rollback drill (a manual operator runbook and backup-gated migration CLI are implemented).
 - Conversation editing, pagination and streaming responses.
 - Advanced semantic/vector document search and OCR for scanned PDFs.
-- Discord account-linking and channel-policy foundations are implemented (schema v10, hashed single-use codes, unlink/status APIs and admin allowlists). The text worker and live bot connection remain in progress; voice is later.
+- Discord text integration code is implemented: optional hash-locked worker, account-link UI and secure one-time linking, admin channel allowlists, bounded queue/rate limits and per-channel private conversation continuity. Live bot connection and staging acceptance still require a user-supplied secret token and test server; voice remains later.
 - Anonymous GHCR pull verification, live Egg import and Pterodactyl node deployment.
 - Host-level Caddy/Nginx configuration, firewall rules, certificate issuance/renewal and Tailscale Serve are documented but not applied or tested on the Leaseweb VPS.
 - Production security review, MFA, live trusted-proxy configuration, chat retention and multi-worker quota coordination. Panel-triggered password recovery is implemented in `main` but still needs live Panel and browser verification.
