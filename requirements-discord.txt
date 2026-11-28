@@ -1,0 +1,3 @@
+# Optional Discord text adapter dependency; install only in the Discord worker venv.
+# Voice extras are intentionally excluded until the later voice milestone.
+discord.py==2.7.1

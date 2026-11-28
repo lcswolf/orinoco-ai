@@ -70,3 +70,12 @@ The shared service must preserve the existing generation lock/admission controls
 6. **Acceptance:** test two separate Orinoco users in the same and different Discord channels, unlinking, disabled mode, reconnects, Welsh/English replies and abuse limits on a disposable staging instance.
 
 No live Discord bot should be connected until the user supplies/authorises a bot token and the module has passed the staging acceptance tests. Voice is out of scope for the first text release.
+
+
+## Optional text-worker dependency
+
+The Discord text worker uses the separately hash-locked `discord.py 2.7.1` dependency from [PyPI](https://pypi.org/project/discord.py/). It is intentionally kept out of the core runtime requirements and does not include the library's voice extra. The optional worker environment is installed only when Discord is explicitly enabled and a bot token is configured.
+
+The default mention-only policy uses slash commands and does not request Discord's privileged Message Content intent. An administrator choosing natural participation must also enable that privileged intent in the Discord Developer Portal; the worker should request it only when at least one enabled channel needs it.
+
+Voice remains a later milestone. Discord's DAVE protocol is now required for ordinary voice calls, so voice will use a library/version with DAVE support and will remain separate from this text-only dependency.
