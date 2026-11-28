@@ -1370,7 +1370,7 @@ _DISCORD_CODE_HASH_PATTERN = re.compile(r"^[a-f0-9]{64}$")
 def _validate_discord_snowflake(value: str) -> str:
     """Validate a Discord snowflake without converting it to a lossy number."""
     normalized = str(value).strip()
-    if not _DISCORD_SNOWFLAKE_PATTERN.fullmatch(normalized):
+    if not _DISCORD_SNOWFLAKE_PATTERN.fullmatch(normalized) or int(normalized) > 18446744073709551615:
         raise DiscordLinkError("Discord IDs must be decimal snowflake strings.")
     return normalized
 

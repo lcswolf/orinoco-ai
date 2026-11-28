@@ -63,7 +63,7 @@ class DiscordChannelPolicyRequest(BaseModel):
     @field_validator("guild_id", "channel_id")
     @classmethod
     def ids_must_be_snowflakes(cls, value: str) -> str:
-        if not value.isdecimal() or value.startswith("0") or len(value) > 20:
+        if not value.isascii() or not value.isdecimal() or value.startswith("0") or len(value) > 20 or int(value) > 18446744073709551615:
             raise ValueError("Discord IDs must be decimal snowflake strings.")
         return value
 

@@ -150,3 +150,60 @@ def test_discord_channel_policy_is_default_deny_and_admin_managed(tmp_path, monk
         database_path=database,
     )["mode"] == "natural"
     assert unlink_discord_account(admin.id, database_path=database) is False
+
+
+def test_discord_linking_is_disabled_without_explicit_enable_and_token(tmp_path, monkeypatch):
+    database = tmp_path / "discord-disabled.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_DISCORD", "false")
+    monkeypatch.delenv("DISCORD_TOKEN", raising=False)
+    initialise_database(database)
+    create_user("discorddisabled", "a-long-test-password-123", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "discorddisabled", "a-long-test-password-123")
+        response = client.post(
+            "/api/discord/link-code",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        assert response.status_code == 503
+        assert client.get("/api/discord/status").json()["enabled"] is False
+
+
+def test_discord_channel_policy_api_is_admin_only_and_csrf_protected(tmp_path, monkeypatch):
+    database = tmp_path / "discord-admin-api.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("discordregular", "a-long-test-password-123", database_path=database)
+    create_user(
+        "discordadminapi",
+        "another-long-password-456",
+        role="admin",
+        database_path=database,
+    )
+
+    with TestClient(app, base_url="https://testserver") as regular:
+        sign_in(regular, "discordregular", "a-long-test-password-123")
+        denied = regular.get("/api/discord/admin/channels")
+        assert denied.status_code == 403
+
+    with TestClient(app, base_url="https://testserver") as admin:
+        sign_in(admin, "discordadminapi", "another-long-password-456")
+        payload = {
+            "guild_id": "123456789012345678",
+            "channel_id": "223456789012345678",
+            "enabled": True,
+            "mode": "mention_only",
+        }
+        missing_csrf = admin.put("/api/discord/admin/channels", json=payload)
+        assert missing_csrf.status_code == 403
+        saved = admin.put(
+            "/api/discord/admin/channels",
+            headers={"X-CSRF-Token": csrf(admin)},
+            json=payload,
+        )
+        assert saved.status_code == 200
+        assert saved.json()["channel"]["mode"] == "mention_only"
+        listing = admin.get("/api/discord/admin/channels").json()["channels"]
+        assert len(listing) == 1
+        assert listing[0]["enabled"] is True
