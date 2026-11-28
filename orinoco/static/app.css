@@ -360,3 +360,19 @@ h1 em { color: #8bd9bd; font-style: normal; }
 .diagnostic-state.fail, .diagnostics-status.fail { color: #e7a092; }
 .diagnostic-state.warning, .diagnostics-status.warning { color: #e5c58b; }
 .diagnostic-state.pass, .diagnostics-status.pass { color: #b9d59e; }
+
+.discord-channel-policy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line, rgba(120, 130, 140, 0.2));
+}
+.discord-channel-policy span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.discord-channel-policy button {
+  flex-shrink: 0;
+}
