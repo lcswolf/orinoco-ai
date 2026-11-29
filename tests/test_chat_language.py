@@ -22,3 +22,7 @@ def test_explicit_welsh_request_in_english_is_honoured() -> None:
 
 def test_mentioning_welsh_without_request_is_not_an_override() -> None:
     assert detect_explicit_language_request("What does the Welsh word shwmae mean?") is None
+
+
+def test_english_question_about_a_welsh_word_stays_english() -> None:
+    assert detect_message_language("What does the Welsh word shwmae mean?") == "en"
