@@ -16,7 +16,7 @@ For the full installation, configuration and user walkthrough, see the [User and
 - `docker/web-start.sh` — starts the web app on the primary Pterodactyl allocation.
 - `orinoco/backups.py` — encrypted backup, restore and S3-compatible upload commands.
 
-The current Discord staging image is recorded in [Discord Staging Runbook](DISCORD_STAGING.md). Do not assume `:stable` points to the current source. Use the exact immutable staging tag and digest recorded for the test. See [Updating and Rollback](UPDATING.md) for the one-shot Pterodactyl startup-command procedure for manual backups and restore.
+The checked-in Egg keeps its own immutable baseline image pin; that pin is not the current Discord staging image. For the disposable test, set the server's per-server Docker image override to the exact staging tag recorded in [Discord Staging Runbook](DISCORD_STAGING.md), and verify the digest. Do not edit the repository Egg's immutable pin for a one-off test, and do not assume `:stable` points to the current source. See [Updating and Rollback](UPDATING.md) for the one-shot Pterodactyl startup-command procedure for manual backups and restore.
 
 ## Runtime layout
 
