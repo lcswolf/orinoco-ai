@@ -16,8 +16,8 @@ Orinoco should be a private, multi-user assistant that can run on modest VPS har
   Schema upgrades are versioned and additive; an older image refuses a database with a newer schema. Application rollback must therefore restore the pre-update database backup before starting the older image.
 - **Retrieval layer:** SQLite FTS5 indexes extracted document text and retrieves bounded keyword excerpts from the current user's private documents and the shared library. This is a lightweight keyword system, not vector/semantic search.
 - **Web research adapter:** optional search and URL retrieval. External webpages are untrusted input.
-- **Discord adapter:** planned integration; text participation will be configurable per channel (mention-only or natural participation). Discord text and voice are not currently available in `main`. The security boundaries, account-linking flow and staged implementation plan are recorded in [Discord Integration Design](DISCORD_INTEGRATION.md).
-- **Voice components:** future, opt-in speech recognition and speech output. Listening must start only after an explicit user action.
+- **Discord text adapter:** implemented as an optional supervised worker. It reuses the shared chat-turn service, links Discord identities to Orinoco accounts using one-time codes, and enforces per-channel mention-only/natural participation policy. It has not yet passed live gateway acceptance. See [Discord Integration](DISCORD_INTEGRATION.md) and [Discord Staging Runbook](DISCORD_STAGING.md).
+- **Voice components:** not implemented. Future speech recognition and speech output must be opt-in; listening must start only after an explicit user action, never continuously.
 - **Operations layer:** process supervision, health checks, logs, backups, restore and controlled updates.
 
 ## Custom interface direction

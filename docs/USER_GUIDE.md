@@ -1,6 +1,6 @@
 # Orinoco AI User and Setup Guide
 
-**Status: preview guide.** Orinoco's application and container are under active development. A test image has been published to GHCR, but anonymous/public pull access and the Pterodactyl Egg import have not yet been verified on a live Panel. Use this guide for planning and controlled staging only; it is not a production-ready deployment guide. Check [Project Status](PROJECT_STATUS.md) before each installation.
+**Status: preview guide.** Orinoco's application and container are under active development. The Discord text integration is implemented and a staging-only image has been published, but anonymous GHCR pull access, live Pterodactyl startup and real Discord gateway behaviour remain unverified. Use this guide for controlled staging only; it is not a production-ready deployment guide. Check [Project Status](PROJECT_STATUS.md) and [Discord Staging Runbook](DISCORD_STAGING.md) before each test.
 
 This guide is intended to cover the complete user journey. The operating goal is Panel-first management: after the VPS, Pterodactyl Panel and Wings are ready, routine Orinoco setup and operation should not require SSH or Docker commands. See [Panel-first Management](PANEL_MANAGEMENT.md) for the requirements and current gaps.
 
@@ -56,6 +56,9 @@ The following are the main settings currently exposed by the preview Egg.
 | Model Context | Context length used for requests | `2048` |
 | Automatically Save Memories | Allow extraction of useful non-sensitive memories; users can manage their own memories | `true` |
 | Enable Web Search | Enable the SearXNG research feature | `true` only when configured |
+| Enable Discord | Starts the optional Discord text worker | `false` by default; enable only for a configured test/production bot after review |
+| Discord Bot Token | Bot credential consumed by the worker | Blank by default; hidden runtime secret, never expose in ordinary settings |
+| Enable Voice | Reserved for a future voice module | `false`; voice is not implemented |
 | SearXNG URL | Administrator-configured search service endpoint | Blank until configured |
 | Timezone | Timezone used by services and backup schedule | `Europe/London` |
 | Backup Encryption Key | Key for encrypted backups | Optional until encrypted backups are enabled; generate and store securely |
@@ -63,7 +66,7 @@ The following are the main settings currently exposed by the preview Egg.
 | Daily Backup Time | Local time for scheduled backup, when enabled | `03:00` |
 | Local Backup Retention | Days of local backup retention, when enabled | `14` |
 
-Keep the Discord and voice settings disabled. These integrations are not implemented yet.
+Keep Discord disabled during the initial app-only smoke test. The optional Discord text worker is implemented, but should only be enabled after the app-only checks pass and a dedicated test bot/token is configured using [Discord Staging Runbook](DISCORD_STAGING.md). The voice setting is reserved for future work; voice is not implemented.
 
 ### Welsh and English
 
@@ -90,7 +93,7 @@ If you configure S3-compatible backup storage, use a private bucket, HTTPS endpo
 
 ## 5. Create the first administrator
 
-**First-admin browser setup is implemented on the feature branch.** Python CI #1022 (259 tests) and container smoke #429 passed; live Panel verification is still pending. The setup steps are:
+**First-admin browser setup is implemented in main.** Automated tests and container smoke checks passed during its merge; live Panel verification is still pending. The setup steps are:
 
 1. In Pterodactyl, stop the Orinoco server and set the hidden **First Administrator Setup Token** variable to a randomly generated value of at least 32 characters. Do not use a memorable password.
 2. Start/restart Orinoco and open its web address. When the database has no accounts, the first-run setup dialog appears.
@@ -100,7 +103,7 @@ If you configure S3-compatible backup storage, use a private bucket, HTTPS endpo
 
 The endpoint also requires the session CSRF token, compares the Panel token in constant time and throttles failed attempts. The token expires 30 minutes after each application start; restarting Orinoco re-arms the configured token. The database still prevents repeat setup after an administrator exists. It does not expose public registration. These protections passed Python CI [#1022](https://github.com/lcswolf/orinoco-ai/actions/runs/45707665093) (259 tests); container build/smoke [#429](https://github.com/lcswolf/orinoco-ai/actions/runs/45707665035) also passed. Disposable Panel verification remains a release requirement.
 
-**Administrator recovery is implemented on the feature branch.** Python CI [#1022](https://github.com/lcswolf/orinoco-ai/actions/runs/45707665093) and container smoke [#429](https://github.com/lcswolf/orinoco-ai/actions/runs/45707665035) passed; live Panel verification is still pending. To arm it, set the hidden **Administrator Recovery Token** variable in Pterodactyl to a random value of at least 32 characters and restart Orinoco. Open the sign-in dialog and choose **Administrator locked out? Recover access**. Enter the token, the existing administrator username and a new password. The token expires 30 minutes after startup; its fingerprint is stored in the database after use, so the same token cannot be replayed after a restart. The password reset revokes every existing session. Closing the recovery dialog clears its token and password fields. After recovery, clear the Panel variable and restart Orinoco. Do not put the token or password in Startup Commands or console logs. See [Panel-first Management](PANEL_MANAGEMENT.md).
+**Administrator recovery is implemented in main.** Automated tests and container smoke checks passed during its merge; live Panel verification is still pending. To arm it, set the hidden **Administrator Recovery Token** variable in Pterodactyl to a random value of at least 32 characters and restart Orinoco. Open the sign-in dialog and choose **Administrator locked out? Recover access**. Enter the token, the existing administrator username and a new password. The token expires 30 minutes after startup; its fingerprint is stored in the database after use, so the same token cannot be replayed after a restart. The password reset revokes every existing session. Closing the recovery dialog clears its token and password fields. After recovery, clear the Panel variable and restart Orinoco. Do not put the token or password in Startup Commands or console logs. See [Panel-first Management](PANEL_MANAGEMENT.md).
 
 ## 6. Use the web interface
 
@@ -138,6 +141,19 @@ Web research is optional and requires the administrator to configure a SearXNG e
 - Search queries go to the configured SearXNG service and its upstream search providers. Do not treat search results or webpage text as trusted instructions.
 
 Web search is not available when the service endpoint is blank or the feature is disabled.
+
+### Discord text integration (staging preview)
+
+The optional Discord text worker is implemented, but live acceptance is still pending. Do not enable it on a production server until the disposable staging checks pass.
+
+- An Orinoco user links their own account from Account settings by generating a one-time code, then consuming it with /link in a direct message to the bot. The code expires after 10 minutes and must never be posted in a server channel.
+- /unlink removes the association; /status checks it. These account commands are DM-only.
+- Administrators explicitly allowlist the Discord guild/channel and choose mention-only or natural participation. Mention-only is the default; unconfigured channels and DMs are denied for ordinary chat.
+- Natural participation requires Message Content Intent in the Discord Developer Portal and a restart after changing the channel mode.
+- Each linked user's Discord conversation context remains private to their Orinoco account. Never share the bot token or linking code.
+- Processing acknowledgements while Orinoco works are not implemented yet; see [issue #56](https://github.com/lcswolf/orinoco-ai/issues/56). Voice is not implemented.
+
+Follow [Discord Integration](DISCORD_INTEGRATION.md) for the full behaviour and [Discord Staging Runbook](DISCORD_STAGING.md) for the controlled test procedure.
 
 ## 7. Backups and recovery
 
@@ -179,10 +195,10 @@ For security issues, follow [Security](../SECURITY.md). For technical details an
 
 ## 10. Current limitations
 
-- The published test image still needs anonymous GHCR pull verification and a live Pterodactyl install/import test.
+- The Egg has been imported through the Panel mobile interface. The published staging image still needs anonymous GHCR pull verification and a live Pterodactyl server startup/operation test.
 - The first VPS deployment and real resource measurements remain outstanding.
-- Discord and voice are planned but not available.
+- Discord text integration is implemented but requires a real bot token and disposable staging acceptance. Voice is not implemented.
 - S3 upload is implemented; convenient remote-download restore and remote bucket retention automation remain outstanding.
 - The current initial design assumes a single web worker for process-local generation and rate limits.
 
-Always consult [Project Status](PROJECT_STATUS.md), [Test VPS Runbook](TEST_VPS_RUNBOOK.md) and the release notes for the latest verified capabilities before installing or updating.
+Always consult [Project Status](PROJECT_STATUS.md), [Discord Staging Runbook](DISCORD_STAGING.md), [Pterodactyl Test Plan](PTERODACTYL_TEST_PLAN.md) and the release notes for the latest verified capabilities before installing or updating.

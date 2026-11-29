@@ -1,6 +1,6 @@
 # Project Status
 
-**Overall status: active development / staging preview — the custom interface, local model runtime, authentication, private chat, personal memory, document library, administrator identity profile and container-aware resource detection are implemented. Live deployment and release gates remain outstanding.**
+**Overall status: active development / staging preview.** The core assistant and Discord text integration are implemented in the repository. The Discord staging image has been published, but anonymous GHCR pull verification, disposable live deployment and real Discord gateway acceptance remain outstanding. Orinoco is not production-ready.
 
 This page separates confirmed project decisions from implementation work. A planned feature is not considered implemented until code, tests and documentation exist.
 
@@ -48,7 +48,7 @@ This page separates confirmed project decisions from implementation work. A plan
 - Configurable per-user personal-memory count cap (100 by default), with atomic quota enforcement and graceful automatic-extraction behaviour when full.
 - Network deployment design for Caddy public TLS, Nginx loopback edge limits, HTTPS public-IP access and private Tailscale Serve; Uvicorn forwarded-header trust is disabled by default.
 
-Latest merged `main`: PR #47 pins the Pterodactyl Egg to the verified immutable GHCR image; merge commit `00df6587198a6dc0bab9d1e4cb9e4e59edd74dbc`. PR #46 aligned the Panel test plan with that image. The image was built and published from its source commit; this merge does not publish a new image for the updated `main`. On this exact commit, [Python tests](https://github.com/lcswolf/orinoco-ai/actions/runs/46142495525), [container build and service smoke test](https://github.com/lcswolf/orinoco-ai/actions/runs/46142495508), and [CodeQL analysis](https://github.com/lcswolf/orinoco-ai/actions/runs/46142495509) all passed. The five post-merge check-runs completed successfully: Python tests, container build/smoke, and CodeQL for Python, GitHub Actions and JavaScript/TypeScript. The container was built without publishing and started for service verification. PR #40 restricts exported support-bundle correlation IDs to generated 32-character lowercase hexadecimal values and adds regression coverage for secret-like client-supplied IDs. CodeQL analysis success does not establish that the repository alert inventory is empty; that inventory remains unreviewed. The local Welsh/English model-quality benchmark has not been run. The published GHCR test image predates current `main`; anonymous/public pull access and live Panel import remain unverified.
+Latest merged main for the Discord staging build: PR #54 merged the Discord text integration and PR #55 added the manual staging-image publisher. The current tested source commit is 75eadab54fa58aba3d48ad1a1445b748539b2ad2. The staging image is ghcr.io/lcswolf/orinoco-ai:staging-discord-75eadab54fa58aba3d48ad1a1445b748539b2ad2, OCI digest sha256:ec51b76a3606321568f9389f389a460d975d77b315681d44fed77cb49c512dc8; [workflow run 46253334044](https://github.com/lcswolf/orinoco-ai/actions/runs/46253334044) completed successfully. PR #54 verification recorded 351 Python tests passing, CodeQL passing and container build/smoke passing with Discord disabled. Image publication does not deploy the application or prove anonymous GHCR pulls, live Panel startup or Discord gateway behaviour. The local Welsh/English model-quality benchmark remains unrun; voice is not implemented.
 
 - GPU detection, memory-based model-fit recommendations and performance history remain future resource-awareness work. The current implementation detects CPU and memory limits and adapts inference thread selection; it does not automatically select a model or context length based on RAM.
 - The Orinoco-managed automatic backup scheduler is intended to be optional and disabled by default; Pterodactyl's own backup system remains a valid primary backup mechanism.
@@ -65,7 +65,7 @@ Latest merged `main`: PR #47 pins the Pterodactyl Egg to the verified immutable 
 - Stable releases are preferred for updates.
 - Curated model list: Qwen 2.5 0.5B, 1.5B and 3B; 1.5B is the default.
 - Initial context target is 2048 tokens and one model request at a time.
-- Discord text integration is the next integration priority; the secure adapter, account-linking and channel-policy design is documented in [Discord Integration Design](DISCORD_INTEGRATION.md). Voice remains later and listening must require explicit activation.
+- Discord text integration is implemented as an optional module; live staging acceptance is the next milestone. Processing acknowledgements are tracked separately in [issue #56](https://github.com/lcswolf/orinoco-ai/issues/56). Voice is not implemented and any future listening must require explicit activation.
 - Private chats, memories and documents must be isolated per account.
 - Public registration should be disabled by default.
 
@@ -74,8 +74,8 @@ Latest merged `main`: PR #47 pins the Pterodactyl Egg to the verified immutable 
 - Remote bucket lifecycle retention and restore-from-remote convenience; automated image switching and a live update/rollback drill (a manual operator runbook and backup-gated migration CLI are implemented).
 - Conversation editing, pagination and streaming responses.
 - Advanced semantic/vector document search and OCR for scanned PDFs.
-- Discord text integration code is implemented: optional hash-locked worker, account-link UI and secure one-time linking, admin channel allowlists, bounded queue/rate limits and per-channel private conversation continuity. Live bot connection and staging acceptance still require a user-supplied secret token and test server; voice remains later.
-- Anonymous GHCR pull verification, live Egg import and Pterodactyl node deployment.
+- Discord live gateway connection and staging acceptance; processing acknowledgements (tracked in issue #56); voice recognition/output and Discord voice transport.
+- Anonymous GHCR pull verification, live Pterodactyl server startup and node deployment.
 - Host-level Caddy/Nginx configuration, firewall rules, certificate issuance/renewal and Tailscale Serve are documented but not applied or tested on the Leaseweb VPS.
 - Production security review, MFA, live trusted-proxy configuration, chat retention and multi-worker quota coordination. Panel-triggered password recovery is implemented in `main` but still needs live Panel and browser verification.
 
@@ -91,7 +91,7 @@ Latest merged `main`: PR #47 pins the Pterodactyl Egg to the verified immutable 
 5. Validate the Egg on a disposable server in Panel 1.13.0 and test the proxy-to-allocation path.
 6. Perform a real encrypted backup/restore and update/rollback drill on the disposable Pterodactyl server.
 7. Browser-test the mobile navigation, narrow-screen layout and account settings on iOS, Android and desktop.
-8. Implement and staging-test the optional Discord text worker using the shared chat-turn service; only then proceed to voice.
+8. Run the disposable Discord text acceptance in [DISCORD_STAGING.md](DISCORD_STAGING.md). Implement and test processing acknowledgements under [issue #56](https://github.com/lcswolf/orinoco-ai/issues/56). Do not begin voice until text is accepted.
 
 ## Resource assumptions
 
@@ -103,4 +103,4 @@ The intended update channel is stable. Releases should be versioned, documented 
 
 ## Next deployment-readiness gate
 
-A disposable live-test runbook is prepared at [docs/PTERODACTYL_TEST_PLAN.md](PTERODACTYL_TEST_PLAN.md). It covers the Panel 1.13.0 import, Wings lifecycle, direct IP-and-port access, model startup, persistent data, account isolation, encrypted backup/restore, migration rollback, reverse proxy/TLS and Tailscale. A test image has been published, but anonymous GHCR pull verification and live Panel/VPS testing have not yet been completed. Python runtime and development dependencies are hash-locked, verified by clean hash-required installs and a clean vulnerability audit. Container build and smoke checks have passed on the latest merged main commit recorded above; each merge must continue to receive fresh main-branch checks.
+A disposable Discord test runbook is prepared at [DISCORD_STAGING.md](DISCORD_STAGING.md), and the broader Panel deployment checks are in [PTERODACTYL_TEST_PLAN.md](PTERODACTYL_TEST_PLAN.md). The project owner has imported the Egg through the mobile Panel UI. The published staging image is recorded above; anonymous GHCR pull verification, live Panel/Wings startup and Discord gateway acceptance remain outstanding. Python runtime and development dependencies are hash-locked, verified by clean hash-required installs and a clean vulnerability audit. Container build and smoke checks have passed on the latest merged main commit recorded above; each merge must continue to receive fresh main-branch checks.
