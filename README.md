@@ -36,7 +36,7 @@ Start with the [Documentation Index](docs/README.md).
 
 - New users and operators: [User and Setup Guide](docs/USER_GUIDE.md)
 - Standalone Docker: [Docker Compose installation](docs/DOCKER_COMPOSE.md), compose.yaml and .env.example
-- Pterodactyl operators: [Pterodactyl Egg notes](docs/PTERODACTYL_EGG.md) and [Test VPS Runbook](docs/TEST_VPS_RUNBOOK.md)
+- Pterodactyl operators: [Pterodactyl Egg notes](docs/PTERODACTYL_EGG.md), [Discord Staging Runbook](docs/DISCORD_STAGING.md) and [Pterodactyl Test Plan](docs/PTERODACTYL_TEST_PLAN.md)
 - Discord testing: [Discord Staging Runbook](docs/DISCORD_STAGING.md)
 - Developers: [Development Guide](docs/DEVELOPMENT.md) and [Contributing](CONTRIBUTING.md)
 - Technical overview: [Architecture](docs/ARCHITECTURE.md)
