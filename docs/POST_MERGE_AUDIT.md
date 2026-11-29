@@ -23,7 +23,7 @@ The final merge of #77 is commit `eb80873820a90a0e71386dde9597a6d498425e4f`.
 
 - Main-branch Python test workflow: **passed** (run [46320304280](https://github.com/lcswolf/orinoco-ai/actions/runs/46320304280)).
 - Main-branch dependency/lock workflow: **passed** (run [46320304644](https://github.com/lcswolf/orinoco-ai/actions/runs/46320304644)).
-- Main-branch container workflow: **in progress** when this audit began (run [46320304288](https://github.com/lcswolf/orinoco-ai/actions/runs/46320304288)); the image build had started and the container startup smoke test had not yet run. Do not mark the current main container check complete until this run finishes successfully.
+- Main-branch container workflow: **passed** (run [46320304288](https://github.com/lcswolf/orinoco-ai/actions/runs/46320304288)); Compose, shell, Egg JSON and proxy-template validation passed, the image built, and the container startup/service smoke test passed.
 - PR #77 Python tests and its container build/startup smoke test: both **passed** on the PR head before merge. The main-branch workflow is still tracked separately above.
 - No image was published from this main commit as part of the audit. No server was created or deployed.
 
@@ -76,15 +76,14 @@ The final merge of #77 is commit `eb80873820a90a0e71386dde9597a6d498425e4f`.
 ## Documentation corrections made in this refresh
 
 - Removed the old Discord staging image from the README as a current-build recommendation. That image was built from `75eadab54fa58aba3d48ad1a1445b748539b2ad2` and predates the seven merges.
-- Recorded the exact current main SHA and current CI state without claiming the still-running container workflow had passed.
+- Recorded the exact current main SHA and all three successful main-branch workflow results.
 - Added the administrator performance panel to the documented feature set.
 - Corrected the self-health page: aggregation primitives are implemented, while active monitoring/watchdog functionality remains planned.
 - Added this audit page as the source of truth for the post-merge snapshot.
 
 ## Outstanding work and release gates
 
-1. Wait for main container workflow [46320304288](https://github.com/lcswolf/orinoco-ai/actions/runs/46320304288) to complete. If it fails, inspect the failing step and fix it before treating the baseline as green.
-2. Publish a fresh immutable image from the accepted main commit only after deciding to publish; record the digest and verify anonymous GHCR pulls.
+1. Publish a fresh immutable image from the accepted main commit only after deciding to publish; record the digest and verify anonymous GHCR pulls.
 3. Provision a separate disposable staging server when ready. Import/test the Egg there; do not touch the existing game server.
 4. Complete the web-only Panel acceptance checklist first, with Discord disabled. Verify first-admin setup, login/session/CSRF, language, memory privacy, dashboard permissions, diagnostics/support ZIP privacy, performance metrics, persistence, backup/restore and rollback.
 5. Test Discord separately using a dedicated staging bot and private test guild. Mention-only and natural-participation policies require explicit acceptance. Processing acknowledgements remain outstanding under [issue #56](https://github.com/lcswolf/orinoco-ai/issues/56).
