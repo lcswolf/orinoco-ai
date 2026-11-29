@@ -1,0 +1,94 @@
+# Approval and Permissions Engine
+
+**Status: design contract; implementation has not started.**  
+**Tracking:** [#63](https://github.com/lcswolf/orinoco-ai/issues/63)
+
+## Purpose
+
+Orinoco will eventually connect to customer systems and perform useful work. A shared approval and permissions engine must sit between the assistant's proposed plan and every provider operation. It is a security boundary, not a convenience feature or a prompt instruction.
+
+The engine is provider-neutral. Pterodactyl, Docker, Linux hosts and future integrations must use the same authorization lifecycle while retaining provider-specific permission checks.
+
+## Four independent gates
+
+An operation may proceed only when every applicable gate succeeds:
+
+1. **Identity:** the requester is authenticated and the session is current.
+2. **Ownership and provider permission:** the resource belongs to the resolved tenant/account, and the provider confirms the credential can perform this exact operation on this exact resource.
+3. **Policy and consent:** the administrator's policy allows the operation, and any required customer consent is active and covers this purpose.
+4. **Approval:** a valid approval exists when the operation class requires one.
+
+These gates are independent. Customer consent does not grant provider permissions. A provider API key does not grant Orinoco policy permission. An approval does not override either.
+
+## Operation classes
+
+| Class | Examples | Default |
+| --- | --- | --- |
+| Read-only | List own servers, inspect status and bounded diagnostics | Allow only after fresh identity, ownership, provider permission and policy checks |
+| Reversible change | Start/stop/restart, edit an approved setting | Deny until explicitly enabled by policy; require operation-specific confirmation |
+| High impact | Change allocations/resources, reinstall, delete, alter other customers | Administrator-controlled; excluded from initial customer automation |
+
+A feature must declare its operation class and required provider capability. Unknown operations and unsupported capabilities are denied. No fallback to shell access, direct database access or unrestricted provider API calls is permitted.
+
+## Approval lifecycle
+
+An approval request must present a human-readable summary of:
+
+- the authenticated requester and affected customer/tenant;
+- the exact provider and resolved resource;
+- the exact operation and proposed change;
+- expected impact, risks and whether downtime/restart is involved;
+- available backup/rollback protection and any limitations;
+- the approval expiry.
+
+The approval record must bind to an immutable canonical operation payload (or its cryptographic digest), tenant, resource, requester, operation class and relevant policy version. Editing any of these creates a new request.
+
+Approvals are single-use, expiring and revocable. Reject, cancel, expiry, policy change, credential revocation, ownership change or permission loss invalidates pending approval. Duplicate submissions must not execute the operation twice.
+
+Approval is not authorization by itself. Immediately before execution, the system must re-resolve the resource and re-check identity, tenant ownership, customer consent, administrator policy, provider capability and live provider permission. A stale or unavailable check fails closed.
+
+## Execution boundary
+
+- The language model may propose an operation but never authorizes it.
+- Model-generated IDs, URLs, paths, commands and provider payloads are untrusted input.
+- Provider adapters expose narrow typed methods, not arbitrary HTTP or shell execution.
+- The adapter must independently validate tenant/resource ownership and provider permission at call time.
+- The executor accepts only a validated operation object and a matching, unused approval where required.
+- Timeouts, retries and duplicate queue delivery must not cause duplicate state changes. Use idempotency keys or provider-supported operation tracking where available.
+- If the policy store, approval store or required audit path is unavailable, state-changing work is denied.
+
+## Audit and privacy
+
+Record the actor, tenant, provider/resource reference, requested operation, policy decision, approval lifecycle and execution outcome. Do not record API keys, session secrets, raw authorization headers or unnecessary customer logs/configuration. Keep tenant-private evidence in its tenant boundary.
+
+## User experience
+
+Ordinary customers see a simple explanation and a clear approve/reject choice. Advanced policy controls, high-impact operations and cross-customer capabilities remain in administrator settings. A Discord message or ordinary chat reply is not an approval channel unless a separately authenticated, replay-resistant interaction is implemented and tested.
+
+## Integration sequence
+
+1. Define typed operation, policy facts and decision contracts; test with a fake provider.
+2. Implement durable approval lifecycle, expiry, revocation and audit.
+3. Integrate read-only operations without creating unnecessary approval prompts.
+4. Integrate narrowly scoped reversible customer actions only after explicit administrator enablement and operation-specific approval.
+5. Consider high-impact administrator operations separately; they are not part of the initial customer release.
+
+## Required test scenarios
+
+- Default-deny for missing, malformed or unknown policy facts.
+- Cross-tenant resource substitution and guessed/model-generated IDs.
+- Customer consent off, paused or revoked.
+- Provider credential revoked or provider permission changed after approval.
+- Expired, replayed, altered, cancelled and duplicate approvals.
+- Policy version changes between approval and execution.
+- Concurrent workers attempting the same approval.
+- Approval/audit storage unavailable.
+- Unsupported provider capability and provider outage.
+- No state-changing provider call without a matching approval and fresh authorization.
+- No secrets or raw customer content in audit output.
+
+## Related work
+
+- Hosting integration and customer consent: [#58](https://github.com/lcswolf/orinoco-ai/issues/58)
+- Provider-neutral adaptive monitoring: [#61](https://github.com/lcswolf/orinoco-ai/issues/61)
+- Research-assisted safe configuration changes: [#62](https://github.com/lcswolf/orinoco-ai/issues/62)
