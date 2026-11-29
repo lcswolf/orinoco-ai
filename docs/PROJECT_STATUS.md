@@ -53,6 +53,10 @@ Latest merged main for the Discord staging build: PR #54 merged the Discord text
 - GPU detection, memory-based model-fit recommendations and performance history remain future resource-awareness work. The current implementation detects CPU and memory limits and adapts inference thread selection; it does not automatically select a model or context length based on RAM.
 - The Orinoco-managed automatic backup scheduler is intended to be optional and disabled by default; Pterodactyl's own backup system remains a valid primary backup mechanism.
 
+## Planned: Hosting Support integration
+
+Issue [#58](https://github.com/lcswolf/orinoco-ai/issues/58) tracks an optional Pterodactyl Hosting Support module. The design is documented in [Hosting Support Integration](HOSTING_SUPPORT.md). It is not implemented or tested yet. The intended model uses customer Client API keys collected through a one-time secure web form initiated by private Discord DM, plus a separate optional operator-configured Application API key for admin-only tasks. Customer access must remain scoped to each customer's own Panel permissions; panel-wide operations must never be exposed to ordinary customers. The current live Discord staging acceptance remains the immediate deployment priority.
+
 ## Confirmed direction
 
 - Self-hosted assistant named Orinoco.
