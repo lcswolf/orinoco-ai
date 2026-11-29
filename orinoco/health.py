@@ -7,9 +7,11 @@ one safe overall state for the admin health view.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import re
 from typing import Any, Literal
 
 HealthState = Literal["healthy", "degraded", "unhealthy", "unknown"]
+_COMPONENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}")
 _SOURCE_STATES: dict[str, HealthState] = {
     "pass": "healthy",
     "healthy": "healthy",
@@ -56,11 +58,12 @@ def aggregate_health(
     oldest_allowed = current - timedelta(seconds=max_age_seconds)
 
     components: list[dict[str, str]] = []
+    truncated = len(observations) > 100
     for item in observations[:100]:
         if not isinstance(item, dict):
             continue
         name = item.get("name")
-        if not isinstance(name, str) or not name or len(name) > 64:
+        if not isinstance(name, str) or not _COMPONENT_NAME.fullmatch(name):
             continue
         source_status = item.get("status")
         timestamp = _parse_timestamp(item.get("observed_at"))
@@ -74,11 +77,11 @@ def aggregate_health(
         })
 
     states = {item["status"] for item in components}
-    if not components or "unknown" in states:
-        overall: HealthState = "unknown" if not states or states == {"unknown"} else "degraded"
-    elif "unhealthy" in states:
-        overall = "unhealthy"
-    elif "degraded" in states:
+    if "unhealthy" in states:
+        overall: HealthState = "unhealthy"
+    elif not states or states == {"unknown"}:
+        overall = "unknown"
+    elif "unknown" in states or "degraded" in states or truncated:
         overall = "degraded"
     else:
         overall = "healthy"
@@ -87,5 +90,6 @@ def aggregate_health(
         "status": overall,
         "observed_at": current.isoformat(),
         "max_age_seconds": max_age_seconds,
+        "components_truncated": truncated,
         "components": components,
     }
