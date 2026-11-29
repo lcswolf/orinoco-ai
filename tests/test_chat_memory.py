@@ -23,3 +23,11 @@ def test_memory_extraction_keeps_a_clear_non_sensitive_preference() -> None:
     assert extract_memory_candidates('["User likes speaking Welsh."]') == [
         "User likes speaking Welsh."
     ]
+
+
+def test_memory_duplicate_detection_preserves_more_specific_facts() -> None:
+    existing = ["User likes speaking Welsh."]
+    assert not _is_duplicate_memory(
+        "User likes speaking Welsh and is building a Welsh-language assistant.",
+        existing,
+    )
