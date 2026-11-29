@@ -723,7 +723,7 @@ async function loadAdminModules() {
       const state = document.createElement("span");
       state.className = "admin-module-state state-" + moduleInfo.state;
       state.textContent = ({
-        enabled: "Enabled",
+        enabled: "Enabled in config",
         disabled: "Disabled",
         needs_configuration: "Needs configuration",
         not_implemented: "Not implemented",
