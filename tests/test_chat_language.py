@@ -1,0 +1,24 @@
+"""Tests for deterministic Welsh/English turn-language selection."""
+
+from orinoco.chat.context import detect_explicit_language_request, detect_message_language
+
+
+def test_detects_welsh_message_from_common_welsh_phrasing() -> None:
+    message = "Shwmae Orinoco! Dw i'n hoffi siarad Cymraeg. Alli di ateb fi yn Gymraeg?"
+    assert detect_message_language(message) == "cy"
+
+
+def test_english_message_defaults_to_english_in_automatic_mode() -> None:
+    assert detect_message_language("Hello Orinoco, how are you today?") == "en"
+
+
+def test_explicit_english_request_overrides_detected_welsh() -> None:
+    assert detect_explicit_language_request("Atebwch yn Saesneg os gwelwch yn dda.") == "en"
+
+
+def test_explicit_welsh_request_in_english_is_honoured() -> None:
+    assert detect_explicit_language_request("Can you answer me in Welsh?") == "cy"
+
+
+def test_mentioning_welsh_without_request_is_not_an_override() -> None:
+    assert detect_explicit_language_request("What does the Welsh word shwmae mean?") is None
