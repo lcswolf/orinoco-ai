@@ -67,7 +67,7 @@ def detect_message_language(message: str) -> str:
     """Conservatively identify clear Welsh messages without an external service."""
     import re
 
-    words = set(re.findall(r"[a-zà-ÿ']+", message.casefold()))
+    words = set(re.findall(r"[a-zà-ÿ]+", message.casefold()))
     if any(character in message.casefold() for character in "ŵŷâêîôû"):
         return "cy"
     marker_count = len(words.intersection(_WELSH_MARKERS))
