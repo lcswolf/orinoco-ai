@@ -4,7 +4,7 @@
 
 This runbook is for the first live validation of the Orinoco PTDL_v1 Egg on Pterodactyl Panel 1.13.0. It is deliberately separate from the automated container smoke test: CI can validate the image and scripts, but it cannot prove that a real Panel, Wings daemon, allocation, server volume, proxy or host behaves correctly.
 
-> **Image/source preflight (2026-11-28):** The checked-in Egg is structurally valid and pins an immutable image, but that image is not built from today's `main`. Egg import and variable review can be done ahead of time; wait for the approved current-main image before creating/starting the test server. Publishing a replacement image is a separate approval-gated action.
+> **Current staging image (2026-11-29):** Source commit `75eadab54fa58aba3d48ad1a1445b748539b2ad2` was published as `ghcr.io/lcswolf/orinoco-ai:staging-discord-75eadab54fa58aba3d48ad1a1445b748539b2ad2`, digest `sha256:ec51b76a3606321568f9389f389a460d975d77b315681d44fed77cb49c512dc8`. [The manual publish workflow](https://github.com/lcswolf/orinoco-ai/actions/runs/46253334044) completed successfully. This is an image publication, not a deployment or live acceptance. If the source changes before the test, publish and record a new immutable image. The project owner has imported the Egg using the Panel mobile interface; live server startup remains untested.
 
 Do not use a production server or real personal data for this rehearsal. Do not publish an image or deploy to a public VPS as part of repository preparation.
 
@@ -13,9 +13,9 @@ Do not use a production server or real personal data for this rehearsal. Do not 
 Do not begin the live test until every item below is true:
 
 - [ ] A disposable Linux host is available with a supported Pterodactyl Panel 1.13.0 and Wings installation.
-- [ ] The exact Orinoco image under test has been built and made available to that host. The Egg currently pins `ghcr.io/lcswolf/orinoco-ai:sha-bcbd697a18dafc7edde55127d28554faad487539`. That image corresponds to an older source snapshot: current `main` (`03c7de09b4d82980cddd4e8b3cbf49c34c4c753b`) is 33 commits ahead and includes later runtime changes. Do not use the pinned image to claim current-main acceptance. Build/publish a new immutable image from the approved current SHA before starting the server.
+- [ ] Confirm the current immutable staging image can be pulled by the test node: `ghcr.io/lcswolf/orinoco-ai:staging-discord-75eadab54fa58aba3d48ad1a1445b748539b2ad2` (digest `sha256:ec51b76a3606321568f9389f389a460d975d77b315681d44fed77cb49c512dc8`). The Egg's repository pin is intentionally not rewritten for a one-off staging image; use the per-server Docker image override.
 - [ ] The image's source commit, image digest and build/smoke workflow run are recorded.
-- [ ] The Egg JSON has been imported into a dedicated test Nest and reviewed before server creation.
+- [x] The project owner has imported the Egg JSON through the Panel mobile interface. Before server creation, review the imported variables and confirm the expected version and defaults.
 - [ ] A spare allocation is available and its port is recorded.
 - [ ] If backup/restore is included in this test window, a unique backup encryption key has been generated using the browser generator and stored outside the test server. For the initial app-only smoke test, leave backup features disabled and the key blank. Never commit or paste a key into an issue or log.
 - [ ] The test operator has a way to access the Panel, Wings logs and host/container logs.
@@ -180,35 +180,23 @@ A live test is complete only when each applicable check has evidence and failure
 5. Confirm no temporary public image tag, firewall opening, DNS record or proxy route remains unintentionally enabled.
 
 
-## Discord staging image and live acceptance (requires disposable host and user-side secret configuration)
+## 12. Discord staging image and text-worker acceptance
 
-The manual staging-only publisher is [Publish Discord staging image](../.github/workflows/publish-discord-staging.yml). It can be run from the `main` branch after the workflow PR is merged. It publishes only `ghcr.io/lcswolf/orinoco-ai:staging-discord-<full commit SHA>` and does not move `stable`. Use the exact tag and digest shown in the workflow run; do not use `stable` for this test.
+The manual staging-only publisher is [Publish Discord staging image](../.github/workflows/publish-discord-staging.yml). The currently recorded image and digest are at the top of this plan and in [Discord Staging Runbook](DISCORD_STAGING.md). The workflow publishes only a staging-specific immutable tag; it does not move the stable tag or deploy the application. Never substitute an older Egg-pinned image for this acceptance.
 
-Before provisioning a test host, confirm the target region and a maximum hourly/monthly spend limit. Linode credit does not remove the need to confirm any billable amount. Do not use the existing game-server VPS.
+Before provisioning a test host, confirm the target region, hourly rate and maximum spend. Linode credit does not remove the need to confirm any billable amount. Do not use the existing game-server VPS.
 
-## Discord text-worker acceptance (requires disposable staging host and user-side secret configuration)
-
-- [ ] Keep `ENABLE_DISCORD=false` and verify the worker exits without installing its optional venv or connecting.
-- [ ] Enable Discord only on a disposable staging Orinoco instance and configure `DISCORD_TOKEN` as a hidden secret; never include it in logs or diagnostics.
-- [ ] Verify slash commands `/link`, `/unlink`, and `/status` are available in bot DMs only.
+- [ ] Keep ENABLE_DISCORD=false and verify the worker exits without installing its optional environment or connecting.
+- [ ] Enable Discord only on a disposable staging Orinoco instance and configure DISCORD_TOKEN as a hidden secret; never include it in logs or diagnostics.
+- [ ] Verify /link, /unlink and /status are available in bot DMs only.
 - [ ] Link two separate Orinoco users and verify their memories, documents, preferences and conversations never cross.
 - [ ] Confirm DMs and unconfigured channels are ignored; mention-only is the default.
-- [ ] Enable one channel in natural mode only after Message Content Intent is approved/enabled in the Discord Developer Portal, then restart Orinoco.
+- [ ] Enable one channel in natural mode only after Message Content Intent is enabled in the Discord Developer Portal, then restart Orinoco.
 - [ ] Test queue-full, duplicate event, user/channel rate limit, reconnect and worker restart behaviour.
 - [ ] Unlink a user and disable a channel while a response is queued; verify no reply is emitted after revocation.
-- [ ] Verify Welsh and English replies follow each linked user's Orinoco language preference.
+- [ ] Verify Welsh and English replies follow each linked user's Orinoco language preference; record output quality rather than assuming it.
 - [ ] Confirm no token, linking code, message content, prompt or response is written to logs.
+- [ ] Mark processing acknowledgements Not implemented / Not tested until issue #56 is completed.
+- [ ] Mark voice Not implemented / Not tested.
 
-
-## Discord text-worker acceptance (requires explicit staging approval)
-
-- [ ] Keep `ENABLE_DISCORD=false` and verify the worker exits without installing its optional venv or connecting.
-- [ ] Enable Discord only on a disposable staging Orinoco instance and configure `DISCORD_TOKEN` as a hidden secret; never include it in logs or diagnostics.
-- [ ] Verify slash commands `/link`, `/unlink`, and `/status` are available in bot DMs only.
-- [ ] Link two separate Orinoco users and verify their memories, documents, preferences and conversations never cross.
-- [ ] Confirm DMs and unconfigured channels are ignored; mention-only is the default.
-- [ ] Enable one channel in natural mode only after Message Content Intent is approved/enabled in the Discord Developer Portal.
-- [ ] Test queue-full, duplicate event, user/channel rate limit, reconnect and worker restart behaviour.
-- [ ] Unlink a user and disable a channel while a response is queued; verify no reply is emitted after revocation.
-- [ ] Verify Welsh and English replies follow each linked user's Orinoco language preference.
-- [ ] Confirm no token, linking code, message content, prompt or response is written to logs.
+Follow [Discord Staging Runbook](DISCORD_STAGING.md) for the ordered operator procedure, teardown and result-recording template.
