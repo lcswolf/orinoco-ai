@@ -135,3 +135,87 @@ def test_container_resources_are_detected_at_application_startup() -> None:
     assert main.RESOURCE_PROFILE.cpu_count >= 1
     assert main.AI_THREAD_COUNT >= 1
     assert main.AI_THREAD_COUNT <= main.RESOURCE_PROFILE.cpu_count
+
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from orinoco.health import aggregate_health
+
+
+NOW = datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
+
+
+def health_observation(name="database", status="pass", observed_at=None):
+    return {
+        "name": name,
+        "status": status,
+        "observed_at": (observed_at or NOW).isoformat(),
+        "summary": "this free-form field must not be copied",
+        "secret": "must-not-leak",
+    }
+
+
+def test_aggregate_health_returns_healthy_and_drops_untrusted_metadata():
+    result = aggregate_health(
+        [health_observation(), health_observation("model", "healthy")],
+        now=NOW,
+    )
+
+    assert result["status"] == "healthy"
+    assert [item["name"] for item in result["components"]] == ["database", "model"]
+    assert "secret" not in str(result)
+    assert "summary" not in str(result)
+
+
+def test_aggregate_health_distinguishes_degraded_and_unhealthy():
+    assert aggregate_health([health_observation(status="warning")], now=NOW)["status"] == "degraded"
+    assert aggregate_health([health_observation(status="fail")], now=NOW)["status"] == "unhealthy"
+
+
+def test_stale_and_future_observations_are_unknown():
+    stale = NOW - timedelta(seconds=121)
+    future = NOW + timedelta(seconds=1)
+    result = aggregate_health(
+        [health_observation("stale", observed_at=stale), health_observation("future", observed_at=future)],
+        now=NOW,
+    )
+
+    assert result["status"] == "unknown"
+    assert all(item["status"] == "unknown" for item in result["components"])
+
+
+def test_mixed_healthy_and_unknown_is_degraded():
+    result = aggregate_health(
+        [health_observation(), {"name": "worker", "status": "pass", "observed_at": "not-a-date"}],
+        now=NOW,
+    )
+
+    assert result["status"] == "degraded"
+    assert result["components"][1]["status"] == "unknown"
+
+
+def test_invalid_observations_are_ignored_and_empty_is_unknown():
+    result = aggregate_health([None, {}, {"name": "", "status": "pass"}], now=NOW)
+    assert result["status"] == "unknown"
+
+
+def test_naive_observation_timestamp_is_unknown():
+    result = aggregate_health(
+        [{"name": "worker", "status": "pass", "observed_at": "2026-11-29T12:00:00"}],
+        now=NOW,
+    )
+
+    assert result["status"] == "unknown"
+
+
+@pytest.mark.parametrize("value", [0, -1, 86401, True, 1.5])
+def test_invalid_freshness_window_is_rejected(value):
+    with pytest.raises(ValueError):
+        aggregate_health([], now=NOW, max_age_seconds=value)
+
+
+def test_naive_current_time_is_rejected():
+    with pytest.raises(ValueError):
+        aggregate_health([], now=datetime(2026, 11, 29, 12, 0))
