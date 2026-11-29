@@ -151,7 +151,7 @@ def _memory_fingerprint(value: str) -> frozenset[str]:
     """Normalise small wording differences before checking memory duplicates."""
     tokens = re.findall(r"[a-z0-9]+", value.casefold())
     synonyms = {"favourite": "favorite", "colour": "color", "likes": "like"}
-    ignored = {"a", "an", "and", "are", "is", "my", "the", "user", "i", "me", "remembered", "remembers"}
+    ignored = {"a", "an", "and", "are", "is", "my", "the", "user", "i", "me", "s", "remembered", "remembers"}
     return frozenset(
         synonyms.get(token, token)
         for token in tokens
