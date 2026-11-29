@@ -26,6 +26,7 @@
         <a class="nav-link" id="memories-link" href="#memories"><span class="nav-icon" aria-hidden="true">◇</span> My memories</a>
         <a class="nav-link" id="documents-link" href="#documents"><span class="nav-icon" aria-hidden="true">▤</span> My documents</a>
         <a class="nav-link" id="research-link" href="#research"><span class="nav-icon" aria-hidden="true">⌕</span> Web research</a>
+        <a class="nav-link" id="admin-link" href="#admin" hidden><span class="nav-icon" aria-hidden="true">⚙</span> Admin dashboard</a>
       </nav>
       <div class="side-label recent-label">RECENT CHATS</div>
       <div class="conversation-list" id="conversation-list" aria-label="Recent conversations"></div>
@@ -111,6 +112,48 @@
           </form>
           <div class="document-list" id="shared-document-list" aria-live="polite"></div>
         </section>
+      </section>
+      <section id="admin-view" aria-labelledby="admin-title" hidden>
+        <div class="documents-heading">
+          <div class="welcome-eyebrow"><span class="eyebrow-line"></span> ADMINISTRATION</div>
+          <h1 id="admin-title">Orinoco control room</h1>
+          <p class="welcome-copy">Manage accounts, assistant identity and system health. These controls are available only to administrators.</p>
+        </div>
+        <div class="admin-dashboard-grid">
+          <article class="admin-dashboard-card">
+            <span class="admin-card-kicker">PEOPLE</span><h2>User management</h2>
+            <p>Create accounts, review account status and suspend or reactivate access.</p>
+            <button class="login-submit" type="button" data-admin-section="admin-tools">Manage users</button>
+          </article>
+          <article class="admin-dashboard-card">
+            <span class="admin-card-kicker">ASSISTANT</span><h2>Identity &amp; behaviour</h2>
+            <p>Configure Orinoco's identity, communication style and language policy.</p>
+            <button class="login-submit" type="button" data-admin-section="admin-identity-tools">Configure identity</button>
+          </article>
+          <article class="admin-dashboard-card">
+            <span class="admin-card-kicker">PERSONALITY</span><h2>Core personality</h2>
+            <p>Set shared personality guidance while preserving each user's own preferences.</p>
+            <button class="login-submit" type="button" data-admin-section="admin-persona-tools">Configure personality</button>
+          </article>
+          <article class="admin-dashboard-card">
+            <span class="admin-card-kicker">HEALTH</span><h2>System diagnostics</h2>
+            <p>Run read-only checks and create a privacy-filtered support bundle.</p>
+            <button class="login-submit" type="button" data-admin-section="admin-diagnostics">Open diagnostics</button>
+          </article>
+          <article class="admin-dashboard-card">
+            <span class="admin-card-kicker">CONTENT</span><h2>Shared document library</h2>
+            <p>Manage documents that standard users can read without exposing private libraries.</p>
+            <button class="login-submit" type="button" data-admin-action="shared-documents">Manage shared library</button>
+          </article>
+          <article class="admin-dashboard-card admin-module-card">
+            <span class="admin-card-kicker">MODULES &amp; INTEGRATIONS</span><h2>Optional features</h2>
+            <p>See which optional features are configured. This does not claim that a background worker is currently healthy.</p>
+            <div class="admin-module-list" id="admin-module-list" aria-live="polite"></div>
+            <p class="settings-feedback" id="admin-module-feedback" role="status" hidden></p>
+            <button class="login-submit" id="admin-module-refresh" type="button">Refresh module status</button>
+            <p class="admin-card-footnote">Enable or disable server-level modules in the Pterodactyl Egg. Configuration changes require a backup, validation and a separate restart. No credentials are shown here.</p>
+          </article>
+        </div>
       </section>
       <section class="research-view" id="research-view" aria-labelledby="research-title" hidden>
         <div class="documents-heading">
@@ -315,7 +358,7 @@
           <p class="settings-feedback" id="user-feedback" role="status" hidden></p>
         </form>
         <div class="user-list" id="admin-user-list" aria-live="polite"></div>
-        <section class="settings-section diagnostics-panel" aria-labelledby="diagnostics-heading">
+        <section class="settings-section diagnostics-panel" id="admin-diagnostics" aria-labelledby="diagnostics-heading">
           <h3 id="diagnostics-heading">System diagnostics</h3>
           <p class="settings-description">Run local, read-only checks on Orinoco, its database, storage and model service. These checks do not change your data or download models.</p>
           <button class="login-submit" id="diagnostics-run" type="button">Run diagnostics</button>
