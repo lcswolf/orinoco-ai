@@ -359,6 +359,15 @@
       "user_viewable": true,
       "user_editable": false,
       "rules": "required|integer|min:1|max:1000"
+    },
+    {
+      "name": "Secure Session Cookies",
+      "description": "Mark session cookies Secure for HTTPS deployments. Keep true for normal use. Set false only on an isolated staging server accessed directly over plain HTTP; never disable this on a public production deployment.",
+      "env_variable": "ORINOCO_COOKIE_SECURE",
+      "default_value": "true",
+      "user_viewable": true,
+      "user_editable": false,
+      "rules": "required|string|in:true,false"
     }
   ]
 }
