@@ -32,3 +32,9 @@ def test_detects_short_common_welsh_greetings() -> None:
     assert detect_message_language("Helo, sut wyt ti?") == "cy"
     assert detect_message_language("Diolch yn fawr") == "cy"
     assert detect_message_language("Bore da") == "cy"
+
+
+def test_detects_short_welsh_thanks_and_simple_questions() -> None:
+    assert detect_message_language("Diolch!") == "cy"
+    assert detect_message_language("Helo!") == "cy"
+    assert detect_message_language("Wyt ti'n gallu helpu?") == "cy"
