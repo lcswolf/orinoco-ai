@@ -147,3 +147,40 @@ def test_client_rejects_oversized_context_before_network_call() -> None:
     from orinoco.llm.ollama import OllamaContextError
 
     asyncio.run(run())
+
+
+
+def test_chat_records_ollama_token_counts_and_timing_metrics() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "message": {"role": "assistant", "content": "Measured reply."},
+                "prompt_eval_count": 40,
+                "eval_count": 20,
+                "prompt_eval_duration": 500_000_000,
+                "eval_duration": 2_000_000_000,
+                "total_duration": 2_500_000_000,
+            },
+        )
+
+    async def run() -> dict[str, int | float | str | None]:
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            answer = await client.chat([{"role": "user", "content": "Measure this"}])
+            assert answer == "Measured reply."
+            assert client.last_metrics is not None
+            return client.last_metrics
+        finally:
+            await client.aclose()
+
+    metrics = asyncio.run(run())
+
+    assert metrics["prompt_tokens"] == 40
+    assert metrics["reply_tokens"] == 20
+    assert metrics["prompt_eval_ms"] == 500.0
+    assert metrics["generation_ms"] == 2000.0
+    assert metrics["total_model_ms"] == 2500.0
+    assert metrics["tokens_per_second"] == 10.0
+    assert isinstance(metrics["wall_time_ms"], (int, float))
+    assert isinstance(metrics["timestamp"], str)
