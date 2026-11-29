@@ -217,3 +217,29 @@ def test_invalid_freshness_window_is_rejected(value):
 def test_naive_current_time_is_rejected():
     with pytest.raises(ValueError):
         aggregate_health([], now=datetime(2026, 11, 29, 12, 0))
+
+
+def test_known_failure_remains_unhealthy_even_if_another_check_is_unknown():
+    result = aggregate_health(
+        [health_observation(status="fail"), {"name": "worker", "status": "pass", "observed_at": "bad"}],
+        now=NOW,
+    )
+    assert result["status"] == "unhealthy"
+
+
+def test_component_limit_is_reported_as_incomplete():
+    observations = [health_observation(f"component-{index}") for index in range(101)]
+    result = aggregate_health(observations, now=NOW)
+
+    assert result["status"] == "degraded"
+    assert result["components_truncated"] is True
+    assert len(result["components"]) == 100
+
+
+def test_component_names_are_restricted_to_safe_identifiers():
+    result = aggregate_health(
+        [{"name": "database\\nsecret", "status": "pass", "observed_at": NOW.isoformat()}],
+        now=NOW,
+    )
+    assert result["status"] == "unknown"
+    assert result["components"] == []
