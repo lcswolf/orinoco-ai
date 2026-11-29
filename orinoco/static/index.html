@@ -321,6 +321,12 @@
           <button class="login-submit" id="diagnostics-run" type="button">Run diagnostics</button>
           <p class="settings-feedback" id="diagnostics-summary" role="status" aria-live="polite">Diagnostics have not been run yet.</p>
           <div class="diagnostics-results" id="diagnostics-results" aria-live="polite"></div>
+          <section class="performance-panel" aria-labelledby="performance-heading">
+            <h4 id="performance-heading">Recent model performance</h4>
+            <p class="settings-description">Measurements from the last 20 replies in this running instance. No prompts or reply text are stored here.</p>
+            <div class="performance-summary" id="performance-summary" aria-live="polite">No measured replies yet.</div>
+            <div class="performance-history" id="performance-history"></div>
+          </section>
           <p class="settings-description">The bundle contains version and health information plus a small set of event codes. It excludes conversations, memories, documents, database contents and free-form log messages. Review it before sharing.</p>
           <button class="dialog-cancel" id="diagnostics-download" type="button">Download support bundle</button>
           <p class="settings-feedback" id="diagnostics-download-feedback" role="status" hidden></p>
