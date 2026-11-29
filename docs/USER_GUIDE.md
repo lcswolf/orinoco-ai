@@ -179,10 +179,10 @@ For security issues, follow [Security](../SECURITY.md). For technical details an
 
 ## 10. Current limitations
 
-- The published test image still needs anonymous GHCR pull verification and a live Pterodactyl install/import test.
+- The Egg has been imported through the Panel mobile interface. The published staging image still needs anonymous GHCR pull verification and a live Pterodactyl server startup/operation test.
 - The first VPS deployment and real resource measurements remain outstanding.
 - Discord text integration is implemented but requires a real bot token and disposable staging acceptance. Voice is not implemented.
 - S3 upload is implemented; convenient remote-download restore and remote bucket retention automation remain outstanding.
 - The current initial design assumes a single web worker for process-local generation and rate limits.
 
-Always consult [Project Status](PROJECT_STATUS.md), [Test VPS Runbook](TEST_VPS_RUNBOOK.md) and the release notes for the latest verified capabilities before installing or updating.
+Always consult [Project Status](PROJECT_STATUS.md), [Discord Staging Runbook](DISCORD_STAGING.md), [Pterodactyl Test Plan](PTERODACTYL_TEST_PLAN.md) and the release notes for the latest verified capabilities before installing or updating.
