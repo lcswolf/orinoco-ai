@@ -1,6 +1,6 @@
 # Orinoco pre-release audit
 
-**Status: in progress — do not deploy to a public VPS yet.**
+**Status: historical audit record — do not use this page as the live capability/status source.** This audit's detailed findings and test references are tied to its historical baseline commit. For current implementation, staging image and release gates, use [Project Status](PROJECT_STATUS.md) and [Discord Staging Runbook](DISCORD_STAGING.md). Do not deploy to a public VPS until current release gates pass.
 
 Audit baseline: commit `cbfe10063b0aa0fa5ed5c65cbfbf628a30911791` (PR #43, trusted-proxy allowlist passed through Docker Compose; includes PR #42 runtime metadata and the earlier PR #40 correlation-ID hardening). On this exact commit, [Python tests](https://github.com/lcswolf/orinoco-ai/actions/runs/46157020911), [container build and service smoke test](https://github.com/lcswolf/orinoco-ai/actions/runs/46157020857), and [CodeQL analysis](https://github.com/lcswolf/orinoco-ai/actions/runs/46157020399) all passed. The five post-merge check-runs completed successfully: Python tests, container build/smoke, and CodeQL for Python, GitHub Actions and JavaScript/TypeScript. The container was built without publishing and started for service verification. PR #42 adds allowlisted, privacy-safe runtime metadata to support bundles; PR #43 wires the explicit trusted-proxy IP allowlist through Compose and documents safe configuration. PR #40 limits exported support-bundle correlation IDs to generated 32-character lowercase hexadecimal values, with regression tests for secret-like client-supplied IDs. CodeQL's successful analysis is not a zero-alert certification; the alert inventory remains to be reviewed. The published GHCR test image predates this audit baseline; anonymous pull access, live Panel/Egg acceptance, live backup/restore and update/rollback drills remain outstanding. A separate standalone [Linode disposable-test runbook](LINODE_DISPOSABLE_TEST.md) documents the proposed short-lived source-build acceptance test; it is preparation only and does not mean a VPS has been provisioned. See [Project Status](PROJECT_STATUS.md) for the current capability and release-gate summary.
 
@@ -161,7 +161,7 @@ The production Ollama client and readiness check now use the fixed loopback endp
 
 ### Timezone and inactive Egg options — corrected
 
-The runtime now installs the operating-system timezone database so the configured Europe/London timezone is available to Python and scheduled operations. The Discord and voice Egg toggles are now locked off until those integrations actually exist, preventing a server owner from enabling non-functional features.
+The runtime now installs the operating-system timezone database so the configured Europe/London timezone is available to Python and scheduled operations. The Discord text Egg setting now represents an implemented optional worker and remains disabled by default; enabling it requires a dedicated bot token and staging acceptance. The voice setting remains disabled because voice is not implemented.
 
 ### Runtime and CI version pins — checked
 
@@ -279,11 +279,11 @@ The startup audit found that a failed first-run Ollama pull was attempted only o
 
 ## Release gate
 
-Do not publish the `stable` image or deploy the Egg until all critical findings are fixed, the full automated suite and container smoke test pass on the same commit, and a live Pterodactyl installation and restore test have been completed. Discord and voice remain optional later milestones; they must not delay or weaken the core security and recovery release gate.
+Do not publish the `stable` image or deploy the Egg until all critical findings are fixed, the full automated suite and container smoke test pass on the same commit, and a live Pterodactyl installation and restore test have been completed. Discord text is implemented but its live staging acceptance remains a separate gate; processing acknowledgements are tracked in issue #56. Voice is not implemented. Neither should delay or weaken the core security and recovery release gate.
 
 ## Pterodactyl live test plan — prepared, execution pending
 
-A dedicated [disposable Pterodactyl deployment test plan](PTERODACTYL_TEST_PLAN.md) now defines the entry gates and manual checks for Panel 1.13.0 and Wings: Egg import, allocation and direct IP:port access, model download/recovery, persistent volume, account isolation, encrypted backup/restore, update rollback, public proxy/TLS, Tailscale-only access, resource usage, browser testing and safe teardown. It is a runbook only; no Panel import, image publication or VPS deployment has taken place. Execution remains blocked until a disposable host and a matching, digest-recorded image are available.
+A dedicated [disposable Pterodactyl deployment test plan](PTERODACTYL_TEST_PLAN.md) now defines the entry gates and manual checks for Panel 1.13.0 and Wings: Egg import, allocation and direct IP:port access, model download/recovery, persistent volume, account isolation, encrypted backup/restore, update rollback, public proxy/TLS, Tailscale-only access, resource usage, browser testing and safe teardown. It is a runbook only. The project owner has imported the Egg through the Panel mobile interface and a matching Discord staging image has been published. A disposable host, live Panel/Wings startup and acceptance checks remain outstanding.
 
 
 ## Python dependency reproducibility — hash locks added
