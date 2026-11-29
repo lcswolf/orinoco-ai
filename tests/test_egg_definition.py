@@ -51,6 +51,7 @@ def test_orinoco_egg_is_valid_pterodactyl_v1_definition() -> None:
         "ORINOCO_CHAT_REQUESTS_PER_MINUTE",
         "ORINOCO_MAX_PENDING_GENERATIONS",
         "ORINOCO_MAX_MEMORIES_PER_USER",
+        "ORINOCO_COOKIE_SECURE",
     }
 
 
@@ -312,3 +313,13 @@ def test_ai_threads_default_to_auto_and_are_admin_only() -> None:
     assert variable["user_viewable"] is False
     assert variable["user_editable"] is False
     assert variable["rules"] == "required|integer|min:0|max:64"
+
+
+def test_session_cookie_security_is_enabled_by_default_and_admin_only() -> None:
+    egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
+    variable = next(v for v in egg["variables"] if v["env_variable"] == "ORINOCO_COOKIE_SECURE")
+
+    assert variable["default_value"] == "true"
+    assert variable["user_viewable"] is True
+    assert variable["user_editable"] is False
+    assert variable["rules"] == "required|string|in:true,false"
