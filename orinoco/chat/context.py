@@ -72,11 +72,11 @@ def detect_message_language(message: str) -> str:
         return "cy"
     marker_count = len(words.intersection(_WELSH_MARKERS))
     if (
-        words == {"shwmae"}
+        words in ({"shwmae"}, {"helo"}, {"diolch"}, {"hwyl"}, {"croeso"})
         or {"bore", "da"} <= words
         or {"nos", "da"} <= words
         or {"diolch", "yn", "fawr"} <= words
-        or marker_count >= 3
+        or marker_count >= 2
     ):
         return "cy"
     # A single Welsh word mentioned inside an English sentence is not enough
