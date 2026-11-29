@@ -110,6 +110,9 @@ Run this section only after the relevant pull requests have been reviewed, merge
 - [ ] Run read-only diagnostics and inspect each pass/warning/fail result.
 - [ ] Generate a support ZIP and inspect its contents for secrets, session data, prompts, replies, memories, documents and raw user content.
 - [ ] Confirm a non-admin account cannot run diagnostics or download the support bundle.
+- [ ] As an administrator, verify recent model-call prompt/reply token counts, generation tokens/second and timing values appear after successful replies.
+- [ ] Confirm the performance panel is admin-only, retains no more than 20 recent samples, and stores no prompts, replies, user IDs or memory contents.
+- [ ] Confirm model-call timing is distinguished from end-to-end user wait time: queue waiting and context preparation are not included, and the in-memory history resets on process restart.
 - [ ] Verify the test database and persistent files survive a controlled disposable-server restart.
 - [ ] Complete a backup verification and documented restore drill before treating the build as upgrade-ready.
 
