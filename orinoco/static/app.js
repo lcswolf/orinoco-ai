@@ -1827,6 +1827,35 @@ if (diagnosticsRunButton) {
       const overall = String(report.status || "unknown").toUpperCase();
       summary.textContent = "Overall status: " + overall + " · Orinoco " + String(report.version || "unknown");
       summary.className = "settings-feedback diagnostics-status " + String(report.status || "unknown");
+      const performance = report.performance || {};
+      const performanceSummary = document.getElementById("performance-summary");
+      const performanceHistory = document.getElementById("performance-history");
+      performanceHistory.replaceChildren();
+      if (!performance.sample_count) {
+        performanceSummary.textContent = "No measured replies yet. Send Orinoco a message, then run diagnostics again.";
+      } else {
+        const speed = performance.average_tokens_per_second;
+        const reply = performance.average_reply_ms;
+        performanceSummary.textContent =
+          "Last " + performance.sample_count + " replies · Average generation " +
+          (typeof speed === "number" ? speed.toFixed(1) + " tokens/sec" : "not reported") +
+          " · Average model call " +
+          (typeof reply === "number" ? (reply / 1000).toFixed(2) + " sec" : "not reported");
+        for (const sample of (performance.recent || []).slice().reverse()) {
+          const row = document.createElement("article");
+          row.className = "performance-row";
+          const time = document.createElement("span");
+          time.textContent = sample.timestamp ? new Date(sample.timestamp).toLocaleTimeString() : "Recent";
+          const detail = document.createElement("span");
+          const promptTokens = Number.isInteger(sample.prompt_tokens) ? sample.prompt_tokens + " prompt" : "prompt n/a";
+          const replyTokens = Number.isInteger(sample.reply_tokens) ? sample.reply_tokens + " reply" : "reply n/a";
+          const rate = typeof sample.tokens_per_second === "number" ? sample.tokens_per_second.toFixed(1) + " tok/sec" : "speed unavailable";
+          const duration = typeof sample.wall_time_ms === "number" ? (sample.wall_time_ms / 1000).toFixed(2) + " sec" : "time unavailable";
+          detail.textContent = promptTokens + " → " + replyTokens + " tokens · " + rate + " · " + duration;
+          row.append(time, detail);
+          performanceHistory.append(row);
+        }
+      }
       for (const check of report.checks || []) {
         const item = document.createElement("article");
         item.className = "diagnostic-result";
