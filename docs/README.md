@@ -7,6 +7,7 @@ This page is the documentation starting point. If you are new to Orinoco, begin 
 | I want to… | Read |
 | --- | --- |
 | Understand what works today and what is still planned | [Project Status](PROJECT_STATUS.md) |
+| See the latest merged-source audit and outstanding release gates | [Post-merge audit](POST_MERGE_AUDIT.md) |
 | Install or use Orinoco (preview/staging only) | [User and Setup Guide](USER_GUIDE.md) |
 | Install with standalone Docker Compose | [Docker Compose installation](DOCKER_COMPOSE.md) |
 | Import and configure the Pterodactyl Egg | [Pterodactyl Egg](PTERODACTYL_EGG.md) |
@@ -20,7 +21,7 @@ This page is the documentation starting point. If you are new to Orinoco, begin 
 | Configure and test the optional Discord text worker | [Discord Integration](DISCORD_INTEGRATION.md) and [Discord Staging Runbook](DISCORD_STAGING.md) |
 | Develop and test locally | [Development](DEVELOPMENT.md) |
 | Update an image or recover/roll back | [Updating and Rollback](UPDATING.md) |
-| Review release blockers | [Pre-release Audit](PRE_RELEASE_AUDIT.md) |
+| Review detailed security and deployment release gates | [Pre-release Audit](PRE_RELEASE_AUDIT.md) |
 
 For security reporting and handling sensitive information, see the repository's [Security Policy](../SECURITY.md). For contribution workflow and required documentation updates, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 

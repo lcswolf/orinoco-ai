@@ -18,7 +18,7 @@ Orinoco should be a private, multi-user assistant that can run on modest VPS har
 - **Web research adapter:** optional search and URL retrieval. External webpages are untrusted input.
 - **Discord text adapter:** implemented as an optional supervised worker. It reuses the shared chat-turn service, links Discord identities to Orinoco accounts using one-time codes, and enforces per-channel mention-only/natural participation policy. It has not yet passed live gateway acceptance. See [Discord Integration](DISCORD_INTEGRATION.md) and [Discord Staging Runbook](DISCORD_STAGING.md).
 - **Voice components:** not implemented. Future speech recognition and speech output must be opt-in; listening must start only after an explicit user action, never continuously.
-- **Operations layer:** process supervision, health checks, logs, backups, restore and controlled updates.
+- **Operations layer:** process supervision, liveness/readiness checks, redacted diagnostics and support bundles, administrator-only model-performance history, backups, restore and controlled updates. A provider-neutral health aggregation helper exists, but active component monitoring and an independent watchdog are not implemented.
 
 ## Custom interface direction
 
@@ -90,7 +90,7 @@ The administrator interface and advanced settings must remain separate from the 
 
 The assistant identity is model-independent and is implemented through the persistent administrator-managed profile described above. It remains separate from per-user preferences and application-owned privacy, safety and permission guardrails. The profile activates on application startup after an administrator saves changes.
 
-Hardware-aware startup configuration is also a core requirement: detect the resources actually available to the container (including CPU and memory limits), then select safe inference thread and request-concurrency defaults. Preserve administrator-selected models and module preferences; warn rather than silently replace a model that no longer fits. Performance history and benchmarking are planned to support comparisons between VPS sizes. These behaviours are design requirements, not claims of current implementation.
+Hardware-aware startup configuration is also a core requirement: detect the resources actually available to the container (including CPU and memory limits), then select safe inference thread and request-concurrency defaults. Preserve administrator-selected models and module preferences; warn rather than silently replace a model that no longer fits. Administrator diagnostics now include a bounded, process-local history of the last 20 Ollama model calls, including prompt/reply token counts, model-call timings and generation tokens per second. This is an operational indicator, not an end-to-end latency measurement or benchmark: queue waiting and context preparation are excluded, there is no first-token measurement, and history resets on process restart. A repeatable benchmark suite and automatic model/context fit recommendations remain future work.
 ## Remaining operational decisions
 
 - Remote object-storage lifecycle/retention policy and restore-from-remote convenience.

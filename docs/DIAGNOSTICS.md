@@ -12,7 +12,7 @@ No diagnostic data is sent automatically. There is no external telemetry service
 
 1. The Pterodactyl Console displays concise startup, warning and error messages.
 2. The Orinoco administrator opens **Administration → Diagnostics**.
-3. The page shows database, model-service, storage and disk-space checks with pass/warning/fail explanations.
+3. The page shows database, model-service, storage and disk-space checks with pass/warning/fail explanations, plus an administrator-only recent model-performance panel. That panel reports prompt/reply token counts, generation tokens per second and model-call timing for at most 20 process-local samples; it does not measure end-to-end wait time and resets on process restart.
 4. **Run checks** performs bounded, read-only checks and reports pass/warning/fail with a short explanation.
 5. **Download support bundle** sends a CSRF-protected POST request and creates a bounded ZIP in memory containing diagnostics, a manifest and allowlisted event metadata. The administrator downloads it and can review it before sharing.
 6. The page explains what the bundle contains and reminds the administrator to review it before sharing.

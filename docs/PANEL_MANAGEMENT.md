@@ -17,12 +17,15 @@ Pterodactyl is the control plane for the Orinoco server. The Orinoco web interfa
 | First administrator setup | Orinoco first-run web setup, initiated/configured through Panel | **Implemented in `main`: token-gated, rate-limited and database-enforced one-time creation; live Panel/browser verification pending** |
 | Administrator account recovery | Secure Panel-triggered recovery workflow or authenticated admin UI | **Implemented in `main`: one-time, expiring Panel-token recovery API and browser dialog; live Panel/browser verification pending** |
 | Create/suspend ordinary accounts and edit assistant persona | Orinoco admin web interface | Implemented in application; UI/live verification outstanding |
+| View Admin Dashboard, module configuration summary and diagnostics/performance panel | Orinoco administrator web interface | Implemented in main; live browser/Panel acceptance outstanding |
 | Generate backup encryption key | Orinoco administrator Settings (browser-only generator) | **Implemented in `main`: browser-only generator supports direct IP-and-port access with manual copy fallback; manual browser verification pending** |
 | Create and verify backups | Built-in scheduler (automatic) or Pterodactyl Startup Command (manual) | Daily encrypted scheduler is implemented; manual prepare/verify/upload uses one-shot CLI commands from the Panel. There is no manual-backup button in the Orinoco web UI. |
 | Restore backup | Panel-triggered maintenance mode / one-shot command while app is stopped | CLI exists; runbook uses Panel Startup Command; live recovery drill outstanding |
 | Apply application update and migration | Panel image selection plus Panel-triggered migration command | Runbook exists; automated image switching and live rollback drill outstanding |
 | Configure host firewall, DNS, Caddy/Nginx and Tailscale | Initial infrastructure provisioning / host administration | Host-level SSH steps currently documented; not Orinoco Egg controls |
 | Update Pterodactyl Panel, Wings and host OS | Infrastructure administrator / hosting workflow | Outside Orinoco's application Egg |
+
+The Admin Dashboard includes shortcuts for user management, identity/persona, diagnostics and the shared document library. Its module summary is configuration status only, not live worker health. Diagnostics includes bounded, process-local model-performance samples (up to 20); these reset on restart and exclude queue waiting/context preparation. See [Diagnostics](DIAGNOSTICS.md) and [Post-merge audit](POST_MERGE_AUDIT.md).
 
 ## Rules for Panel-first operation
 

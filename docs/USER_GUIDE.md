@@ -1,6 +1,6 @@
 # Orinoco AI User and Setup Guide
 
-**Status: preview guide.** Orinoco's application and container are under active development. The Discord text integration is implemented and a staging-only image has been published, but anonymous GHCR pull access, live Pterodactyl startup and real Discord gateway behaviour remain unverified. Use this guide for controlled staging only; it is not a production-ready deployment guide. Check [Project Status](PROJECT_STATUS.md) and [Discord Staging Runbook](DISCORD_STAGING.md) before each test.
+**Status: preview guide.** Orinoco's application and container are under active development. The Discord text integration is implemented, but live Pterodactyl startup and real Discord gateway behaviour remain unverified. The previously published staging image predates the latest merged main changes and must not be used for the current test. Use this guide for controlled staging only; it is not a production-ready deployment guide. Check [Project Status](PROJECT_STATUS.md), the [Post-merge audit](POST_MERGE_AUDIT.md) and [Discord Staging Runbook](DISCORD_STAGING.md) before each test.
 
 This guide is intended to cover the complete user journey. The operating goal is Panel-first management: after the VPS, Pterodactyl Panel and Wings are ready, routine Orinoco setup and operation should not require SSH or Docker commands. See [Panel-first Management](PANEL_MANAGEMENT.md) for the requirements and current gaps.
 
@@ -154,6 +154,19 @@ The optional Discord text worker is implemented, but live acceptance is still pe
 - Processing acknowledgements while Orinoco works are not implemented yet; see [issue #56](https://github.com/lcswolf/orinoco-ai/issues/56). Voice is not implemented.
 
 Follow [Discord Integration](DISCORD_INTEGRATION.md) for the full behaviour and [Discord Staging Runbook](DISCORD_STAGING.md) for the controlled test procedure.
+
+### Administrator dashboard and diagnostics
+
+Administrators have an **Admin Dashboard** entry that provides shortcuts to account management, identity/persona settings, diagnostics and the shared document library. The dashboard also shows a summary of optional module configuration. This summary reports the configured state only; it is not proof that a background worker or external service is healthy. Server-level module switches remain controlled by Pterodactyl Egg variables and may require a separate server restart.
+
+The administrator-only Diagnostics view includes read-only checks and a privacy-filtered support bundle. It also displays recent local model-performance measurements after successful replies:
+
+- prompt and reply token counts;
+- prompt evaluation, generation and total model-call timings;
+- generation tokens per second;
+- recent samples and averages, bounded to the latest 20 model calls.
+
+These measurements are process-local and reset when Orinoco restarts. They exclude queue waiting and context preparation, so they are not end-to-end response times. No prompts, replies, user IDs or conversation IDs are stored in the performance history. The performance panel is an operational aid, not a benchmark or worker watchdog. See [Diagnostics](DIAGNOSTICS.md) and [Post-merge audit](POST_MERGE_AUDIT.md).
 
 ## 7. Backups and recovery
 
