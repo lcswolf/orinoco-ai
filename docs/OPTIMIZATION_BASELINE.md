@@ -10,6 +10,7 @@
 - SQLite connections are transaction-scoped, use foreign keys and a 10-second busy timeout. The schema creates indexes for common owner/conversation/time access patterns and uses FTS5 for document retrieval.
 - Web research and Pterodactyl calls use bounded asynchronous HTTP clients. The webpage fetcher applies DNS pinning, redirect checks, response size limits and timeouts.
 - Document extraction libraries are imported inside the format-specific extraction functions, avoiding their import cost until that format is used. They are nevertheless installed in the main runtime image.
+- The S3 SDK is imported only when remote backup upload is requested; local encrypted backups do not need to import it. However, the main image currently installs it and the backup scheduler runs from the main environment.
 - Discord is optional. Its worker is started only when enabled and has a separate hash-locked virtual environment using system site packages.
 - Backup encryption and decryption process data in bounded chunks rather than loading the entire encrypted backup into memory.
 
