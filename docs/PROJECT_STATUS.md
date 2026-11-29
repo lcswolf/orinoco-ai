@@ -1,5 +1,7 @@
 # Project Status
 
+> **Current verified snapshot (29 November 2026):** main is at `eb80873820a90a0e71386dde9597a6d498425e4f`. PRs #71–#77 are merged. The main-branch Python tests and dependency/lock workflow passed; the main container build/startup workflow was still running when the post-merge audit began. The older image reference later in this page is historical and must not be used to test this main revision. See [Post-merge audit](POST_MERGE_AUDIT.md) for exact workflow runs, feature boundaries and release gates.
+
 **Overall status: active development / staging preview.** The core assistant and Discord text integration are implemented in the repository. The Discord staging image has been published, but anonymous GHCR pull verification, disposable live deployment and real Discord gateway acceptance remain outstanding. Orinoco is not production-ready.
 
 This page separates confirmed project decisions from implementation work. A planned feature is not considered implemented until code, tests and documentation exist.
@@ -50,7 +52,7 @@ This page separates confirmed project decisions from implementation work. A plan
 
 Latest merged main for the Discord staging build: PR #54 merged the Discord text integration and PR #55 added the manual staging-image publisher. The current tested source commit is 75eadab54fa58aba3d48ad1a1445b748539b2ad2. The staging image is ghcr.io/lcswolf/orinoco-ai:staging-discord-75eadab54fa58aba3d48ad1a1445b748539b2ad2, OCI digest sha256:ec51b76a3606321568f9389f389a460d975d77b315681d44fed77cb49c512dc8; [workflow run 46253334044](https://github.com/lcswolf/orinoco-ai/actions/runs/46253334044) completed successfully. PR #54 verification recorded 351 Python tests passing, CodeQL passing and container build/smoke passing with Discord disabled. Image publication does not deploy the application or prove anonymous GHCR pulls, live Panel startup or Discord gateway behaviour. The local Welsh/English model-quality benchmark remains unrun; voice is not implemented.
 
-- GPU detection, memory-based model-fit recommendations and performance history remain future resource-awareness work. The current implementation detects CPU and memory limits and adapts inference thread selection; it does not automatically select a model or context length based on RAM.
+- GPU detection and automatic memory-based model-fit recommendations remain future resource-awareness work. The current implementation detects CPU and memory limits and adapts inference thread selection; it does not automatically select a model or context length based on RAM. Administrator performance history is now implemented: up to 20 process-local model-call measurements are exposed in diagnostics; see [Post-merge audit](POST_MERGE_AUDIT.md).
 - The Orinoco-managed automatic backup scheduler is intended to be optional and disabled by default; Pterodactyl's own backup system remains a valid primary backup mechanism.
 
 ## Confirmed direction
