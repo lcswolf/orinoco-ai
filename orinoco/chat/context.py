@@ -62,7 +62,6 @@ def select_retrievable_memories(saved_facts: list[dict[str, Any]], limit: int = 
             normalized = content.casefold().replace("’", "'").replace("'", "").replace(",", "").replace(".", "").strip(" !?-")
             if normalized in _LOW_VALUE_MEMORY_PHRASES:
                 continue
-                continue
         selected.append(content)
         if len(selected) >= bounded_limit:
             break
