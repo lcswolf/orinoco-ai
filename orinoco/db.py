@@ -26,7 +26,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 11
+CURRENT_SCHEMA_VERSION = 12
 
 
 class MemoryLimitExceeded(ValueError):
@@ -373,6 +373,17 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_discord_conversations_user "
             "ON discord_conversations(discord_user_id, updated_at DESC)"
+        )
+        # v12 adds encrypted, account-scoped Pterodactyl Client API credentials.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS hosting_client_credentials (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                panel_origin TEXT NOT NULL,
+                encrypted_token TEXT NOT NULL,
+                linked_at TEXT NOT NULL
+            )
+            """
         )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
@@ -1756,3 +1767,77 @@ def set_discord_conversation_id(
             (discord_user_id, guild_id, channel_id, conversation_id, now),
         )
     return True
+
+
+class HostingCredentialError(ValueError):
+    """Raised when a customer hosting credential cannot be stored or retrieved."""
+
+
+def save_hosting_client_credential(
+    user_id: int,
+    panel_origin: str,
+    encrypted_token: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> None:
+    """Store an already-encrypted Client API token for one active Orinoco account."""
+    if not panel_origin or len(panel_origin) > 512 or not encrypted_token or len(encrypted_token) > 4096:
+        raise HostingCredentialError("Invalid hosting credential data.")
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        account = connection.execute(
+            "SELECT active FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+        if account is None or not bool(account["active"]):
+            raise HostingCredentialError("The Orinoco account is unavailable.")
+        connection.execute(
+            """
+            INSERT INTO hosting_client_credentials
+                (user_id, panel_origin, encrypted_token, linked_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                panel_origin = excluded.panel_origin,
+                encrypted_token = excluded.encrypted_token,
+                linked_at = excluded.linked_at
+            """,
+            (user_id, panel_origin, encrypted_token, now),
+        )
+
+
+def get_hosting_client_credential(
+    user_id: int,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, str] | None:
+    """Return only the calling account's encrypted credential record."""
+    with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT h.panel_origin, h.encrypted_token, h.linked_at
+            FROM hosting_client_credentials h
+            JOIN users u ON u.id = h.user_id
+            WHERE h.user_id = ? AND u.active = 1
+            """,
+            (user_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    return {
+        "panel_origin": str(row["panel_origin"]),
+        "encrypted_token": str(row["encrypted_token"]),
+        "linked_at": str(row["linked_at"]),
+    }
+
+
+def delete_hosting_client_credential(
+    user_id: int,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Revoke Orinoco's use of one customer's stored Panel credential."""
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            "DELETE FROM hosting_client_credentials WHERE user_id = ?",
+            (user_id,),
+        )
+    return cursor.rowcount == 1

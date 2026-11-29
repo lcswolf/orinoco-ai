@@ -970,6 +970,67 @@ async function loadAdminPersona() {
   }
 }
 
+async function loadHostingStatus() {
+  const status = document.getElementById("hosting-support-status");
+  const form = document.getElementById("hosting-connect-form");
+  const disconnect = document.getElementById("hosting-disconnect");
+  const feedback = document.getElementById("hosting-support-feedback");
+  try {
+    const response = await fetch("/api/hosting/status", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load Hosting Support status.");
+    if (!result.enabled) {
+      status.textContent = "Hosting Support is not enabled by the hosting operator.";
+      form.hidden = true;
+      disconnect.hidden = true;
+      document.getElementById("hosting-server-list").replaceChildren();
+      return;
+    }
+    status.textContent = result.connected
+      ? "Your Pterodactyl account is connected."
+      : "Connect your Pterodactyl Client API key to get started.";
+    form.hidden = result.connected;
+    disconnect.hidden = !result.connected;
+    if (result.connected) await loadHostingServers();
+    else document.getElementById("hosting-server-list").replaceChildren();
+    feedback.hidden = true;
+  } catch (error) {
+    status.textContent = error.message || "Could not load Hosting Support status.";
+    form.hidden = true;
+    disconnect.hidden = true;
+  }
+}
+
+async function loadHostingServers() {
+  const list = document.getElementById("hosting-server-list");
+  list.replaceChildren();
+  try {
+    const response = await fetch("/api/hosting/servers", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load your Pterodactyl servers.");
+    if (!result.servers.length) {
+      const empty = document.createElement("p");
+      empty.className = "settings-description";
+      empty.textContent = "No servers were returned for this Pterodactyl account.";
+      list.appendChild(empty);
+      return;
+    }
+    for (const server of result.servers) {
+      const item = document.createElement("div");
+      item.className = "discord-channel-policy";
+      const label = document.createElement("span");
+      label.textContent = server.name + " · " + server.identifier;
+      item.appendChild(label);
+      list.appendChild(item);
+    }
+  } catch (error) {
+    const message = document.createElement("p");
+    message.className = "settings-feedback error";
+    message.textContent = error.message || "Could not load your Pterodactyl servers.";
+    list.appendChild(message);
+  }
+}
+
 async function loadDiscordStatus() {
   const status = document.getElementById("discord-link-status");
   const generate = document.getElementById("discord-link-generate");
@@ -1058,6 +1119,7 @@ settingsButton.addEventListener("click", async () => {
   settingsDialog.showModal();
   await loadPreferences();
   await loadDiscordStatus();
+  await loadHostingStatus();
   if (currentUser.role === "admin") { await loadAdminPersona(); await loadAdminIdentity(); await loadDiscordChannelPolicies(); }
   await loadMemories();
   await loadDocuments();
@@ -1073,6 +1135,55 @@ document.getElementById("settings-dialog").addEventListener("close", () => {
   document.getElementById("discord-link-feedback").hidden = true;
 });
 
+
+document.getElementById("hosting-connect-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = document.getElementById("hosting-connect-submit");
+  const keyInput = document.getElementById("hosting-client-api-key");
+  const feedback = document.getElementById("hosting-support-feedback");
+  button.disabled = true;
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/hosting/connect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
+      body: JSON.stringify({ client_api_key: keyInput.value }),
+    });
+    keyInput.value = "";
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not connect your Pterodactyl account.");
+    showFeedback(feedback, "Pterodactyl account connected securely.");
+    await loadHostingStatus();
+  } catch (error) {
+    keyInput.value = "";
+    showFeedback(feedback, error.message || "Could not connect your Pterodactyl account.", true);
+  } finally {
+    button.disabled = false;
+    keyInput.value = "";
+  }
+});
+
+document.getElementById("hosting-disconnect").addEventListener("click", async () => {
+  const button = document.getElementById("hosting-disconnect");
+  const feedback = document.getElementById("hosting-support-feedback");
+  button.disabled = true;
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/hosting/connect", {
+      method: "DELETE",
+      headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not disconnect Pterodactyl.");
+    showFeedback(feedback, result.disconnected ? "Pterodactyl account disconnected." : "No Pterodactyl account was connected.");
+    await loadHostingStatus();
+  } catch (error) {
+    showFeedback(feedback, error.message || "Could not disconnect Pterodactyl.", true);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 document.getElementById("discord-link-generate").addEventListener("click", async () => {
   const button = document.getElementById("discord-link-generate");

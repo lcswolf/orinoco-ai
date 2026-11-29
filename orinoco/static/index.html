@@ -258,6 +258,21 @@
         </div>
         <p class="settings-feedback" id="discord-link-feedback" role="status" hidden></p>
       </section>
+      <section class="settings-section" aria-labelledby="hosting-support-heading">
+        <h3 id="hosting-support-heading">Hosting support</h3>
+        <p class="settings-description">Connect your own Pterodactyl account so Orinoco can show the servers your Client API key is allowed to access. Enter the key only here over HTTPS — never send it in Discord or chat.</p>
+        <p class="settings-feedback" id="hosting-support-status" role="status">Checking hosting support…</p>
+        <form class="settings-form" id="hosting-connect-form" hidden>
+          <label for="hosting-client-api-key">Pterodactyl Client API key</label>
+          <input id="hosting-client-api-key" type="password" autocomplete="off" spellcheck="false" minlength="20" maxlength="512" required>
+          <button class="login-submit" id="hosting-connect-submit" type="submit">Connect Pterodactyl account</button>
+        </form>
+        <div class="settings-actions">
+          <button class="dialog-cancel" id="hosting-disconnect" type="button" hidden>Disconnect Pterodactyl</button>
+        </div>
+        <div id="hosting-server-list" aria-live="polite"></div>
+        <p class="settings-feedback" id="hosting-support-feedback" role="status" hidden></p>
+      </section>
       <section class="settings-section" aria-labelledby="password-heading">
         <h3 id="password-heading">Change password</h3>
         <form class="settings-form" id="password-form">

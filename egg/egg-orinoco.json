@@ -100,6 +100,33 @@
       "rules": "nullable|string|max:256"
     },
     {
+      "name": "Enable Hosting Support",
+      "description": "Enable the optional customer-scoped Pterodactyl support integration. Disabled by default; requires the Panel URL and a persistent encryption key.",
+      "env_variable": "ENABLE_HOSTING_SUPPORT",
+      "default_value": "false",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "required|string|in:true,false"
+    },
+    {
+      "name": "Pterodactyl Panel URL",
+      "description": "Administrator-configured HTTPS origin of the Pterodactyl Panel used for customer Client API connections. Do not accept customer-supplied Panel URLs.",
+      "env_variable": "ORINOCO_PTERODACTYL_URL",
+      "default_value": "",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "nullable|string|max:512"
+    },
+    {
+      "name": "Hosting Credential Encryption Key",
+      "description": "Persistent Fernet key used to encrypt customer Client API credentials at rest. Generate once, keep a protected off-server copy, and never change or lose it without requiring customers to reconnect.",
+      "env_variable": "ORINOCO_HOSTING_ENCRYPTION_KEY",
+      "default_value": "",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "nullable|string|max:128"
+    },
+    {
       "name": "Enable Voice",
       "description": "Voice features are planned and are not active yet. Listening will require explicit activation.",
       "env_variable": "ENABLE_VOICE",

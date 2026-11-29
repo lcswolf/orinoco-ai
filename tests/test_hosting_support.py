@@ -1,0 +1,151 @@
+"""Tests for the optional customer-scoped Pterodactyl Client API integration."""
+
+import sqlite3
+
+import pytest
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+
+from orinoco.db import (
+    CURRENT_SCHEMA_VERSION,
+    create_user,
+    get_hosting_client_credential,
+    initialise_database,
+)
+from orinoco.main import app
+
+
+def csrf(client):
+    return client.get("/api/auth/csrf").json()["csrf_token"]
+
+
+def sign_in(client, username, password):
+    response = client.post(
+        "/api/auth/login",
+        headers={"X-CSRF-Token": csrf(client)},
+        json={"username": username, "password": password},
+    )
+    assert response.status_code == 200
+
+
+@pytest.fixture
+def hosting_environment(tmp_path, monkeypatch):
+    database = tmp_path / "hosting.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+    monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example.test")
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    initialise_database(database)
+    return database
+
+
+def test_hosting_credential_is_encrypted_and_account_scoped(hosting_environment):
+    from orinoco.hosting.credentials import decrypt_client_token, encrypt_client_token
+    from orinoco.db import save_hosting_client_credential
+
+    database = hosting_environment
+    first = create_user("hostingfirst", "a-long-test-password-123", database_path=database)
+    second = create_user("hostingsecond", "another-long-password-456", database_path=database)
+    encrypted = encrypt_client_token("ptlc_customer_secret_key_value")
+    save_hosting_client_credential(
+        first.id, "https://panel.example.test", encrypted, database_path=database
+    )
+
+    first_record = get_hosting_client_credential(first.id, database_path=database)
+    second_record = get_hosting_client_credential(second.id, database_path=database)
+    assert first_record is not None
+    assert first_record["encrypted_token"] != "ptlc_customer_secret_key_value"
+    assert decrypt_client_token(first_record["encrypted_token"]) == "ptlc_customer_secret_key_value"
+    assert second_record is None
+
+    with sqlite3.connect(database) as connection:
+        stored = connection.execute(
+            "SELECT encrypted_token FROM hosting_client_credentials WHERE user_id = ?",
+            (first.id,),
+        ).fetchone()[0]
+    assert "ptlc_customer_secret_key_value" not in stored
+
+
+def test_customer_can_connect_and_list_only_provider_returned_servers(
+    hosting_environment, monkeypatch
+):
+    import orinoco.hosting.routes as routes
+
+    async def validate(_origin, token):
+        assert token == "ptlc_customer_secret_key_value"
+
+    async def list_servers(_origin, token):
+        assert token == "ptlc_customer_secret_key_value"
+        return [{"identifier": "abc123", "name": "My Minecraft Server", "node": "node-a", "limits": {"memory": 4096}}]
+
+    monkeypatch.setattr(routes, "validate_client_key", validate)
+    monkeypatch.setattr(routes, "list_accessible_servers", list_servers)
+    create_user("hostingcustomer", "a-long-test-password-123", database_path=hosting_environment)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "hostingcustomer", "a-long-test-password-123")
+        connected = client.post(
+            "/api/hosting/connect",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"client_api_key": "ptlc_customer_secret_key_value"},
+        )
+        assert connected.status_code == 200
+        assert connected.json() == {"connected": True}
+        assert "ptlc_customer_secret_key_value" not in connected.text
+
+        servers = client.get("/api/hosting/servers")
+        assert servers.status_code == 200
+        assert servers.json()["servers"][0]["identifier"] == "abc123"
+        assert servers.json()["servers"][0]["name"] == "My Minecraft Server"
+
+        disconnected = client.delete(
+            "/api/hosting/connect",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        assert disconnected.status_code == 200
+        assert disconnected.json() == {"disconnected": True}
+        assert client.get("/api/hosting/servers").status_code == 409
+
+
+def test_hosting_connection_requires_csrf_and_is_disabled_by_default(
+    hosting_environment, monkeypatch
+):
+    create_user("hostingcsrf", "a-long-test-password-123", database_path=hosting_environment)
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "hostingcsrf", "a-long-test-password-123")
+        missing_csrf = client.post(
+            "/api/hosting/connect",
+            json={"client_api_key": "ptlc_customer_secret_key_value"},
+        )
+        assert missing_csrf.status_code == 403
+
+        monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "false")
+        disabled = client.post(
+            "/api/hosting/connect",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"client_api_key": "ptlc_customer_secret_key_value"},
+        )
+        assert disabled.status_code == 503
+
+
+def test_hosting_database_migration_adds_customer_credential_table(tmp_path):
+    database = tmp_path / "hosting-migration.sqlite3"
+    initialise_database(database)
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+    assert version == CURRENT_SCHEMA_VERSION == 12
+    assert "hosting_client_credentials" in tables
+
+
+def test_panel_url_must_be_operator_configured_https(monkeypatch):
+    from orinoco.hosting.pterodactyl import configured_panel_origin
+
+    monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "http://panel.example.test")
+    with pytest.raises(RuntimeError, match="HTTPS"):
+        configured_panel_origin()
