@@ -172,6 +172,15 @@
       "rules": "required|string|max:512"
     },
     {
+      "name": "Secure Session Cookies",
+      "description": "Mark session cookies Secure for HTTPS deployments. Keep true for normal use. Set false only on an isolated staging server accessed directly over plain HTTP; never disable this on a public production deployment.",
+      "env_variable": "ORINOCO_COOKIE_SECURE",
+      "default_value": "true",
+      "user_viewable": true,
+      "user_editable": false,
+      "rules": "required|string|in:true,false"
+    },
+    {
       "name": "First Administrator Setup Token",
       "description": "Optional one-time token used to create the first administrator from the Orinoco setup page. Generate a random value of at least 32 characters, set it here and restart Orinoco. The token expires 30 minutes after each application start; complete setup within that window, then clear this variable and restart. Treat the token as a secret; container processes can read it. The database independently prevents a second bootstrap.",
       "env_variable": "ORINOCO_BOOTSTRAP_TOKEN",
