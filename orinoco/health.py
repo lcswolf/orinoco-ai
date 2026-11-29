@@ -1,0 +1,91 @@
+"""Provider-neutral health observation and aggregation primitives.
+
+This module deliberately performs no I/O. Individual monitors report bounded,
+timestamped observations; the aggregator applies freshness rules and produces
+one safe overall state for the admin health view.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from typing import Any, Literal
+
+HealthState = Literal["healthy", "degraded", "unhealthy", "unknown"]
+_SOURCE_STATES: dict[str, HealthState] = {
+    "pass": "healthy",
+    "healthy": "healthy",
+    "warning": "degraded",
+    "degraded": "degraded",
+    "fail": "unhealthy",
+    "unhealthy": "unhealthy",
+}
+
+
+def _parse_timestamp(value: object) -> datetime | None:
+    """Parse an ISO-8601 timestamp only when it includes an explicit timezone."""
+    if not isinstance(value, str) or not value or len(value) > 64:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    return parsed.astimezone(timezone.utc)
+
+
+def aggregate_health(
+    observations: list[dict[str, Any]],
+    *,
+    now: datetime | None = None,
+    max_age_seconds: int = 120,
+) -> dict[str, Any]:
+    """Aggregate bounded component observations without treating stale data as healthy.
+
+    Each observation requires a component name, a known status and a timezone-aware
+    observed_at timestamp. Invalid or stale observations become unknown. No source
+    summary, exception, credential or arbitrary metadata is copied into the result.
+    """
+    if not isinstance(observations, list):
+        raise TypeError("observations must be a list")
+    if not isinstance(max_age_seconds, int) or isinstance(max_age_seconds, bool) or not 1 <= max_age_seconds <= 86400:
+        raise ValueError("max_age_seconds must be between 1 and 86400")
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("now must include a timezone")
+    current = current.astimezone(timezone.utc)
+    oldest_allowed = current - timedelta(seconds=max_age_seconds)
+
+    components: list[dict[str, str]] = []
+    for item in observations[:100]:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name")
+        if not isinstance(name, str) or not name or len(name) > 64:
+            continue
+        source_status = item.get("status")
+        timestamp = _parse_timestamp(item.get("observed_at"))
+        state = _SOURCE_STATES.get(source_status) if isinstance(source_status, str) else None
+        if state is None or timestamp is None or timestamp > current or timestamp < oldest_allowed:
+            state = "unknown"
+        components.append({
+            "name": name,
+            "status": state,
+            "observed_at": timestamp.isoformat() if timestamp is not None else "",
+        })
+
+    states = {item["status"] for item in components}
+    if not components or "unknown" in states:
+        overall: HealthState = "unknown" if not states or states == {"unknown"} else "degraded"
+    elif "unhealthy" in states:
+        overall = "unhealthy"
+    elif "degraded" in states:
+        overall = "degraded"
+    else:
+        overall = "healthy"
+
+    return {
+        "status": overall,
+        "observed_at": current.isoformat(),
+        "max_age_seconds": max_age_seconds,
+        "components": components,
+    }
