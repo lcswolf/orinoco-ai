@@ -398,3 +398,5 @@ h1 em { color: #8bd9bd; font-style: normal; }
 .admin-dashboard-card .login-submit { margin-top: auto; }
 .admin-card-kicker { font-size: .68rem; letter-spacing: .14em; font-weight: 700; color: var(--accent, #b79b62); }
 .admin-card-footnote { font-size: .85rem; }
+
+.nav-link[hidden] { display: none; }
