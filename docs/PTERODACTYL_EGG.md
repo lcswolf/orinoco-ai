@@ -1,6 +1,8 @@
 # Pterodactyl Egg (Panel 1.x / 1.13.0)
 
-For the full installation, configuration and user walkthrough, see the [User and Setup Guide](USER_GUIDE.md). The [Panel-first Management requirements](PANEL_MANAGEMENT.md) define the operational target and outstanding work.
+For the full installation, configuration and user walkthrough, see the [User and Setup Guide](USER_GUIDE.md).
+
+**Panel version note:** this repository's current test baseline is Panel 1.13.0. That is a compatibility target, not a claim that it is the latest upstream 1.x release. The [official Pterodactyl documentation](https://docs.pterodactyl.io/) currently identifies 1.x as the stable release line and 2.0 as open beta. Before production, validate the Egg against the latest stable 1.x version on a disposable node; do not assume 1.13.0 testing proves compatibility with later versions, and do not use the 2.0 beta for production. The [Panel-first Management requirements](PANEL_MANAGEMENT.md) define the operational target and outstanding work.
 
 **Status: staging preview.** The project owner has successfully imported this Egg through the Panel mobile interface. It has not yet been exercised through a live server startup, model initialisation, persistence or recovery test. Use it only for the isolated test described in [Discord Staging Runbook](DISCORD_STAGING.md) and [Pterodactyl Test Plan](PTERODACTYL_TEST_PLAN.md); do not treat it as production-ready.
 
