@@ -52,6 +52,8 @@ def select_retrievable_memories(saved_facts: list[dict[str, Any]], limit: int = 
     """
     selected: list[str] = []
     bounded_limit = max(0, min(int(limit), 12))
+    if bounded_limit == 0:
+        return []
     for item in saved_facts:
         content = " ".join(str(item.get("content", "")).split()).strip()
         if not content:
