@@ -75,7 +75,7 @@ Latest merged main for the Discord staging build: PR #54 merged the Discord text
 - Conversation editing, pagination and streaming responses.
 - Advanced semantic/vector document search and OCR for scanned PDFs.
 - Discord live gateway connection and staging acceptance; processing acknowledgements (tracked in issue #56); voice recognition/output and Discord voice transport.
-- Anonymous GHCR pull verification, live Egg import and Pterodactyl node deployment.
+- Anonymous GHCR pull verification, live Pterodactyl server startup and node deployment.
 - Host-level Caddy/Nginx configuration, firewall rules, certificate issuance/renewal and Tailscale Serve are documented but not applied or tested on the Leaseweb VPS.
 - Production security review, MFA, live trusted-proxy configuration, chat retention and multi-worker quota coordination. Panel-triggered password recovery is implemented in `main` but still needs live Panel and browser verification.
 
