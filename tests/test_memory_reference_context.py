@@ -34,3 +34,16 @@ def test_memory_selection_is_bounded_and_ignores_empty_values() -> None:
 
     assert select_retrievable_memories(saved, limit=2) == ["Fact 0", "Fact 1"]
     assert select_retrievable_memories(saved, limit=0) == []
+
+
+def test_specific_fact_after_filler_prefix_is_preserved() -> None:
+    saved = [
+        {
+            "content": "What can I do for you today? The user is building a Welsh-language assistant.",
+            "source": "automatic",
+        },
+    ]
+
+    assert select_retrievable_memories(saved) == [
+        "What can I do for you today? The user is building a Welsh-language assistant.",
+    ]
