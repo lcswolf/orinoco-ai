@@ -171,7 +171,7 @@ def _is_duplicate_memory(candidate: str, existing: list[str]) -> bool:
         overlap = len(candidate_tokens & stored_tokens)
         smaller = min(len(candidate_tokens), len(stored_tokens))
         union = len(candidate_tokens | stored_tokens)
-        if overlap == smaller or (overlap / union >= 0.75 and overlap / smaller >= 0.85):
+        if overlap / union >= 0.85 and overlap / smaller >= 0.90:
             return True
     return False
 
