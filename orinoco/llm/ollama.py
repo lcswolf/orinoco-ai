@@ -217,7 +217,7 @@ class OllamaClient:
         # numeric operational metadata; never retain prompts or generated text.
         def safe_count(key: str) -> int | None:
             value = payload.get(key)
-            return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 10_000_000_000 else None
+            return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 1_000_000_000_000_000 else None
 
         prompt_tokens = safe_count("prompt_eval_count")
         reply_tokens = safe_count("eval_count")
