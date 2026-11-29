@@ -70,6 +70,10 @@ The container explicitly starts Uvicorn with `--no-proxy-headers`. Do not enable
 
 Use one assigned allocation for the web interface. Ollama and the SQLite database must remain internal. The earlier plan to allow around 4 GiB RAM to the container is a planning value, not a validated minimum. Measure memory use after the first real model test. The 3B model is experimental on the proposed 6 GiB VPS.
 
+## Session cookies and HTTP staging
+
+The Egg exposes `ORINOCO_COOKIE_SECURE`, defaulting to `true`. Keep this enabled for HTTPS deployments. For an isolated staging server accessed directly over plain HTTP, an administrator may set it to `false` on that test server only; browsers otherwise withhold Secure session cookies over HTTP and CSRF validation can fail. Do not use the HTTP exception on a public or production deployment. Restore `true` before moving the server to HTTPS/production.
+
 ## Important security note
 
 The session-signing secret, database, uploaded documents and extracted text are private persistent data and must be included in encrypted off-server backups. Never expose the `data` directory through the web server.
