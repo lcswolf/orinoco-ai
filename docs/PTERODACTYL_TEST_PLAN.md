@@ -180,7 +180,13 @@ A live test is complete only when each applicable check has evidence and failure
 5. Confirm no temporary public image tag, firewall opening, DNS record or proxy route remains unintentionally enabled.
 
 
-## Discord text-worker acceptance (requires explicit staging approval)
+## Discord staging image and live acceptance (requires disposable host and user-side secret configuration)
+
+The manual staging-only publisher is [Publish Discord staging image](../.github/workflows/publish-discord-staging.yml). It can be run from the `main` branch after the workflow PR is merged. It publishes only `ghcr.io/lcswolf/orinoco-ai:staging-discord-<full commit SHA>` and does not move `stable`. Use the exact tag and digest shown in the workflow run; do not use `stable` for this test.
+
+Before provisioning a test host, confirm the target region and a maximum hourly/monthly spend limit. Linode credit does not remove the need to confirm any billable amount. Do not use the existing game-server VPS.
+
+## Discord text-worker acceptance (requires disposable staging host and user-side secret configuration)
 
 - [ ] Keep `ENABLE_DISCORD=false` and verify the worker exits without installing its optional venv or connecting.
 - [ ] Enable Discord only on a disposable staging Orinoco instance and configure `DISCORD_TOKEN` as a hidden secret; never include it in logs or diagnostics.
