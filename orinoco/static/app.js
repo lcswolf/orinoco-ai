@@ -702,6 +702,44 @@ function showResearchView() {
   setActiveNavigation(researchLink);
 }
 
+async function loadAdminModules() {
+  const list = document.getElementById("admin-module-list");
+  const feedback = document.getElementById("admin-module-feedback");
+  if (!list) return;
+  list.replaceChildren();
+  feedback.hidden = true;
+  try {
+    const response = await fetch("/api/admin/modules", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load module status.");
+    for (const moduleInfo of result.modules || []) {
+      const item = document.createElement("article");
+      item.className = "admin-module-item";
+      const copy = document.createElement("div");
+      const name = document.createElement("strong");
+      name.textContent = moduleInfo.name;
+      const description = document.createElement("p");
+      description.textContent = moduleInfo.description;
+      const state = document.createElement("span");
+      state.className = "admin-module-state state-" + moduleInfo.state;
+      state.textContent = ({
+        enabled: "Enabled",
+        disabled: "Disabled",
+        needs_configuration: "Needs configuration",
+        not_implemented: "Not implemented",
+      })[moduleInfo.state] || "Unknown";
+      copy.append(name, description);
+      item.append(copy, state);
+      list.append(item);
+    }
+    feedback.textContent = "Module switches are managed in the Pterodactyl Egg. Changes require a reviewed configuration update and a separate restart.";
+    feedback.hidden = false;
+  } catch (error) {
+    feedback.textContent = error.message || "Could not load module status.";
+    feedback.hidden = false;
+  }
+}
+
 function showAdminView() {
   if (!currentUser || currentUser.role !== "admin") {
     showChatView();
@@ -712,6 +750,7 @@ function showAdminView() {
   researchView.hidden = true;
   adminView.hidden = false;
   setActiveNavigation(adminLink);
+  loadAdminModules();
 }
 
 function setDocumentFeedback(id, message, isError = false) {
@@ -869,6 +908,7 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     target.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 });
+document.getElementById("admin-module-refresh").addEventListener("click", loadAdminModules);
 document.querySelector('[data-admin-action="shared-documents"]').addEventListener("click", () => {
   if (!currentUser || currentUser.role !== "admin") return;
   showDocumentsView();
