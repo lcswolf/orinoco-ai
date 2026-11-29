@@ -71,3 +71,48 @@ Stop Orinoco, revoke/delete the test bot token and remove test accounts/data. Co
 ## 7. Voice
 
 Voice is not part of this acceptance and is not implemented. It will require a separate design, explicit activation, no continuous listening, Welsh/English speech recognition and output, and dedicated privacy/resource tests.
+
+
+## 8. Acceptance checks for the current stability fixes
+
+Run this section only after the relevant pull requests have been reviewed, merged and included in a newly published immutable staging image. Do not reuse an older image tag.
+
+### Egg and session security
+
+- [ ] Import the revised Egg into the disposable test Panel; do not overwrite the existing game-server Egg or server.
+- [ ] Confirm `ORINOCO_COOKIE_SECURE` is present and defaults to `true`.
+- [ ] For an isolated staging server accessed directly over plain HTTP only, set the variable to `false` in the disposable server's Panel configuration. Never use this exception on a public or production endpoint.
+- [ ] If the variable changes, restart only the disposable Orinoco server after confirming its backup and test window.
+- [ ] Verify login, session persistence, CSRF-protected settings changes and logout/session revocation.
+
+### Welsh, English and memory
+
+- [ ] In automatic language mode, send: `Shwmae Orinoco! Dw i'n hoffi siarad Cymraeg. Alli di ateb fi yn Gymraeg?`
+- [ ] Confirm Orinoco replies naturally in Welsh without asking permission to use Welsh.
+- [ ] Send an English question that merely mentions a Welsh word; confirm the reply remains English.
+- [ ] Explicitly request a one-turn language switch in both directions and confirm it is honoured.
+- [ ] Save a durable test preference and confirm it is available in a new conversation.
+- [ ] Confirm greetings, generic assistant filler and ordinary one-off requests are not saved as durable memories or injected as user requests.
+- [ ] Confirm existing manually saved memories remain visible and editable; retrieval filtering must not delete or rewrite stored records.
+- [ ] Confirm two dummy accounts cannot retrieve one another's memories.
+
+### Administrator dashboard and module configuration
+
+- [ ] Sign in as an administrator and confirm the Admin Dashboard entry is visible.
+- [ ] Sign in as a standard user and confirm the Admin Dashboard and administrator APIs remain inaccessible.
+- [ ] Confirm the dashboard shortcuts open user management, identity, personality, diagnostics and shared documents.
+- [ ] Confirm the module summary reports configuration only, does not claim worker health, and never displays tokens or encryption keys.
+- [ ] Confirm server-level module switches remain controlled by the Pterodactyl Egg and that Voice is labelled not implemented.
+- [ ] Change no production/customer variables during this test.
+
+### Diagnostics, backup and recovery
+
+- [ ] Run read-only diagnostics and inspect each pass/warning/fail result.
+- [ ] Generate a support ZIP and inspect its contents for secrets, session data, prompts, replies, memories, documents and raw user content.
+- [ ] Confirm a non-admin account cannot run diagnostics or download the support bundle.
+- [ ] Verify the test database and persistent files survive a controlled disposable-server restart.
+- [ ] Complete a backup verification and documented restore drill before treating the build as upgrade-ready.
+
+### Evidence and teardown
+
+Record the exact source SHA, immutable image tag and digest, Egg revision, Panel/Wings versions, cookie setting used, model, CPU/RAM limits and a Pass/Fail/Not tested result for every item above. Retain only sanitised evidence. Stop and remove only the disposable Orinoco test resources after results have been reviewed. The existing game server must remain untouched.
