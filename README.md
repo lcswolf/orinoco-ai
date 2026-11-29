@@ -77,3 +77,6 @@ Suggestions, bug reports and contributions are welcome. Read [CONTRIBUTING.md](C
 ## Licence
 
 Orinoco AI is released under the MIT Licence. See [LICENSE](LICENSE).
+
+
+For the Discord staging image and live test sequence, see the [Discord staging runbook](docs/DISCORD_STAGING.md).
