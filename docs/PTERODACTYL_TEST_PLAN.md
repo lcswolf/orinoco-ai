@@ -2,7 +2,7 @@
 
 **Status: prepared; live execution requires a disposable Panel host and an image built from the exact source commit being tested.**
 
-This runbook is for the first live validation of the Orinoco PTDL_v1 Egg on Pterodactyl Panel 1.13.0. It is deliberately separate from the automated container smoke test: CI can validate the image and scripts, but it cannot prove that a real Panel, Wings daemon, allocation, server volume, proxy or host behaves correctly.
+This runbook is for live validation of the Orinoco PTDL_v1 Egg, using Panel 1.13.0 as the current project test baseline. It is not the latest upstream 1.x release; see the version note in [Pterodactyl Egg](PTERODACTYL_EGG.md) and repeat compatibility checks on the latest stable 1.x before production. It is deliberately separate from the automated container smoke test: CI can validate the image and scripts, but it cannot prove that a real Panel, Wings daemon, allocation, server volume, proxy or host behaves correctly.
 
 > **Current staging image (2026-11-29):** Source commit `75eadab54fa58aba3d48ad1a1445b748539b2ad2` was published as `ghcr.io/lcswolf/orinoco-ai:staging-discord-75eadab54fa58aba3d48ad1a1445b748539b2ad2`, digest `sha256:ec51b76a3606321568f9389f389a460d975d77b315681d44fed77cb49c512dc8`. [The manual publish workflow](https://github.com/lcswolf/orinoco-ai/actions/runs/46253334044) completed successfully. This is an image publication, not a deployment or live acceptance. If the source changes before the test, publish and record a new immutable image. The project owner has imported the Egg using the Panel mobile interface; live server startup remains untested.
 
