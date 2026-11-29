@@ -4,7 +4,7 @@
 
 Orinoco is designed for individuals, communities and hosting teams who want an assistant they can run and manage themselves. It uses Ollama for local language-model inference and a custom web interface built for Orinoco.
 
-> **Project status: active development / staging preview.** The core application and optional Discord text worker are implemented, and the merged main branch has passed its Python test workflow. The current main-branch container build and startup smoke test is still running. Live disposable Pterodactyl and Discord acceptance remain outstanding. Orinoco is not production-ready.
+> **Project status: active development / staging preview.** The core application and optional Discord text worker are implemented, and the merged main branch has passed its Python test workflow. The main-branch container build and startup smoke test has now passed. Live disposable Pterodactyl and Discord acceptance remain outstanding. Orinoco is not production-ready.
 
 ## What Orinoco provides
 
@@ -48,7 +48,7 @@ Start with the [Documentation Index](docs/README.md).
 
 ## Current build and image status
 
-The current source baseline is main commit `eb80873820a90a0e71386dde9597a6d498425e4f`. Its Python tests and dependency audits passed in the main-branch workflow. The container build and startup smoke test was still in progress when this documentation refresh began.
+The current source baseline is main commit `eb80873820a90a0e71386dde9597a6d498425e4f`. Its Python tests, dependency audits, container build and startup smoke test have all passed on main.
 
 The previously published Discord staging image was built from commit `75eadab54fa58aba3d48ad1a1445b748539b2ad2`. It predates the seven recently merged PRs and **must not be used to test the current main branch**. No image has been published from the current source commit as part of this audit. Publishing remains a separate, deliberate action; a CI container build does not publish or deploy an image.
 
