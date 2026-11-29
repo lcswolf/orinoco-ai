@@ -1761,10 +1761,11 @@ if (diagnosticsRunButton) {
           const time = document.createElement("span");
           time.textContent = sample.timestamp ? new Date(sample.timestamp).toLocaleTimeString() : "Recent";
           const detail = document.createElement("span");
-          const tokens = Number.isInteger(sample.reply_tokens) ? sample.reply_tokens + " reply tokens" : "token count unavailable";
+          const promptTokens = Number.isInteger(sample.prompt_tokens) ? sample.prompt_tokens + " prompt" : "prompt n/a";
+          const replyTokens = Number.isInteger(sample.reply_tokens) ? sample.reply_tokens + " reply" : "reply n/a";
           const rate = typeof sample.tokens_per_second === "number" ? sample.tokens_per_second.toFixed(1) + " tok/sec" : "speed unavailable";
           const duration = typeof sample.wall_time_ms === "number" ? (sample.wall_time_ms / 1000).toFixed(2) + " sec" : "time unavailable";
-          detail.textContent = tokens + " · " + rate + " · " + duration;
+          detail.textContent = promptTokens + " → " + replyTokens + " tokens · " + rate + " · " + duration;
           row.append(time, detail);
           performanceHistory.append(row);
         }
