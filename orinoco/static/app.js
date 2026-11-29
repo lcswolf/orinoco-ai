@@ -32,6 +32,8 @@ const chatHint = document.getElementById("chat-hint");
 const settingsButton = document.getElementById("settings-button");
 const settingsDialog = document.getElementById("settings-dialog");
 const adminTools = document.getElementById("admin-tools");
+const adminLink = document.getElementById("admin-link");
+const adminView = document.getElementById("admin-view");
 const adminPersonaTools = document.getElementById("admin-persona-tools");
 const adminIdentityTools = document.getElementById("admin-identity-tools");
 const memoriesLink = document.getElementById("memories-link");
@@ -194,6 +196,7 @@ function showAccount(user) {
   currentUser = user;
   if (user) {
     settingsButton.disabled = false;
+    adminLink.hidden = user.role !== "admin";
     adminTools.hidden = user.role !== "admin";
     adminPersonaTools.hidden = user.role !== "admin";
     adminIdentityTools.hidden = user.role !== "admin";
@@ -218,6 +221,7 @@ function showAccount(user) {
     syncDeleteChatButton();
   } else {
     settingsButton.disabled = true;
+    adminLink.hidden = true;
     adminTools.hidden = true;
     adminPersonaTools.hidden = true;
     adminIdentityTools.hidden = true;
@@ -669,6 +673,7 @@ function showChatView() {
   chatView.hidden = false;
   documentsView.hidden = true;
   researchView.hidden = true;
+  adminView.hidden = true;
   setActiveNavigation(chatLink);
 }
 
@@ -680,6 +685,7 @@ function showDocumentsView() {
   chatView.hidden = true;
   documentsView.hidden = false;
   researchView.hidden = true;
+  adminView.hidden = true;
   setActiveNavigation(documentsLink);
   loadDocuments();
 }
@@ -692,7 +698,20 @@ function showResearchView() {
   chatView.hidden = true;
   documentsView.hidden = true;
   researchView.hidden = false;
+  adminView.hidden = true;
   setActiveNavigation(researchLink);
+}
+
+function showAdminView() {
+  if (!currentUser || currentUser.role !== "admin") {
+    showChatView();
+    return;
+  }
+  chatView.hidden = true;
+  documentsView.hidden = true;
+  researchView.hidden = true;
+  adminView.hidden = false;
+  setActiveNavigation(adminLink);
 }
 
 function setDocumentFeedback(id, message, isError = false) {
@@ -827,6 +846,33 @@ documentsLink.addEventListener("click", event => {
 researchLink.addEventListener("click", event => {
   event.preventDefault();
   showResearchView();
+});
+adminLink.addEventListener("click", event => {
+  event.preventDefault();
+  showAdminView();
+});
+document.querySelectorAll("[data-admin-section]").forEach(button => {
+  button.addEventListener("click", async () => {
+    if (!currentUser || currentUser.role !== "admin") return;
+    const target = document.getElementById(button.dataset.adminSection);
+    if (!target) return;
+    settingsDialog.showModal();
+    await loadPreferences();
+    await loadDiscordStatus();
+    await loadHostingStatus();
+    await loadAdminPersona();
+    await loadAdminIdentity();
+    await loadDiscordChannelPolicies();
+    await loadAdminUsers();
+    await loadMemories();
+    await loadDocuments();
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+});
+document.querySelector('[data-admin-action="shared-documents"]').addEventListener("click", () => {
+  if (!currentUser || currentUser.role !== "admin") return;
+  showDocumentsView();
+  document.getElementById("shared-document-tools").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 chatLink.addEventListener("click", event => {
   event.preventDefault();
