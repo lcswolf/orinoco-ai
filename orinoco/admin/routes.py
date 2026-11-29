@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import os
 
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import Response
@@ -186,6 +187,86 @@ async def save_assistant_persona(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+
+
+def _environment_enabled(name: str, default: bool = False) -> bool:
+    """Read a strict boolean environment flag without exposing its value."""
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _module_status(
+    name: str,
+    description: str,
+    enabled: bool,
+    configured: bool = True,
+    implemented: bool = True,
+) -> dict[str, object]:
+    """Build a safe module summary; never return environment values or credentials."""
+    if not implemented:
+        state = "not_implemented"
+    elif not enabled:
+        state = "disabled"
+    elif not configured:
+        state = "needs_configuration"
+    else:
+        state = "enabled"
+    return {
+        "name": name,
+        "description": description,
+        "state": state,
+        "control_plane": "Pterodactyl Egg",
+        "requires_restart": True,
+    }
+
+
+@router.get("/modules")
+async def read_module_status(request: Request) -> dict[str, object]:
+    """Return a secret-free view of optional modules for administrators."""
+    _require_admin(request)
+    modules = [
+        _module_status(
+            "Web research",
+            "SearXNG search and safe public webpage summaries.",
+            _environment_enabled("ENABLE_WEB_SEARCH", True),
+            bool(os.environ.get("SEARXNG_URL", "").strip()),
+        ),
+        _module_status(
+            "Discord text",
+            "Optional Discord text assistant and channel participation.",
+            _environment_enabled("ENABLE_DISCORD"),
+            bool(os.environ.get("DISCORD_TOKEN", "").strip()),
+        ),
+        _module_status(
+            "Pterodactyl hosting support",
+            "Customer-linked, read-only server support integration.",
+            _environment_enabled("ENABLE_HOSTING_SUPPORT"),
+            bool(os.environ.get("ORINOCO_PTERODACTYL_URL", "").strip())
+            and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
+        ),
+        _module_status(
+            "Automatic encrypted backups",
+            "Optional local encrypted backup scheduler.",
+            _environment_enabled("ORINOCO_BACKUP_ENABLED"),
+            bool(os.environ.get("ORINOCO_BACKUP_KEY", "").strip()),
+        ),
+        _module_status(
+            "Automatic memory saving",
+            "Extract useful non-sensitive facts after chat; users can opt out in their preferences.",
+            _environment_enabled("AUTO_SAVE_MEMORIES", True),
+        ),
+        _module_status(
+            "Voice",
+            "Speech recognition and speech output are not implemented yet.",
+            False,
+            implemented=False,
+        ),
+    ]
+    return {"modules": modules, "controls": "Pterodactyl Egg variables", "restart_required": True}
 
 
 @router.get("/diagnostics")
