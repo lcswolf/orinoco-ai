@@ -26,6 +26,7 @@
         <a class="nav-link" id="memories-link" href="#memories"><span class="nav-icon" aria-hidden="true">◇</span> My memories</a>
         <a class="nav-link" id="documents-link" href="#documents"><span class="nav-icon" aria-hidden="true">▤</span> My documents</a>
         <a class="nav-link" id="research-link" href="#research"><span class="nav-icon" aria-hidden="true">⌕</span> Web research</a>
+        <a class="nav-link" id="admin-link" href="#admin" hidden><span class="nav-icon" aria-hidden="true">⚙</span> Admin dashboard</a>
       </nav>
       <div class="side-label recent-label">RECENT CHATS</div>
       <div class="conversation-list" id="conversation-list" aria-label="Recent conversations"></div>
@@ -111,6 +112,45 @@
           </form>
           <div class="document-list" id="shared-document-list" aria-live="polite"></div>
         </section>
+      </section>
+      <section id="admin-view" aria-labelledby="admin-title" hidden>
+        <div class="documents-heading">
+          <div class="welcome-eyebrow"><span class="eyebrow-line"></span> ADMINISTRATION</div>
+          <h1 id="admin-title">Orinoco control room</h1>
+          <p class="welcome-copy">Manage accounts, assistant identity and system health. These controls are available only to administrators.</p>
+        </div>
+        <div class="admin-dashboard-grid">
+          <article class="admin-dashboard-card">
+            <span class="admin-card-kicker">PEOPLE</span><h2>User management</h2>
+            <p>Create accounts, review account status and suspend or reactivate access.</p>
+            <button class="login-submit" type="button" data-admin-section="admin-tools">Manage users</button>
+          </article>
+          <article class="admin-dashboard-card">
+            <span class="admin-card-kicker">ASSISTANT</span><h2>Identity &amp; behaviour</h2>
+            <p>Configure Orinoco's identity, communication style and language policy.</p>
+            <button class="login-submit" type="button" data-admin-section="admin-identity-tools">Configure identity</button>
+          </article>
+          <article class="admin-dashboard-card">
+            <span class="admin-card-kicker">PERSONALITY</span><h2>Core personality</h2>
+            <p>Set shared personality guidance while preserving each user's own preferences.</p>
+            <button class="login-submit" type="button" data-admin-section="admin-persona-tools">Configure personality</button>
+          </article>
+          <article class="admin-dashboard-card">
+            <span class="admin-card-kicker">HEALTH</span><h2>System diagnostics</h2>
+            <p>Run read-only checks and create a privacy-filtered support bundle.</p>
+            <button class="login-submit" type="button" data-admin-section="admin-diagnostics">Open diagnostics</button>
+          </article>
+          <article class="admin-dashboard-card">
+            <span class="admin-card-kicker">CONTENT</span><h2>Shared document library</h2>
+            <p>Manage documents that standard users can read without exposing private libraries.</p>
+            <button class="login-submit" type="button" data-admin-action="shared-documents">Manage shared library</button>
+          </article>
+          <article class="admin-dashboard-card admin-dashboard-note">
+            <span class="admin-card-kicker">MODULES &amp; ADVANCED CONFIGURATION</span><h2>Server-level settings</h2>
+            <p>Model, resource limits, integrations and optional worker lifecycle remain controlled through administrator-approved Pterodactyl variables. The in-app module manager is not yet implemented.</p>
+            <p class="admin-card-footnote">Changes to server variables may require a controlled restart. Back up configuration before changing them.</p>
+          </article>
+        </div>
       </section>
       <section class="research-view" id="research-view" aria-labelledby="research-title" hidden>
         <div class="documents-heading">
