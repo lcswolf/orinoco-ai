@@ -59,7 +59,7 @@ def select_retrievable_memories(saved_facts: list[dict[str, Any]], limit: int = 
         if not content:
             continue
         if str(item.get("source", "manual")) == "automatic":
-            normalized = content.casefold().replace("’", "'").strip(" .!?-")
+            normalized = content.casefold().replace("’", "'").replace("'", "").replace(",", "").replace(".", "").strip(" !?-")
             if any(
                 normalized == phrase or (
                     phrase.startswith(("what can", "are you", "is there", "how can", "hello"))
