@@ -17,6 +17,7 @@ Orinoco should be a private, multi-user assistant that can run on modest VPS har
 - **Retrieval layer:** SQLite FTS5 indexes extracted document text and retrieves bounded keyword excerpts from the current user's private documents and the shared library. This is a lightweight keyword system, not vector/semantic search.
 - **Web research adapter:** optional search and URL retrieval. External webpages are untrusted input.
 - **Discord text adapter:** implemented as an optional supervised worker. It reuses the shared chat-turn service, links Discord identities to Orinoco accounts using one-time codes, and enforces per-channel mention-only/natural participation policy. It has not yet passed live gateway acceptance. See [Discord Integration](DISCORD_INTEGRATION.md) and [Discord Staging Runbook](DISCORD_STAGING.md).
+- **Hosting support integration:** planned, not implemented. The design separates customer Pterodactyl Client API credentials from an optional operator-only Application API credential. See [Hosting Support Integration](HOSTING_SUPPORT.md).
 - **Voice components:** not implemented. Future speech recognition and speech output must be opt-in; listening must start only after an explicit user action, never continuously.
 - **Operations layer:** process supervision, health checks, logs, backups, restore and controlled updates.
 
