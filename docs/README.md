@@ -14,6 +14,7 @@ This page is the documentation starting point. If you are new to Orinoco, begin 
 | Read the superseded shared-VPS test proposal | [Legacy Test VPS Runbook](TEST_VPS_RUNBOOK.md) |
 | Run an alternative standalone Docker test on Linode | [Linode Disposable Test](LINODE_DISPOSABLE_TEST.md) |
 | Understand the application and deployment design | [Architecture](ARCHITECTURE.md) |
+| Plan customer game-server support through Pterodactyl | [Hosting Support Integration](HOSTING_SUPPORT.md) |
 | Understand Panel-first management and its limits | [Panel Management](PANEL_MANAGEMENT.md) |
 | Configure public/private network access | [Network Deployment](NETWORK_DEPLOYMENT.md) |
 | Evaluate Welsh and English model quality | [Language Support](LANGUAGE_SUPPORT.md) |
