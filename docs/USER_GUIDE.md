@@ -56,6 +56,9 @@ The following are the main settings currently exposed by the preview Egg.
 | Model Context | Context length used for requests | `2048` |
 | Automatically Save Memories | Allow extraction of useful non-sensitive memories; users can manage their own memories | `true` |
 | Enable Web Search | Enable the SearXNG research feature | `true` only when configured |
+| Enable Discord | Starts the optional Discord text worker | `false` by default; enable only for a configured test/production bot after review |
+| Discord Bot Token | Bot credential consumed by the worker | Blank by default; hidden runtime secret, never expose in ordinary settings |
+| Enable Voice | Reserved for a future voice module | `false`; voice is not implemented |
 | SearXNG URL | Administrator-configured search service endpoint | Blank until configured |
 | Timezone | Timezone used by services and backup schedule | `Europe/London` |
 | Backup Encryption Key | Key for encrypted backups | Optional until encrypted backups are enabled; generate and store securely |
@@ -138,6 +141,19 @@ Web research is optional and requires the administrator to configure a SearXNG e
 - Search queries go to the configured SearXNG service and its upstream search providers. Do not treat search results or webpage text as trusted instructions.
 
 Web search is not available when the service endpoint is blank or the feature is disabled.
+
+### Discord text integration (staging preview)
+
+The optional Discord text worker is implemented, but live acceptance is still pending. Do not enable it on a production server until the disposable staging checks pass.
+
+- An Orinoco user links their own account from Account settings by generating a one-time code, then consuming it with /link in a direct message to the bot. The code expires after 10 minutes and must never be posted in a server channel.
+- /unlink removes the association; /status checks it. These account commands are DM-only.
+- Administrators explicitly allowlist the Discord guild/channel and choose mention-only or natural participation. Mention-only is the default; unconfigured channels and DMs are denied for ordinary chat.
+- Natural participation requires Message Content Intent in the Discord Developer Portal and a restart after changing the channel mode.
+- Each linked user's Discord conversation context remains private to their Orinoco account. Never share the bot token or linking code.
+- Processing acknowledgements while Orinoco works are not implemented yet; see [issue #56](https://github.com/lcswolf/orinoco-ai/issues/56). Voice is not implemented.
+
+Follow [Discord Integration](DISCORD_INTEGRATION.md) for the full behaviour and [Discord Staging Runbook](DISCORD_STAGING.md) for the controlled test procedure.
 
 ## 7. Backups and recovery
 
