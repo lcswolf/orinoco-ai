@@ -7,6 +7,7 @@
 - CPU inference is intentionally local. Ollama is configured for one parallel request, one loaded model, a 2048-token default context and a five-minute keep-alive.
 - Effective CPU allocation is detected from host count, affinity, cpuset and cgroup quota. The startup profile is cached for inference thread selection.
 - Diagnostics calls `detect_resources()` independently, so its memory-current reading is refreshed for each diagnostics run. The cached startup profile is not used as the live memory meter.
+- Administrator diagnostics retain a thread-safe, process-local history of at most 20 model-call samples. It records allowlisted token counts and timing fields only; history is reset at process restart and does not include prompts or replies. The displayed model-call timing excludes queue waiting and context preparation.
 - SQLite connections are transaction-scoped, use foreign keys and a 10-second busy timeout. The schema creates indexes for common owner/conversation/time access patterns and uses FTS5 for document retrieval.
 - Web research and Pterodactyl calls use bounded asynchronous HTTP clients. The webpage fetcher applies DNS pinning, redirect checks, response size limits and timeouts.
 - Document extraction libraries are imported inside the format-specific extraction functions, avoiding their import cost until that format is used. They are nevertheless installed in the main runtime image.
