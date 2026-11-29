@@ -4,7 +4,7 @@
 
 This runbook is for live validation of the Orinoco PTDL_v1 Egg, using Panel 1.13.0 as the current project test baseline. It is not the latest upstream 1.x release; see the version note in [Pterodactyl Egg](PTERODACTYL_EGG.md) and repeat compatibility checks on the latest stable 1.x before production. It is deliberately separate from the automated container smoke test: CI can validate the image and scripts, but it cannot prove that a real Panel, Wings daemon, allocation, server volume, proxy or host behaves correctly.
 
-> **Current staging image (2026-11-29):** Source commit `75eadab54fa58aba3d48ad1a1445b748539b2ad2` was published as `ghcr.io/lcswolf/orinoco-ai:staging-discord-75eadab54fa58aba3d48ad1a1445b748539b2ad2`, digest `sha256:ec51b76a3606321568f9389f389a460d975d77b315681d44fed77cb49c512dc8`. [The manual publish workflow](https://github.com/lcswolf/orinoco-ai/actions/runs/46253334044) completed successfully. This is an image publication, not a deployment or live acceptance. If the source changes before the test, publish and record a new immutable image. The project owner has imported the Egg using the Panel mobile interface; live server startup remains untested.
+> **Image status (2026-11-29):** the previously published image from `75eadab54fa58aba3d48ad1a1445b748539b2ad2` is historical and predates the current main baseline. Do not use it for acceptance. Current main is `545ed140f43daa32526f77326100280fb892825b`; publish a new immutable staging image from the exact accepted main commit, then record its tag and digest before testing. The project owner has imported the Egg using the Panel mobile interface; live server startup remains untested.
 
 Do not use a production server or real personal data for this rehearsal. Do not publish an image or deploy to a public VPS as part of repository preparation.
 
@@ -13,7 +13,7 @@ Do not use a production server or real personal data for this rehearsal. Do not 
 Do not begin the live test until every item below is true:
 
 - [ ] A disposable Linux host is available with a supported Pterodactyl Panel 1.13.0 and Wings installation.
-- [ ] Confirm the current immutable staging image can be pulled by the test node: `ghcr.io/lcswolf/orinoco-ai:staging-discord-75eadab54fa58aba3d48ad1a1445b748539b2ad2` (digest `sha256:ec51b76a3606321568f9389f389a460d975d77b315681d44fed77cb49c512dc8`). The Egg's repository pin is intentionally not rewritten for a one-off staging image; use the per-server Docker image override.
+- [ ] Publish a fresh immutable staging image from the exact accepted main commit, then confirm that exact tag/digest can be pulled by the test node. Do not use the historical `75eadab54fa58aba3d48ad1a1445b748539b2ad2` image. The Egg's repository pin is intentionally not rewritten for a one-off staging image; use the per-server Docker image override.
 - [ ] The image's source commit, image digest and build/smoke workflow run are recorded.
 - [x] The project owner has imported the Egg JSON through the Panel mobile interface. Before server creation, review the imported variables and confirm the expected version and defaults.
 - [ ] A spare allocation is available and its port is recorded.

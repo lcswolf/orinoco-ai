@@ -2,16 +2,15 @@
 
 This runbook covers a disposable test of the merged Discord text integration. It does not authorise production deployment, use of real user data, or changes to the existing game-server VPS.
 
-## 1. Published staging image
+## 1. Staging image status
 
-The manual staging publisher completed successfully for this source revision:
+**The previously published staging image is historical and must not be used for the current test.** It was built from commit `75eadab54fa58aba3d48ad1a1445b748539b2ad2`, before the recent merges.
 
-- Source commit: 75eadab54fa58aba3d48ad1a1445b748539b2ad2
-- Image: ghcr.io/lcswolf/orinoco-ai:staging-discord-75eadab54fa58aba3d48ad1a1445b748539b2ad2
-- OCI digest: sha256:ec51b76a3606321568f9389f389a460d975d77b315681d44fed77cb49c512dc8
-- [Workflow run 46253334044](https://github.com/lcswolf/orinoco-ai/actions/runs/46253334044) completed successfully.
+The current source baseline is main commit `545ed140f43daa32526f77326100280fb892825b`. Its documentation merge is complete; the main-branch Python tests and CodeQL checks are running. No image has been published from this revision.
 
-Publishing creates an image only; it does not deploy it, provision a VPS, connect a bot or verify anonymous GHCR pulls. If source changes before testing, publish a new image and record its exact tag/digest. Do not substitute :stable or an older Egg-pinned image.
+Before testing, publish a fresh immutable staging image from the exact accepted main commit using the manual [Discord staging publisher](../.github/workflows/publish-discord-staging.yml). Record the source SHA, image tag and OCI digest, then verify an anonymous GHCR pull. The workflow is restricted to `main` and publishes a staging-only tag; it does not move `stable`, deploy the application, provision a VPS or connect a bot.
+
+Do not substitute `:stable` or the historical image.
 
 ## 2. Prepare the disposable host
 

@@ -84,7 +84,7 @@ The final merge of #77 is commit `eb80873820a90a0e71386dde9597a6d498425e4f`.
 ## Outstanding work and release gates
 
 1. Publish a fresh immutable image from the accepted main commit only after deciding to publish; record the digest and verify anonymous GHCR pulls.
-3. Provision a separate disposable staging server when ready. Import/test the Egg there; do not touch the existing game server.
+2. Provision a separate disposable staging server when ready. Import/test the Egg there; do not touch the existing game server.
 4. Complete the web-only Panel acceptance checklist first, with Discord disabled. Verify first-admin setup, login/session/CSRF, language, memory privacy, dashboard permissions, diagnostics/support ZIP privacy, performance metrics, persistence, backup/restore and rollback.
 5. Test Discord separately using a dedicated staging bot and private test guild. Mention-only and natural-participation policies require explicit acceptance. Processing acknowledgements remain outstanding under [issue #56](https://github.com/lcswolf/orinoco-ai/issues/56).
 6. Run the local Welsh/English model-quality benchmark and real-browser checks on mobile and desktop.
