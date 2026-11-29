@@ -1,3 +1,5 @@
+> **Current baseline note (29 November 2026):** this audit document contains historical review notes and CI references. For the post-merge source baseline, the seven merged PRs, current main SHA, latest workflow results and refreshed feature boundaries, use [Post-merge audit](POST_MERGE_AUDIT.md). Historical run numbers below are not current-main verification.
+
 # Orinoco pre-release audit
 
 **Status: historical audit record — do not use this page as the live capability/status source.** This audit's detailed findings and test references are tied to its historical baseline commit. For current implementation, staging image and release gates, use [Project Status](PROJECT_STATUS.md) and [Discord Staging Runbook](DISCORD_STAGING.md). Do not deploy to a public VPS until current release gates pass.
