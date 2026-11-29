@@ -1,0 +1,98 @@
+"""Customer-owned Pterodactyl Client API connection and read-only routes."""
+
+from __future__ import annotations
+
+import hmac
+import os
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field, SecretStr
+
+from orinoco.auth.sessions import get_session_user
+from orinoco.db import (
+    delete_hosting_client_credential,
+    get_database_path,
+    get_hosting_client_credential,
+    save_hosting_client_credential,
+)
+from orinoco.hosting.credentials import decrypt_client_token, encrypt_client_token
+from orinoco.hosting.pterodactyl import (
+    PterodactylError,
+    configured_panel_origin,
+    list_accessible_servers,
+    validate_client_key,
+)
+
+router = APIRouter(prefix="/api/hosting", tags=["hosting-support"])
+
+
+def hosting_support_enabled() -> bool:
+    return os.environ.get("ENABLE_HOSTING_SUPPORT", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _require_csrf(request: Request) -> None:
+    expected = request.session.get("csrf_token")
+    supplied = request.headers.get("x-csrf-token")
+    if not isinstance(expected, str) or not isinstance(supplied, str) or not hmac.compare_digest(expected, supplied):
+        raise HTTPException(status_code=403, detail="Refresh the page and try again.")
+
+
+class ConnectRequest(BaseModel):
+    client_api_key: SecretStr = Field(min_length=20, max_length=512)
+
+
+@router.get("/status")
+async def hosting_status(request: Request) -> dict[str, bool]:
+    user = get_session_user(request)
+    return {
+        "enabled": hosting_support_enabled(),
+        "connected": get_hosting_client_credential(user.id, database_path=get_database_path()) is not None,
+    }
+
+
+@router.post("/connect")
+async def connect_pterodactyl(payload: ConnectRequest, request: Request) -> dict[str, bool]:
+    """Accept the Client API key only in the authenticated HTTPS web form, never Discord chat."""
+    _require_csrf(request)
+    user = get_session_user(request)
+    if not hosting_support_enabled():
+        raise HTTPException(status_code=503, detail="Hosting Support is not enabled by the operator.")
+    try:
+        origin = configured_panel_origin()
+        token = payload.client_api_key.get_secret_value()
+        await validate_client_key(origin, token)
+        encrypted = encrypt_client_token(token)
+        save_hosting_client_credential(
+            user.id, origin, encrypted, database_path=get_database_path()
+        )
+    except (PterodactylError, RuntimeError, ValueError) as exc:
+        # Provider exceptions are deliberately sanitised and never include request headers or body.
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"connected": True}
+
+
+@router.get("/servers")
+async def hosting_servers(request: Request) -> dict[str, object]:
+    user = get_session_user(request)
+    if not hosting_support_enabled():
+        raise HTTPException(status_code=503, detail="Hosting Support is not enabled by the operator.")
+    record = get_hosting_client_credential(user.id, database_path=get_database_path())
+    if record is None:
+        raise HTTPException(status_code=409, detail="Connect your Pterodactyl account first.")
+    try:
+        token = decrypt_client_token(record["encrypted_token"])
+        origin = configured_panel_origin()
+        if origin != record["panel_origin"]:
+            raise RuntimeError("The configured Panel URL has changed. Reconnect your Pterodactyl account.")
+        servers = await list_accessible_servers(origin, token)
+    except (PterodactylError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    return {"servers": servers}
+
+
+@router.delete("/connect")
+async def disconnect_pterodactyl(request: Request) -> dict[str, bool]:
+    _require_csrf(request)
+    user = get_session_user(request)
+    return {"disconnected": delete_hosting_client_credential(user.id, database_path=get_database_path())}
