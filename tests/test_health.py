@@ -1,6 +1,10 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
 from fastapi.testclient import TestClient
 
 from orinoco import main
+from orinoco.health import aggregate_health
 from orinoco.main import app
 
 client = TestClient(app)
@@ -136,12 +140,6 @@ def test_container_resources_are_detected_at_application_startup() -> None:
     assert main.AI_THREAD_COUNT >= 1
     assert main.AI_THREAD_COUNT <= main.RESOURCE_PROFILE.cpu_count
 
-
-from datetime import datetime, timedelta, timezone
-
-import pytest
-
-from orinoco.health import aggregate_health
 
 
 NOW = datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
