@@ -145,10 +145,13 @@
             <p>Manage documents that standard users can read without exposing private libraries.</p>
             <button class="login-submit" type="button" data-admin-action="shared-documents">Manage shared library</button>
           </article>
-          <article class="admin-dashboard-card admin-dashboard-note">
-            <span class="admin-card-kicker">MODULES &amp; ADVANCED CONFIGURATION</span><h2>Server-level settings</h2>
-            <p>Model, resource limits, integrations and optional worker lifecycle remain controlled through administrator-approved Pterodactyl variables. The in-app module manager is not yet implemented.</p>
-            <p class="admin-card-footnote">Changes to server variables may require a controlled restart. Back up configuration before changing them.</p>
+          <article class="admin-dashboard-card admin-module-card">
+            <span class="admin-card-kicker">MODULES &amp; INTEGRATIONS</span><h2>Optional features</h2>
+            <p>See which optional features are enabled and whether their required configuration is present.</p>
+            <div class="admin-module-list" id="admin-module-list" aria-live="polite"></div>
+            <p class="settings-feedback" id="admin-module-feedback" role="status" hidden></p>
+            <button class="login-submit" id="admin-module-refresh" type="button">Refresh module status</button>
+            <p class="admin-card-footnote">Enable or disable server-level modules in the Pterodactyl Egg. Configuration changes require a backup, validation and a separate restart. No credentials are shown here.</p>
           </article>
         </div>
       </section>
