@@ -69,11 +69,12 @@ def detect_message_language(message: str) -> str:
     words = set(re.findall(r"[a-zà-ÿ']+", message.casefold()))
     if any(character in message.casefold() for character in "ŵŷâêîôû"):
         return "cy"
-    if words.intersection({"cymraeg", "shwmae"}):
+    marker_count = len(words.intersection(_WELSH_MARKERS))
+    if words == {"shwmae"} or marker_count >= 3:
         return "cy"
-    # Require several Welsh function/content markers to avoid classifying an
-    # English sentence that merely mentions Wales or the Welsh language.
-    return "cy" if len(words.intersection(_WELSH_MARKERS)) >= 3 else "en"
+    # A single Welsh word mentioned inside an English sentence is not enough
+    # to change the reply language.
+    return "en"
 
 
 class ConversationNotFound(LookupError):
