@@ -8,6 +8,7 @@ from typing import Any
 
 from orinoco.llm.ollama import OllamaClient
 from orinoco.llm.runtime import generation_lock
+from orinoco.performance import record_generation
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,9 @@ async def generate_chat_answer(
         client = client_factory()
         try:
             answer = await client.chat(messages)
+            # Snapshot immediately: optional memory extraction may issue another
+            # model call and must not overwrite the user's reply measurements.
+            record_generation(getattr(client, "last_metrics", None))
             try:
                 saved_memories = (
                     await memory_saver(client, user_id, history, latest)
