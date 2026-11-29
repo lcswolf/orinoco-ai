@@ -26,3 +26,9 @@ def test_mentioning_welsh_without_request_is_not_an_override() -> None:
 
 def test_english_question_about_a_welsh_word_stays_english() -> None:
     assert detect_message_language("What does the Welsh word shwmae mean?") == "en"
+
+
+def test_detects_short_common_welsh_greetings() -> None:
+    assert detect_message_language("Helo, sut wyt ti?") == "cy"
+    assert detect_message_language("Diolch yn fawr") == "cy"
+    assert detect_message_language("Bore da") == "cy"
