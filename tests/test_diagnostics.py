@@ -268,3 +268,42 @@ def test_diagnostics_context_parser_bounds_oversized_values(monkeypatch):
     summary = diagnostics._safe_configuration_summary()
 
     assert summary["model_context"] is None
+
+
+def test_recent_performance_is_bounded_and_contains_no_prompt_content():
+    from orinoco import performance
+
+    performance.clear_for_tests()
+    for index in range(25):
+        performance.record_generation({
+            "timestamp": f"2026-11-29T20:00:{index:02d}+00:00",
+            "model": "qwen2.5:1.5b",
+            "prompt_tokens": 100 + index,
+            "reply_tokens": 20,
+            "tokens_per_second": 25.0,
+            "wall_time_ms": 900.0,
+            "prompt": "PRIVATE_PROMPT_MUST_NOT_BE_STORED",
+            "reply": "PRIVATE_REPLY_MUST_NOT_BE_STORED",
+        })
+
+    report = performance.recent_performance()
+    exported = json.dumps(report)
+    assert report["sample_count"] == 20
+    assert report["average_tokens_per_second"] == 25.0
+    assert report["average_reply_ms"] == 900.0
+    assert "PRIVATE_PROMPT" not in exported
+    assert "PRIVATE_REPLY" not in exported
+    assert report["recent"][0]["prompt_tokens"] == 105
+    performance.clear_for_tests()
+
+
+def test_performance_ignores_invalid_measurements():
+    from orinoco import performance
+
+    performance.clear_for_tests()
+    performance.record_generation({"timestamp": "2026-11-29T20:00:00+00:00", "tokens_per_second": -5, "reply_tokens": True})
+    report = performance.recent_performance()
+    assert report["sample_count"] == 1
+    assert "tokens_per_second" not in report["recent"][0]
+    assert "reply_tokens" not in report["recent"][0]
+    performance.clear_for_tests()

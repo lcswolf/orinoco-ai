@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import time
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 from collections.abc import Sequence
 from typing import Any
@@ -159,6 +161,7 @@ class OllamaClient:
         self.model = resolved_model
         self.context_length = resolved_context
         self.num_threads = resolve_ai_threads()
+        self.last_metrics: dict[str, int | float | str | None] | None = None
         self._client = httpx.AsyncClient(
             base_url=resolved_url.rstrip("/"),
             timeout=timeout,
@@ -186,6 +189,7 @@ class OllamaClient:
             safe_messages.append({"role": role, "content": content})
 
         fitted_messages = _fit_messages_to_context(safe_messages, self.context_length)
+        started = time.perf_counter()
         try:
             response = await self._client.post(
                 "/api/chat",
@@ -209,6 +213,29 @@ class OllamaClient:
         if not isinstance(content, str):
             raise OllamaError("The local Ollama service returned an unexpected response.")
 
+        # Ollama reports token counts and nanosecond timings. Keep only bounded,
+        # numeric operational metadata; never retain prompts or generated text.
+        def safe_count(key: str) -> int | None:
+            value = payload.get(key)
+            return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 1_000_000_000_000_000 else None
+
+        prompt_tokens = safe_count("prompt_eval_count")
+        reply_tokens = safe_count("eval_count")
+        prompt_ns = safe_count("prompt_eval_duration")
+        generation_ns = safe_count("eval_duration")
+        total_ns = safe_count("total_duration")
+        self.last_metrics = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "model": self.model[:100],
+            "prompt_tokens": prompt_tokens,
+            "reply_tokens": reply_tokens,
+            "prompt_eval_ms": round(prompt_ns / 1_000_000, 2) if prompt_ns is not None else None,
+            "generation_ms": round(generation_ns / 1_000_000, 2) if generation_ns is not None else None,
+            "total_model_ms": round(total_ns / 1_000_000, 2) if total_ns is not None else round((time.perf_counter() - started) * 1000, 2),
+            "wall_time_ms": round((time.perf_counter() - started) * 1000, 2),
+            "tokens_per_second": round(reply_tokens / (generation_ns / 1_000_000_000), 2)
+                if reply_tokens is not None and generation_ns and generation_ns > 0 else None,
+        }
         return content
 
     async def aclose(self) -> None:

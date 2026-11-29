@@ -377,6 +377,15 @@ h1 em { color: #8bd9bd; font-style: normal; }
   flex-shrink: 0;
 }
 
+
+.performance-panel { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line, rgba(120,130,140,.2)); }
+.performance-panel h4 { margin: 0 0 8px; color: var(--text, inherit); font-size: 13px; }
+.performance-summary { margin: 10px 0; color: var(--text, inherit); font-size: 12px; line-height: 1.6; }
+.performance-history { display: grid; gap: 6px; }
+.performance-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(120,130,140,.08); color: var(--muted, #aeb7c2); font-size: 11px; }
+.performance-row span:last-child { text-align: right; color: var(--text, inherit); }
+@media (max-width: 520px) { .performance-row { flex-direction: column; gap: 3px; } .performance-row span:last-child { text-align: left; } }
+
 .admin-dashboard-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
