@@ -49,15 +49,15 @@ def detect_explicit_language_request(message: str) -> str | None:
     import re
 
     lowered = message.casefold()
-    if re.search(r"\\b(?:answer|reply|respond|speak|write|use)\\b.{0,40}\\bwelsh\\b|\\bin welsh\\b", lowered):
-        if not re.search(r"\\b(?:do not|don't|never|not)\\b.{0,24}\\bwelsh\\b", lowered):
+    if re.search(r"\b(?:answer|reply|respond|speak|write|use)\b.{0,40}\bwelsh\b|\bin welsh\b", lowered):
+        if not re.search(r"\b(?:do not|don't|never|not)\b.{0,24}\bwelsh\b", lowered):
             return "cy"
-    if re.search(r"\\b(?:answer|reply|respond|speak|write|use)\\b.{0,40}\\benglish\\b|\\bin english\\b", lowered):
-        if not re.search(r"\\b(?:do not|don't|never|not)\\b.{0,24}\\benglish\\b", lowered):
+    if re.search(r"\b(?:answer|reply|respond|speak|write|use)\b.{0,40}\benglish\b|\bin english\b", lowered):
+        if not re.search(r"\b(?:do not|don't|never|not)\b.{0,24}\benglish\b", lowered):
             return "en"
-    if re.search(r"\\byn gymraeg\\b|\\n\\s*yn gymraeg\\b", lowered):
+    if re.search(r"\byn gymraeg\b", lowered):
         return "cy"
-    if re.search(r"\\byn saesneg\\b", lowered):
+    if re.search(r"\byn saesneg\b", lowered):
         return "en"
     return None
 
