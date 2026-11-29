@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hmac
 import os
-from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, SecretStr
