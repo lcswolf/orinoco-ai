@@ -60,13 +60,8 @@ def select_retrievable_memories(saved_facts: list[dict[str, Any]], limit: int = 
             continue
         if str(item.get("source", "manual")) == "automatic":
             normalized = content.casefold().replace("’", "'").replace("'", "").replace(",", "").replace(".", "").strip(" !?-")
-            if any(
-                normalized == phrase or (
-                    phrase.startswith(("what can", "are you", "is there", "how can", "hello"))
-                    and normalized.startswith(phrase)
-                )
-                for phrase in _LOW_VALUE_MEMORY_PHRASES
-            ):
+            if normalized in _LOW_VALUE_MEMORY_PHRASES:
+                continue
                 continue
         selected.append(content)
         if len(selected) >= bounded_limit:
