@@ -2,7 +2,7 @@
 
 For the full installation, configuration and user walkthrough, see the [User and Setup Guide](USER_GUIDE.md). The [Panel-first Management requirements](PANEL_MANAGEMENT.md) define the operational target and outstanding work.
 
-**Status: staging preview.** The matching Orinoco image has been published to GHCR, but this Egg has not yet been imported or exercised on a live Pterodactyl Panel. Use it only for the isolated staging test described in [the test VPS runbook](TEST_VPS_RUNBOOK.md); do not treat it as production-ready until the live import, startup, persistence and recovery checks pass.
+**Status: staging preview.** The project owner has successfully imported this Egg through the Panel mobile interface. It has not yet been exercised through a live server startup, model initialisation, persistence or recovery test. Use it only for the isolated test described in [Discord Staging Runbook](DISCORD_STAGING.md) and [Pterodactyl Test Plan](PTERODACTYL_TEST_PLAN.md); do not treat it as production-ready.
 
 ## Files
 
@@ -30,7 +30,7 @@ Personal memories are capped at 100 per account by default. The administrator ca
 
 - Custom responsive Orinoco interface and sign-in.
 - Local Ollama chat with private per-user conversation history.
-- Argon2 accounts, administrator user management, password changes, a token-gated first-run web bootstrap and one-time Panel-triggered administrator recovery (feature branch; live verification pending). The offline TTY-only reset command remains available as an emergency fallback.
+- Argon2 accounts, administrator user management, password changes, a token-gated first-run web bootstrap and one-time Panel-triggered administrator recovery (live verification pending). The offline TTY-only reset command remains available as an emergency fallback.
 - Per-user automatic memories with review/edit/delete controls.
 - Private and shared document libraries for TXT, Markdown, PDF, DOCX, XLSX and PPTX, with bounded extraction and FTS5 keyword retrieval.
 - Explicit web-search workspace and per-message opt-in chat search using a configured SearXNG service.
