@@ -7,6 +7,7 @@ def test_automatic_conversational_filler_is_not_injected_into_context() -> None:
     saved = [
         {"content": "Greeting", "source": "automatic"},
         {"content": "What can I do for you today?", "source": "automatic"},
+        {"content": "Hello, I'm Orinoco. I can help with general information and tasks.", "source": "automatic"},
         {"content": "My favourite colour is purple.", "source": "automatic"},
     ]
 
