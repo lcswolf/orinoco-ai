@@ -48,11 +48,11 @@ Start with the [Documentation Index](docs/README.md).
 
 ## Current build and image status
 
-The current source baseline is main commit `eb80873820a90a0e71386dde9597a6d498425e4f`. Its Python tests, dependency audits, container build and startup smoke test have all passed on main.
+The current source baseline is main commit `cfdef270b1e115970e2265913428be0ddf36063d` (PRs #78 and #79 included). The main-branch Python test workflow and all three CodeQL analyses passed for this commit. The Python test workflow run is [46322680577](https://github.com/lcswolf/orinoco-ai/actions/runs/46322680577); CodeQL is [46322680601](https://github.com/lcswolf/orinoco-ai/actions/runs/46322680601).
 
-The previously published Discord staging image was built from commit `75eadab54fa58aba3d48ad1a1445b748539b2ad2`. It predates the seven recently merged PRs and **must not be used to test the current main branch**. No image has been published from the current source commit as part of this audit. Publishing remains a separate, deliberate action; a CI container build does not publish or deploy an image.
+A fresh immutable Discord staging image was published from this exact commit: `ghcr.io/lcswolf/orinoco-ai:staging-discord-cfdef270b1e115970e2265913428be0ddf36063d`, OCI digest `sha256:2d7d8795c448e6295e8b16705187147837677a3ff9d0210985888de8b75e237d`. See [publication workflow run 46322723250](https://github.com/lcswolf/orinoco-ai/actions/runs/46322723250). This is a staging-only image; publication does not deploy it, prove anonymous GHCR pulls, validate a live Panel/Wings host or establish Discord gateway acceptance. The earlier image tags documented in historical audit sections must not be substituted for this image.
 
-Before a disposable live test, publish a fresh immutable image from the exact accepted main commit, record its OCI digest, and verify anonymous GHCR pull access. See [Post-merge audit](docs/POST_MERGE_AUDIT.md) and [Discord Staging Runbook](docs/DISCORD_STAGING.md).
+Before live acceptance, verify anonymous GHCR pull access and deploy only to a separate disposable staging server. Keep Discord disabled for the first web/Panel acceptance pass. See [Post-merge audit](docs/POST_MERGE_AUDIT.md) and [Discord Staging Runbook](docs/DISCORD_STAGING.md).
 
 ## Repository map
 
