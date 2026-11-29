@@ -1753,7 +1753,7 @@ if (diagnosticsRunButton) {
         performanceSummary.textContent =
           "Last " + performance.sample_count + " replies · Average generation " +
           (typeof speed === "number" ? speed.toFixed(1) + " tokens/sec" : "not reported") +
-          " · Average request time " +
+          " · Average model call " +
           (typeof reply === "number" ? (reply / 1000).toFixed(2) + " sec" : "not reported");
         for (const sample of (performance.recent || []).slice().reverse()) {
           const row = document.createElement("article");
