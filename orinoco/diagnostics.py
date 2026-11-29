@@ -148,8 +148,11 @@ async def run_diagnostics() -> dict[str, Any]:
     # Refresh memory usage for each diagnostics request; CPU selection remains
     # cached at application startup in the web process.
     profile = detect_resources()
+    from orinoco.performance import recent_performance
+
     return {
         "status": overall,
+        "performance": recent_performance(),
         "version": __version__,
         "runtime": _safe_runtime_metadata(),
         "configuration": _safe_configuration_summary(),
