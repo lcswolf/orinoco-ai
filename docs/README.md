@@ -16,6 +16,7 @@ This page is the documentation starting point. If you are new to Orinoco, begin 
 | Understand Panel-first management and its limits | [Panel Management](PANEL_MANAGEMENT.md) |
 | Configure public/private network access | [Network Deployment](NETWORK_DEPLOYMENT.md) |
 | Evaluate Welsh and English model quality | [Language Support](LANGUAGE_SUPPORT.md) |
+| Configure and test the optional Discord text worker | [Discord Integration](DISCORD_INTEGRATION.md) and [Discord Staging Runbook](DISCORD_STAGING.md) |
 | Develop and test locally | [Development](DEVELOPMENT.md) |
 | Update an image or recover/roll back | [Updating and Rollback](UPDATING.md) |
 | Review release blockers | [Pre-release Audit](PRE_RELEASE_AUDIT.md) |
