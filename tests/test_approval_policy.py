@@ -1,0 +1,129 @@
+"""Tests for Orinoco's provider-neutral, fail-closed approval policy."""
+
+from dataclasses import replace
+
+import pytest
+
+from orinoco.approvals.policy import (
+    AuthorizationContext,
+    OperationClass,
+    OperationIntent,
+    ProviderCapabilities,
+    evaluate_policy,
+)
+
+
+@pytest.fixture
+def valid_context() -> AuthorizationContext:
+    return AuthorizationContext(
+        requester_id="user-1",
+        tenant_id="tenant-a",
+        resource_tenant_id="tenant-a",
+        provider_id="ptero",
+        resource_id="server-1",
+        operation="server.status",
+        operation_class=OperationClass.READ_ONLY,
+        required_capability="server_status",
+        authenticated=True,
+        provider_healthy=True,
+        provider_permission=True,
+        administrator_policy_allowed=True,
+        customer_consent_active=True,
+    )
+
+
+@pytest.fixture
+def capabilities() -> ProviderCapabilities:
+    return ProviderCapabilities("ptero", "server-1", frozenset({"server_status"}))
+
+
+def test_read_only_request_allowed_when_every_gate_passes(valid_context, capabilities):
+    decision = evaluate_policy(valid_context, capabilities)
+    assert decision.allowed is True
+    assert decision.reason == "authorized"
+    assert decision.approval_required is False
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "reason"),
+    [
+        ("authenticated", None, "identity_not_verified"),
+        ("authenticated", False, "identity_not_verified"),
+        ("provider_healthy", None, "provider_unavailable"),
+        ("provider_permission", False, "provider_permission_denied"),
+        ("administrator_policy_allowed", None, "administrator_policy_denied"),
+        ("customer_consent_active", False, "customer_consent_missing"),
+        ("tenant_id", "tenant-b", "resource_tenant_mismatch"),
+        ("required_capability", "file_write", "provider_capability_unavailable"),
+    ],
+)
+def test_missing_or_denied_fact_fails_closed(valid_context, capabilities, field, value, reason):
+    decision = evaluate_policy(replace(valid_context, **{field: value}), capabilities)
+    assert decision.allowed is False
+    assert decision.reason == reason
+
+
+def test_missing_capabilities_deny(valid_context):
+    assert evaluate_policy(valid_context, None).reason == "provider_capability_unavailable"
+
+
+def test_capability_resource_or_provider_mismatch_denies(valid_context):
+    wrong_provider = ProviderCapabilities("other", "server-1", frozenset({"server_status"}))
+    wrong_resource = ProviderCapabilities("ptero", "server-2", frozenset({"server_status"}))
+    assert evaluate_policy(valid_context, wrong_provider).allowed is False
+    assert evaluate_policy(valid_context, wrong_resource).allowed is False
+
+
+def test_reversible_and_high_impact_operations_require_matching_approval(valid_context, capabilities):
+    for operation_class in (OperationClass.REVERSIBLE, OperationClass.HIGH_IMPACT):
+        context = replace(valid_context, operation_class=operation_class)
+        denied = evaluate_policy(context, capabilities)
+        assert denied.allowed is False
+        assert denied.approval_required is True
+        assert denied.reason == "approval_required_or_invalid"
+        approved = evaluate_policy(replace(context, matching_approval_valid=True), capabilities)
+        assert approved.allowed is True
+        assert approved.approval_required is True
+
+
+def test_consent_can_be_declared_not_required_for_policy_scoped_operation(valid_context, capabilities):
+    context = replace(valid_context, consent_required=False, customer_consent_active=None)
+    assert evaluate_policy(context, capabilities).allowed is True
+
+
+def test_operation_digest_is_stable_and_binds_every_material_field():
+    intent = OperationIntent(
+        requester_id="user-1",
+        tenant_id="tenant-a",
+        provider_id="ptero",
+        resource_id="server-1",
+        operation="file.write",
+        operation_class=OperationClass.REVERSIBLE,
+        payload={"path": "server.properties", "changes": {"motd": "hello"}},
+        policy_version="v1",
+    )
+    assert intent.canonical_digest() == intent.canonical_digest()
+    assert intent.canonical_digest() == replace(
+        intent, payload={"changes": {"motd": "hello"}, "path": "server.properties"}
+    ).canonical_digest()
+    assert intent.canonical_digest() != replace(intent, resource_id="server-2").canonical_digest()
+    assert intent.canonical_digest() != replace(intent, payload={"path": "server.properties"}).canonical_digest()
+    assert intent.canonical_digest() != replace(intent, policy_version="v2").canonical_digest()
+
+
+def test_operation_digest_rejects_missing_binding_and_non_json_payload():
+    intent = OperationIntent(
+        requester_id="",
+        tenant_id="tenant-a",
+        provider_id="ptero",
+        resource_id="server-1",
+        operation="file.write",
+        operation_class=OperationClass.REVERSIBLE,
+        payload={},
+        policy_version="v1",
+    )
+    with pytest.raises(ValueError):
+        intent.canonical_digest()
+    valid = replace(intent, requester_id="user-1", payload={"bad": object()})
+    with pytest.raises(ValueError):
+        valid.canonical_digest()
