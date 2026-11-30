@@ -91,14 +91,14 @@ class MinecraftJavaQueryAdapter:
                 self.spec.adapter_id,
                 server.server_id,
                 "timed_out",
-                checked_at,
+                datetime.now(timezone.utc),
             )
         except GameQueryUnavailable:
             return ServerStatus(
                 self.spec.adapter_id,
                 server.server_id,
                 "unreachable",
-                checked_at,
+                datetime.now(timezone.utc),
             )
 
         # A valid status response means the query protocol is responding. Do
