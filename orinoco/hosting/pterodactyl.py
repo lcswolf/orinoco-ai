@@ -34,7 +34,7 @@ def configured_panel_origin() -> str:
 
 async def _request_json(origin: str, token: str, endpoint: str) -> dict:
     """Call only a fixed Client API path; do not follow redirects or trust proxy env vars."""
-    if endpoint not in {"/api/client/account", "/api/client?per_page=100"} and not re.fullmatch(r"/api/client/servers/[A-Za-z0-9]{1,64}/resources", endpoint):
+    if endpoint not in {"/api/client/account", "/api/client?per_page=100"} and not re.fullmatch(r"/api/client/servers/[A-Za-z0-9]{1,64}(?:/resources)?", endpoint):
         raise PterodactylError("That Pterodactyl operation is not available.")
     headers = {
         "Authorization": f"Bearer {token}",
@@ -146,3 +146,49 @@ async def get_server_resources(origin: str, token: str, identifier: str) -> dict
     }:
         state = "unknown"
     return {"current_state": state, "resources": resources}
+
+
+async def get_server_allocations(
+    origin: str, token: str, identifier: str
+) -> list[dict[str, object]]:
+    """Return bounded IP-literal allocations from a server visible to this Client key.
+
+    This is metadata only: callers must still apply operator endpoint policy,
+    resolve/pin targets safely, and enforce network restrictions before connecting.
+    """
+    import ipaddress
+
+    if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
+        raise PterodactylError("That server identifier is invalid.")
+    payload = await _request_json(
+        origin, token, f"/api/client/servers/{identifier}"
+    )
+    attributes = payload.get("attributes")
+    relationships = attributes.get("relationships") if isinstance(attributes, dict) else None
+    allocations = relationships.get("allocations") if isinstance(relationships, dict) else None
+    data = allocations.get("data") if isinstance(allocations, dict) else None
+    if not isinstance(data, list):
+        raise PterodactylError("The Panel did not return server allocation data.")
+
+    result: list[dict[str, object]] = []
+    for item in data[:32]:
+        if not isinstance(item, dict) or not isinstance(item.get("attributes"), dict):
+            continue
+        allocation = item["attributes"]
+        raw_ip = allocation.get("ip")
+        port = allocation.get("port")
+        if not isinstance(raw_ip, str) or len(raw_ip) > 64:
+            continue
+        try:
+            address = ipaddress.ip_address(raw_ip)
+        except ValueError:
+            continue
+        if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+            continue
+        result.append({
+            "ip": str(address),
+            "port": port,
+            "is_default": allocation.get("is_default") is True,
+            "operator_approval_required": True,
+        })
+    return result
