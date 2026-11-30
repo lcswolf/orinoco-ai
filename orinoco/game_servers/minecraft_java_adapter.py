@@ -59,7 +59,6 @@ class MinecraftJavaQueryAdapter:
         if endpoint.tenant_id != str(server.customer_id) or endpoint.resource_id != server.server_id:
             raise PermissionError("The approved game endpoint does not match the server owner.")
 
-        checked_at = datetime.now(timezone.utc)
         try:
             result = await self._client.query(endpoint)
         except GameQueryRateLimited:
@@ -67,7 +66,7 @@ class MinecraftJavaQueryAdapter:
                 self.spec.adapter_id,
                 server.server_id,
                 "rate_limited",
-                checked_at,
+                datetime.now(timezone.utc),
             )
         except GameQueryTimeout:
             return ServerStatus(
@@ -90,7 +89,7 @@ class MinecraftJavaQueryAdapter:
             adapter_id=self.spec.adapter_id,
             server_id=server.server_id,
             state="online",
-            checked_at=checked_at,
+            checked_at=datetime.now(timezone.utc),
             players_online=result.players_online,
             players_max=result.players_max,
         )
