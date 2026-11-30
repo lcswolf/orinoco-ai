@@ -63,7 +63,10 @@ def test_run_chat_turn_includes_bounded_integration_reference_data(tmp_path):
         async def aclose(self):
             return None
 
+    memory_calls = []
+
     async def save_memories(client, user_id, history, latest):
+        memory_calls.append((user_id, latest))
         return []
 
     async def exercise():
