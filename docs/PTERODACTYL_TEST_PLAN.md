@@ -200,3 +200,21 @@ Before provisioning a test host, confirm the target region, hourly rate and maxi
 - [ ] Mark voice Not implemented / Not tested.
 
 Follow [Discord Staging Runbook](DISCORD_STAGING.md) for the ordered operator procedure, teardown and result-recording template.
+
+## 13. Customer-scoped Pterodactyl read-only telemetry
+
+The optional Hosting Support module currently links a customer's own Pterodactyl Client API key and lists only servers returned by that key. The read-only resource endpoint adds a live resource snapshot, but it is not yet wired into Discord chat. Keep customer actions disabled.
+
+- [ ] Enable Hosting Support only on the disposable staging instance and configure the administrator-owned HTTPS Panel URL.
+- [ ] Create two synthetic customer accounts with separate Pterodactyl Client API keys that can access different test servers.
+- [ ] Connect each key through that customer's authenticated Orinoco web session; never paste API keys into Discord, prompts, issue comments or logs.
+- [ ] Verify each account lists only the servers visible to its own Client API key.
+- [ ] Query live resource telemetry for an accessible server and record current state, CPU, memory, disk, network counters and uptime where supplied by the Panel.
+- [ ] Request a server identifier belonging only to the other test account and confirm Orinoco returns not found without calling the resource endpoint.
+- [ ] Revoke a Client API key in the Panel and confirm subsequent requests fail safely without exposing the key or provider response body.
+- [ ] Disconnect the Orinoco hosting link and confirm stored credentials are removed and telemetry is no longer available.
+- [ ] Verify missing permissions, API rate limits, Panel downtime, oversized/invalid responses and unknown resource fields fail safely.
+- [ ] Confirm all resource reads remain read-only: no power actions, file access, backups, reinstallations or panel-wide operations.
+- [ ] Keep Discord-to-Pterodactyl question routing marked not implemented until a separate integration and cross-account acceptance test passes.
+
+Pterodactyl resource telemetry is customer-scoped Client API data. Do not claim host/node-wide CPU, RAM or disk capacity from this endpoint; that requires a separate trusted host/Wings metrics source and an admin-only design.
