@@ -1,0 +1,162 @@
+"""Tests for durable, owner-scoped approval lifecycle primitives."""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from orinoco.approvals import store
+from orinoco.approvals.policy import OperationClass, OperationIntent
+from orinoco.approvals.store import (
+    ApprovalError,
+    ApprovalStatus,
+    consume_approval_request,
+    create_approval_request,
+    decide_approval_request,
+    get_approval_request,
+    list_approval_events,
+    revoke_approval_request,
+)
+from orinoco.db import create_user, initialise_database
+
+
+@pytest.fixture
+def database(tmp_path):
+    path = tmp_path / "approvals.sqlite3"
+    initialise_database(path)
+    owner = create_user("approvalowner", "a-long-test-password-123", database_path=path)
+    other = create_user("approvalother", "a-long-test-password-123", database_path=path)
+    return path, owner, other
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    now = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+    monkeypatch.setattr(store, "_utc_now", lambda: now)
+    return lambda seconds=0: now + timedelta(seconds=seconds)
+
+
+def make_intent(owner_id, *, operation_class=OperationClass.REVERSIBLE, payload=None):
+    return OperationIntent(
+        requester_id=str(owner_id),
+        tenant_id=f"tenant-{owner_id}",
+        provider_id="ptero",
+        resource_id="server-42",
+        operation="file.write",
+        operation_class=operation_class,
+        required_capability="file_write",
+        payload={"path": "server.properties", "motd": "hello"} if payload is None else payload,
+        policy_version="policy-v1",
+    )
+
+
+def test_request_is_owner_scoped_and_stores_exact_intent(database, clock):
+    path, owner, other = database
+    intent = make_intent(owner.id)
+    request = create_approval_request(owner.id, intent, database_path=path)
+
+    assert request.status is ApprovalStatus.PENDING
+    assert request.intent_digest == intent.canonical_digest()
+    assert request.intent["payload"] == intent.canonical_payload()
+    assert request.expires_at > request.created_at
+    assert get_approval_request(request.approval_id, other.id, database_path=path) is None
+    assert [event.event_type for event in list_approval_events(
+        request.approval_id, owner.id, database_path=path
+    )] == ["requested"]
+
+
+def test_read_only_intent_cannot_create_approval(database):
+    path, owner, _ = database
+    with pytest.raises(ApprovalError, match="Read-only"):
+        create_approval_request(
+            owner.id, make_intent(owner.id, operation_class=OperationClass.READ_ONLY),
+            database_path=path,
+        )
+
+
+@pytest.mark.parametrize("ttl", [0, 29, 86401, True])
+def test_invalid_expiry_is_rejected(database, ttl):
+    path, owner, _ = database
+    with pytest.raises(ApprovalError, match="expiry"):
+        create_approval_request(owner.id, make_intent(owner.id), expires_in_seconds=ttl, database_path=path)
+
+
+def test_approval_is_exact_single_use_and_audited(database, clock):
+    path, owner, _ = database
+    intent = make_intent(owner.id)
+    request = create_approval_request(owner.id, intent, database_path=path)
+    approved = decide_approval_request(request.approval_id, owner.id, approve=True, database_path=path)
+    assert approved.status is ApprovalStatus.APPROVED
+    assert not consume_approval_request(
+        request.approval_id, owner.id, "0" * 64, database_path=path
+    )
+    assert consume_approval_request(
+        request.approval_id, owner.id, intent.canonical_digest(), database_path=path
+    )
+    assert not consume_approval_request(
+        request.approval_id, owner.id, intent.canonical_digest(), database_path=path
+    )
+    consumed = get_approval_request(request.approval_id, owner.id, database_path=path)
+    assert consumed.status is ApprovalStatus.CONSUMED
+    assert [event.event_type for event in list_approval_events(
+        request.approval_id, owner.id, database_path=path
+    )] == ["requested", "approved", "consumed"]
+
+
+def test_rejected_request_cannot_be_approved_or_consumed(database):
+    path, owner, _ = database
+    request = create_approval_request(owner.id, make_intent(owner.id), database_path=path)
+    rejected = decide_approval_request(request.approval_id, owner.id, approve=False, database_path=path)
+    assert rejected.status is ApprovalStatus.REJECTED
+    with pytest.raises(ApprovalError, match="no longer pending"):
+        decide_approval_request(request.approval_id, owner.id, approve=True, database_path=path)
+    assert not consume_approval_request(
+        request.approval_id, owner.id, request.intent_digest, database_path=path
+    )
+
+
+def test_approved_request_expires_before_consumption(database, clock, monkeypatch):
+    path, owner, _ = database
+    request = create_approval_request(
+        owner.id, make_intent(owner.id), expires_in_seconds=30, database_path=path
+    )
+    decide_approval_request(request.approval_id, owner.id, approve=True, database_path=path)
+    monkeypatch.setattr(store, "_utc_now", lambda: clock(31))
+    expired = get_approval_request(request.approval_id, owner.id, database_path=path)
+    assert expired.status is ApprovalStatus.EXPIRED
+    assert not consume_approval_request(
+        request.approval_id, owner.id, request.intent_digest, database_path=path
+    )
+    assert [event.event_type for event in list_approval_events(
+        request.approval_id, owner.id, database_path=path
+    )] == ["requested", "approved", "expired"]
+
+
+def test_pending_request_expires_and_cannot_be_approved(database, clock, monkeypatch):
+    path, owner, _ = database
+    request = create_approval_request(
+        owner.id, make_intent(owner.id), expires_in_seconds=30, database_path=path
+    )
+    monkeypatch.setattr(store, "_utc_now", lambda: clock(31))
+    with pytest.raises(ApprovalError, match="expired"):
+        decide_approval_request(request.approval_id, owner.id, approve=True, database_path=path)
+    assert get_approval_request(request.approval_id, owner.id, database_path=path).status is ApprovalStatus.EXPIRED
+
+
+def test_revocation_prevents_consumption_and_is_idempotently_denied_after(database):
+    path, owner, _ = database
+    request = create_approval_request(owner.id, make_intent(owner.id), database_path=path)
+    decide_approval_request(request.approval_id, owner.id, approve=True, database_path=path)
+    assert revoke_approval_request(request.approval_id, owner.id, database_path=path)
+    assert not revoke_approval_request(request.approval_id, owner.id, database_path=path)
+    assert not consume_approval_request(
+        request.approval_id, owner.id, request.intent_digest, database_path=path
+    )
+    assert get_approval_request(request.approval_id, owner.id, database_path=path).status is ApprovalStatus.REVOKED
+
+
+def test_only_owner_can_decide_or_revoke(database):
+    path, owner, other = database
+    request = create_approval_request(owner.id, make_intent(owner.id), database_path=path)
+    with pytest.raises(ApprovalError, match="not found"):
+        decide_approval_request(request.approval_id, other.id, approve=True, database_path=path)
+    assert not revoke_approval_request(request.approval_id, other.id, database_path=path)
