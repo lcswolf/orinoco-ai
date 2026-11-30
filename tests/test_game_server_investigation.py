@@ -118,6 +118,7 @@ async def test_adapter_that_does_not_support_server_game_is_not_called():
         ("stopped", "unhealthy"),
         ("timed_out", "timed_out"),
         ("rate_limited", "rate_limited"),
+        ("permission_denied", "permission_denied"),
         ("unreachable", "unknown"),
         ("provider-specific-state", "unknown"),
     ],
