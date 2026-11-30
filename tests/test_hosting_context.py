@@ -294,7 +294,7 @@ def test_welsh_server_status_question_uses_customer_panel_context(
     result = asyncio.run(
         hosting_context.build_hosting_reference_section(
             user_id=user.id,
-            message="Ydy fy ngweinydd Minecraft ar-lein?",
+            message="Ydy fy ngweinydd ar-lein?",
             database_path=database,
         )
     )
