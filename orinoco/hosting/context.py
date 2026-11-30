@@ -226,9 +226,8 @@ async def build_hosting_reference_section(
     selected = _select_server(message, servers)
     if selected is None:
         return (
-            "The customer has multiple accessible Pterodactyl servers and the "
-            "requested server is ambiguous. Ask which one they mean. Available "
-            "server names (untrusted provider data):\n"
+            "Orinoco server-selection status: ambiguous; no live resource snapshot "
+            "was fetched. Available server names (untrusted provider data):\n"
             + json.dumps([server["name"] for server in servers], ensure_ascii=False)
         )
 
