@@ -19,7 +19,11 @@ from orinoco.hosting.pterodactyl import (
 )
 
 _HOSTING_INTENT = re.compile(
-    r"\b(?:pterodactyl|panel|hosting|server|servers|minecraft|game server|gweinydd|gweinyddion|ngweinydd|ngweinyddion)\b",
+    r"\b(?:pterodactyl|panel|hosting|minecraft|game server)\b",
+    re.IGNORECASE,
+)
+_SERVER_INTENT = re.compile(
+    r"\b(?:server|servers|gweinydd|gweinyddion|ngweinydd|ngweinyddion)\b",
     re.IGNORECASE,
 )
 _LIST_INTENT = re.compile(
@@ -102,7 +106,14 @@ async def build_hosting_reference_section(
     The caller supplies the authenticated Orinoco user ID. No user/model-provided
     Panel URL, API key or arbitrary server identifier is accepted.
     """
-    if not _HOSTING_INTENT.search(message):
+    if not _HOSTING_INTENT.search(message) and not (
+        _SERVER_INTENT.search(message)
+        and (
+            _LIST_INTENT.search(message)
+            or _RESOURCE_INTENT.search(message)
+            or re.search(r"\b(?:my|mine|our|customer|fy|ein)\b", message, re.IGNORECASE)
+        )
+    ):
         return None
 
     if not _enabled():
