@@ -56,3 +56,17 @@ This framework is an architectural foundation, not a claim that every listed pro
 ## Minecraft Java status parser
 
 The initial Java Server List Ping response parser validates VarInt framing, packet IDs, JSON length and player-count consistency. It returns only online/max player counts and a bounded version string. Server MOTD text, sample player names, favicon data and other provider-controlled fields are discarded. The current parser is offline-only: it opens no sockets and does not resolve hostnames. A separately reviewed transport must enforce operator-approved endpoints, DNS/IP safety, timeouts, response limits and rate limits before any live query is enabled.
+
+## Progressive investigation adapter bridge
+
+The first game-server bridge now exposes an adapter's existing `get_status` method as a Level 1 `CheckSpec` for `orinoco.investigation`.
+
+- The calling application supplies a trusted `CheckContext` and the already-authorised `ServerReference`. Tenant and resource identifiers must match before the adapter is called.
+- The adapter must still repeat the customer/server ownership check when resolving its approved connection details.
+- Adapters without the declared status capability return `unsupported` without being called.
+- Known provider states are mapped to shared `healthy`, `degraded` and `unhealthy` outcomes. Unknown provider-specific states remain `unknown`; a timeout is classified by the coordinator and is not treated as proof that the server is offline.
+- Only player counts are forwarded as scalar details. Map names, version strings and other provider-controlled text are deliberately omitted by this bridge.
+- A short, tenant/resource/check-scoped cache can avoid repeated quick queries. The default TTL is five seconds and can be changed by the integration caller.
+- The bridge itself opens no sockets and does not implement Minecraft, Bedrock, A2S or RCON transport. It is tested with fake adapters only.
+
+This is the first integration seam, not a live game-server adapter. A reviewed network transport still needs approved endpoint resolution, DNS/IP and rebinding protections, bounded connect/read deadlines, response limits, per-target and per-tenant rate limits, cancellation-safe cleanup and audit events before it can be enabled.
