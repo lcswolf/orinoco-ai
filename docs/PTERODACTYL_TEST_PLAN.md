@@ -228,3 +228,20 @@ The optional Hosting Support module links a customer's own Pterodactyl Client AP
 - [ ] Keep every Pterodactyl interaction read-only; no power actions, file access, backups, reinstallations or panel-wide operations.
 
 Pterodactyl resource telemetry is customer-scoped Client API data. Do not claim host/node-wide CPU, RAM or disk capacity from this endpoint; that requires a separate trusted host/Wings metrics source and an admin-only design.
+
+
+## Read-only customer API acceptance (PR #90/#91)
+
+**Release gate:** the customer-scoped resource endpoint and natural-language chat integration are proposed in unmerged PR #90/#91. They are not included in the historical staging image above. Perform these tests only after the PR stack is reviewed, merged in dependency order and a new immutable staging image is built from the accepted main commit.
+
+- [ ] Use a disposable Panel and two synthetic customer accounts with deliberately different server permissions.
+- [ ] Link each Orinoco account with its own Pterodactyl Client API credential and verify credentials are never displayed in chat, logs or Discord messages.
+- [ ] Confirm the inventory refresh lists only servers visible to the linked credential.
+- [ ] Query resource telemetry for an accessible server and verify the server identifier is selected only from that freshly fetched account inventory, not supplied directly by the model or user.
+- [ ] Try a server identifier accessible only to the other customer and confirm the endpoint returns not-found / no data.
+- [ ] Confirm the resource endpoint is read-only and allowlisted; no power, file, backup, reinstall or configuration mutation endpoints are called.
+- [ ] Verify a disconnect or credential replacement invalidates in-flight results and that a revoked credential cannot be reused.
+- [ ] Confirm missing, disabled and unavailable integration states are explained without inventing telemetry.
+- [ ] Confirm resource measurements and limits are described as belonging to the selected server, never the Panel host or node.
+
+For the full Discord privacy, ambiguity and DM-only checks, use [Discord Staging Runbook](DISCORD_STAGING.md#9-customer-scoped-pterodactyl-qa-pr-90-91). All checks must be recorded as Pass / Fail / Not tested. CI does not substitute for a live Panel acceptance test.
