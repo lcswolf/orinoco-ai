@@ -225,9 +225,22 @@ async def test_adapter_checks_owner_scope_before_network_query():
             calls.append(True)
 
     adapter = MinecraftJavaQueryAdapter(wrong_scope, client=NeverQuery())
-    with pytest.raises(PermissionError):
-        await adapter.get_status(SERVER)
+    result = await adapter.get_status(SERVER)
+    assert result.state == "permission_denied"
     assert calls == []
+
+
+@pytest.mark.anyio
+async def test_adapter_classifies_provider_approval_refusal_as_permission_denied():
+    async def denied(_server):
+        raise PermissionError("do not expose provider details")
+
+    class NeverQuery:
+        async def query(self, _endpoint):
+            raise AssertionError("query must not run without approval")
+
+    result = await MinecraftJavaQueryAdapter(denied, client=NeverQuery()).get_status(SERVER)
+    assert result.state == "permission_denied"
 
 
 @pytest.mark.anyio
