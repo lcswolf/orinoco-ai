@@ -27,6 +27,10 @@ class InvestigationReport:
         return self.steps[-1].result
 
 
+class InvestigationBusy(RuntimeError):
+    """Raised when the bounded investigation admission queue is full."""
+
+
 class InvestigationCoordinator:
     """Run explicitly supplied checks in order, escalating only when justified.
 
@@ -39,6 +43,7 @@ class InvestigationCoordinator:
         *,
         timeout_seconds: float = 3.0,
         max_concurrent_checks: int = 4,
+        max_queued_investigations: int = 32,
         max_cache_entries: int = 512,
         clock: Callable[[], float] = monotonic,
     ) -> None:
@@ -46,10 +51,15 @@ class InvestigationCoordinator:
             raise ValueError("timeout_seconds must be between 0.05 and 30")
         if not 1 <= max_concurrent_checks <= 64:
             raise ValueError("max_concurrent_checks must be between 1 and 64")
+        if not 0 <= max_queued_investigations <= 1024:
+            raise ValueError("max_queued_investigations must be between 0 and 1024")
         if not 0 <= max_cache_entries <= 10000:
             raise ValueError("max_cache_entries must be between 0 and 10000")
         self._timeout = timeout_seconds
         self._semaphore = asyncio.Semaphore(max_concurrent_checks)
+        self._max_in_flight = max_concurrent_checks + max_queued_investigations
+        self._admission_lock = asyncio.Lock()
+        self._in_flight = 0
         self._max_cache_entries = max_cache_entries
         self._clock = clock
         self._cache: OrderedDict[tuple[str, str, str], tuple[float, CheckResult]] = OrderedDict()
@@ -102,33 +112,55 @@ class InvestigationCoordinator:
         checks: Sequence[CheckSpec],
         *,
         max_level: int = 3,
+        requested_check: str | None = None,
     ) -> InvestigationReport:
-        """Run level 1 first, then only checks selected by the prior result.
+        """Run a quick check, then selectively escalate within the caller's ceiling.
 
-        A caller may set max_level=1 for quick-only operation or provide a lower
-        ceiling when deeper diagnostics have not been authorised.
+        Set max_level=1 for quick-only operation or provide a lower ceiling when
+        deeper diagnostics have not been authorised. A requested_check may select
+        one exact registered check directly when the user explicitly asks for it;
+        the caller remains responsible for authorising that CheckSpec.
         """
         if not checks:
             raise ValueError("at least one check is required")
         if not isinstance(max_level, int) or isinstance(max_level, bool) or not 1 <= max_level <= 3:
             raise ValueError("max_level must be between 1 and 3")
-        ordered = sorted(checks, key=lambda item: (item.level, item.name))
-        if ordered[0].level != 1:
-            raise ValueError("the first investigation check must be level 1")
-        names = [item.name for item in ordered]
+        names = [item.name for item in checks]
         if len(names) != len(set(names)):
             raise ValueError("check names must be unique within an investigation")
+        ordered = sorted(checks, key=lambda item: (item.level, item.name))
+        if requested_check is not None:
+            selected = next((item for item in ordered if item.name == requested_check), None)
+            if selected is None:
+                raise ValueError("requested check is not registered for this investigation")
+            if selected.level > max_level:
+                raise PermissionError("requested check exceeds the authorised investigation level")
+            selected_checks = [selected]
+        else:
+            if ordered[0].level != 1:
+                raise ValueError("the first investigation check must be level 1")
+            selected_checks = ordered
 
-        steps: list[InvestigationStep] = []
-        previous: CheckResult | None = None
-        for spec in ordered:
-            if spec.level > max_level:
-                break
-            if previous is not None and previous.status not in ordered[len(steps) - 1].escalate_on:
-                break
-            result, cached = await self._run_one(spec, context)
-            steps.append(InvestigationStep(spec.name, spec.level, result, cached))
-            previous = result
-            if result.status not in spec.escalate_on:
-                break
-        return InvestigationReport(tuple(steps))
+        async with self._admission_lock:
+            if self._in_flight >= self._max_in_flight:
+                raise InvestigationBusy("The investigation queue is full; please try again shortly.")
+            self._in_flight += 1
+        try:
+            steps: list[InvestigationStep] = []
+            previous: CheckResult | None = None
+            previous_spec: CheckSpec | None = None
+            for spec in selected_checks:
+                if spec.level > max_level:
+                    break
+                if previous is not None and previous_spec is not None and previous.status not in previous_spec.escalate_on:
+                    break
+                result, cached = await self._run_one(spec, context)
+                steps.append(InvestigationStep(spec.name, spec.level, result, cached))
+                previous = result
+                previous_spec = spec
+                if requested_check is not None or result.status not in spec.escalate_on:
+                    break
+            return InvestigationReport(tuple(steps))
+        finally:
+            async with self._admission_lock:
+                self._in_flight -= 1
