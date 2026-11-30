@@ -1,6 +1,6 @@
 # Approval and Permissions Engine
 
-**Status: design contract; implementation has not started.**  
+**Status: phase 1 implemented on the feature branch; durable approval storage and execution integration remain future phases.**  
 **Tracking:** [#63](https://github.com/lcswolf/orinoco-ai/issues/63)
 
 ## Purpose
@@ -67,8 +67,8 @@ Ordinary customers see a simple explanation and a clear approve/reject choice. A
 
 ## Integration sequence
 
-1. Define typed operation, policy facts and decision contracts; test with a fake provider.
-2. Implement durable approval lifecycle, expiry, revocation and audit.
+1. **Implemented in this branch:** typed operation intent, canonical SHA-256 binding, provider capability declaration and fail-closed policy evaluator, with unit tests.
+2. Next: implement durable approval lifecycle, expiry, revocation, single-use execution and audit.
 3. Integrate read-only operations without creating unnecessary approval prompts.
 4. Integrate narrowly scoped reversible customer actions only after explicit administrator enablement and operation-specific approval.
 5. Consider high-impact administrator operations separately; they are not part of the initial customer release.
