@@ -27,8 +27,9 @@ _SERVER_INTENT = re.compile(
     re.IGNORECASE,
 )
 _LIST_INTENT = re.compile(
-    r"\b(?:which|what|list|show|my|all|pa|rhestr|fy)\b.{0,35}\b(?:servers|server|gweinyddion|gweinydd|ngweinyddion|ngweinydd)\b"
-    r"|\b(?:servers|server|gweinyddion|gweinydd)\b.{0,35}\b(?:mine|do i have|available|gen i|ar gael)\b",
+    r"\b(?:which|list|show|pa|rhestr)\b.{0,35}\b(?:servers|server|gweinyddion|gweinydd|ngweinyddion|ngweinydd)\b"
+    r"|\bwhat\b.{0,35}\b(?:servers|server|gweinyddion|gweinydd|ngweinyddion|ngweinydd)\b.{0,25}\b(?:mine|do i have|available|can i access|gen i|ar gael)\b"
+    r"|\b(?:my|our|fy)\b.{0,20}\b(?:servers|server|gweinyddion|gweinydd|ngweinyddion|ngweinydd)\b",
     re.IGNORECASE,
 )
 _RESOURCE_INTENT = re.compile(
