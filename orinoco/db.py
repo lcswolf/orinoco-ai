@@ -394,7 +394,7 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 intent_digest TEXT NOT NULL CHECK (length(intent_digest) = 64),
                 intent_json TEXT NOT NULL,
                 status TEXT NOT NULL CHECK (
-                    status IN ('pending', 'approved', 'rejected', 'revoked', 'expired', 'consumed')
+                    status IN ('pending', 'approved', 'rejected', 'revoked', 'expired', 'consumed', 'invalidated')
                 ),
                 created_at TEXT NOT NULL,
                 expires_at TEXT NOT NULL,
@@ -415,9 +415,10 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 approval_id TEXT NOT NULL REFERENCES approval_requests(approval_id) ON DELETE CASCADE,
                 actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
                 event_type TEXT NOT NULL CHECK (
-                    event_type IN ('requested', 'approved', 'rejected', 'revoked', 'expired', 'consumed')
+                    event_type IN ('requested', 'approved', 'rejected', 'revoked', 'expired', 'consumed', 'invalidated')
                 ),
-                occurred_at TEXT NOT NULL
+                occurred_at TEXT NOT NULL,
+                reason TEXT
             )
             """
         )
