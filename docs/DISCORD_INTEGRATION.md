@@ -43,6 +43,20 @@ Unconfigured channels are denied. Direct messages are reserved for account comma
 
 Natural participation requires the privileged **Message Content Intent** to be enabled in the Discord Developer Portal. The worker requests that intent only when an enabled channel is configured for natural participation. Restart Orinoco after changing channel modes so gateway intents are recalculated. If Discord rejects the privileged intent, check the Developer Portal setting and the worker's safe configuration error.
 
+## Read-only Pterodactyl questions
+
+The current review branch adds natural-language Pterodactyl context to Discord chat. This remains draft source until the stacked hosting pull requests are reviewed and merged, and it has not yet been tested against a live Discord gateway or Panel.
+
+- The customer must first link their own Pterodactyl Client API key through their authenticated Orinoco web account; never send the key through Discord.
+- A Discord message is resolved through its linked Orinoco account before the hosting credential is read.
+- Orinoco refreshes the accessible-server list using that customer's Client API key and selects a server only from that list.
+- Questions such as "Which servers are mine?" and "Is my Minecraft server online?" can use that customer's server inventory, configured limits and allowlisted live resource telemetry.
+- If multiple servers could match, Orinoco asks the customer to clarify rather than guessing.
+- Provider data is treated as untrusted reference content. Customer credentials, raw API responses and arbitrary model-selected server IDs are not passed into chat.
+- This integration is read-only. It cannot start, stop, restart, reinstall or modify servers, access customer files, create backups or inspect host-wide node capacity.
+
+See [Pterodactyl Test Plan](PTERODACTYL_TEST_PLAN.md) for two-customer isolation and live staging acceptance. Do not advertise this as live-ready until those checks pass.
+
 ## Discord application setup
 
 For a disposable test:
