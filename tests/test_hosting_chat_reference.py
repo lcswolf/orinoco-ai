@@ -25,6 +25,7 @@ def _connected_user(database, username, token):
 
 def test_detector_only_routes_likely_hosting_questions():
     assert is_pterodactyl_question("Is my Minecraft server online?")
+    assert is_pterodactyl_question("Is my Minecraft Alpha online?")
     assert is_pterodactyl_question("Show my Pterodactyl servers")
     assert is_pterodactyl_question("Check my server")
     assert not is_pterodactyl_question("How was your day?")
@@ -78,7 +79,7 @@ def test_customer_context_only_contains_that_accounts_servers(tmp_path, monkeypa
     first_result = asyncio.run(
         build_pterodactyl_chat_reference(
             user_id=first.id,
-            message="Is Minecraft Alpha online and what is its CPU?",
+            message="Is my Minecraft Alpha online and what is its CPU?",
             database_path=database,
         )
     )
