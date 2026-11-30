@@ -348,6 +348,8 @@ class OrinocoDiscordClient(discord.Client):
             additional_system_guidance=(
                 HOSTING_CHAT_GUIDANCE if hosting_reference is not None else None
             ),
+            # Provider telemetry is transient reference data, not personal memory.
+            allow_auto_save_memories=hosting_reference is None,
         )
         if conversation_id is None and hosting_reference is None:
             mapped = await asyncio.to_thread(
