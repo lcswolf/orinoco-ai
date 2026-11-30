@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
@@ -37,6 +37,22 @@ class OperationIntent:
     operation_class: OperationClass
     payload: dict[str, Any]
     policy_version: str
+    _canonical_payload_json: str = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        """Snapshot the payload so later mutation cannot change approval binding."""
+        try:
+            encoded = json.dumps(
+                self.payload, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Operation intent payload is not canonical JSON data.") from exc
+        object.__setattr__(self, "_canonical_payload_json", encoded)
+
+    def canonical_payload(self) -> dict[str, Any]:
+        """Return a fresh copy of the exact payload snapshot used by the digest."""
+        return json.loads(self._canonical_payload_json)
 
     def canonical_digest(self) -> str:
         """Return SHA-256 over a deterministic representation of the full intent."""
@@ -50,7 +66,7 @@ class OperationIntent:
             "resource_id": self.resource_id,
             "operation": self.operation,
             "operation_class": self.operation_class.value,
-            "payload": self.payload,
+            "payload": json.loads(self._canonical_payload_json),
             "policy_version": self.policy_version,
         }
         try:
@@ -125,7 +141,7 @@ def evaluate_policy(
     )
     if any(not isinstance(value, str) or not value.strip() for value in required_strings):
         return _deny("missing_authorization_facts")
-    if context.operation_class not in set(OperationClass):
+    if not isinstance(context.operation_class, OperationClass):
         return _deny("unknown_operation_class")
     if context.authenticated is not True:
         return _deny("identity_not_verified")
