@@ -19,17 +19,18 @@ from orinoco.hosting.pterodactyl import (
 )
 
 _HOSTING_INTENT = re.compile(
-    r"\b(?:pterodactyl|panel|hosting|server|servers|minecraft|game server)\b",
+    r"\b(?:pterodactyl|panel|hosting|server|servers|minecraft|game server|gweinydd|gweinyddion)\b",
     re.IGNORECASE,
 )
 _LIST_INTENT = re.compile(
-    r"\b(?:which|what|list|show|my|all)\b.{0,35}\b(?:servers|server)\b"
-    r"|\b(?:servers|server)\b.{0,35}\b(?:mine|do i have|available)\b",
+    r"\b(?:which|what|list|show|my|all|pa|rhestr|fy)\b.{0,35}\b(?:servers|server|gweinyddion|gweinydd)\b"
+    r"|\b(?:servers|server|gweinyddion|gweinydd)\b.{0,35}\b(?:mine|do i have|available|gen i|ar gael)\b",
     re.IGNORECASE,
 )
 _RESOURCE_INTENT = re.compile(
     r"\b(?:online|offline|running|stopped|status|state|cpu|memory|ram|disk|"
-    r"usage|resource|traffic|network|uptime|performance|healthy)\b",
+    r"usage|resources?|traffic|network|uptime|performance|healthy|ar-lein|all-lein|"
+    r"rhedeg|statws|cof|disg|defnydd|rhwydwaith|traffig|amser)\b",
     re.IGNORECASE,
 )
 
