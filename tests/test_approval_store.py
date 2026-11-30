@@ -139,6 +139,9 @@ def test_pending_request_expires_and_cannot_be_approved(database, clock, monkeyp
     monkeypatch.setattr(store, "_utc_now", lambda: clock(31))
     with pytest.raises(ApprovalError, match="expired"):
         decide_approval_request(request.approval_id, owner.id, approve=True, database_path=path)
+    assert [event.event_type for event in list_approval_events(
+        request.approval_id, owner.id, database_path=path
+    )] == ["requested", "expired"]
     assert get_approval_request(request.approval_id, owner.id, database_path=path).status is ApprovalStatus.EXPIRED
 
 
