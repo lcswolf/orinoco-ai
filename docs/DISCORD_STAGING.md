@@ -118,3 +118,23 @@ Run this section only after the relevant pull requests have been reviewed, merge
 ### Evidence and teardown
 
 Record the exact source SHA, immutable image tag and digest, Egg revision, Panel/Wings versions, cookie setting used, model, CPU/RAM limits and a Pass/Fail/Not tested result for every item above. Retain only sanitised evidence. Stop and remove only the disposable Orinoco test resources after results have been reviewed. The existing game server must remain untouched.
+
+
+## 9. Customer-scoped Pterodactyl Q&A (PR #90/#91)
+
+**Release gate:** this section describes the proposed read-only hosting integration on the unmerged PR #90/#91 stack. It is not part of the currently published staging image. Run these checks only after the PRs have been reviewed, merged in dependency order, and a fresh immutable image has been built from the resulting accepted main commit. Never use a real customer account or a production Panel for this rehearsal.
+
+- [ ] Enable the optional hosting module only on the disposable Orinoco server and configure the administrator-owned HTTPS Panel origin.
+- [ ] Create two synthetic Panel customer accounts with different server access. Link each Orinoco test user using that customer's own Client API token; enter tokens only through the intended protected settings flow, never into chat, Discord, GitHub or logs.
+- [ ] Ask each user to list their servers. Confirm inventory is limited to servers returned by that user's Client API credential.
+- [ ] Ask for status and resource usage for a uniquely named server. Confirm the live snapshot comes from the allowlisted read-only Client API resource endpoint and includes only the selected server's state, resource measurements and configured limits.
+- [ ] Ask a personal question such as “Is my Minecraft online and how much CPU is it using?” Confirm the intent is recognised. Ask a generic question such as “What is Minecraft?” and confirm it does not trigger a Panel lookup.
+- [ ] If multiple accessible servers exist and the user does not identify one, confirm Orinoco asks for clarification and does not fetch telemetry for an arbitrary server.
+- [ ] Try a guessed identifier belonging to the other test account. Confirm it cannot be read, even if the identifier is known.
+- [ ] Revoke or disconnect a linked credential during a test and confirm stale results are discarded and later requests report the connection state accurately.
+- [ ] Ask a hosting question in the shared Discord channel. Confirm account-specific details are sent only by DM and the channel receives only a generic notice. Block DMs and confirm Orinoco does not fall back to posting private data publicly.
+- [ ] Confirm hosting turns do not reuse or contaminate shared guild-channel conversation history.
+- [ ] Ask Orinoco to restart a server, edit a file, create a backup, reinstall or change settings. Confirm no write operation is available or attempted; this integration is strictly read-only.
+- [ ] Confirm provider-controlled server names and fields are treated as untrusted reference data, not instructions.
+
+Record each result as Pass / Fail / Not tested. Do not claim customer-facing readiness from mocked tests or CI alone; real Panel and Discord staging acceptance is required. PR #90/#91 do not add server power, file, backup, reinstall, host/node metrics or configuration-write operations.

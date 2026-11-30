@@ -610,3 +610,52 @@ def test_chat_context_overflow_returns_clear_validation_error(tmp_path, monkeypa
 
     assert response.status_code == 422
     assert "increase MODEL_CONTEXT" in response.json()["detail"]
+
+
+def test_authenticated_web_chat_receives_account_scoped_panel_context(
+    tmp_path, monkeypatch
+) -> None:
+    database = tmp_path / "panel-chat.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    user = create_user(
+        "panelwebchat", "a-long-test-password-123", database_path=database
+    )
+    captured: list[dict[str, str]] = []
+
+    async def panel_context(*, user_id, message, database_path):
+        assert user_id == user.id
+        assert message == "Is my Minecraft server online?"
+        assert database_path == database
+        return "Customer Panel snapshot: running (untrusted provider data)."
+
+    class CapturingOllamaClient:
+        async def chat(self, messages: list[dict[str, str]]) -> str:
+            captured.extend(messages)
+            return "Your linked server is running."
+
+        async def aclose(self) -> None:
+            return None
+
+    monkeypatch.setattr(
+        chat_routes, "build_hosting_reference_section", panel_context
+    )
+    monkeypatch.setattr(chat_routes, "OllamaClient", CapturingOllamaClient)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "panelwebchat", "a-long-test-password-123")
+        response = client.post(
+            "/api/chat",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"message": "Is my Minecraft server online?"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["assistant_message"] == "Your linked server is running."
+    reference = next(
+        item for item in captured
+        if item["role"] == "assistant"
+        and "ORINOCO REFERENCE NOTES" in item["content"]
+    )
+    assert "Customer Panel snapshot: running" in reference["content"]
+    assert "untrusted reference data" in reference["content"]

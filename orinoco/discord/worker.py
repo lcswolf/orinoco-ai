@@ -14,6 +14,10 @@ import discord
 from discord import app_commands
 
 from orinoco.chat.turn import run_chat_turn
+from orinoco.hosting.context import (
+    HOSTING_CHAT_GUIDANCE,
+    build_hosting_reference_section,
+)
 from orinoco.db import (
     consume_discord_link_code,
     delete_discord_channel_policy,
@@ -235,6 +239,37 @@ class OrinocoDiscordClient(discord.Client):
             finally:
                 self.queue.task_done()
 
+    async def _send_private_hosting_reply(
+        self, message: discord.Message, answer: str
+    ) -> None:
+        """Deliver account-specific Panel data by DM, never into a shared guild channel."""
+        try:
+            for chunk in split_discord_message(answer):
+                await message.author.send(
+                    chunk,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+        except Exception as exc:
+            # Never fall back to posting account-specific data in the guild channel.
+            logger.info(
+                "Private Discord hosting reply delivery failed (%s).",
+                type(exc).__name__,
+            )
+            await message.reply(
+                "I couldn't send you a private reply. Please enable direct messages "
+                "from this server or use your private Orinoco web chat. I won't post "
+                "account details in this channel.",
+                mention_author=False,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+            return
+
+        await message.reply(
+            "I've sent you a private reply.",
+            mention_author=False,
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+
     async def _process_message(self, message: discord.Message) -> None:
         if not discord_integration_enabled() or message.guild is None:
             return
@@ -271,14 +306,52 @@ class OrinocoDiscordClient(discord.Client):
             linked_user_id,
             database_path=get_database_path(),
         )
+        hosting_reference = await build_hosting_reference_section(
+            user_id=linked_user_id,
+            message=content,
+            database_path=get_database_path(),
+        )
+        if hosting_reference is not None:
+            # Never mix private Panel context into the shared guild-channel
+            # conversation history. Keep this turn in its own unlinked record.
+            conversation_id = None
+
+        # Recheck account linking and channel policy after the Panel round-trip,
+        # before any fetched customer data is passed to local inference.
+        current_user = await asyncio.to_thread(
+            get_discord_linked_user_id,
+            str(message.author.id),
+            database_path=get_database_path(),
+        )
+        current_policy = await asyncio.to_thread(
+            get_discord_channel_policy,
+            str(message.guild.id),
+            str(message.channel.id),
+            database_path=get_database_path(),
+        )
+        if (
+            current_user != linked_user_id
+            or current_policy is None
+            or not bool(current_policy["enabled"])
+        ):
+            return
+
         turn = await run_chat_turn(
             user_id=linked_user_id,
             message=content,
             conversation_id=conversation_id,
             web_search=False,
             database_path=get_database_path(),
+            additional_reference_sections=(
+                [hosting_reference] if hosting_reference is not None else None
+            ),
+            additional_system_guidance=(
+                HOSTING_CHAT_GUIDANCE if hosting_reference is not None else None
+            ),
+            # Provider telemetry is transient reference data, not personal memory.
+            allow_auto_save_memories=hosting_reference is None,
         )
-        if conversation_id is None:
+        if conversation_id is None and hosting_reference is None:
             mapped = await asyncio.to_thread(
                 set_discord_conversation_id,
                 str(message.author.id),
@@ -305,6 +378,12 @@ class OrinocoDiscordClient(discord.Client):
             database_path=get_database_path(),
         )
         if current_user != linked_user_id or current_policy is None or not bool(current_policy["enabled"]):
+            return
+
+        if hosting_reference is not None:
+            # Guild channels may be visible to other customers. Keep every
+            # account-specific Panel answer in the linked user's private DMs.
+            await self._send_private_hosting_reply(message, turn.answer)
             return
 
         chunks = split_discord_message(turn.answer)

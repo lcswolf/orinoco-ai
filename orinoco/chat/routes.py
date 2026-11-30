@@ -31,6 +31,10 @@ from orinoco.research.searxng import SearXNGClient
 from orinoco.chat.memory import extract_memory_candidates, save_automatic_memories as _save_automatic_memories
 from orinoco.chat.turn import run_chat_turn
 from orinoco.chat.context import ConversationNotFound, WebSearchUnavailable
+from orinoco.hosting.context import (
+    HOSTING_CHAT_GUIDANCE,
+    build_hosting_reference_section,
+)
 
 router = APIRouter(prefix="/api", tags=["chat"])
 logger = logging.getLogger(__name__)
@@ -195,6 +199,11 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
     database_path = get_database_path()
     _check_chat_rate(user.id, str(database_path))
 
+    hosting_reference = await build_hosting_reference_section(
+        user_id=user.id,
+        message=payload.message,
+        database_path=database_path,
+    )
     try:
         turn = await run_chat_turn(
             user_id=user.id,
@@ -206,6 +215,14 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
             memory_saver=_save_automatic_memories,
             client_factory=OllamaClient,
             lock=generation_lock,
+            additional_reference_sections=(
+                [hosting_reference] if hosting_reference is not None else None
+            ),
+            additional_system_guidance=(
+                HOSTING_CHAT_GUIDANCE if hosting_reference is not None else None
+            ),
+            # Temporary Panel telemetry is reference-only, never a memory source.
+            allow_auto_save_memories=hosting_reference is None,
         )
     except ConversationNotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
