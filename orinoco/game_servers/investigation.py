@@ -16,6 +16,7 @@ _DEGRADED_STATES = frozenset({"starting", "stopping", "restarting", "degraded"})
 _UNHEALTHY_STATES = frozenset({"offline", "stopped", "unhealthy"})
 _TIMED_OUT_STATES = frozenset({"timed_out"})
 _RATE_LIMITED_STATES = frozenset({"rate_limited"})
+_PERMISSION_DENIED_STATES = frozenset({"permission_denied"})
 
 
 def game_server_status_check(
@@ -60,6 +61,8 @@ def game_server_status_check(
             result_status = "timed_out"
         elif state in _RATE_LIMITED_STATES:
             result_status = "rate_limited"
+        elif state in _PERMISSION_DENIED_STATES:
+            result_status = "permission_denied"
         else:
             result_status = "unknown"
 
