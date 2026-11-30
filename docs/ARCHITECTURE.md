@@ -8,7 +8,9 @@ Orinoco should be a private, multi-user assistant that can run on modest VPS har
 
 ## Investigation strategy
 
-All integrations follow the shared [Progressive Investigation](PROGRESSIVE_INVESTIGATION.md) principle: reuse a fresh scoped result where safe, run a lightweight read-only check first, and escalate only when the result or the user's request justifies it. The shared policy must enforce deadlines, bounded responses, tenant-scoped caching, rate/concurrency limits and permission checks. Investigation never performs state-changing actions.\n\n## High-level components
+All integrations follow the shared [Progressive Investigation](PROGRESSIVE_INVESTIGATION.md) principle: reuse a fresh scoped result where safe, run a lightweight read-only check first, and escalate only when the result or the user's request justifies it. The shared policy must enforce deadlines, bounded responses, tenant-scoped caching, rate/concurrency limits and permission checks. Investigation never performs state-changing actions.
+
+## High-level components
 
 - **Custom web interface:** lightweight HTML, CSS and JavaScript served by FastAPI. It now includes sign-in, authenticated chat, conversation history, account settings, memory controls and private/shared document-library screens.
 - **Web application:** Python/FastAPI. It serves the interface, liveness/readiness endpoints and authenticated account, chat, document and research APIs.
