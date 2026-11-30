@@ -86,3 +86,27 @@ separate operator policy explicitly approves the target. A future resolver must
 re-check tenant/server ownership, enforce the configured network policy, pin
 the validated address for the connection, apply strict timeouts and response
 bounds, and audit the check. No allocation is pinged by this lookup.
+
+## Minecraft Java adapter bridge
+
+`MinecraftJavaAdapter` connects the bounded Java Server List Ping client to
+the provider-neutral game-server adapter contract. It accepts only an opaque
+`ServerReference`; an injected trusted resolver must return an
+`ApprovedGameEndpoint` whose tenant and resource IDs exactly match that
+reference and which carries an operator approval identifier. A missing or
+mismatched endpoint is rejected before the network client is called.
+
+The adapter is read-only, optional, and disabled by default. It returns only
+online state and bounded player counts. Remote version text is intentionally
+not forwarded. The existing Level 1 investigation bridge can then run this
+adapter as the quick status check and stop deeper investigation when the server
+is healthy.
+
+This is an integration seam, not yet a production Pterodactyl resolver. The
+resolver must re-fetch the authenticated customer's accessible server list,
+match the opaque server identifier, obtain allocation metadata, apply the
+operator's explicit destination policy, and create an approved endpoint only
+after those checks succeed. It must not trust customer chat, model output, or
+an allocation by itself as authorisation. The transport independently rejects
+non-public DNS answers and pins the validated numeric address for the socket.
+No live server checks are part of CI.
