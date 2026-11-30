@@ -73,7 +73,10 @@ def test_read_only_request_allowed_when_every_gate_passes(valid_context, capabil
 )
 def test_missing_or_denied_fact_fails_closed(valid_context, capabilities, field, value, reason):
     context = replace(valid_context, **{field: value})
-    decision = evaluate_policy(context, capabilities, make_intent(valid_context))
+    # Tenant and capability are operation bindings; use a matching intent so
+    # this test reaches the tenant/capability gate rather than the binding guard.
+    intent_context = context if field in {"tenant_id", "required_capability"} else valid_context
+    decision = evaluate_policy(context, capabilities, make_intent(intent_context))
     assert decision.allowed is False
     assert decision.reason == reason
 
