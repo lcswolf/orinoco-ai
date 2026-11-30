@@ -235,6 +235,7 @@ def decide_approval_request(
     now = _timestamp(_utc_now())
     new_status = ApprovalStatus.APPROVED if approve else ApprovalStatus.REJECTED
     event = new_status.value
+    expired = False
     with _database(database_path) as connection:
         connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
@@ -243,27 +244,31 @@ def decide_approval_request(
         ).fetchone()
         if row is None:
             raise ApprovalError("Approval request was not found.")
+        # Commit expiry and its audit event before reporting the expired request.
         if _expire_locked(connection, approval_id, now):
-            raise ApprovalError("Approval request has expired.")
-        if str(row["status"]) != ApprovalStatus.PENDING.value:
+            expired = True
+        elif str(row["status"]) != ApprovalStatus.PENDING.value:
             raise ApprovalError("Approval request is no longer pending.")
-        account = connection.execute(
-            "SELECT active FROM users WHERE id = ?", (owner_user_id,)
-        ).fetchone()
-        if account is None or not bool(account["active"]):
-            raise ApprovalError("The approval owner account is unavailable.")
-        connection.execute(
-            """
-            UPDATE approval_requests
-            SET status = ?, decided_at = ?, decided_by_user_id = ?
-            WHERE approval_id = ? AND owner_user_id = ? AND status = 'pending'
-            """,
-            (new_status.value, now, owner_user_id, approval_id, owner_user_id),
-        )
-        _audit(connection, approval_id, owner_user_id, event, now)
-        updated = connection.execute(
-            "SELECT * FROM approval_requests WHERE approval_id = ?", (approval_id,)
-        ).fetchone()
+        else:
+            account = connection.execute(
+                "SELECT active FROM users WHERE id = ?", (owner_user_id,)
+            ).fetchone()
+            if account is None or not bool(account["active"]):
+                raise ApprovalError("The approval owner account is unavailable.")
+            connection.execute(
+                """
+                UPDATE approval_requests
+                SET status = ?, decided_at = ?, decided_by_user_id = ?
+                WHERE approval_id = ? AND owner_user_id = ? AND status = 'pending'
+                """,
+                (new_status.value, now, owner_user_id, approval_id, owner_user_id),
+            )
+            _audit(connection, approval_id, owner_user_id, event, now)
+            updated = connection.execute(
+                "SELECT * FROM approval_requests WHERE approval_id = ?", (approval_id,)
+            ).fetchone()
+    if expired:
+        raise ApprovalError("Approval request has expired.")
     return _request_from_row(updated)
 
 
