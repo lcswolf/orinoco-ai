@@ -62,6 +62,15 @@ def test_unrelated_chat_does_not_query_pterodactyl(tmp_path, monkeypatch):
     )
     assert generic_server_question is None
 
+    generic_panel_question = asyncio.run(
+        hosting_context.build_hosting_reference_section(
+            user_id=1,
+            message="What is a control panel?",
+            database_path=database,
+        )
+    )
+    assert generic_panel_question is None
+
 
 def test_hosting_question_without_link_explains_connection_needed(
     tmp_path, monkeypatch
