@@ -132,6 +132,21 @@ async def build_hosting_reference_section(
     except (PterodactylError, RuntimeError) as exc:
         return f"Hosting data is temporarily unavailable: {exc}"
 
+    # Recheck that the account still owns the same stored credential after
+    # the provider round-trip; a disconnect or key replacement revokes this read.
+    latest_record = get_hosting_client_credential(
+        user_id, database_path=database_path
+    )
+    if (
+        latest_record is None
+        or latest_record["panel_origin"] != record["panel_origin"]
+        or latest_record["encrypted_token"] != record["encrypted_token"]
+    ):
+        return (
+            "The Pterodactyl connection changed while the request was running. "
+            "No server data will be used; please try again."
+        )
+
     servers = _inventory(provider_servers)
     if not servers:
         return "The linked Pterodactyl account currently exposes no accessible servers."
