@@ -100,6 +100,42 @@
       "rules": "nullable|string|max:256"
     },
     {
+      "name": "Discord Processing Acknowledgement",
+      "description": "Administrator-configurable message sent when a request takes longer than the acknowledgement delay. Keep this friendly and concise.",
+      "env_variable": "ORINOCO_DISCORD_ACK_MESSAGE",
+      "default_value": "👋 Got it! I'm working on your question now. Just a moment!",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "nullable|string|max:1800"
+    },
+    {
+      "name": "Discord Queued Acknowledgement",
+      "description": "Administrator-configurable message sent when a request is accepted behind other work.",
+      "env_variable": "ORINOCO_DISCORD_QUEUED_MESSAGE",
+      "default_value": "👋 Got it! Your question is queued and Orinoco will work on it as soon as the current request finishes.",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "nullable|string|max:1800"
+    },
+    {
+      "name": "Discord Processing Error Message",
+      "description": "Administrator-configurable friendly notice sent when a queued Discord request fails.",
+      "env_variable": "ORINOCO_DISCORD_ERROR_MESSAGE",
+      "default_value": "Sorry, I couldn't complete that request. Please try again in a little while.",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "nullable|string|max:1800"
+    },
+    {
+      "name": "Discord Acknowledgement Delay",
+      "description": "Seconds before sending the processing acknowledgement for a request that is not queued. Valid range is 0.5 to 10 seconds.",
+      "env_variable": "ORINOCO_DISCORD_ACK_DELAY_SECONDS",
+      "default_value": "2.0",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "required|numeric|min:0.5|max:10"
+    },
+    {
       "name": "Enable Hosting Support",
       "description": "Enable the optional customer-scoped Pterodactyl support integration. Disabled by default; requires the Panel URL and a persistent encryption key.",
       "env_variable": "ENABLE_HOSTING_SUPPORT",
