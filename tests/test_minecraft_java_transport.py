@@ -147,6 +147,26 @@ async def test_connection_timeout_is_classified_without_leaking_socket(monkeypat
 
 
 @pytest.mark.anyio
+async def test_total_deadline_includes_wait_for_concurrency_slot(monkeypatch):
+    client = MinecraftJavaStatusClient(
+        timeout_seconds=0.1,
+        connect_timeout_seconds=0.05,
+        max_concurrent_queries=1,
+    )
+    await client._semaphore.acquire()
+
+    async def unexpected_resolve(_hostname, _port):
+        raise AssertionError("DNS should not start before a concurrency slot is available")
+
+    monkeypatch.setattr(client, "_resolve_public_address", unexpected_resolve)
+    try:
+        with pytest.raises(GameQueryTimeout):
+            await client.query(ENDPOINT)
+    finally:
+        client._semaphore.release()
+
+
+@pytest.mark.anyio
 async def test_unreachable_socket_is_sanitised(monkeypatch):
     client = MinecraftJavaStatusClient()
 
