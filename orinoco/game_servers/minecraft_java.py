@@ -174,15 +174,18 @@ class MinecraftJavaStatusClient:
             while len(self._last_queries) > self._max_tracked_targets:
                 self._last_queries.popitem(last=False)
 
-    async def _resolve_public_address(self, hostname: str, port: int) -> tuple[int, str]:
+    async def _getaddrinfo(self, hostname: str, port: int):
         loop = asyncio.get_running_loop()
+        return await loop.getaddrinfo(
+            hostname,
+            port,
+            type=socket.SOCK_STREAM,
+            proto=socket.IPPROTO_TCP,
+        )
+
+    async def _resolve_public_address(self, hostname: str, port: int) -> tuple[int, str]:
         try:
-            records = await loop.getaddrinfo(
-                hostname,
-                port,
-                type=socket.SOCK_STREAM,
-                proto=socket.IPPROTO_TCP,
-            )
+            records = await self._getaddrinfo(hostname, port)
         except (OSError, asyncio.TimeoutError):
             raise GameQueryUnavailable("The approved game endpoint could not be resolved.") from None
         if not records:
