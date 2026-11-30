@@ -263,3 +263,41 @@ def test_two_customers_resolve_different_panel_credentials(
     ]
     assert "Customer 1" in first_result and "Customer 2" not in first_result
     assert "Customer 2" in second_result and "Customer 1" not in second_result
+
+
+def test_welsh_server_status_question_uses_customer_panel_context(
+    tmp_path, monkeypatch
+):
+    database, user = _connected_customer(
+        tmp_path, monkeypatch, "welshpanelcustomer"
+    )
+
+    async def list_servers(_origin, _token):
+        return [{"identifier": "cymraeg1", "name": "Minecraft Cymraeg", "limits": {}}]
+
+    async def get_resources(_origin, _token, identifier):
+        assert identifier == "cymraeg1"
+        return {"current_state": "running", "resources": {"memory_bytes": 2048}}
+
+    monkeypatch.setattr(
+        hosting_context, "configured_panel_origin",
+        lambda: "https://panel.example.test",
+    )
+    monkeypatch.setattr(
+        hosting_context, "list_accessible_servers", list_servers
+    )
+    monkeypatch.setattr(
+        hosting_context, "get_server_resources", get_resources
+    )
+
+    result = asyncio.run(
+        hosting_context.build_hosting_reference_section(
+            user_id=user.id,
+            message="Ydy fy ngweinydd Minecraft ar-lein?",
+            database_path=database,
+        )
+    )
+
+    assert result is not None
+    assert '"current_state": "running"' in result
+    assert "Minecraft Cymraeg" in result
