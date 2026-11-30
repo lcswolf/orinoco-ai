@@ -149,3 +149,101 @@ def test_panel_url_must_be_operator_configured_https(monkeypatch):
     monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "http://panel.example.test")
     with pytest.raises(RuntimeError, match="HTTPS"):
         configured_panel_origin()
+
+
+def test_server_resources_rechecks_customer_access_before_provider_lookup(
+    hosting_environment, monkeypatch
+):
+    import orinoco.hosting.routes as routes
+
+    async def validate(_origin, token):
+        assert token == "ptlc_customer_secret_key_value"
+
+    async def list_servers(_origin, token):
+        assert token == "ptlc_customer_secret_key_value"
+        return [{"identifier": "allowed123", "name": "Customer server"}]
+
+    async def get_resources(_origin, token, identifier):
+        assert token == "ptlc_customer_secret_key_value"
+        assert identifier == "allowed123"
+        return {
+            "current_state": "running",
+            "resources": {"memory_bytes": 1024, "cpu_absolute": 12.5, "disk_bytes": 2048},
+        }
+
+    monkeypatch.setattr(routes, "validate_client_key", validate)
+    monkeypatch.setattr(routes, "list_accessible_servers", list_servers)
+    monkeypatch.setattr(routes, "get_server_resources", get_resources)
+    create_user("hostingtelemetry", "a-long-test-password-123", database_path=hosting_environment)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "hostingtelemetry", "a-long-test-password-123")
+        connected = client.post(
+            "/api/hosting/connect",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"client_api_key": "ptlc_customer_secret_key_value"},
+        )
+        assert connected.status_code == 200
+
+        allowed = client.get("/api/hosting/servers/allowed123/resources")
+        assert allowed.status_code == 200
+        assert allowed.json() == {
+            "server": {
+                "identifier": "allowed123",
+                "current_state": "running",
+                "resources": {
+                    "memory_bytes": 1024,
+                    "cpu_absolute": 12.5,
+                    "disk_bytes": 2048,
+                },
+            }
+        }
+
+        denied = client.get("/api/hosting/servers/someoneelseserver/resources")
+        assert denied.status_code == 404
+
+
+def test_pterodactyl_resource_identifier_is_restricted():
+    import asyncio
+
+    from orinoco.hosting.pterodactyl import PterodactylError, get_server_resources
+
+    with pytest.raises(PterodactylError, match="identifier is invalid"):
+        asyncio.run(get_server_resources("https://panel.example.test", "token", "../account"))
+
+
+
+def test_pterodactyl_resource_snapshot_sanitises_provider_fields(monkeypatch):
+    import asyncio
+    import math
+
+    import orinoco.hosting.pterodactyl as adapter
+
+    async def provider_response(_origin, _token, endpoint):
+        assert endpoint == "/api/client/servers/allowed123/resources"
+        return {
+            "attributes": {
+                "current_state": {"malformed": "provider-state"},
+                "resources": {
+                    "memory_bytes": 2048,
+                    "cpu_absolute": 17.5,
+                    "disk_bytes": True,
+                    "network_rx_bytes": math.nan,
+                    "network_tx_bytes": math.inf,
+                    "uptime": "not-a-number",
+                    "unrecognised_field": 999,
+                },
+            }
+        }
+
+    monkeypatch.setattr(adapter, "_request_json", provider_response)
+    result = asyncio.run(
+        adapter.get_server_resources(
+            "https://panel.example.test", "test-token", "allowed123"
+        )
+    )
+
+    assert result == {
+        "current_state": "unknown",
+        "resources": {"memory_bytes": 2048, "cpu_absolute": 17.5},
+    }
