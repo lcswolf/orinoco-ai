@@ -624,7 +624,7 @@ def set_user_active(
             "UPDATE users SET active = ?, session_version = session_version + 1 WHERE id = ?",
             (1 if active else 0, user_id),
         )
-        _invalidate_account_approvals(connection, user_id, "policy_changed")
+        _invalidate_account_approvals(connection, user_id, "identity_changed")
         return True
 
 
@@ -653,7 +653,7 @@ def change_user_password(
             "UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?",
             (new_hash, user_id),
         )
-        _invalidate_account_approvals(connection, user_id, "policy_changed")
+        _invalidate_account_approvals(connection, user_id, "identity_changed")
         return True
 
 
@@ -674,7 +674,7 @@ def reset_user_password(
             (new_hash, user_id),
         )
         if cursor.rowcount:
-            _invalidate_account_approvals(connection, user_id, "policy_changed")
+            _invalidate_account_approvals(connection, user_id, "identity_changed")
         return cursor.rowcount == 1
 
 def reset_admin_password_with_recovery_token(
@@ -730,7 +730,7 @@ def reset_admin_password_with_recovery_token(
             """,
             (new_hash, user_id),
         )
-        _invalidate_account_approvals(connection, user_id, "policy_changed")
+        _invalidate_account_approvals(connection, user_id, "identity_changed")
         connection.execute(
             "INSERT INTO used_admin_recovery_tokens (token_hash, consumed_at) VALUES (?, ?)",
             (token_hash, consumed_at),
