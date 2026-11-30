@@ -207,3 +207,33 @@ class PterodactylMinecraftEndpointResolver:
             port=record.port,
             approval_id=record.approval_id,
         )
+
+def build_pterodactyl_minecraft_endpoint_resolver(
+    *,
+    database_path: Any,
+    approval_lookup: ApprovalLookup,
+) -> PterodactylMinecraftEndpointResolver:
+    """Build the resolver using Orinoco's encrypted per-user Panel credentials.
+
+    The approval lookup remains a mandatory injected dependency because the
+    current hosting credential alone is not permission to contact a game port.
+    The caller must supply the durable operator approval-store implementation.
+    """
+    from orinoco.db import get_hosting_client_credential
+    from orinoco.hosting.credentials import decrypt_client_token
+    from orinoco.hosting.pterodactyl import (
+        configured_panel_origin,
+        get_server_allocations,
+        list_accessible_servers,
+    )
+
+    return PterodactylMinecraftEndpointResolver(
+        credential_loader=lambda user_id: get_hosting_client_credential(
+            user_id, database_path=database_path
+        ),
+        token_decryptor=decrypt_client_token,
+        origin_provider=configured_panel_origin,
+        server_lister=list_accessible_servers,
+        allocation_lister=get_server_allocations,
+        approval_lookup=approval_lookup,
+    )
