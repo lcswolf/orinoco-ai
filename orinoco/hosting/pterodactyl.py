@@ -141,6 +141,8 @@ async def get_server_resources(origin: str, token: str, identifier: str) -> dict
             resources[key] = value
 
     state = attributes.get("current_state")
-    if state not in {"running", "starting", "stopping", "offline"}:
+    if not isinstance(state, str) or state not in {
+        "running", "starting", "stopping", "offline"
+    }:
         state = "unknown"
     return {"current_state": state, "resources": resources}
