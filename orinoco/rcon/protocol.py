@@ -28,7 +28,7 @@ def encode_packet(request_id: int, packet_type: int, payload: str) -> bytes:
         raise RconProtocolError("Invalid RCON packet type.")
     if packet_type not in {SERVERDATA_EXECCOMMAND, SERVERDATA_AUTH}:
         raise RconProtocolError("Unsupported RCON packet type.")
-    if not isinstance(payload, str) or "\x00" in payload:
+    if not isinstance(payload, str) or not payload or "\x00" in payload:
         raise RconProtocolError("Invalid RCON payload.")
     try:
         body = payload.encode("utf-8")
