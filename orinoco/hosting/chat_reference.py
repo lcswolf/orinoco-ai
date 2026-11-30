@@ -19,6 +19,7 @@ _HOSTING_TERMS = ("pterodactyl", "panel", "hosting")
 _STATUS_TERMS = (
     "server", "servers", "status", "online", "offline", "running",
     "cpu", "memory", "ram", "disk", "resource", "resources", "uptime",
+    "list", "show", "check", "details", "usage", "info",
 )
 
 
@@ -51,6 +52,7 @@ def _needs_live_resources(message: str) -> bool:
         for term in (
             "status", "online", "offline", "running", "cpu", "memory",
             "ram", "disk", "resource", "resources", "uptime",
+            "check", "details", "usage",
         )
     )
 
