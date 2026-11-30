@@ -14,7 +14,10 @@ import discord
 from discord import app_commands
 
 from orinoco.chat.turn import run_chat_turn
-from orinoco.hosting.context import build_hosting_reference_section
+from orinoco.hosting.context import (
+    HOSTING_CHAT_GUIDANCE,
+    build_hosting_reference_section,
+)
 from orinoco.db import (
     consume_discord_link_code,
     delete_discord_channel_policy,
@@ -341,6 +344,9 @@ class OrinocoDiscordClient(discord.Client):
             database_path=get_database_path(),
             additional_reference_sections=(
                 [hosting_reference] if hosting_reference is not None else None
+            ),
+            additional_system_guidance=(
+                HOSTING_CHAT_GUIDANCE if hosting_reference is not None else None
             ),
         )
         if conversation_id is None and hosting_reference is None:
