@@ -223,3 +223,27 @@ def test_invalidation_rejects_unknown_reason(database):
     path, owner, _ = database
     with pytest.raises(ApprovalError, match="reason"):
         invalidate_approval_requests(owner.id, "misc", database_path=path)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"password": "do-not-store"},
+        {"nested": {"api_token": "do-not-store"}},
+        {"authorization": "Bearer do-not-store"},
+        {"credential": "do-not-store"},
+    ],
+)
+def test_approval_payload_rejects_secret_fields(database, payload):
+    path, owner, _ = database
+    with pytest.raises(ApprovalError, match="secret fields"):
+        create_approval_request(owner.id, make_intent(owner.id, payload=payload), database_path=path)
+
+
+def test_approval_payload_allows_secure_secret_reference(database):
+    path, owner, _ = database
+    request = create_approval_request(
+        owner.id, make_intent(owner.id, payload={"password_ref": "secret-store:item-42"}),
+        database_path=path,
+    )
+    assert request.status is ApprovalStatus.PENDING
