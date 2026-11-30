@@ -36,6 +36,7 @@ async def run_chat_turn(
     conversation_id: int | None,
     web_search: bool,
     database_path: Path,
+    reference_context: str | None = None,
     search_client_factory: Callable[[], Any] = SearXNGClient,
     memory_saver: Callable[..., Any] = save_automatic_memories,
     client_factory: Callable[[], Any] = OllamaClient,
@@ -53,6 +54,7 @@ async def run_chat_turn(
         conversation_id=conversation_id,
         web_search=web_search,
         database_path=database_path,
+        extra_reference_context=reference_context,
         search_client_factory=search_client_factory,
     )
     answer, saved_memories = await generate_chat_answer(
