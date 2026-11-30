@@ -1,6 +1,6 @@
 # Progressive Investigation
 
-**Status: provider-neutral coordinator implemented; GitHub CI checks passed. Provider integrations and live staging remain future work.**
+**Status: provider-neutral coordinator and first game-server status bridge implemented. Concrete network transports and live staging remain future work.**
 
 ## Purpose
 
@@ -117,6 +117,7 @@ The first provider-neutral coordinator foundation is now present in `orinoco.inv
 - `CheckResult` restricts statuses and freezes a small set of scalar, bounded details; provider exceptions are never copied into results.
 - `CheckSpec` explicitly registers a named read-only check, its level, escalation statuses and optional cache TTL.
 - `InvestigationCoordinator` runs checks with a deadline, bounded concurrent execution and a bounded admission queue. It starts at Level 1 by default, stops after a sufficient result, and only escalates for configured statuses.
+- `orinoco.game_servers.investigation.game_server_status_check` adapts an authorised game-server adapter into a Level 1 check. It verifies tenant/resource scope before calling the adapter, respects declared status capability, maps known states to shared outcomes and forwards only bounded player counts.
 - Cache keys include tenant, resource and check identity. Timed-out, unknown and permission-denied outcomes are not cached.
 - An explicitly requested registered check can be run directly, but only up to the caller-supplied authorised maximum level.
 - Cancellation is propagated so the caller can stop work; provider exception text is discarded.
@@ -124,3 +125,6 @@ The first provider-neutral coordinator foundation is now present in `orinoco.inv
 This is an orchestration primitive, not a production-ready scheduler or a network security boundary. Integrations still need to enforce their own endpoint validation, ownership checks, provider-specific response limits, per-tenant/per-target rate limits and audit policy before registering a check. Cache invalidation must be called when the underlying target/configuration changes. The in-memory cache is process-local and is not shared across workers. These constraints must be addressed before production integrations rely on it.
 
 The new tests cover quick-success short-circuiting, selective escalation, quick-only ceilings, explicit authorised diagnostics, timeout classification, exception sanitisation, tenant/resource cache isolation, expiry, immutable result details and queue saturation. GitHub Actions is the authoritative test environment; no production server is contacted.
+
+
+The game-server bridge is an adapter seam only: it opens no sockets and does not supply a concrete Minecraft, Bedrock, A2S or RCON transport. Fake-adapter tests verify scope denial, capability handling, safe state mapping, minimal result details and short-lived cache reuse.
