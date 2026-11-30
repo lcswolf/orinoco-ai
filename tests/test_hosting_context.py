@@ -364,3 +364,11 @@ def test_discord_hosting_answers_are_delivered_by_dm_only():
     assert "allowed_mentions=discord.AllowedMentions.none()" in private_method
     assert "if hosting_reference is not None:" in source
     assert "await self._send_private_hosting_reply(message, turn.answer)" in source
+
+
+def test_discord_panel_turns_do_not_reuse_or_replace_shared_channel_history():
+    from pathlib import Path
+
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    assert "conversation_id = None" in source
+    assert "if conversation_id is None and hosting_reference is None:" in source
