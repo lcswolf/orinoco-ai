@@ -13,6 +13,9 @@ from orinoco.db import (
     initialise_database,
 )
 from orinoco.main import app
+from orinoco.approvals.policy import OperationClass, OperationIntent
+from orinoco.approvals.store import ApprovalStatus, create_approval_request, get_approval_request
+from orinoco.db import save_hosting_client_credential
 
 
 def csrf(client):
@@ -149,3 +152,47 @@ def test_panel_url_must_be_operator_configured_https(monkeypatch):
     monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "http://panel.example.test")
     with pytest.raises(RuntimeError, match="HTTPS"):
         configured_panel_origin()
+
+
+def test_replacing_or_revoking_provider_credential_invalidates_outstanding_approvals(
+    hosting_environment,
+):
+    from orinoco.hosting.credentials import encrypt_client_token
+
+    database = hosting_environment
+    owner = create_user("approvalcredential", "a-long-test-password-123", database_path=database)
+    intent = OperationIntent(
+        requester_id=str(owner.id),
+        tenant_id=f"tenant-{owner.id}",
+        provider_id="ptero",
+        resource_id="server-abc",
+        operation="file.write",
+        operation_class=OperationClass.REVERSIBLE,
+        required_capability="file_write",
+        payload={"path": "server.properties", "value": "approved"},
+        policy_version="policy-v1",
+    )
+    request = create_approval_request(owner.id, intent, database_path=database)
+    encrypted = encrypt_client_token("ptlc_customer_secret_key_value")
+    save_hosting_client_credential(
+        owner.id, "https://panel.example.test", encrypted, database_path=database
+    )
+    invalidated = get_approval_request(request.approval_id, owner.id, database_path=database)
+    assert invalidated is not None
+    assert invalidated.status is ApprovalStatus.INVALIDATED
+
+    replacement = create_approval_request(
+        owner.id,
+        OperationIntent(
+            requester_id=str(owner.id), tenant_id=f"tenant-{owner.id}",
+            provider_id="ptero", resource_id="server-abc", operation="file.write",
+            operation_class=OperationClass.REVERSIBLE, required_capability="file_write",
+            payload={"path": "server.properties", "value": "new"}, policy_version="policy-v1",
+        ),
+        database_path=database,
+    )
+    from orinoco.db import delete_hosting_client_credential
+    assert delete_hosting_client_credential(owner.id, database_path=database)
+    revoked = get_approval_request(replacement.approval_id, owner.id, database_path=database)
+    assert revoked is not None
+    assert revoked.status is ApprovalStatus.INVALIDATED
