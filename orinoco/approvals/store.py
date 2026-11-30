@@ -409,7 +409,7 @@ def list_approval_events(
     with _database(database_path) as connection:
         rows = connection.execute(
             """
-            SELECT e.event_id, e.approval_id, e.actor_user_id, e.event_type, e.occurred_at
+            SELECT e.event_id, e.approval_id, e.actor_user_id, e.event_type, e.occurred_at, e.reason
             FROM approval_events e
             JOIN approval_requests a ON a.approval_id = e.approval_id
             WHERE e.approval_id = ? AND a.owner_user_id = ?
@@ -424,6 +424,7 @@ def list_approval_events(
             actor_user_id=int(row["actor_user_id"]) if row["actor_user_id"] is not None else None,
             event_type=str(row["event_type"]),
             occurred_at=str(row["occurred_at"]),
+            reason=str(row["reason"]) if row["reason"] is not None else None,
         )
         for row in rows
     ]
