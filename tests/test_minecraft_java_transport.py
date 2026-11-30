@@ -130,6 +130,32 @@ async def test_per_target_rate_limit_blocks_repeated_queries():
 
 
 @pytest.mark.anyio
+async def test_ipv4_mapped_ipv6_dns_answer_is_normalised():
+    class FakeLoop:
+        async def getaddrinfo(self, *_args, **_kwargs):
+            return [
+                (socket.AF_INET6, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("::ffff:8.8.8.8", 25565, 0, 0))
+            ]
+
+    import orinoco.game_servers.minecraft_java as transport
+    original = asyncio.get_running_loop
+
+    class RunningLoop:
+        async def getaddrinfo(self, *_args, **_kwargs):
+            return await FakeLoop().getaddrinfo()
+
+    # Patch only for the resolver call; no network or socket is opened.
+    transport.asyncio.get_running_loop = lambda: RunningLoop()
+    try:
+        result = await MinecraftJavaStatusClient()._resolve_public_address(
+            ENDPOINT.hostname, ENDPOINT.port
+        )
+    finally:
+        transport.asyncio.get_running_loop = original
+    assert result == (socket.AF_INET, "8.8.8.8")
+
+
+@pytest.mark.anyio
 async def test_connection_timeout_is_classified_without_leaking_socket(monkeypatch):
     client = MinecraftJavaStatusClient(timeout_seconds=0.5, connect_timeout_seconds=0.05)
 
