@@ -13,6 +13,7 @@ from orinoco.approvals.store import (
     create_approval_request,
     decide_approval_request,
     get_approval_request,
+    invalidate_approval_requests,
     list_approval_events,
     revoke_approval_request,
 )
@@ -189,3 +190,36 @@ def test_decision_requires_an_explicit_boolean(database):
     request = create_approval_request(owner.id, make_intent(owner.id), database_path=path)
     with pytest.raises(ApprovalError, match="explicit"):
         decide_approval_request(request.approval_id, owner.id, approve=1, database_path=path)
+
+
+def test_trust_change_invalidates_all_pending_and_approved_requests(database):
+    path, owner, _ = database
+    approved_request = create_approval_request(owner.id, make_intent(owner.id), database_path=path)
+    pending_request = create_approval_request(
+        owner.id, make_intent(owner.id, payload={"path": "another.ini"}), database_path=path
+    )
+    consumed_request = create_approval_request(
+        owner.id, make_intent(owner.id, payload={"path": "once.ini"}), database_path=path
+    )
+    decide_approval_request(approved_request.approval_id, owner.id, approve=True, database_path=path)
+    decide_approval_request(consumed_request.approval_id, owner.id, approve=True, database_path=path)
+    assert consume_approval_request(
+        consumed_request.approval_id, owner.id, consumed_request.intent_digest, database_path=path
+    )
+
+    assert invalidate_approval_requests(owner.id, "credential_revoked", database_path=path) == 2
+    assert get_approval_request(approved_request.approval_id, owner.id, database_path=path).status is ApprovalStatus.INVALIDATED
+    assert get_approval_request(pending_request.approval_id, owner.id, database_path=path).status is ApprovalStatus.INVALIDATED
+    assert get_approval_request(consumed_request.approval_id, owner.id, database_path=path).status is ApprovalStatus.CONSUMED
+    events = list_approval_events(approved_request.approval_id, owner.id, database_path=path)
+    assert events[-1].event_type == "invalidated"
+    assert events[-1].reason == "credential_revoked"
+    assert not consume_approval_request(
+        approved_request.approval_id, owner.id, approved_request.intent_digest, database_path=path
+    )
+
+
+def test_invalidation_rejects_unknown_reason(database):
+    path, owner, _ = database
+    with pytest.raises(ApprovalError, match="reason"):
+        invalidate_approval_requests(owner.id, "misc", database_path=path)
