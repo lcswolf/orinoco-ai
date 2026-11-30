@@ -201,6 +201,11 @@ def create_approval_request(
         or not (_MIN_TTL_SECONDS <= expires_in_seconds <= _MAX_TTL_SECONDS)
     ):
         raise ApprovalError("Approval expiry must be between 30 seconds and 24 hours.")
+    # The authenticated account is the approval owner. Do not allow a caller
+    # to store an intent attributed to a different requester and rely on a
+    # later route to notice the mismatch.
+    if not isinstance(intent, OperationIntent) or intent.requester_id != str(owner_user_id):
+        raise ApprovalError("The operation requester must match the approval owner.")
     digest, intent_json = _serialize_intent(intent)
     now_dt = _utc_now()
     created_at = _timestamp(now_dt)
