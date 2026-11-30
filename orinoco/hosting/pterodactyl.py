@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import math
 import os
+import re
 from urllib.parse import urlsplit
 
 import httpx
@@ -32,7 +34,7 @@ def configured_panel_origin() -> str:
 
 async def _request_json(origin: str, token: str, endpoint: str) -> dict:
     """Call only a fixed Client API path; do not follow redirects or trust proxy env vars."""
-    if endpoint not in {"/api/client/account", "/api/client?per_page=100"}:
+    if endpoint not in {"/api/client/account", "/api/client?per_page=100"} and not re.fullmatch(r"/api/client/servers/[A-Za-z0-9]{1,64}/resources", endpoint):
         raise PterodactylError("That Pterodactyl operation is not available.")
     headers = {
         "Authorization": f"Bearer {token}",
@@ -108,3 +110,37 @@ async def list_accessible_servers(origin: str, token: str) -> list[dict[str, obj
             },
         })
     return servers
+
+
+
+async def get_server_resources(origin: str, token: str, identifier: str) -> dict[str, object]:
+    """Return a small, sanitised resource snapshot for a validated Client API server ID."""
+    if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
+        raise PterodactylError("That server identifier is invalid.")
+    payload = await _request_json(
+        origin, token, f"/api/client/servers/{identifier}/resources"
+    )
+    attributes = payload.get("attributes")
+    if not isinstance(attributes, dict):
+        raise PterodactylError("The Panel did not return valid server resource data.")
+    raw_resources = attributes.get("resources")
+    if not isinstance(raw_resources, dict):
+        raise PterodactylError("The Panel did not return valid server resource data.")
+
+    resources: dict[str, int | float] = {}
+    for key in (
+        "memory_bytes",
+        "cpu_absolute",
+        "disk_bytes",
+        "network_rx_bytes",
+        "network_tx_bytes",
+        "uptime",
+    ):
+        value = raw_resources.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+            resources[key] = value
+
+    state = attributes.get("current_state")
+    if state not in {"running", "starting", "stopping", "offline"}:
+        state = "unknown"
+    return {"current_state": state, "resources": resources}
