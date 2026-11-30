@@ -45,12 +45,12 @@ Natural participation requires the privileged **Message Content Intent** to be e
 
 ## Read-only Pterodactyl questions
 
-The current review branch adds natural-language Pterodactyl context to Discord chat. This remains draft source until the stacked hosting pull requests are reviewed and merged, and it has not yet been tested against a live Discord gateway or Panel.
+The current review branch adds natural-language Pterodactyl context to the shared chat service, so both authenticated web chat and linked Discord chat can use it. This remains draft source until the stacked hosting pull requests are reviewed and merged, and it has not yet been tested against a live Discord gateway or Panel.
 
 - The customer must first link their own Pterodactyl Client API key through their authenticated Orinoco web account; never send the key through Discord.
-- A Discord message is resolved through its linked Orinoco account before the hosting credential is read.
+- A web message is resolved through its authenticated Orinoco session; a Discord message is resolved through its linked Orinoco account before the hosting credential is read.
 - Orinoco refreshes the accessible-server list using that customer's Client API key and selects a server only from that list.
-- Questions such as "Which servers are mine?" and "Is my Minecraft server online?" can use that customer's server inventory, configured limits and allowlisted live resource telemetry.
+- Questions such as "Which servers are mine?" and "Is my Minecraft server online?" in web chat or Discord can use that customer's server inventory, configured limits and allowlisted live resource telemetry.
 - If multiple servers could match, Orinoco asks the customer to clarify rather than guessing.
 - Provider data is treated as untrusted reference content. Customer credentials, raw API responses and arbitrary model-selected server IDs are not passed into chat.
 - This integration is read-only. It cannot start, stop, restart, reinstall or modify servers, access customer files, create backups or inspect host-wide node capacity.
