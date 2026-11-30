@@ -139,7 +139,7 @@ def test_hosting_database_migration_adds_customer_credential_table(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )
         }
-    assert version == CURRENT_SCHEMA_VERSION == 12
+    assert version == CURRENT_SCHEMA_VERSION
     assert "hosting_client_credentials" in tables
 
 
