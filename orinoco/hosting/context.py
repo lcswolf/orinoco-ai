@@ -97,7 +97,7 @@ def _select_server(
         name_match = bool(
             name
             and re.search(
-                rf"(?<!\\w){re.escape(name)}(?!\\w)",
+                rf"(?<!\w){re.escape(name)}(?!\w)",
                 message,
                 re.IGNORECASE,
             )
