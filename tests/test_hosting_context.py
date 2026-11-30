@@ -6,6 +6,7 @@ from cryptography.fernet import Fernet
 
 from orinoco.db import (
     create_user,
+    delete_hosting_client_credential,
     initialise_database,
     save_hosting_client_credential,
 )
@@ -301,3 +302,42 @@ def test_welsh_server_status_question_uses_customer_panel_context(
     assert result is not None
     assert '"current_state": "running"' in result
     assert "Minecraft Cymraeg" in result
+
+
+def test_disconnect_during_panel_lookup_prevents_context_use(
+    tmp_path, monkeypatch
+):
+    database, user = _connected_customer(
+        tmp_path, monkeypatch, "disconnectpanel"
+    )
+    telemetry_calls = []
+
+    async def list_servers(_origin, _token):
+        delete_hosting_client_credential(user.id, database_path=database)
+        return [{"identifier": "mine123", "name": "My Server", "limits": {}}]
+
+    async def get_resources(*args):
+        telemetry_calls.append(args)
+        raise AssertionError("Revoked credential must not be used")
+
+    monkeypatch.setattr(
+        hosting_context, "configured_panel_origin",
+        lambda: "https://panel.example.test",
+    )
+    monkeypatch.setattr(
+        hosting_context, "list_accessible_servers", list_servers
+    )
+    monkeypatch.setattr(
+        hosting_context, "get_server_resources", get_resources
+    )
+
+    result = asyncio.run(
+        hosting_context.build_hosting_reference_section(
+            user_id=user.id,
+            message="Is my server online?",
+            database_path=database,
+        )
+    )
+
+    assert "connection changed while the request was running" in result
+    assert telemetry_calls == []
