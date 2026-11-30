@@ -236,6 +236,37 @@ class OrinocoDiscordClient(discord.Client):
             finally:
                 self.queue.task_done()
 
+    async def _send_private_hosting_reply(
+        self, message: discord.Message, answer: str
+    ) -> None:
+        """Deliver account-specific Panel data by DM, never into a shared guild channel."""
+        try:
+            for chunk in split_discord_message(answer):
+                await message.author.send(
+                    chunk,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+        except Exception as exc:
+            # Never fall back to posting account-specific data in the guild channel.
+            logger.info(
+                "Private Discord hosting reply delivery failed (%s).",
+                type(exc).__name__,
+            )
+            await message.reply(
+                "I couldn't send you a private reply. Please enable direct messages "
+                "from this server or use your private Orinoco web chat. I won't post "
+                "account details in this channel.",
+                mention_author=False,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+            return
+
+        await message.reply(
+            "I've sent you a private reply.",
+            mention_author=False,
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+
     async def _process_message(self, message: discord.Message) -> None:
         if not discord_integration_enabled() or message.guild is None:
             return
@@ -334,6 +365,12 @@ class OrinocoDiscordClient(discord.Client):
             database_path=get_database_path(),
         )
         if current_user != linked_user_id or current_policy is None or not bool(current_policy["enabled"]):
+            return
+
+        if hosting_reference is not None:
+            # Guild channels may be visible to other customers. Keep every
+            # account-specific Panel answer in the linked user's private DMs.
+            await self._send_private_hosting_reply(message, turn.answer)
             return
 
         chunks = split_discord_message(turn.answer)
