@@ -14,6 +14,8 @@ from orinoco.investigation.contracts import CheckContext, CheckResult, CheckSpec
 _HEALTHY_STATES = frozenset({"online", "running", "healthy"})
 _DEGRADED_STATES = frozenset({"starting", "stopping", "restarting", "degraded"})
 _UNHEALTHY_STATES = frozenset({"offline", "stopped", "unhealthy"})
+_TIMED_OUT_STATES = frozenset({"timed_out"})
+_RATE_LIMITED_STATES = frozenset({"rate_limited"})
 
 
 def game_server_status_check(
@@ -54,6 +56,10 @@ def game_server_status_check(
             result_status = "degraded"
         elif state in _UNHEALTHY_STATES:
             result_status = "unhealthy"
+        elif state in _TIMED_OUT_STATES:
+            result_status = "timed_out"
+        elif state in _RATE_LIMITED_STATES:
+            result_status = "rate_limited"
         else:
             result_status = "unknown"
 
