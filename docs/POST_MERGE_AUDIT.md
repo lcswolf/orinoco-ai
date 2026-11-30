@@ -1,5 +1,20 @@
 # Post-merge repository audit
 
+## Latest follow-up (29 November 2026)
+
+The earlier audit baseline above is historical. PR #78 (documentation refresh) and PR #79 (staging image reference corrections) have since been merged; the current main commit is `cfdef270b1e115970e2265913428be0ddf36063d`.
+
+- Main Python test workflow: **passed**, [run 46322680577](https://github.com/lcswolf/orinoco-ai/actions/runs/46322680577).
+- CodeQL Python, JavaScript/TypeScript and Actions: **all passed**, [run 46322680601](https://github.com/lcswolf/orinoco-ai/actions/runs/46322680601).
+- Fresh immutable staging image: **published**, [workflow 46322723250](https://github.com/lcswolf/orinoco-ai/actions/runs/46322723250).
+- Image: `ghcr.io/lcswolf/orinoco-ai:staging-discord-cfdef270b1e115970e2265913428be0ddf36063d`.
+- OCI digest: `sha256:2d7d8795c448e6295e8b16705187147837677a3ff9d0210985888de8b75e237d`.
+
+This image is staging-only. It has not been deployed or tested on a live Panel/Wings host. Anonymous GHCR pull verification, the web-only Panel acceptance pass and the subsequent isolated Discord gateway test remain release gates. The older image references and workflow statements in the historical baseline section above describe the state at that earlier point and must not be read as the current image instruction.
+
+The next safe step remains a separate disposable staging host when the project owner is ready. Do not alter the existing game server.
+
+
 **Audit baseline:** `main` at `eb80873820a90a0e71386dde9597a6d498425e4f` (29 November 2026).  
 **Scope:** source/documentation consistency after the seven recent merges. This is a repository and CI audit, not a live deployment or independent penetration test.
 
