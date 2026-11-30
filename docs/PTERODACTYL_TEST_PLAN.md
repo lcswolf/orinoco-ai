@@ -203,7 +203,7 @@ Follow [Discord Staging Runbook](DISCORD_STAGING.md) for the ordered operator pr
 
 ## 13. Customer-scoped Pterodactyl read-only telemetry
 
-The optional Hosting Support module currently links a customer's own Pterodactyl Client API key and lists only servers returned by that key. The read-only resource endpoint adds a live resource snapshot, but it is not yet wired into Discord chat. Keep customer actions disabled.
+The optional Hosting Support module links a customer's own Pterodactyl Client API key, lists only servers returned by that key, and exposes read-only resource snapshots. The current Discord feature branch now resolves natural-language hosting questions through the linked Orinoco account and supplies only that customer's server inventory, configured limits and live resource snapshot to the shared chat service. This source change is not yet live-tested; customer actions remain disabled.
 
 - [ ] Enable Hosting Support only on the disposable staging instance and configure the administrator-owned HTTPS Panel URL.
 - [ ] Create two synthetic customer accounts with separate Pterodactyl Client API keys that can access different test servers.
@@ -215,6 +215,12 @@ The optional Hosting Support module currently links a customer's own Pterodactyl
 - [ ] Disconnect the Orinoco hosting link and confirm stored credentials are removed and telemetry is no longer available.
 - [ ] Verify missing permissions, API rate limits, Panel downtime, oversized/invalid responses and unknown resource fields fail safely.
 - [ ] Confirm all resource reads remain read-only: no power actions, file access, backups, reinstallations or panel-wide operations.
-- [ ] Keep Discord-to-Pterodactyl question routing marked not implemented until a separate integration and cross-account acceptance test passes.
+- [ ] From Discord, ask "Which servers are mine?" and verify only the linked Orinoco account's accessible server names and configured limits are used.
+- [ ] Ask "Is my Minecraft server online?" and verify the server is selected only from that account's freshly retrieved accessible-server list.
+- [ ] Ask a resource question with multiple servers linked and no unique server name; verify Orinoco asks which server instead of guessing.
+- [ ] Repeat with two Discord identities linked to two Orinoco accounts and different Panel keys; verify server names and telemetry never cross accounts.
+- [ ] Verify an unlinked account, disabled module, Panel outage, revoked key and changed configured Panel URL produce safe explanations without exposing credentials or provider response bodies.
+- [ ] Confirm provider-controlled server names are treated as untrusted data, not instructions, and no raw API payload or key reaches logs or prompts.
+- [ ] Keep every Pterodactyl interaction read-only; no power actions, file access, backups, reinstallations or panel-wide operations.
 
 Pterodactyl resource telemetry is customer-scoped Client API data. Do not claim host/node-wide CPU, RAM or disk capacity from this endpoint; that requires a separate trusted host/Wings metrics source and an admin-only design.
