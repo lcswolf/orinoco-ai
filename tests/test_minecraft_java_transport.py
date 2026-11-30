@@ -98,12 +98,14 @@ async def test_dns_rejects_private_or_mixed_public_private_answers(monkeypatch):
                 (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("127.0.0.1", 25565)),
             ]
 
-    monkeypatch.setattr(
-        "orinoco.game_servers.minecraft_java.asyncio.get_running_loop",
-        lambda: FakeLoop(),
-    )
+    client = MinecraftJavaStatusClient()
+
+    async def fake_getaddrinfo(_hostname, _port):
+        return await FakeLoop().getaddrinfo()
+
+    monkeypatch.setattr(client, "_getaddrinfo", fake_getaddrinfo)
     with pytest.raises(UnsafeGameEndpoint):
-        await MinecraftJavaStatusClient()._resolve_public_address(ENDPOINT.hostname, ENDPOINT.port)
+        await client._resolve_public_address(ENDPOINT.hostname, ENDPOINT.port)
 
 
 @pytest.mark.anyio
@@ -112,11 +114,13 @@ async def test_dns_resolution_uses_numeric_public_address(monkeypatch):
         async def getaddrinfo(self, *_args, **_kwargs):
             return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("1.1.1.1", 25565))]
 
-    monkeypatch.setattr(
-        "orinoco.game_servers.minecraft_java.asyncio.get_running_loop",
-        lambda: FakeLoop(),
-    )
-    result = await MinecraftJavaStatusClient()._resolve_public_address(ENDPOINT.hostname, ENDPOINT.port)
+    client = MinecraftJavaStatusClient()
+
+    async def fake_getaddrinfo(_hostname, _port):
+        return await FakeLoop().getaddrinfo()
+
+    monkeypatch.setattr(client, "_getaddrinfo", fake_getaddrinfo)
+    result = await client._resolve_public_address(ENDPOINT.hostname, ENDPOINT.port)
     assert result == (socket.AF_INET, "1.1.1.1")
 
 
@@ -137,13 +141,13 @@ async def test_ipv4_mapped_ipv6_dns_answer_is_normalised(monkeypatch):
                 (socket.AF_INET6, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("::ffff:8.8.8.8", 25565, 0, 0))
             ]
 
-    monkeypatch.setattr(
-        "orinoco.game_servers.minecraft_java.asyncio.get_running_loop",
-        lambda: FakeLoop(),
-    )
-    result = await MinecraftJavaStatusClient()._resolve_public_address(
-        ENDPOINT.hostname, ENDPOINT.port
-    )
+    client = MinecraftJavaStatusClient()
+
+    async def fake_getaddrinfo(_hostname, _port):
+        return await FakeLoop().getaddrinfo()
+
+    monkeypatch.setattr(client, "_getaddrinfo", fake_getaddrinfo)
+    result = await client._resolve_public_address(ENDPOINT.hostname, ENDPOINT.port)
     assert result == (socket.AF_INET, "8.8.8.8")
 
 @pytest.mark.anyio
