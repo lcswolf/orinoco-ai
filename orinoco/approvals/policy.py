@@ -41,6 +41,10 @@ class OperationIntent:
 
     def __post_init__(self) -> None:
         """Snapshot the payload so later mutation cannot change approval binding."""
+        if not isinstance(self.operation_class, OperationClass):
+            raise ValueError("Operation intent has an unknown operation class.")
+        if not isinstance(self.payload, dict):
+            raise ValueError("Operation intent payload must be a JSON object.")
         try:
             encoded = json.dumps(
                 self.payload, sort_keys=True, separators=(",", ":"),
@@ -88,6 +92,17 @@ class ProviderCapabilities:
     provider_id: str
     resource_id: str
     supported: frozenset[str]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.provider_id, str) or not self.provider_id.strip():
+            raise ValueError("Provider capability scope requires a provider ID.")
+        if not isinstance(self.resource_id, str) or not self.resource_id.strip():
+            raise ValueError("Provider capability scope requires a resource ID.")
+        if not isinstance(self.supported, (set, frozenset, tuple, list)) or any(
+            not isinstance(item, str) or not item.strip() for item in self.supported
+        ):
+            raise ValueError("Provider capabilities must be non-empty strings.")
+        object.__setattr__(self, "supported", frozenset(self.supported))
 
     def supports(self, capability: str) -> bool:
         return bool(capability) and capability in self.supported
