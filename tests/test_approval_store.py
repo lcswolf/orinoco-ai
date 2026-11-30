@@ -65,6 +65,12 @@ def test_request_is_owner_scoped_and_stores_exact_intent(database, clock):
     )] == ["requested"]
 
 
+def test_intent_requester_must_match_authenticated_owner(database):
+    path, owner, other = database
+    with pytest.raises(ApprovalError, match="requester must match"):
+        create_approval_request(owner.id, make_intent(other.id), database_path=path)
+
+
 def test_read_only_intent_cannot_create_approval(database):
     path, owner, _ = database
     with pytest.raises(ApprovalError, match="Read-only"):
