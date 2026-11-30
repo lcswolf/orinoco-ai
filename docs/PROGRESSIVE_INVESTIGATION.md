@@ -1,6 +1,6 @@
 # Progressive Investigation
 
-**Status: architecture defined; first provider-neutral coordinator implementation added and awaiting CI validation.**
+**Status: provider-neutral coordinator implemented; GitHub CI checks passed. Provider integrations and live staging remain future work.**
 
 ## Purpose
 
