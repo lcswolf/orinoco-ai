@@ -33,6 +33,7 @@ class ApprovalStatus(str, Enum):
     REVOKED = "revoked"
     EXPIRED = "expired"
     CONSUMED = "consumed"
+    INVALIDATED = "invalidated"
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +57,7 @@ class ApprovalEvent:
     actor_user_id: int | None
     event_type: str
     occurred_at: str
+    reason: str | None = None
 
 
 def _utc_now() -> datetime:
@@ -127,13 +129,15 @@ def _audit(
     actor_user_id: int | None,
     event_type: str,
     occurred_at: str,
+    reason: str | None = None,
 ) -> None:
     connection.execute(
         """
-        INSERT INTO approval_events (approval_id, actor_user_id, event_type, occurred_at)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO approval_events
+            (approval_id, actor_user_id, event_type, occurred_at, reason)
+        VALUES (?, ?, ?, ?, ?)
         """,
-        (approval_id, actor_user_id, event_type, occurred_at),
+        (approval_id, actor_user_id, event_type, occurred_at, reason),
     )
 
 
@@ -338,6 +342,61 @@ def consume_approval_request(
         if cursor.rowcount:
             _audit(connection, approval_id, owner_user_id, "consumed", now)
     return cursor.rowcount == 1
+
+
+def invalidate_approval_requests(
+    owner_user_id: int,
+    reason: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> int:
+    """Invalidate all pending/approved requests for an account after a trust change.
+
+    This deliberately invalidates broadly. Call it when policy, consent,
+    credentials, ownership or provider permission changes; narrower invalidation
+    can be added only when its scope is independently verified.
+    """
+    allowed_reasons = {
+        "policy_changed",
+        "credential_revoked",
+        "ownership_changed",
+        "provider_permission_lost",
+        "consent_revoked",
+    }
+    if reason not in allowed_reasons:
+        raise ApprovalError("Approval invalidation reason is not recognized.")
+    if (
+        not isinstance(owner_user_id, int)
+        or isinstance(owner_user_id, bool)
+        or owner_user_id < 1
+    ):
+        raise ApprovalError("The approval owner account is invalid.")
+    now = _timestamp(_utc_now())
+    invalidated = 0
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        rows = connection.execute(
+            """
+            SELECT approval_id FROM approval_requests
+            WHERE owner_user_id = ? AND status IN ('pending', 'approved')
+            """,
+            (owner_user_id,),
+        ).fetchall()
+        for row in rows:
+            approval_id = str(row["approval_id"])
+            cursor = connection.execute(
+                """
+                UPDATE approval_requests
+                SET status = 'invalidated', decided_at = ?, decided_by_user_id = NULL
+                WHERE approval_id = ? AND owner_user_id = ?
+                  AND status IN ('pending', 'approved')
+                """,
+                (now, approval_id, owner_user_id),
+            )
+            if cursor.rowcount:
+                _audit(connection, approval_id, None, "invalidated", now, reason)
+                invalidated += 1
+    return invalidated
 
 
 def list_approval_events(
