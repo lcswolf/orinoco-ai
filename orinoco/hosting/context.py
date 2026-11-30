@@ -247,6 +247,21 @@ async def build_hosting_reference_section(
     except PterodactylError as exc:
         return f"Live resource data for {_safe_server_name(selected['name'])} is unavailable: {exc}"
 
+    # A disconnect or credential replacement can happen while the resource
+    # endpoint is in flight, so validate ownership again before exposing data.
+    latest_record = get_hosting_client_credential(
+        user_id, database_path=database_path
+    )
+    if (
+        latest_record is None
+        or latest_record["panel_origin"] != record["panel_origin"]
+        or latest_record["encrypted_token"] != record["encrypted_token"]
+    ):
+        return (
+            "The Pterodactyl connection changed while the resource request was "
+            "running. No server data will be used; please try again."
+        )
+
     reference = {
         "server_name": selected["name"],
         "configured_limits": selected["limits"],
