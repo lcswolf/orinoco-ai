@@ -730,6 +730,7 @@ def reset_admin_password_with_recovery_token(
             """,
             (new_hash, user_id),
         )
+        _invalidate_account_approvals(connection, user_id, "policy_changed")
         connection.execute(
             "INSERT INTO used_admin_recovery_tokens (token_hash, consumed_at) VALUES (?, ?)",
             (token_hash, consumed_at),
