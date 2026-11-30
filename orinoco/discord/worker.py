@@ -308,6 +308,11 @@ class OrinocoDiscordClient(discord.Client):
             message=content,
             database_path=get_database_path(),
         )
+        if hosting_reference is not None:
+            # Never mix private Panel context into the shared guild-channel
+            # conversation history. Keep this turn in its own unlinked record.
+            conversation_id = None
+
         # Recheck account linking and channel policy after the Panel round-trip,
         # before any fetched customer data is passed to local inference.
         current_user = await asyncio.to_thread(
@@ -338,7 +343,7 @@ class OrinocoDiscordClient(discord.Client):
                 [hosting_reference] if hosting_reference is not None else None
             ),
         )
-        if conversation_id is None:
+        if conversation_id is None and hosting_reference is None:
             mapped = await asyncio.to_thread(
                 set_discord_conversation_id,
                 str(message.author.id),
