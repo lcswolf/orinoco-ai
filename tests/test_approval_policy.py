@@ -63,6 +63,11 @@ def test_missing_or_denied_fact_fails_closed(valid_context, capabilities, field,
     assert decision.reason == reason
 
 
+def test_unknown_operation_class_fails_closed(valid_context, capabilities):
+    context = replace(valid_context, operation_class="unexpected")
+    assert evaluate_policy(context, capabilities).reason == "unknown_operation_class"
+
+
 def test_missing_capabilities_deny(valid_context):
     assert evaluate_policy(valid_context, None).reason == "provider_capability_unavailable"
 
@@ -102,7 +107,13 @@ def test_operation_digest_is_stable_and_binds_every_material_field():
         payload={"path": "server.properties", "changes": {"motd": "hello"}},
         policy_version="v1",
     )
-    assert intent.canonical_digest() == intent.canonical_digest()
+    original_digest = intent.canonical_digest()
+    assert original_digest == intent.canonical_digest()
+    # The digest and provider-facing snapshot remain bound even if the caller
+    # mutates its original dict or the convenience payload attribute later.
+    intent.payload["changes"]["motd"] = "tampered"
+    assert intent.canonical_digest() == original_digest
+    assert intent.canonical_payload()["changes"]["motd"] == "hello"
     assert intent.canonical_digest() == replace(
         intent, payload={"changes": {"motd": "hello"}, "path": "server.properties"}
     ).canonical_digest()
@@ -124,6 +135,5 @@ def test_operation_digest_rejects_missing_binding_and_non_json_payload():
     )
     with pytest.raises(ValueError):
         intent.canonical_digest()
-    valid = replace(intent, requester_id="user-1", payload={"bad": object()})
     with pytest.raises(ValueError):
-        valid.canonical_digest()
+        replace(intent, requester_id="user-1", payload={"bad": object()})
