@@ -203,7 +203,7 @@ Follow [Discord Staging Runbook](DISCORD_STAGING.md) for the ordered operator pr
 
 ## 13. Customer-scoped Pterodactyl read-only telemetry
 
-The optional Hosting Support module links a customer's own Pterodactyl Client API key, lists only servers returned by that key, and exposes read-only resource snapshots. The current Discord feature branch now resolves natural-language hosting questions through the linked Orinoco account and supplies only that customer's server inventory, configured limits and live resource snapshot to the shared chat service. This source change is not yet live-tested; customer actions remain disabled.
+The optional Hosting Support module links a customer's own Pterodactyl Client API key, lists only servers returned by that key, and exposes read-only resource snapshots. The current chat feature branch now resolves natural-language hosting questions in web and Discord chat through the authenticated Orinoco account and supplies only that customer's server inventory, configured limits and live resource snapshot to the shared chat service. This source change is not yet live-tested; customer actions remain disabled.
 
 - [ ] Enable Hosting Support only on the disposable staging instance and configure the administrator-owned HTTPS Panel URL.
 - [ ] Create two synthetic customer accounts with separate Pterodactyl Client API keys that can access different test servers.
