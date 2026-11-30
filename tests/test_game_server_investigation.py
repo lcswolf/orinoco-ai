@@ -116,6 +116,9 @@ async def test_adapter_that_does_not_support_server_game_is_not_called():
         ("restarting", "degraded"),
         ("offline", "unhealthy"),
         ("stopped", "unhealthy"),
+        ("timed_out", "timed_out"),
+        ("rate_limited", "rate_limited"),
+        ("unreachable", "unknown"),
         ("provider-specific-state", "unknown"),
     ],
 )
@@ -128,6 +131,33 @@ async def test_provider_state_is_mapped_to_a_safe_shared_status(state, expected)
     result = await check.run(CheckContext("42", SERVER.server_id))
 
     assert result.status == expected
+
+
+@pytest.mark.anyio
+async def test_rate_limited_quick_check_does_not_trigger_deeper_probe():
+    adapter = FakeAdapter(
+        ServerStatus(
+            adapter_id="minecraft_java_query",
+            server_id=SERVER.server_id,
+            state="rate_limited",
+            checked_at=CHECKED_AT,
+        )
+    )
+    deeper_calls = []
+
+    async def deeper(_):
+        deeper_calls.append(True)
+        from orinoco.investigation import CheckResult
+        return CheckResult("healthy")
+
+    report = await InvestigationCoordinator().investigate(
+        CheckContext("42", SERVER.server_id),
+        [game_server_status_check(adapter, SERVER), CheckSpec("targeted_diagnostic", 2, deeper)],
+    )
+
+    assert report.final_result.status == "rate_limited"
+    assert len(report.steps) == 1
+    assert deeper_calls == []
 
 
 @pytest.mark.anyio
