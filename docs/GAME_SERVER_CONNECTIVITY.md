@@ -26,6 +26,19 @@ Orinoco uses a small, provider-neutral contract for optional game-server integra
 | Rust | A2S query; Source RCON | Public status first, then approved read-only queries | RCON foundation in progress |
 | Other games | Game-specific query or HTTP APIs | Added only where protocol support is verified | Future evaluation |
 
+## Ping-first status checks
+
+When a user asks about a game server, Orinoco should attempt a lightweight, protocol-native status query before using deeper integrations such as Pterodactyl telemetry or RCON.
+
+- Prefer the game's query protocol over ICMP. ICMP can indicate basic network reachability but does not establish that the game service is healthy or return game-specific information.
+- Resolve the target only from an operator-approved, customer-owned server reference. Never accept an arbitrary hostname, IP address or port from chat or model output as a query target.
+- Use the protocol appropriate to the game: Minecraft Java Server List Ping, Minecraft Bedrock/RakNet query where supported, and Valve A2S for Rust and other compatible servers.
+- Keep the first check lightweight: short connection/read deadlines, strict response-size bounds, per-server rate limits and minimal parsing. Return only safe, bounded fields such as online/query-responsive state, player count/capacity, game version and map when available.
+- Do not expose raw provider payloads, player identifiers, IP addresses, secrets or untrusted MOTD/description text to the model. Treat every server-supplied field as untrusted input.
+- Distinguish a successful query, a protocol-level rejection, a timeout, an unreachable endpoint and an unsupported query protocol. A failed ping is not proof that the server is stopped.
+- If the quick query is inconclusive or the user needs more detail, fall back only to integrations the customer is authorised to use. Pterodactyl can provide scoped hosting telemetry; RCON is a separate, credentialed, read-only capability and is not part of the initial ping.
+- Never scan adjacent ports or probe arbitrary endpoints. Live query transport must include DNS/IP validation and protections against loopback, link-local, private-network and rebinding/redirect abuse appropriate to the deployment's approved endpoint model.
+
 ## Delivery order
 
 1. Shared contracts and explicit registry.
