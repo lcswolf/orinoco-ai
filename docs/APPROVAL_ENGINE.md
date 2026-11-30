@@ -1,6 +1,6 @@
 # Approval and Permissions Engine
 
-**Status: phase 1 implemented on the feature branch; durable approval storage and execution integration remain future phases.**  
+**Status: policy contract and durable lifecycle primitives implemented on the feature branch; authenticated UI/API and provider execution integration remain future phases.**  
 **Tracking:** [#63](https://github.com/lcswolf/orinoco-ai/issues/63)
 
 ## Purpose
