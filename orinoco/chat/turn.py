@@ -42,6 +42,7 @@ async def run_chat_turn(
     lock: Any = generation_lock,
     additional_reference_sections: list[str] | None = None,
     additional_system_guidance: str | None = None,
+    allow_auto_save_memories: bool = True,
 ) -> ChatTurnResult:
     """Build private context, generate locally and persist the user's exchange.
 
@@ -64,7 +65,10 @@ async def run_chat_turn(
         user_id=user_id,
         history=context.history,
         latest=message,
-        auto_save_memories=bool(context.preferences["auto_save_memories"]),
+        auto_save_memories=(
+            bool(context.preferences["auto_save_memories"])
+            and allow_auto_save_memories
+        ),
         memory_saver=memory_saver,
         client_factory=client_factory,
         lock=lock,
