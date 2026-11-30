@@ -277,6 +277,26 @@ class OrinocoDiscordClient(discord.Client):
             message=content,
             database_path=get_database_path(),
         )
+        # Recheck account linking and channel policy after the Panel round-trip,
+        # before any fetched customer data is passed to local inference.
+        current_user = await asyncio.to_thread(
+            get_discord_linked_user_id,
+            str(message.author.id),
+            database_path=get_database_path(),
+        )
+        current_policy = await asyncio.to_thread(
+            get_discord_channel_policy,
+            str(message.guild.id),
+            str(message.channel.id),
+            database_path=get_database_path(),
+        )
+        if (
+            current_user != linked_user_id
+            or current_policy is None
+            or not bool(current_policy["enabled"])
+        ):
+            return
+
         turn = await run_chat_turn(
             user_id=linked_user_id,
             message=content,
