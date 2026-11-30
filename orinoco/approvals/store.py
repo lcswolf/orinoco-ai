@@ -158,8 +158,16 @@ def create_approval_request(
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> ApprovalRequest:
     """Create a pending request for a state-changing intent."""
-    if isinstance(expires_in_seconds, bool) or not (
-        _MIN_TTL_SECONDS <= expires_in_seconds <= _MAX_TTL_SECONDS
+    if (
+        not isinstance(owner_user_id, int)
+        or isinstance(owner_user_id, bool)
+        or owner_user_id < 1
+    ):
+        raise ApprovalError("The approval owner account is invalid.")
+    if (
+        not isinstance(expires_in_seconds, int)
+        or isinstance(expires_in_seconds, bool)
+        or not (_MIN_TTL_SECONDS <= expires_in_seconds <= _MAX_TTL_SECONDS)
     ):
         raise ApprovalError("Approval expiry must be between 30 seconds and 24 hours.")
     digest, intent_json = _serialize_intent(intent)
@@ -222,6 +230,8 @@ def decide_approval_request(
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> ApprovalRequest:
     """Approve or reject a pending request once, by its owning account."""
+    if not isinstance(approve, bool):
+        raise ApprovalError("Approval decision must be explicit.")
     now = _timestamp(_utc_now())
     new_status = ApprovalStatus.APPROVED if approve else ApprovalStatus.REJECTED
     event = new_status.value
