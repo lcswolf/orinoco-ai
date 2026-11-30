@@ -19,6 +19,7 @@ from orinoco.hosting.credentials import decrypt_client_token, encrypt_client_tok
 from orinoco.hosting.pterodactyl import (
     PterodactylError,
     configured_panel_origin,
+    get_server_resources,
     list_accessible_servers,
     validate_client_key,
 )
@@ -88,6 +89,33 @@ async def hosting_servers(request: Request) -> dict[str, object]:
     except (PterodactylError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
     return {"servers": servers}
+
+
+@router.get("/servers/{identifier}/resources")
+async def hosting_server_resources(identifier: str, request: Request) -> dict[str, object]:
+    """Return live read-only telemetry only after rechecking this customer's server access."""
+    user = get_session_user(request)
+    if not hosting_support_enabled():
+        raise HTTPException(status_code=503, detail="Hosting Support is not enabled by the operator.")
+    record = get_hosting_client_credential(user.id, database_path=get_database_path())
+    if record is None:
+        raise HTTPException(status_code=409, detail="Connect your Pterodactyl account first.")
+    try:
+        token = decrypt_client_token(record["encrypted_token"])
+        origin = configured_panel_origin()
+        if origin != record["panel_origin"]:
+            raise RuntimeError("The configured Panel URL has changed. Reconnect your Pterodactyl account.")
+        # Never trust an identifier supplied by a user or model: resolve the
+        # accessible server list again immediately before requesting telemetry.
+        servers = await list_accessible_servers(origin, token)
+        if not any(server.get("identifier") == identifier for server in servers):
+            raise HTTPException(status_code=404, detail="That server is not available to this account.")
+        snapshot = await get_server_resources(origin, token, identifier)
+    except HTTPException:
+        raise
+    except (PterodactylError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    return {"server": {"identifier": identifier, **snapshot}}
 
 
 @router.delete("/connect")
