@@ -17,7 +17,7 @@ from orinoco.approvals.store import (
     list_approval_events,
     revoke_approval_request,
 )
-from orinoco.db import create_user, initialise_database
+from orinoco.db import change_user_password, create_user, initialise_database
 
 
 @pytest.fixture
@@ -247,3 +247,17 @@ def test_approval_payload_allows_secure_secret_reference(database):
         database_path=path,
     )
     assert request.status is ApprovalStatus.PENDING
+
+
+def test_password_change_invalidates_outstanding_approvals(database):
+    path, owner, _ = database
+    request = create_approval_request(owner.id, make_intent(owner.id), database_path=path)
+    assert change_user_password(
+        owner.id,
+        "a-long-test-password-123",
+        "a-new-long-test-password-456",
+        database_path=path,
+    )
+    updated = get_approval_request(request.approval_id, owner.id, database_path=path)
+    assert updated is not None
+    assert updated.status is ApprovalStatus.INVALIDATED
