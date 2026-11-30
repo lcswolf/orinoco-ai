@@ -9,7 +9,7 @@ from typing import Awaitable, Callable, Literal, Mapping
 
 CheckStatus = Literal[
     "healthy", "degraded", "unhealthy", "unknown", "unsupported",
-    "permission_denied", "timed_out",
+    "permission_denied", "timed_out", "rate_limited",
 ]
 CheckDetails = Mapping[str, str | int | float | bool | None]
 CheckRunner = Callable[["CheckContext"], Awaitable["CheckResult"]]
@@ -44,7 +44,7 @@ class CheckResult:
     details: CheckDetails = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        allowed = {"healthy", "degraded", "unhealthy", "unknown", "unsupported", "permission_denied", "timed_out"}
+        allowed = {"healthy", "degraded", "unhealthy", "unknown", "unsupported", "permission_denied", "timed_out", "rate_limited"}
         if not isinstance(self.status, str) or self.status not in allowed:
             raise ValueError("unsupported check status")
         if self.observed_at.tzinfo is None or self.observed_at.utcoffset() is None:
@@ -89,7 +89,7 @@ class CheckSpec:
             raise ValueError("check runner must be callable")
         allowed_statuses = {
             "healthy", "degraded", "unhealthy", "unknown", "unsupported",
-            "permission_denied", "timed_out",
+            "permission_denied", "timed_out", "rate_limited",
         }
         if not isinstance(self.escalate_on, (set, frozenset)) or not self.escalate_on <= allowed_statuses:
             raise ValueError("escalate_on contains an unsupported status")
