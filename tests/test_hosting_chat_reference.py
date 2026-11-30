@@ -107,6 +107,7 @@ def test_ambiguous_server_question_does_not_guess_or_fetch_resources(tmp_path, m
     database = tmp_path / "hosting-chat-ambiguous.sqlite3"
     initialise_database(database)
     monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example.test")
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
     monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode())
     user = _connected_user(database, "hostingchatambig", "customer-token")
 
