@@ -210,3 +210,40 @@ def test_pterodactyl_resource_identifier_is_restricted():
 
     with pytest.raises(PterodactylError, match="identifier is invalid"):
         asyncio.run(get_server_resources("https://panel.example.test", "token", "../account"))
+
+
+
+def test_pterodactyl_resource_snapshot_sanitises_provider_fields(monkeypatch):
+    import asyncio
+    import math
+
+    import orinoco.hosting.pterodactyl as adapter
+
+    async def provider_response(_origin, _token, endpoint):
+        assert endpoint == "/api/client/servers/allowed123/resources"
+        return {
+            "attributes": {
+                "current_state": "unexpected-provider-state",
+                "resources": {
+                    "memory_bytes": 2048,
+                    "cpu_absolute": 17.5,
+                    "disk_bytes": True,
+                    "network_rx_bytes": math.nan,
+                    "network_tx_bytes": math.inf,
+                    "uptime": "not-a-number",
+                    "unrecognised_field": 999,
+                },
+            }
+        }
+
+    monkeypatch.setattr(adapter, "_request_json", provider_response)
+    result = asyncio.run(
+        adapter.get_server_resources(
+            "https://panel.example.test", "test-token", "allowed123"
+        )
+    )
+
+    assert result == {
+        "current_state": "unknown",
+        "resources": {"memory_bytes": 2048, "cpu_absolute": 17.5},
+    }
