@@ -1,6 +1,6 @@
 # Progressive Investigation
 
-**Status: provider-neutral coordinator and first game-server status bridge implemented. Concrete network transports and live staging remain future work.**
+**Status: provider-neutral coordinator, game-server bridge and optional Minecraft Java status transport implemented. Provider resolver wiring, shared multi-worker limits and live staging remain future work.**
 
 ## Purpose
 
@@ -29,7 +29,7 @@ Level 0 is an optimisation, not a substitute for freshness. Level 1 is the defau
 2. **Check cheaply first.** Prefer a protocol-native or service-native check over a generic network ping. ICMP reachability alone does not establish application health.
 3. **Escalate selectively.** Continue only when the result is unhealthy, degraded, unknown, unsupported, or insufficient for the user's question. Select the next check based on the observed failure; do not run every diagnostic by default.
 4. **Stop when answered.** A successful quick check should normally end the investigation. Do not open RCON, read logs, inspect processes or query a hosting API merely because those tools exist.
-5. **Report uncertainty honestly.** Distinguish healthy, degraded, unhealthy, unknown, timeout, unsupported and permission-denied outcomes where the integration supports them. A timeout is not proof that a service is offline.
+5. **Report uncertainty honestly.** Distinguish healthy, degraded, unhealthy, unknown, timeout, rate-limited, unsupported and permission-denied outcomes where the integration supports them. A rate-limited result must not trigger another probe that would compound the limit. A timeout is not proof that a service is offline.
 6. **Explain the evidence.** Report what was checked, when it was checked, the result and whether further checks were performed. Label cached or stale results clearly.
 7. **Keep actions separate.** Investigation is read-only. Restart, stop, start, configuration changes and other mutations require their own ownership checks, approval, audit and post-action verification.
 
@@ -69,6 +69,8 @@ For game servers, use the game protocol rather than relying only on ICMP:
 - Minecraft Bedrock: supported RakNet-based discovery/query.
 - Rust and other compatible games: Valve A2S query.
 - If no safe query protocol is available, say so and use an authorised hosting-provider status check where possible.
+
+The optional Minecraft Java Server List Ping transport now exists as a read-only adapter. It is disabled by default and requires a provider-owned resolver to return a tenant/resource-scoped, operator-approved endpoint. It validates DNS answers, pins the selected numeric IP, applies bounded timeouts/response sizes and per-client concurrency/per-target rate limits, and returns only player counts plus query-responsive state. The coordinator maps timeout to `timed_out`, unreachable to `unknown`, and rate limiting to `rate_limited`; rate limiting stops escalation rather than triggering another probe.
 
 Targets must come from an operator-approved, customer-owned server reference. Never accept arbitrary hostnames, IP addresses or ports from chat or model output. Network transports must validate DNS results and reject loopback, link-local, private-network and other disallowed destinations under the approved endpoint policy, including DNS rebinding protections. Do not scan adjacent ports or probe arbitrary endpoints.
 
@@ -127,4 +129,4 @@ This is an orchestration primitive, not a production-ready scheduler or a networ
 The new tests cover quick-success short-circuiting, selective escalation, quick-only ceilings, explicit authorised diagnostics, timeout classification, exception sanitisation, tenant/resource cache isolation, expiry, immutable result details and queue saturation. GitHub Actions is the authoritative test environment; no production server is contacted.
 
 
-The game-server bridge is an adapter seam only: it opens no sockets and does not supply a concrete Minecraft, Bedrock, A2S or RCON transport. Fake-adapter tests verify scope denial, capability handling, safe state mapping, minimal result details and short-lived cache reuse.
+The shared game-server bridge itself opens no sockets. The separate Minecraft Java adapter supplies the first optional, bounded query transport; no Bedrock, A2S or RCON network transport is implied. Fake-adapter and fake-stream tests verify scope denial, capability handling, DNS/IP safety, timeout and rate-limit classification, minimal result details and short-lived cache reuse.
