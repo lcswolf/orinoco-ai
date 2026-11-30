@@ -76,6 +76,9 @@ def test_run_chat_turn_includes_bounded_integration_reference_data(tmp_path):
             additional_reference_sections=[
                 "Live Panel state: running (untrusted provider data)."
             ],
+            additional_system_guidance=(
+                "Use only the attached customer-scoped snapshot; never guess."
+            ),
             memory_saver=save_memories,
             client_factory=CapturingClient,
             lock=asyncio.Lock(),
@@ -90,4 +93,9 @@ def test_run_chat_turn_includes_bounded_integration_reference_data(tmp_path):
     assert len(reference_messages) == 1
     assert "Live Panel state: running" in reference_messages[0]["content"]
     assert "untrusted reference data" in reference_messages[0]["content"]
+    system_message = next(
+        item for item in captured["messages"] if item["role"] == "system"
+    )
+    assert "Additional trusted application guidance" in system_message["content"]
+    assert "never guess" in system_message["content"]
     assert result.answer == "The linked server is running."
