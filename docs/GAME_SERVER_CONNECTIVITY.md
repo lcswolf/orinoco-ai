@@ -20,7 +20,7 @@ Orinoco uses a small, provider-neutral contract for optional game-server integra
 | Adapter family | Protocols | Initial purpose | Status |
 |---|---|---|---|
 | Pterodactyl | Authenticated Client API | Customer-scoped hosting inventory and telemetry | Existing integration; separate provider package |
-| Minecraft Java | Server List Ping; Source RCON | Public status first, then approved read-only console queries | Bounded offline status-response parser added; network transport not implemented; RCON framing foundation in progress |
+| Minecraft Java | Server List Ping; Source RCON | Public status first, then approved read-only console queries | Bounded offline parser and read-only status transport/adapter implemented; provider resolver and production wiring remain; RCON framing foundation in progress |
 | Minecraft Bedrock | RakNet-based discovery/query | Server status and player counts | Planned |
 | Valve / Source | A2S query | Server details, map and player counts | Planned |
 | Rust | A2S query; Source RCON | Public status first, then approved read-only queries | RCON foundation in progress |
@@ -55,7 +55,7 @@ This framework is an architectural foundation, not a claim that every listed pro
 
 ## Minecraft Java status parser
 
-The initial Java Server List Ping response parser validates VarInt framing, packet IDs, JSON length and player-count consistency. It returns only online/max player counts and a bounded version string. Server MOTD text, sample player names, favicon data and other provider-controlled fields are discarded. The current parser is offline-only: it opens no sockets and does not resolve hostnames. A separately reviewed transport must enforce operator-approved endpoints, DNS/IP safety, timeouts, response limits and rate limits before any live query is enabled.
+The Java Server List Ping response parser validates VarInt framing, packet IDs, JSON length and player-count consistency. It returns only online/max player counts and a bounded version string. Server MOTD text, sample player names, favicon data and other provider-controlled fields are discarded. The parser itself remains pure and offline; the separately implemented network transport is described below.
 
 ## Progressive investigation adapter bridge
 
@@ -70,3 +70,20 @@ The first game-server bridge now exposes an adapter's existing `get_status` meth
 - The bridge itself opens no sockets and does not implement Minecraft, Bedrock, A2S or RCON transport. It is tested with fake adapters only.
 
 This is the first integration seam, not a live game-server adapter. A reviewed network transport still needs approved endpoint resolution, DNS/IP and rebinding protections, bounded connect/read deadlines, response limits, per-target and per-tenant rate limits, cancellation-safe cleanup and audit events before it can be enabled.
+
+
+## Minecraft Java status transport
+
+A bounded, read-only Minecraft Java Server List Ping client and optional adapter are now implemented.
+
+- `MinecraftJavaQueryAdapter` accepts an opaque `ServerReference` and asks an injected provider resolver for an `ApprovedGameEndpoint`. The resolver must check customer ownership and operator approval on every call; the adapter verifies tenant and resource scope again before network activity.
+- The endpoint is a bare hostname and port plus tenant/resource scope and a non-empty approval reference. Chat or model output must never construct it.
+- DNS is resolved once. Every returned address must be globally routable; mixed public/private answers are rejected. The socket connects to the selected numeric IP rather than resolving the hostname again, reducing DNS-rebinding risk.
+- The client rejects loopback, private, link-local, multicast, reserved and other non-global destinations through Python's IP address classification. Deployments that intentionally use private game networks will need a separate, explicitly trusted network policy rather than weakening this public-endpoint guard.
+- The client sends only the handshake and status-request packets. It performs no login, authentication, RCON, console access, player-list request or write action.
+- Connect timeout defaults to one second; the complete query deadline defaults to 2.5 seconds; response frames are capped at 64 KiB; concurrent queries are capped at eight per client; and each approved target is limited to one query per second by default.
+- DNS answers are validated before connecting, and the numeric address is pinned for that connection. Provider error text is replaced with generic errors. The adapter forwards only player counts and a query-responsive state; MOTD, sample player names, version text and other server-controlled strings are not exposed.
+- A valid response means the Java status protocol answered; it does not prove every gameplay function is healthy. Timeout, unreachable and rate-limited results remain distinct.
+- The adapter is optional and disabled by default. It is not automatically registered, and no customer endpoint or live server is contacted by tests.
+
+The rate limiter and concurrency cap are process-local. A multi-worker deployment must add shared per-tenant/per-target rate limiting and admission control before exposing this adapter broadly. Operator approval storage, audit events, resolver implementation and production configuration wiring are also integration responsibilities. Tests use fake DNS answers, fake streams and fake provider resolvers only.
