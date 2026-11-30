@@ -67,7 +67,7 @@ Ordinary customers see a simple explanation and a clear approve/reject choice. A
 
 ## Integration sequence
 
-1. **Implemented in this branch:** typed operation intent, canonical SHA-256 binding, provider capability declaration and fail-closed policy evaluator, with unit tests.
+1. **Implemented in this branch:** typed operation intent, canonical SHA-256 binding (including the required provider capability), provider capability declaration and fail-closed policy evaluator. The evaluator now requires the exact intent and checks its requester, tenant, provider, resource, operation, impact class and capability against fresh authorization context; a state-changing approval must carry the exact intent digest, not a generic boolean.
 2. Next: implement durable approval lifecycle, expiry, revocation, single-use execution and audit.
 3. Integrate read-only operations without creating unnecessary approval prompts.
 4. Integrate narrowly scoped reversible customer actions only after explicit administrator enablement and operation-specific approval.
