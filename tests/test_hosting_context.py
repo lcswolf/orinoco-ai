@@ -1,0 +1,206 @@
+"""Tests for account-scoped Pterodactyl context supplied to chat."""
+
+import asyncio
+
+from cryptography.fernet import Fernet
+
+from orinoco.db import (
+    create_user,
+    initialise_database,
+    save_hosting_client_credential,
+)
+from orinoco.hosting.credentials import encrypt_client_token
+from orinoco.hosting import context as hosting_context
+
+
+def _connected_customer(tmp_path, monkeypatch, username):
+    database = tmp_path / "hosting-context.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+    monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example.test")
+    monkeypatch.setenv(
+        "ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode()
+    )
+    initialise_database(database)
+    user = create_user(
+        username, "a-long-test-password-123", database_path=database
+    )
+    encrypted = encrypt_client_token("ptlc_test_customer_key")
+    save_hosting_client_credential(
+        user.id,
+        "https://panel.example.test",
+        encrypted,
+        database_path=database,
+    )
+    return database, user
+
+
+def test_unrelated_chat_does_not_query_pterodactyl(tmp_path, monkeypatch):
+    database = tmp_path / "unrelated.sqlite3"
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+
+    async def unexpected(*_args, **_kwargs):
+        raise AssertionError("Panel should not be queried for unrelated chat")
+
+    monkeypatch.setattr(hosting_context, "list_accessible_servers", unexpected)
+    result = asyncio.run(
+        hosting_context.build_hosting_reference_section(
+            user_id=1,
+            message="Can you explain photosynthesis?",
+            database_path=database,
+        )
+    )
+    assert result is None
+
+
+def test_hosting_question_without_link_explains_connection_needed(
+    tmp_path, monkeypatch
+):
+    database = tmp_path / "unlinked.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+    initialise_database(database)
+    user = create_user(
+        "unlinkedpanel", "a-long-test-password-123", database_path=database
+    )
+
+    result = asyncio.run(
+        hosting_context.build_hosting_reference_section(
+            user_id=user.id,
+            message="Is my Minecraft server online?",
+            database_path=database,
+        )
+    )
+    assert result is not None
+    assert "no linked Pterodactyl" in result
+    assert "No Panel data was queried" in result
+
+
+def test_server_inventory_is_limited_to_linked_customer(
+    tmp_path, monkeypatch
+):
+    database, user = _connected_customer(
+        tmp_path, monkeypatch, "inventorycustomer"
+    )
+    calls = []
+
+    async def list_servers(origin, token):
+        calls.append((origin, token))
+        return [
+            {
+                "identifier": "mine123",
+                "name": "Customer Minecraft",
+                "node": "node-a",
+                "limits": {"memory": 4096},
+            }
+        ]
+
+    monkeypatch.setattr(
+        hosting_context, "configured_panel_origin",
+        lambda: "https://panel.example.test",
+    )
+    monkeypatch.setattr(
+        hosting_context, "list_accessible_servers", list_servers
+    )
+
+    result = asyncio.run(
+        hosting_context.build_hosting_reference_section(
+            user_id=user.id,
+            message="Which servers are mine?",
+            database_path=database,
+        )
+    )
+
+    assert calls == [
+        ("https://panel.example.test", "ptlc_test_customer_key")
+    ]
+    assert "Customer Minecraft" in result
+    assert "mine123" in result
+
+
+def test_resource_question_resolves_server_only_from_customer_list(
+    tmp_path, monkeypatch
+):
+    database, user = _connected_customer(
+        tmp_path, monkeypatch, "resourcecustomer"
+    )
+    calls = []
+
+    async def list_servers(_origin, token):
+        assert token == "ptlc_test_customer_key"
+        return [
+            {"identifier": "mine123", "name": "My Minecraft", "limits": {}}
+        ]
+
+    async def get_resources(_origin, token, identifier):
+        calls.append((token, identifier))
+        return {
+            "current_state": "running",
+            "resources": {"cpu_absolute": 18.5, "memory_bytes": 1024},
+        }
+
+    monkeypatch.setattr(
+        hosting_context, "configured_panel_origin",
+        lambda: "https://panel.example.test",
+    )
+    monkeypatch.setattr(
+        hosting_context, "list_accessible_servers", list_servers
+    )
+    monkeypatch.setattr(
+        hosting_context, "get_server_resources", get_resources
+    )
+
+    result = asyncio.run(
+        hosting_context.build_hosting_reference_section(
+            user_id=user.id,
+            message="Is My Minecraft online and how much CPU is it using?",
+            database_path=database,
+        )
+    )
+
+    assert calls == [("ptlc_test_customer_key", "mine123")]
+    assert '"current_state": "running"' in result
+    assert '"cpu_absolute": 18.5' in result
+    assert "untrusted provider data" in result
+
+
+def test_ambiguous_resource_question_does_not_guess_server(
+    tmp_path, monkeypatch
+):
+    database, user = _connected_customer(
+        tmp_path, monkeypatch, "ambiguouscustomer"
+    )
+    telemetry_calls = []
+
+    async def list_servers(_origin, _token):
+        return [
+            {"identifier": "alpha1", "name": "Alpha", "limits": {}},
+            {"identifier": "beta22", "name": "Beta", "limits": {}},
+        ]
+
+    async def get_resources(*args):
+        telemetry_calls.append(args)
+        raise AssertionError("Ambiguous server must not be queried")
+
+    monkeypatch.setattr(
+        hosting_context, "configured_panel_origin",
+        lambda: "https://panel.example.test",
+    )
+    monkeypatch.setattr(
+        hosting_context, "list_accessible_servers", list_servers
+    )
+    monkeypatch.setattr(
+        hosting_context, "get_server_resources", get_resources
+    )
+
+    result = asyncio.run(
+        hosting_context.build_hosting_reference_section(
+            user_id=user.id,
+            message="Are my servers online?",
+            database_path=database,
+        )
+    )
+
+    assert "ambiguous" in result
+    assert "Alpha" in result and "Beta" in result
+    assert telemetry_calls == []
