@@ -52,6 +52,7 @@ The current review branch adds natural-language Pterodactyl context to the share
 - Orinoco refreshes the accessible-server list using that customer's Client API key and selects a server only from that list.
 - Questions such as "Which servers are mine?" and "Is my Minecraft server online?" in web chat or Discord can use that customer's server inventory, configured limits and allowlisted live resource telemetry.
 - Web chat is already private to the authenticated account. In Discord, account-specific Panel answers are sent by DM only; the shared guild channel receives only a generic private-reply notice.
+- Discord Panel turns use a separate conversation record and never reuse or replace the shared guild-channel conversation history. Repeat the server name in each follow-up question.
 - If the customer has disabled DMs, Orinoco refuses to post account details in the guild channel and directs them to enable DMs or use private web chat.
 - If multiple servers could match, Orinoco asks the customer to clarify rather than guessing.
 - Provider data is treated as untrusted reference content. Customer credentials, raw API responses and arbitrary model-selected server IDs are not passed into chat.
