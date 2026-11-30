@@ -68,10 +68,11 @@ Ordinary customers see a simple explanation and a clear approve/reject choice. A
 ## Integration sequence
 
 1. **Implemented in this branch:** typed operation intent, canonical SHA-256 binding (including the required provider capability), provider capability declaration and fail-closed policy evaluator. The evaluator now requires the exact intent and checks its requester, tenant, provider, resource, operation, impact class and capability against fresh authorization context; a state-changing approval must carry the exact intent digest, not a generic boolean.
-2. Next: implement durable approval lifecycle, expiry, revocation, single-use execution and audit.
-3. Integrate read-only operations without creating unnecessary approval prompts.
-4. Integrate narrowly scoped reversible customer actions only after explicit administrator enablement and operation-specific approval.
-5. Consider high-impact administrator operations separately; they are not part of the initial customer release.
+2. **Implemented in this branch:** durable owner-scoped approval requests with bounded expiry (30 seconds–24 hours), explicit approve/reject/revoke transitions, atomic exact-digest single-use consumption, and a minimal lifecycle audit. This storage layer does not execute provider calls; live authorization and provider permission must still be re-checked immediately before execution.
+3. Next: connect approval creation and consumption to authenticated UI/API flows and the provider execution boundary; add policy/credential/ownership-change invalidation.
+4. Integrate read-only operations without creating unnecessary approval prompts.
+5. Integrate narrowly scoped reversible customer actions only after explicit administrator enablement and operation-specific approval.
+6. Consider high-impact administrator operations separately; they are not part of the initial customer release.
 
 ## Required test scenarios
 
