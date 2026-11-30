@@ -19,11 +19,11 @@ from orinoco.hosting.pterodactyl import (
 )
 
 _HOSTING_INTENT = re.compile(
-    r"\b(?:pterodactyl|panel|hosting|server|servers|minecraft|game server|gweinydd|gweinyddion)\b",
+    r"\b(?:pterodactyl|panel|hosting|server|servers|minecraft|game server|gweinydd|gweinyddion|ngweinydd|ngweinyddion)\b",
     re.IGNORECASE,
 )
 _LIST_INTENT = re.compile(
-    r"\b(?:which|what|list|show|my|all|pa|rhestr|fy)\b.{0,35}\b(?:servers|server|gweinyddion|gweinydd)\b"
+    r"\b(?:which|what|list|show|my|all|pa|rhestr|fy)\b.{0,35}\b(?:servers|server|gweinyddion|gweinydd|ngweinyddion|ngweinydd)\b"
     r"|\b(?:servers|server|gweinyddion|gweinydd)\b.{0,35}\b(?:mine|do i have|available|gen i|ar gael)\b",
     re.IGNORECASE,
 )
