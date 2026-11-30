@@ -107,3 +107,20 @@ The existing `orinoco.health` module is a pure health-observation aggregation co
 - [Self-health monitoring](SELF_HEALTH.md)
 - [Game-server connectivity](GAME_SERVER_CONNECTIVITY.md)
 - [Architecture and deployment](ARCHITECTURE.md)
+
+
+## Current implementation status
+
+The first provider-neutral coordinator foundation is now present in `orinoco.investigation`:
+
+- `CheckContext` carries bounded tenant and resource identifiers.
+- `CheckResult` restricts statuses and freezes a small set of scalar, bounded details; provider exceptions are never copied into results.
+- `CheckSpec` explicitly registers a named read-only check, its level, escalation statuses and optional cache TTL.
+- `InvestigationCoordinator` runs checks with a deadline, bounded concurrent execution and a bounded admission queue. It starts at Level 1 by default, stops after a sufficient result, and only escalates for configured statuses.
+- Cache keys include tenant, resource and check identity. Timed-out, unknown and permission-denied outcomes are not cached.
+- An explicitly requested registered check can be run directly, but only up to the caller-supplied authorised maximum level.
+- Cancellation is propagated so the caller can stop work; provider exception text is discarded.
+
+This is an orchestration primitive, not a production-ready scheduler or a network security boundary. Integrations still need to enforce their own endpoint validation, ownership checks, provider-specific response limits, per-tenant/per-target rate limits and audit policy before registering a check. Cache invalidation must be called when the underlying target/configuration changes. The in-memory cache is process-local and is not shared across workers. These constraints must be addressed before production integrations rely on it.
+
+The new tests cover quick-success short-circuiting, selective escalation, quick-only ceilings, explicit authorised diagnostics, timeout classification, exception sanitisation, tenant/resource cache isolation, expiry, immutable result details and queue saturation. GitHub Actions is the authoritative test environment; no production server is contacted.
