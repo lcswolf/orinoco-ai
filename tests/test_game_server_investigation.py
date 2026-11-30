@@ -95,6 +95,18 @@ async def test_adapter_without_status_capability_is_not_called():
 
 
 @pytest.mark.anyio
+async def test_adapter_that_does_not_support_server_game_is_not_called():
+    adapter = FakeAdapter()
+    rust_server = ServerReference(customer_id=42, server_id="minecraft-1", game="rust")
+    check = game_server_status_check(adapter, rust_server)
+
+    result = await check.run(CheckContext("42", rust_server.server_id))
+
+    assert result.status == "unsupported"
+    assert adapter.calls == 0
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize(
     ("state", "expected"),
     [
