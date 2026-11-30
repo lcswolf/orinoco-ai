@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -95,6 +96,13 @@ async def build_pterodactyl_chat_reference(
     """
     if not is_pterodactyl_question(message):
         return None
+    if os.environ.get("ENABLE_HOSTING_SUPPORT", "false").strip().lower() not in {
+        "1", "true", "yes", "on"
+    }:
+        return (
+            "Pterodactyl Hosting Support is disabled by the Orinoco administrator. "
+            "Do not claim to have checked the Panel."
+        )
 
     db_path = database_path or get_database_path()
     record = get_hosting_client_credential(user_id, database_path=db_path)
