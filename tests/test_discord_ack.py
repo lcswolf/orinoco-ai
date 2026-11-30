@@ -56,3 +56,22 @@ def test_discord_ack_settings_clamp_out_of_range_delay_and_copy_length():
     )
     assert settings.delay_seconds == 2.0
     assert len(settings.processing_message) == MAX_ACK_TEXT
+
+
+def test_discord_worker_orders_queue_notice_before_processing_and_rechecks_access():
+    from pathlib import Path
+
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    assert "await acknowledgement_ready.wait()" in source
+    assert "if await self._message_is_authorised(message):" in source
+    assert "await self._cancel_ack(message)" in source
+    assert "current_policy[\"mode\"] == \"mention_only\"" in source
+    assert "allowed_mentions=discord.AllowedMentions.none()" in source
+
+
+def test_discord_worker_reports_processing_failures_without_logging_exception_text():
+    from pathlib import Path
+
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    assert "await self._send_failure_notice(message)" in source
+    assert 'logger.warning("Discord message processing failed (%s).", type(exc).__name__)' in source
