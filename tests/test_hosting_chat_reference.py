@@ -26,13 +26,12 @@ def _connected_user(database, username, token):
 def test_detector_only_routes_likely_hosting_questions():
     assert is_pterodactyl_question("Is my Minecraft server online?")
     assert is_pterodactyl_question("Show my Pterodactyl servers")
+    assert is_pterodactyl_question("Check my server")
     assert not is_pterodactyl_question("How was your day?")
     assert not is_pterodactyl_question("Can you explain recursion?")
 
 
 def test_unlinked_account_gets_connection_guidance(tmp_path, monkeypatch):
-    from orinoco.hosting import chat_reference
-
     database = tmp_path / "hosting-chat.sqlite3"
     initialise_database(database)
     monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example.test")
