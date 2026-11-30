@@ -79,6 +79,7 @@ def test_run_chat_turn_includes_bounded_integration_reference_data(tmp_path):
             additional_system_guidance=(
                 "Use only the attached customer-scoped snapshot; never guess."
             ),
+            allow_auto_save_memories=False,
             memory_saver=save_memories,
             client_factory=CapturingClient,
             lock=asyncio.Lock(),
@@ -99,3 +100,4 @@ def test_run_chat_turn_includes_bounded_integration_reference_data(tmp_path):
     assert "Additional trusted application guidance" in system_message["content"]
     assert "never guess" in system_message["content"]
     assert result.answer == "The linked server is running."
+    assert memory_calls == []
