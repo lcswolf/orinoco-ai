@@ -385,6 +385,7 @@ def invalidate_approval_requests(
     """
     allowed_reasons = {
         "policy_changed",
+        "identity_changed",
         "credential_revoked",
         "ownership_changed",
         "provider_permission_lost",
