@@ -14,6 +14,7 @@ import discord
 from discord import app_commands
 
 from orinoco.chat.turn import run_chat_turn
+from orinoco.hosting.context import build_hosting_reference_section
 from orinoco.db import (
     consume_discord_link_code,
     delete_discord_channel_policy,
@@ -271,12 +272,20 @@ class OrinocoDiscordClient(discord.Client):
             linked_user_id,
             database_path=get_database_path(),
         )
+        hosting_reference = await build_hosting_reference_section(
+            user_id=linked_user_id,
+            message=content,
+            database_path=get_database_path(),
+        )
         turn = await run_chat_turn(
             user_id=linked_user_id,
             message=content,
             conversation_id=conversation_id,
             web_search=False,
             database_path=get_database_path(),
+            additional_reference_sections=(
+                [hosting_reference] if hosting_reference is not None else None
+            ),
         )
         if conversation_id is None:
             mapped = await asyncio.to_thread(
