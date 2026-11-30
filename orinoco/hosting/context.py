@@ -153,6 +153,14 @@ async def build_hosting_reference_section(
     )
     # A bare mention of Minecraft/Pterodactyl is not permission to fetch a
     # customer's inventory. Require a server-related or personal hosting intent.
+    # A personal resource question such as "Is my Minecraft online?" is
+    # explicit enough even when the user doesn't say the word "server".
+    # Keep generic provider mentions (for example "What is Minecraft?") out.
+    personal_provider_resource = bool(
+        _PROVIDER_INTENT.search(message)
+        and _OWNERSHIP_INTENT.search(message)
+        and _RESOURCE_INTENT.search(message)
+    )
     if not (
         _PROVIDER_INTENT.search(message)
         and has_server_reference
@@ -160,6 +168,7 @@ async def build_hosting_reference_section(
         or has_server_reference
         and _OWNERSHIP_INTENT.search(message)
         and has_personal_intent
+        or personal_provider_resource
     ):
         return None
 
