@@ -20,7 +20,7 @@ Orinoco uses a small, provider-neutral contract for optional game-server integra
 | Adapter family | Protocols | Initial purpose | Status |
 |---|---|---|---|
 | Pterodactyl | Authenticated Client API | Customer-scoped hosting inventory and telemetry | Existing integration; separate provider package |
-| Minecraft Java | Server List Ping; Source RCON | Public status first, then approved read-only console queries | Planned / RCON foundation in progress |
+| Minecraft Java | Server List Ping; Source RCON | Public status first, then approved read-only console queries | Bounded offline status-response parser added; network transport not implemented; RCON framing foundation in progress |
 | Minecraft Bedrock | RakNet-based discovery/query | Server status and player counts | Planned |
 | Valve / Source | A2S query | Server details, map and player counts | Planned |
 | Rust | A2S query; Source RCON | Public status first, then approved read-only queries | RCON foundation in progress |
@@ -30,7 +30,7 @@ Orinoco uses a small, provider-neutral contract for optional game-server integra
 
 1. Shared contracts and explicit registry.
 2. Complete and review customer-scoped Pterodactyl read-only integration.
-3. Minecraft Java/Bedrock status discovery.
+3. Minecraft Java status-response parsing, then bounded network transport and Bedrock discovery.
 4. Valve A2S query support.
 5. Minecraft Java and Rust read-only RCON transport and customer-scoped credential handling.
 6. Additional game-specific adapters where justified.
@@ -38,3 +38,8 @@ Orinoco uses a small, provider-neutral contract for optional game-server integra
 8. Staggered monitoring and proactive customer notifications.
 
 This framework is an architectural foundation, not a claim that every listed protocol is already implemented. Each adapter must have its own tests, documentation and review before being exposed in the admin interface.
+
+
+## Minecraft Java status parser
+
+The initial Java Server List Ping response parser validates VarInt framing, packet IDs, JSON length and player-count consistency. It returns only online/max player counts and a bounded version string. Server MOTD text, sample player names, favicon data and other provider-controlled fields are discarded. The current parser is offline-only: it opens no sockets and does not resolve hostnames. A separately reviewed transport must enforce operator-approved endpoints, DNS/IP safety, timeouts, response limits and rate limits before any live query is enabled.
