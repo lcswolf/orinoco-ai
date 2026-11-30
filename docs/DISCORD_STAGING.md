@@ -62,7 +62,7 @@ For natural participation, enable Message Content Intent in the Discord Develope
 - [ ] Processing failures receive a friendly notice only if the account link and channel policy remain valid.
 - [ ] A failed acknowledgement does not duplicate or lose the queued request; duplicate events do not duplicate notices or answers.
 - [ ] Logs contain no bot token, link code, message body, prompt or generated response.
-- [ ] Processing acknowledgements are marked Not implemented / Not tested until issue #56 is completed.
+- [ ] Processing acknowledgements are marked implemented in source, then verified against the immutable staging image; record slow-request, queued-request and failure-notice outcomes separately.
 - [ ] Voice is marked Not implemented / Not tested.
 
 ## 6. Stop and record
