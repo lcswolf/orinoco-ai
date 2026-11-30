@@ -221,6 +221,8 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
             additional_system_guidance=(
                 HOSTING_CHAT_GUIDANCE if hosting_reference is not None else None
             ),
+            # Temporary Panel telemetry is reference-only, never a memory source.
+            allow_auto_save_memories=hosting_reference is None,
         )
     except ConversationNotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
