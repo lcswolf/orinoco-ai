@@ -20,7 +20,7 @@ Orinoco uses a small, provider-neutral contract for optional game-server integra
 | Adapter family | Protocols | Initial purpose | Status |
 |---|---|---|---|
 | Pterodactyl | Authenticated Client API | Customer-scoped hosting inventory and telemetry | Existing integration; separate provider package |
-| Minecraft Java | Server List Ping; Source RCON | Public status first, then approved read-only console queries | Bounded offline status-response parser added; network transport not implemented; RCON framing foundation in progress |
+| Minecraft Java | Server List Ping; Source RCON | Public status first, then approved read-only console queries | Bounded parser, transport and optional adapter bridge implemented on feature branches; live enablement remains gated on durable endpoint approval integration |
 | Minecraft Bedrock | RakNet-based discovery/query | Server status and player counts | Planned |
 | Valve / Source | A2S query | Server details, map and player counts | Planned |
 | Rust | A2S query; Source RCON | Public status first, then approved read-only queries | RCON foundation in progress |
