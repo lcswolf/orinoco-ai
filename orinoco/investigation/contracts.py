@@ -87,5 +87,17 @@ class CheckSpec:
             raise ValueError("check level must be between 1 and 3")
         if not callable(self.run):
             raise ValueError("check runner must be callable")
-        if not 0 <= self.cache_ttl_seconds <= 3600:
+        allowed_statuses = {
+            "healthy", "degraded", "unhealthy", "unknown", "unsupported",
+            "permission_denied", "timed_out",
+        }
+        if not isinstance(self.escalate_on, (set, frozenset)) or not self.escalate_on <= allowed_statuses:
+            raise ValueError("escalate_on contains an unsupported status")
+        if (
+            isinstance(self.cache_ttl_seconds, bool)
+            or not isinstance(self.cache_ttl_seconds, (int, float))
+            or not isfinite(self.cache_ttl_seconds)
+            or not 0 <= self.cache_ttl_seconds <= 3600
+        ):
             raise ValueError("cache TTL must be between 0 and 3600 seconds")
+        object.__setattr__(self, "escalate_on", frozenset(self.escalate_on))
