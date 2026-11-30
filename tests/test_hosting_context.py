@@ -382,3 +382,37 @@ def test_discord_panel_turns_do_not_reuse_or_replace_shared_channel_history():
     source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
     assert "conversation_id = None" in source
     assert "if conversation_id is None and hosting_reference is None:" in source
+
+
+def test_bare_game_or_pterodactyl_mention_does_not_fetch_customer_inventory(
+    tmp_path, monkeypatch
+):
+    database = tmp_path / "bare-provider-mention.sqlite3"
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+
+    async def unexpected(*_args, **_kwargs):
+        raise AssertionError("A bare provider mention must not query the Panel")
+
+    monkeypatch.setattr(hosting_context, "list_accessible_servers", unexpected)
+    for question in ("Tell me about Minecraft.", "What is Pterodactyl?"):
+        result = asyncio.run(
+            hosting_context.build_hosting_reference_section(
+                user_id=1,
+                message=question,
+                database_path=database,
+            )
+        )
+        assert result is None
+
+
+def test_server_selection_requires_complete_name_or_identifier():
+    servers = [
+        {"name": "My", "identifier": "my123", "limits": {}},
+        {"name": "My Minecraft", "identifier": "minecraft2", "limits": {}},
+    ]
+    assert hosting_context._select_server(
+        "Is My Minecraft online?", servers
+    ) == servers[1]
+    assert hosting_context._select_server(
+        "Is my server online?", servers
+    ) is None
