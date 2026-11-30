@@ -19,13 +19,14 @@ from orinoco.hosting.pterodactyl import (
 )
 
 _HOSTING_INTENT = re.compile(
-    r"\b(?:pterodactyl|panel|hosting|minecraft|game server)\b",
+    r"\b(?:pterodactyl|hosting|minecraft|game server)\b",
     re.IGNORECASE,
 )
 _SERVER_INTENT = re.compile(
     r"\b(?:server|servers|gweinydd|gweinyddion|ngweinydd|ngweinyddion)\b",
     re.IGNORECASE,
 )
+_PANEL_INTENT = re.compile(r"\bpanel\b", re.IGNORECASE)
 _LIST_INTENT = re.compile(
     r"\b(?:which|list|show|pa|rhestr)\b.{0,35}\b(?:servers|server|gweinyddion|gweinydd|ngweinyddion|ngweinydd)\b"
     r"|\bwhat\b.{0,35}\b(?:servers|server|gweinyddion|gweinydd|ngweinyddion|ngweinydd)\b.{0,25}\b(?:mine|do i have|available|can i access|gen i|ar gael)\b"
@@ -108,7 +109,7 @@ async def build_hosting_reference_section(
     Panel URL, API key or arbitrary server identifier is accepted.
     """
     if not _HOSTING_INTENT.search(message) and not (
-        _SERVER_INTENT.search(message)
+        (_SERVER_INTENT.search(message) or _PANEL_INTENT.search(message))
         and (
             _LIST_INTENT.search(message)
             or _RESOURCE_INTENT.search(message)
