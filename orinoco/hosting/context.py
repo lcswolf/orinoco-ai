@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -47,22 +48,33 @@ def _safe_server_name(value: Any) -> str:
     return cleaned[:100] or "Unnamed server"
 
 
-def _inventory(servers: list[dict[str, object]]) -> list[dict[str, str]]:
-    """Expose only bounded labels and opaque IDs from the customer's own key."""
-    return [
-        {
+def _inventory(servers: list[dict[str, object]]) -> list[dict[str, Any]]:
+    """Expose bounded labels, opaque IDs and numeric limits from this customer key."""
+    inventory: list[dict[str, Any]] = []
+    for server in servers[:100]:
+        identifier = server.get("identifier")
+        if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
+            continue
+        raw_limits = server.get("limits")
+        limits = {
+            key: value
+            for key, value in raw_limits.items()
+            if key in {"memory", "swap", "disk", "io", "cpu"}
+            and isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(value)
+        } if isinstance(raw_limits, dict) else {}
+        inventory.append({
             "name": _safe_server_name(server.get("name")),
-            "identifier": str(server["identifier"]),
-        }
-        for server in servers[:100]
-        if isinstance(server.get("identifier"), str)
-        and re.fullmatch(r"[A-Za-z0-9]{1,64}", str(server["identifier"]))
-    ]
+            "identifier": identifier,
+            "limits": limits,
+        })
+    return inventory
 
 
 def _select_server(
-    message: str, servers: list[dict[str, str]]
-) -> dict[str, str] | None:
+    message: str, servers: list[dict[str, Any]]
+) -> dict[str, Any] | None:
     """Resolve a named server only against this customer's freshly fetched list."""
     lowered = message.casefold()
     matches = [
@@ -155,6 +167,7 @@ async def build_hosting_reference_section(
 
     reference = {
         "server_name": selected["name"],
+        "configured_limits": selected["limits"],
         "current_state": snapshot["current_state"],
         "resources": snapshot["resources"],
     }
