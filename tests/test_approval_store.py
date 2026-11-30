@@ -73,7 +73,7 @@ def test_read_only_intent_cannot_create_approval(database):
         )
 
 
-@pytest.mark.parametrize("ttl", [0, 29, 86401, True])
+@pytest.mark.parametrize("ttl", [0, 29, 86401, True, 30.5, "300"])
 def test_invalid_expiry_is_rejected(database, ttl):
     path, owner, _ = database
     with pytest.raises(ApprovalError, match="expiry"):
@@ -160,3 +160,29 @@ def test_only_owner_can_decide_or_revoke(database):
     with pytest.raises(ApprovalError, match="not found"):
         decide_approval_request(request.approval_id, other.id, approve=True, database_path=path)
     assert not revoke_approval_request(request.approval_id, other.id, database_path=path)
+
+
+
+def test_concurrent_consumers_can_use_approval_only_once(database):
+    from concurrent.futures import ThreadPoolExecutor
+
+    path, owner, _ = database
+    intent = make_intent(owner.id)
+    request = create_approval_request(owner.id, intent, database_path=path)
+    decide_approval_request(request.approval_id, owner.id, approve=True, database_path=path)
+
+    def consume():
+        return consume_approval_request(
+            request.approval_id, owner.id, intent.canonical_digest(), database_path=path
+        )
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(lambda _: consume(), range(6)))
+    assert sum(results) == 1
+
+
+def test_decision_requires_an_explicit_boolean(database):
+    path, owner, _ = database
+    request = create_approval_request(owner.id, make_intent(owner.id), database_path=path)
+    with pytest.raises(ApprovalError, match="explicit"):
+        decide_approval_request(request.approval_id, owner.id, approve=1, database_path=path)
