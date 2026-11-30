@@ -49,7 +49,7 @@ class OrinocoDiscordClient(discord.Client):
         )
         super().__init__(intents=intents)
         self.tree = app_commands.CommandTree(self)
-        self.queue: asyncio.Queue[discord.Message] = asyncio.Queue(maxsize=QUEUE_SIZE)
+        self.queue: asyncio.Queue[tuple[discord.Message, bool, asyncio.Event]] = asyncio.Queue(maxsize=QUEUE_SIZE)
         self.rate_limiter = DiscordRateLimiter()
         self.seen_messages: OrderedDict[str, None] = OrderedDict()
         self.unlinked_notices: OrderedDict[str, float] = OrderedDict()
@@ -272,17 +272,22 @@ class OrinocoDiscordClient(discord.Client):
             return
         if not self.queue.full():
             queued_behind_work = self.processing or not self.queue.empty()
-            self.queue.put_nowait(message)
-            if queued_behind_work:
-                # Tell the user immediately that this request is waiting in the bounded queue.
-                if await self._message_is_authorised(message):
-                    await self._send_ack(message, self.ack_settings.queued_message)
-            else:
-                # Fast replies stay uncluttered; acknowledge only if inference takes time.
-                self.ack_tasks[str(message.id)] = asyncio.create_task(
-                    self._delayed_ack(message),
-                    name=f"orinoco-discord-ack-{message.id}",
-                )
+            acknowledgement_ready = asyncio.Event()
+            self.queue.put_nowait((message, queued_behind_work, acknowledgement_ready))
+            try:
+                if queued_behind_work:
+                    # The worker waits for this send to finish, so the queued notice
+                    # always precedes generation and the final answer.
+                    if await self._message_is_authorised(message):
+                        await self._send_ack(message, self.ack_settings.queued_message)
+                else:
+                    # Fast replies stay uncluttered; acknowledge only if inference takes time.
+                    self.ack_tasks[str(message.id)] = asyncio.create_task(
+                        self._delayed_ack(message),
+                        name=f"orinoco-discord-ack-{message.id}",
+                    )
+            finally:
+                acknowledgement_ready.set()
         elif mentioned:
             await message.reply(
                 "Orinoco is busy with other requests. Please try again shortly.",
@@ -292,7 +297,8 @@ class OrinocoDiscordClient(discord.Client):
 
     async def _queue_worker(self) -> None:
         while True:
-            message = await self.queue.get()
+            message, queued_behind_work, acknowledgement_ready = await self.queue.get()
+            await acknowledgement_ready.wait()
             self.processing = True
             try:
                 await self._process_message(message)
