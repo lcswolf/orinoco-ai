@@ -70,3 +70,19 @@ The first game-server bridge now exposes an adapter's existing `get_status` meth
 - The bridge itself opens no sockets and does not implement Minecraft, Bedrock, A2S or RCON transport. It is tested with fake adapters only.
 
 This is the first integration seam, not a live game-server adapter. A reviewed network transport still needs approved endpoint resolution, DNS/IP and rebinding protections, bounded connect/read deadlines, response limits, per-target and per-tenant rate limits, cancellation-safe cleanup and audit events before it can be enabled.
+
+## Pterodactyl allocation metadata
+
+The optional `get_server_allocations` helper reads the customer-visible server
+detail endpoint using that customer's stored Client API credential. It returns
+at most 32 allocation candidates, containing only canonical IP literals,
+valid TCP/UDP port numbers, the default-allocation flag, and an explicit
+`operator_approval_required` marker. DNS names, malformed addresses, invalid
+ports, and provider-controlled descriptive fields are discarded.
+
+This helper does **not** authorise a network connection. Private, loopback,
+link-local, and public addresses are all treated as untrusted metadata until a
+separate operator policy explicitly approves the target. A future resolver must
+re-check tenant/server ownership, enforce the configured network policy, pin
+the validated address for the connection, apply strict timeouts and response
+bounds, and audit the check. No allocation is pinged by this lookup.
