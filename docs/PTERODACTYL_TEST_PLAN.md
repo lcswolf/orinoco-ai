@@ -217,6 +217,8 @@ The optional Hosting Support module links a customer's own Pterodactyl Client AP
 - [ ] Confirm all resource reads remain read-only: no power actions, file access, backups, reinstallations or panel-wide operations.
 - [ ] From Discord, ask "Which servers are mine?" and verify only the linked Orinoco account's accessible server names and configured limits are used.
 - [ ] Verify Discord sends account-specific Panel answers by DM only; the shared guild channel must receive only a generic private-reply notice.
+- [ ] After a private Panel answer, ask an unrelated follow-up in the shared guild channel and confirm it cannot retrieve or repeat the private Panel response from channel history.
+- [ ] Confirm Panel turns are stored separately from shared guild-channel conversations and do not overwrite the normal channel conversation mapping.
 - [ ] Disable DMs for the test user and confirm Orinoco refuses to post account details publicly, instead directing the user to enable DMs or use private web chat.
 - [ ] Ask "Is my Minecraft server online?" and verify the server is selected only from that account's freshly retrieved accessible-server list.
 - [ ] Ask a resource question with multiple servers linked and no unique server name; verify Orinoco asks which server instead of guessing.
