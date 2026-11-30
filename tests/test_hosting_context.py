@@ -407,7 +407,7 @@ def test_bare_game_or_pterodactyl_mention_does_not_fetch_customer_inventory(
 
 def test_server_selection_requires_complete_name_or_identifier():
     servers = [
-        {"name": "My", "identifier": "my123", "limits": {}},
+        {"name": "Mine", "identifier": "mine123", "limits": {}},
         {"name": "My Minecraft", "identifier": "minecraft2", "limits": {}},
     ]
     assert hosting_context._select_server(
