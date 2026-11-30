@@ -1,6 +1,6 @@
 # Progressive Investigation
 
-**Status: design and acceptance criteria; shared orchestration is not yet implemented.**
+**Status: architecture defined; first provider-neutral coordinator implementation added and awaiting CI validation.**
 
 ## Purpose
 
