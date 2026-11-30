@@ -14,6 +14,10 @@ import discord
 from discord import app_commands
 
 from orinoco.chat.turn import run_chat_turn
+from orinoco.hosting.chat_reference import (
+    build_pterodactyl_chat_reference,
+    is_pterodactyl_question,
+)
 from orinoco.db import (
     consume_discord_link_code,
     delete_discord_channel_policy,
@@ -271,12 +275,21 @@ class OrinocoDiscordClient(discord.Client):
             linked_user_id,
             database_path=get_database_path(),
         )
+        hosting_reference = None
+        if is_pterodactyl_question(content):
+            hosting_reference = await build_pterodactyl_chat_reference(
+                user_id=linked_user_id,
+                message=content,
+                database_path=get_database_path(),
+            )
+
         turn = await run_chat_turn(
             user_id=linked_user_id,
             message=content,
             conversation_id=conversation_id,
             web_search=False,
             database_path=get_database_path(),
+            reference_context=hosting_reference,
         )
         if conversation_id is None:
             mapped = await asyncio.to_thread(
