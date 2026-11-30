@@ -71,9 +71,36 @@ def _timestamp(value: datetime) -> str:
     return value.astimezone(UTC).isoformat()
 
 
+def _contains_sensitive_key(value: Any) -> bool:
+    """Detect common secret-bearing fields before storing approval payloads."""
+    sensitive_fragments = (
+        "password", "passwd", "secret", "token", "apikey",
+        "authorization", "credential",
+    )
+    if isinstance(value, dict):
+        for key, nested in value.items():
+            if not isinstance(key, str):
+                return True
+            normalized = "".join(character for character in key.lower() if character.isalnum())
+            if any(fragment in normalized for fragment in sensitive_fragments):
+                # Explicit references are identifiers, not secret material.
+                if not normalized.endswith("ref"):
+                    return True
+            if _contains_sensitive_key(nested):
+                return True
+    elif isinstance(value, list):
+        return any(_contains_sensitive_key(item) for item in value)
+    return False
+
+
 def _serialize_intent(intent: OperationIntent) -> tuple[str, str]:
     if intent.operation_class is OperationClass.READ_ONLY:
         raise ApprovalError("Read-only operations do not create approval requests.")
+    payload = intent.canonical_payload()
+    if _contains_sensitive_key(payload):
+        raise ApprovalError(
+            "Approval payloads cannot contain secret fields; use a secure secret reference."
+        )
     try:
         digest = intent.canonical_digest()
         document = {
