@@ -62,7 +62,7 @@ def _inventory(servers: list[dict[str, object]]) -> list[dict[str, Any]]:
             if key in {"memory", "swap", "disk", "io", "cpu"}
             and isinstance(value, (int, float))
             and not isinstance(value, bool)
-            and math.isfinite(value)
+            and (not isinstance(value, float) or math.isfinite(value))
         } if isinstance(raw_limits, dict) else {}
         inventory.append({
             "name": _safe_server_name(server.get("name")),
