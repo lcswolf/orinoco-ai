@@ -33,12 +33,12 @@ def game_server_status_check(
     adapter_id = adapter_spec.adapter_id
     if not isinstance(adapter_id, str) or not adapter_id:
         raise ValueError("The game-server adapter must have a valid identifier.")
-    check_suffix = sha256(adapter_id.encode("utf-8")).hexdigest()[:12]
+    check_suffix = sha256(f"{adapter_id}:{server.game}".encode("utf-8")).hexdigest()[:12]
 
     async def run(context: CheckContext) -> CheckResult:
         if context.tenant_id != str(server.customer_id) or context.resource_id != server.server_id:
             return CheckResult(status="permission_denied")
-        if not adapter_spec.capabilities.status:
+        if server.game not in adapter_spec.games or not adapter_spec.capabilities.status:
             return CheckResult(status="unsupported")
 
         status = await adapter.get_status(server)
