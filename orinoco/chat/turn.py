@@ -41,6 +41,7 @@ async def run_chat_turn(
     client_factory: Callable[[], Any] = OllamaClient,
     lock: Any = generation_lock,
     additional_reference_sections: list[str] | None = None,
+    additional_system_guidance: str | None = None,
 ) -> ChatTurnResult:
     """Build private context, generate locally and persist the user's exchange.
 
@@ -56,6 +57,7 @@ async def run_chat_turn(
         database_path=database_path,
         search_client_factory=search_client_factory,
         additional_reference_sections=additional_reference_sections,
+        additional_system_guidance=additional_system_guidance,
     )
     answer, saved_memories = await generate_chat_answer(
         context.messages,
