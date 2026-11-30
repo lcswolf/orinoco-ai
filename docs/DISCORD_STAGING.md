@@ -57,6 +57,10 @@ For natural participation, enable Message Content Intent in the Discord Develope
 - [ ] Queue saturation and rate limits are bounded and fail gracefully.
 - [ ] Worker restart and gateway reconnect recover without taking down web chat.
 - [ ] Unlinking a user or disabling a channel while work is queued prevents a stale reply.
+- [ ] A slow request receives one processing acknowledgement and then its final reply; a quick request receives no unnecessary acknowledgement.
+- [ ] A request waiting behind active work receives an explicit queued notice.
+- [ ] Processing failures receive a friendly notice only if the account link and channel policy remain valid.
+- [ ] A failed acknowledgement does not duplicate or lose the queued request; duplicate events do not duplicate notices or answers.
 - [ ] Logs contain no bot token, link code, message body, prompt or generated response.
 - [ ] Processing acknowledgements are marked Not implemented / Not tested until issue #56 is completed.
 - [ ] Voice is marked Not implemented / Not tested.
