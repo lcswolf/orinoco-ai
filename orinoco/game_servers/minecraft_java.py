@@ -209,6 +209,7 @@ class MinecraftJavaStatusClient:
                 candidates.append(candidate)
         if not candidates:
             raise GameQueryUnavailable("The approved game endpoint has no usable address.")
+        candidates.sort(key=lambda item: 0 if item[0] == socket.AF_INET else 1)
         return candidates[0]
 
     async def query(self, endpoint: ApprovedGameEndpoint) -> MinecraftJavaStatus:
@@ -252,9 +253,12 @@ class MinecraftJavaStatusClient:
                     pass
 
         await self._admit_target(endpoint)
-        try:
+        async def admitted_query() -> MinecraftJavaStatus:
             async with self._semaphore:
-                return await asyncio.wait_for(perform(), timeout=self.timeout_seconds)
+                return await perform()
+
+        try:
+            return await asyncio.wait_for(admitted_query(), timeout=self.timeout_seconds)
         except asyncio.TimeoutError:
             raise GameQueryTimeout("The game status query timed out.") from None
         except asyncio.IncompleteReadError:
