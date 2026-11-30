@@ -116,6 +116,7 @@ def test_server_inventory_is_limited_to_linked_customer(
     ]
     assert "Customer Minecraft" in result
     assert "mine123" in result
+    assert '"memory": 4096' in result
 
 
 def test_resource_question_resolves_server_only_from_customer_list(
@@ -204,3 +205,61 @@ def test_ambiguous_resource_question_does_not_guess_server(
     assert "ambiguous" in result
     assert "Alpha" in result and "Beta" in result
     assert telemetry_calls == []
+
+
+def test_two_customers_resolve_different_panel_credentials(
+    tmp_path, monkeypatch
+):
+    database, first = _connected_customer(
+        tmp_path, monkeypatch, "firstpanelcustomer"
+    )
+    second = create_user(
+        "secondpanelcustomer",
+        "another-long-password-456",
+        database_path=database,
+    )
+    second_key = encrypt_client_token("ptlc_second_customer_key")
+    save_hosting_client_credential(
+        second.id,
+        "https://panel.example.test",
+        second_key,
+        database_path=database,
+    )
+    observed_tokens = []
+
+    async def list_servers(_origin, token):
+        observed_tokens.append(token)
+        return [{
+            "identifier": "server" + str(len(observed_tokens)),
+            "name": "Customer " + str(len(observed_tokens)),
+            "limits": {},
+        }]
+
+    monkeypatch.setattr(
+        hosting_context, "configured_panel_origin",
+        lambda: "https://panel.example.test",
+    )
+    monkeypatch.setattr(
+        hosting_context, "list_accessible_servers", list_servers
+    )
+
+    first_result = asyncio.run(
+        hosting_context.build_hosting_reference_section(
+            user_id=first.id,
+            message="Which servers are mine?",
+            database_path=database,
+        )
+    )
+    second_result = asyncio.run(
+        hosting_context.build_hosting_reference_section(
+            user_id=second.id,
+            message="Which servers are mine?",
+            database_path=database,
+        )
+    )
+
+    assert observed_tokens == [
+        "ptlc_test_customer_key", "ptlc_second_customer_key"
+    ]
+    assert "Customer 1" in first_result and "Customer 2" not in first_result
+    assert "Customer 2" in second_result and "Customer 1" not in second_result
