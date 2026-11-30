@@ -35,6 +35,7 @@ class OperationIntent:
     resource_id: str
     operation: str
     operation_class: OperationClass
+    required_capability: str
     payload: dict[str, Any]
     policy_version: str
     _canonical_payload_json: str = field(init=False, repr=False, compare=False)
@@ -70,6 +71,7 @@ class OperationIntent:
             "resource_id": self.resource_id,
             "operation": self.operation,
             "operation_class": self.operation_class.value,
+            "required_capability": self.required_capability,
             "payload": json.loads(self._canonical_payload_json),
             "policy_version": self.policy_version,
         }
@@ -125,7 +127,7 @@ class AuthorizationContext:
     administrator_policy_allowed: bool | None
     customer_consent_active: bool | None
     consent_required: bool = True
-    matching_approval_valid: bool | None = None
+    matching_approval_digest: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,6 +145,7 @@ def _deny(reason: str, *, approval_required: bool = False) -> PolicyDecision:
 def evaluate_policy(
     context: AuthorizationContext,
     capabilities: ProviderCapabilities | None,
+    intent: OperationIntent | None,
 ) -> PolicyDecision:
     """Evaluate supplied trusted facts; missing, stale or inconsistent facts deny."""
     required_strings = (
@@ -158,6 +161,22 @@ def evaluate_policy(
         return _deny("missing_authorization_facts")
     if not isinstance(context.operation_class, OperationClass):
         return _deny("unknown_operation_class")
+    if intent is None:
+        return _deny("operation_intent_missing")
+    try:
+        intent_digest = intent.canonical_digest()
+    except (TypeError, ValueError):
+        return _deny("operation_intent_invalid")
+    if (
+        intent.requester_id != context.requester_id
+        or intent.tenant_id != context.tenant_id
+        or intent.provider_id != context.provider_id
+        or intent.resource_id != context.resource_id
+        or intent.operation != context.operation
+        or intent.operation_class is not context.operation_class
+        or intent.required_capability != context.required_capability
+    ):
+        return _deny("operation_context_mismatch")
     if context.authenticated is not True:
         return _deny("identity_not_verified")
     if context.tenant_id != context.resource_tenant_id:
@@ -179,6 +198,6 @@ def evaluate_policy(
         return _deny("provider_capability_unavailable")
 
     approval_required = context.operation_class is not OperationClass.READ_ONLY
-    if approval_required and context.matching_approval_valid is not True:
+    if approval_required and context.matching_approval_digest != intent_digest:
         return _deny("approval_required_or_invalid", approval_required=True)
     return PolicyDecision(True, "authorized", approval_required=approval_required)
