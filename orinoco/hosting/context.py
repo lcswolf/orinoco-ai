@@ -129,7 +129,7 @@ async def build_hosting_reference_section(
             )
         token = decrypt_client_token(record["encrypted_token"])
         provider_servers = await list_accessible_servers(origin, token)
-    except (PterodactylError, RuntimeError) as exc:
+    except (ValueError, RuntimeError) as exc:
         return f"Hosting data is temporarily unavailable: {exc}"
 
     # Recheck that the account still owns the same stored credential after
