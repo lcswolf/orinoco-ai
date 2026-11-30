@@ -36,6 +36,7 @@ def test_unlinked_account_gets_connection_guidance(tmp_path, monkeypatch):
     database = tmp_path / "hosting-chat.sqlite3"
     initialise_database(database)
     monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example.test")
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
     user = create_user("hostingchatnone", "a-long-test-password-123", database_path=database)
 
     result = asyncio.run(
@@ -57,6 +58,7 @@ def test_customer_context_only_contains_that_accounts_servers(tmp_path, monkeypa
     initialise_database(database)
     monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example.test")
     monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
 
     first = _connected_user(database, "hostingchatfirst", "customer-token-alpha")
     second = _connected_user(database, "hostingchatsecond", "customer-token-beta")
