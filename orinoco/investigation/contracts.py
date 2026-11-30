@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from math import isfinite
+from types import MappingProxyType
 from datetime import datetime, timezone
 from typing import Awaitable, Callable, Literal, Mapping
 
@@ -43,21 +45,29 @@ class CheckResult:
 
     def __post_init__(self) -> None:
         allowed = {"healthy", "degraded", "unhealthy", "unknown", "unsupported", "permission_denied", "timed_out"}
-        if self.status not in allowed:
+        if not isinstance(self.status, str) or self.status not in allowed:
             raise ValueError("unsupported check status")
         if self.observed_at.tzinfo is None or self.observed_at.utcoffset() is None:
             raise ValueError("observed_at must include a timezone")
+        if not isinstance(self.details, Mapping):
+            raise ValueError("check details must be a mapping")
         if len(self.details) > 20:
             raise ValueError("check details exceed the 20-field limit")
-        for key, value in self.details.items():
+        safe_details = dict(self.details)
+        for key, value in safe_details.items():
             if not isinstance(key, str) or not key.isascii() or not key.replace("_", "").isalnum() or len(key) > 40:
                 raise ValueError("check detail keys must be short ASCII identifiers")
             if value is not None and not isinstance(value, (str, int, float, bool)):
                 raise ValueError("check detail values must be scalar")
-            if isinstance(value, str) and (len(value) > 160 or not value.isascii()):
-                raise ValueError("check detail strings must be ASCII and at most 160 characters")
+            if isinstance(value, str) and (
+                len(value) > 160 or not value.isascii() or not value.isprintable()
+            ):
+                raise ValueError("check detail strings must be printable ASCII and at most 160 characters")
+            if isinstance(value, float) and not isfinite(value):
+                raise ValueError("check detail numbers must be finite")
             if isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) > 10**15:
                 raise ValueError("check detail numbers exceed the permitted range")
+        object.__setattr__(self, "details", MappingProxyType(safe_details))
 
 
 @dataclass(frozen=True, slots=True)
