@@ -18,8 +18,12 @@ from orinoco.hosting.pterodactyl import (
     list_accessible_servers,
 )
 
-_HOSTING_INTENT = re.compile(
+_PROVIDER_INTENT = re.compile(
     r"\b(?:pterodactyl|hosting|minecraft|game server)\b",
+    re.IGNORECASE,
+)
+_OWNERSHIP_INTENT = re.compile(
+    r"\b(?:my|mine|our|customer|fy|ein)\b",
     re.IGNORECASE,
 )
 _SERVER_INTENT = re.compile(
@@ -84,12 +88,30 @@ def _select_server(
 ) -> dict[str, Any] | None:
     """Resolve a named server only against this customer's freshly fetched list."""
     lowered = message.casefold()
-    matches = [
-        server
-        for server in servers
-        if server["name"].casefold() in lowered
-        or server["identifier"].casefold() in lowered
-    ]
+    matches = []
+    for server in servers:
+        name = server["name"].strip()
+        identifier = server["identifier"].strip()
+        # Match complete names/IDs only. Substring matching can mistake a
+        # short label (for example "My") for a server mentioned in a sentence.
+        name_match = bool(
+            name
+            and re.search(
+                rf"(?<!\\w){re.escape(name)}(?!\\w)",
+                message,
+                re.IGNORECASE,
+            )
+        )
+        identifier_match = bool(
+            identifier
+            and re.search(
+                rf"(?<![A-Za-z0-9]){re.escape(identifier)}(?![A-Za-z0-9])",
+                message,
+                re.IGNORECASE,
+            )
+        )
+        if name_match or identifier_match:
+            matches.append(server)
     if len(matches) == 1:
         return matches[0]
     if not matches and len(servers) == 1:
@@ -108,13 +130,23 @@ async def build_hosting_reference_section(
     The caller supplies the authenticated Orinoco user ID. No user/model-provided
     Panel URL, API key or arbitrary server identifier is accepted.
     """
-    if not _HOSTING_INTENT.search(message) and not (
-        (_SERVER_INTENT.search(message) or _PANEL_INTENT.search(message))
-        and (
-            _LIST_INTENT.search(message)
-            or _RESOURCE_INTENT.search(message)
-            or re.search(r"\b(?:my|mine|our|customer|fy|ein)\b", message, re.IGNORECASE)
-        )
+    has_server_reference = bool(
+        _SERVER_INTENT.search(message) or _PANEL_INTENT.search(message)
+    )
+    has_personal_intent = bool(
+        _OWNERSHIP_INTENT.search(message)
+        or _LIST_INTENT.search(message)
+        or _RESOURCE_INTENT.search(message)
+    )
+    # A bare mention of Minecraft/Pterodactyl is not permission to fetch a
+    # customer's inventory. Require a server-related or personal hosting intent.
+    if not (
+        _PROVIDER_INTENT.search(message)
+        and has_server_reference
+        and has_personal_intent
+        or has_server_reference
+        and _OWNERSHIP_INTENT.search(message)
+        and has_personal_intent
     ):
         return None
 
