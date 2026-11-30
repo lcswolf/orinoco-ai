@@ -77,10 +77,10 @@ async def test_quick_only_ceiling_prevents_escalation(context):
 @pytest.mark.anyio
 async def test_timeout_is_reported_as_timed_out_not_offline(context):
     async def slow(_):
-        await asyncio.sleep(0.05)
+        await asyncio.sleep(0.1)
         return CheckResult("healthy")
 
-    report = await InvestigationCoordinator(timeout_seconds=0.01).investigate(
+    report = await InvestigationCoordinator(timeout_seconds=0.05).investigate(
         context, [CheckSpec("quick", 1, slow)]
     )
 
