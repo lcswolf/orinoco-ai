@@ -31,7 +31,10 @@ from orinoco.research.searxng import SearXNGClient
 from orinoco.chat.memory import extract_memory_candidates, save_automatic_memories as _save_automatic_memories
 from orinoco.chat.turn import run_chat_turn
 from orinoco.chat.context import ConversationNotFound, WebSearchUnavailable
-from orinoco.hosting.context import build_hosting_reference_section
+from orinoco.hosting.context import (
+    HOSTING_CHAT_GUIDANCE,
+    build_hosting_reference_section,
+)
 
 router = APIRouter(prefix="/api", tags=["chat"])
 logger = logging.getLogger(__name__)
@@ -214,6 +217,9 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
             lock=generation_lock,
             additional_reference_sections=(
                 [hosting_reference] if hosting_reference is not None else None
+            ),
+            additional_system_guidance=(
+                HOSTING_CHAT_GUIDANCE if hosting_reference is not None else None
             ),
         )
     except ConversationNotFound as exc:
