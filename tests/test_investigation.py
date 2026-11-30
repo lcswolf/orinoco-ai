@@ -165,3 +165,79 @@ def test_spec_rejects_invalid_levels_and_cache_ttls():
         CheckSpec("quick", 0, quick)
     with pytest.raises(ValueError):
         CheckSpec("quick", 1, quick, cache_ttl_seconds=3601)
+
+
+@pytest.mark.anyio
+async def test_explicit_request_runs_only_the_named_authorised_check(context):
+    calls = []
+
+    async def quick(_):
+        calls.append("quick")
+        return CheckResult("healthy")
+
+    async def requested(_):
+        calls.append("requested")
+        return CheckResult("healthy", details={"diagnostic": "complete"})
+
+    report = await InvestigationCoordinator().investigate(
+        context,
+        [CheckSpec("quick", 1, quick), CheckSpec("requested", 3, requested)],
+        requested_check="requested",
+        max_level=3,
+    )
+
+    assert calls == ["requested"]
+    assert [step.check for step in report.steps] == ["requested"]
+
+
+@pytest.mark.anyio
+async def test_explicit_request_cannot_exceed_authorised_level(context):
+    async def check(_):
+        return CheckResult("healthy")
+
+    with pytest.raises(PermissionError):
+        await InvestigationCoordinator().investigate(
+            context,
+            [CheckSpec("advanced", 3, check)],
+            requested_check="advanced",
+            max_level=2,
+        )
+
+
+@pytest.mark.anyio
+async def test_full_admission_queue_rejects_new_work_and_releases_slot(context):
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow(_):
+        started.set()
+        await release.wait()
+        return CheckResult("healthy")
+
+    coordinator = InvestigationCoordinator(
+        max_concurrent_checks=1,
+        max_queued_investigations=0,
+    )
+    checks = [CheckSpec("quick", 1, slow)]
+    first = asyncio.create_task(coordinator.investigate(context, checks))
+    await started.wait()
+
+    from orinoco.investigation.coordinator import InvestigationBusy
+
+    with pytest.raises(InvestigationBusy):
+        await coordinator.investigate(context, checks)
+
+    release.set()
+    await first
+    again = await coordinator.investigate(context, checks)
+    assert again.final_result.status == "healthy"
+
+
+def test_result_details_are_immutable_and_reject_non_finite_numbers():
+    from math import nan
+
+    result = CheckResult("healthy", details={"online": True})
+    with pytest.raises(TypeError):
+        result.details["online"] = False
+    with pytest.raises(ValueError):
+        CheckResult("healthy", details={"latency": nan})
