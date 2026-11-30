@@ -223,7 +223,7 @@ def test_pterodactyl_resource_snapshot_sanitises_provider_fields(monkeypatch):
         assert endpoint == "/api/client/servers/allowed123/resources"
         return {
             "attributes": {
-                "current_state": "unexpected-provider-state",
+                "current_state": {"malformed": "provider-state"},
                 "resources": {
                     "memory_bytes": 2048,
                     "cpu_absolute": 17.5,
