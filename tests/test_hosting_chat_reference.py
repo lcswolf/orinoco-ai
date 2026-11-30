@@ -130,3 +130,26 @@ def test_ambiguous_server_question_does_not_guess_or_fetch_resources(tmp_path, m
     assert result is not None
     assert "Minecraft One" in result and "Minecraft Two" in result
     assert "do not guess" in result
+
+
+
+def test_disabled_hosting_module_does_not_query_panel(tmp_path, monkeypatch):
+    from orinoco.hosting import chat_reference
+
+    database = tmp_path / "hosting-chat-disabled.sqlite3"
+    initialise_database(database)
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "false")
+
+    async def unexpected_servers(*_args):
+        raise AssertionError("Disabled module must not query the Panel")
+
+    monkeypatch.setattr(chat_reference, "list_accessible_servers", unexpected_servers)
+    user = create_user("hostingchatdisabled", "a-long-test-password-123", database_path=database)
+    result = asyncio.run(
+        build_pterodactyl_chat_reference(
+            user_id=user.id,
+            message="Is my server online?",
+            database_path=database,
+        )
+    )
+    assert result is not None and "disabled" in result
