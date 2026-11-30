@@ -350,3 +350,17 @@ def test_disconnect_during_panel_lookup_prevents_context_use(
 
     assert "connection changed while the request was running" in result
     assert telemetry_calls == []
+
+
+def test_discord_hosting_answers_are_delivered_by_dm_only():
+    from pathlib import Path
+
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    private_method = source.split(
+        "async def _send_private_hosting_reply", 1
+    )[1].split("async def _process_message", 1)[0]
+    assert "await message.author.send(" in private_method
+    assert "I won't post account details in this channel." in private_method
+    assert "allowed_mentions=discord.AllowedMentions.none()" in private_method
+    assert "if hosting_reference is not None:" in source
+    assert "await self._send_private_hosting_reply(message, turn.answer)" in source
