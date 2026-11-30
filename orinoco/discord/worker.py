@@ -174,11 +174,33 @@ class OrinocoDiscordClient(discord.Client):
             # A failed acknowledgement must not remove or repeat the queued request.
             logger.info("Discord acknowledgement delivery failed (%s).", type(exc).__name__)
 
+    async def _message_is_authorised(self, message: discord.Message) -> bool:
+        """Recheck the link and channel policy before sending any queued notice."""
+        if message.guild is None or self.user is None or not discord_integration_enabled():
+            return False
+        policy = await asyncio.to_thread(
+            get_discord_channel_policy,
+            str(message.guild.id),
+            str(message.channel.id),
+            database_path=get_database_path(),
+        )
+        if policy is None or not bool(policy["enabled"]):
+            return False
+        if policy["mode"] == "mention_only" and self.user not in message.mentions:
+            return False
+        linked_user_id = await asyncio.to_thread(
+            get_discord_linked_user_id,
+            str(message.author.id),
+            database_path=get_database_path(),
+        )
+        return linked_user_id is not None
+
     async def _delayed_ack(self, message: discord.Message) -> None:
         """Acknowledge only if generation takes longer than the configured grace period."""
         try:
             await asyncio.sleep(self.ack_settings.delay_seconds)
-            await self._send_ack(message, self.ack_settings.processing_message)
+            if await self._message_is_authorised(message):
+                await self._send_ack(message, self.ack_settings.processing_message)
         except asyncio.CancelledError:
             raise
 
@@ -190,26 +212,8 @@ class OrinocoDiscordClient(discord.Client):
 
     async def _send_failure_notice(self, message: discord.Message) -> None:
         """Send an error notice only while the original user/channel is still authorised."""
-        if message.guild is None or self.user is None or not discord_integration_enabled():
-            return
-        policy = await asyncio.to_thread(
-            get_discord_channel_policy,
-            str(message.guild.id),
-            str(message.channel.id),
-            database_path=get_database_path(),
-        )
-        if policy is None or not bool(policy["enabled"]):
-            return
-        if policy["mode"] == "mention_only" and self.user not in message.mentions:
-            return
-        linked_user_id = await asyncio.to_thread(
-            get_discord_linked_user_id,
-            str(message.author.id),
-            database_path=get_database_path(),
-        )
-        if linked_user_id is None:
-            return
-        await self._send_ack(message, self.ack_settings.error_message)
+        if await self._message_is_authorised(message):
+            await self._send_ack(message, self.ack_settings.error_message)
 
     async def on_message(self, message: discord.Message) -> None:
         if (
@@ -271,7 +275,8 @@ class OrinocoDiscordClient(discord.Client):
             self.queue.put_nowait(message)
             if queued_behind_work:
                 # Tell the user immediately that this request is waiting in the bounded queue.
-                await self._send_ack(message, self.ack_settings.queued_message)
+                if await self._message_is_authorised(message):
+                    await self._send_ack(message, self.ack_settings.queued_message)
             else:
                 # Fast replies stay uncluttered; acknowledge only if inference takes time.
                 self.ack_tasks[str(message.id)] = asyncio.create_task(
