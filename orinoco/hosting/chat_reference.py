@@ -28,9 +28,17 @@ def is_pterodactyl_question(message: str) -> bool:
     text = message.casefold()
     if any(term in text for term in _HOSTING_TERMS):
         return True
-    return (
+    if (
         any(term in text for term in ("server", "servers"))
         and any(term in text for term in _STATUS_TERMS[1:])
+    ):
+        return True
+    # Natural Discord phrasing often names the server but omits the word
+    # "server" ("Is my Minecraft Alpha online?"). Only route state checks
+    # with an account-owned reference such as "my", "our" or "the".
+    return (
+        any(term in text for term in ("online", "offline", "running", "uptime"))
+        and re.search(r"\\b(?:my|our|the)\\b", text) is not None
     )
 
 
