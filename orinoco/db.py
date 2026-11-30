@@ -568,6 +568,38 @@ def list_users(*, database_path: Path = DEFAULT_DATABASE_PATH) -> list[User]:
     ]
 
 
+def _invalidate_account_approvals(
+    connection: sqlite3.Connection,
+    user_id: int,
+    reason: str,
+) -> int:
+    """Atomically invalidate outstanding approvals when account trust changes."""
+    now = datetime.now(UTC).isoformat()
+    rows = connection.execute(
+        "SELECT approval_id FROM approval_requests "
+        "WHERE owner_user_id = ? AND status IN ('pending', 'approved')",
+        (user_id,),
+    ).fetchall()
+    invalidated = 0
+    for row in rows:
+        approval_id = str(row["approval_id"])
+        cursor = connection.execute(
+            "UPDATE approval_requests SET status = 'invalidated', decided_at = ?, "
+            "decided_by_user_id = NULL WHERE approval_id = ? AND owner_user_id = ? "
+            "AND status IN ('pending', 'approved')",
+            (now, approval_id, user_id),
+        )
+        if cursor.rowcount:
+            connection.execute(
+                "INSERT INTO approval_events "
+                "(approval_id, actor_user_id, event_type, occurred_at, reason) "
+                "VALUES (?, NULL, 'invalidated', ?, ?)",
+                (approval_id, now, reason),
+            )
+            invalidated += 1
+    return invalidated
+
+
 def set_user_active(
     user_id: int,
     active: bool,
@@ -592,6 +624,7 @@ def set_user_active(
             "UPDATE users SET active = ?, session_version = session_version + 1 WHERE id = ?",
             (1 if active else 0, user_id),
         )
+        _invalidate_account_approvals(connection, user_id, "policy_changed")
         return True
 
 
@@ -620,6 +653,7 @@ def change_user_password(
             "UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?",
             (new_hash, user_id),
         )
+        _invalidate_account_approvals(connection, user_id, "policy_changed")
         return True
 
 
@@ -639,6 +673,8 @@ def reset_user_password(
             "UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?",
             (new_hash, user_id),
         )
+        if cursor.rowcount:
+            _invalidate_account_approvals(connection, user_id, "policy_changed")
         return cursor.rowcount == 1
 
 def reset_admin_password_with_recovery_token(
@@ -1843,6 +1879,7 @@ def save_hosting_client_credential(
             """,
             (user_id, panel_origin, encrypted_token, now),
         )
+        _invalidate_account_approvals(connection, user_id, "credential_revoked")
 
 
 def get_hosting_client_credential(
@@ -1881,4 +1918,6 @@ def delete_hosting_client_credential(
             "DELETE FROM hosting_client_credentials WHERE user_id = ?",
             (user_id,),
         )
+        if cursor.rowcount:
+            _invalidate_account_approvals(connection, user_id, "credential_revoked")
     return cursor.rowcount == 1
