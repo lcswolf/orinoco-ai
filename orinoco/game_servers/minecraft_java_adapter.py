@@ -53,11 +53,29 @@ class MinecraftJavaQueryAdapter:
         if server.game != "minecraft_java":
             raise ValueError("This adapter only supports Minecraft Java servers.")
 
-        endpoint = await self._endpoint_resolver(server)
+        try:
+            endpoint = await self._endpoint_resolver(server)
+        except PermissionError:
+            return ServerStatus(
+                self.spec.adapter_id,
+                server.server_id,
+                "permission_denied",
+                datetime.now(timezone.utc),
+            )
         if not isinstance(endpoint, ApprovedGameEndpoint):
-            raise PermissionError("The provider did not return an approved game endpoint.")
+            return ServerStatus(
+                self.spec.adapter_id,
+                server.server_id,
+                "permission_denied",
+                datetime.now(timezone.utc),
+            )
         if endpoint.tenant_id != str(server.customer_id) or endpoint.resource_id != server.server_id:
-            raise PermissionError("The approved game endpoint does not match the server owner.")
+            return ServerStatus(
+                self.spec.adapter_id,
+                server.server_id,
+                "permission_denied",
+                datetime.now(timezone.utc),
+            )
 
         try:
             result = await self._client.query(endpoint)
