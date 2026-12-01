@@ -26,6 +26,13 @@ DEFAULT_STATE_PATH = Path("/tmp/orinoco-health-watchdog.json")
 MAX_STATE_BYTES = 32 * 1024
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Prevent a loopback probe from following a redirect to a non-local host."""
+
+    def redirect_request(self, request, file_pointer, code, message, headers, new_url):
+        return None
+
+
 def _default_base_url() -> str:
     """Use the same internal port as the Pterodactyl-assigned web process."""
     raw_port = os.environ.get("SERVER_PORT", "8000").strip()
@@ -67,7 +74,7 @@ def _http_json(url: str) -> tuple[int, dict[str, Any] | None]:
     """Fetch a loopback health endpoint with a strict timeout and response bound."""
     request = urllib.request.Request(url, headers={"Accept": "application/json"})
     try:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
         response = opener.open(request, timeout=2.0)
     except urllib.error.HTTPError as exc:
         response = exc
