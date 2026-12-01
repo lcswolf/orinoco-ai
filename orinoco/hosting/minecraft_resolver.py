@@ -91,6 +91,102 @@ class PterodactylMinecraftEndpointResolver:
             and current.get("encrypted_token") == original.get("encrypted_token")
         )
 
+    async def request_endpoint_approval(
+        self,
+        server: ServerReference,
+        *,
+        hostname: str,
+        port: int,
+        database_path: Any,
+        expires_in_seconds: int = 3600,
+    ):
+        """Create a pending admin approval for one exact current Pterodactyl allocation.
+
+        This performs provider metadata reads only. It never contacts the game
+        endpoint. The caller must be an authenticated Orinoco account and must
+        present an allocation target selected from the returned server metadata.
+        """
+        from orinoco.approvals.policy import OperationClass, OperationIntent
+        from orinoco.approvals.store import create_approval_request
+
+        if not isinstance(server, ServerReference) or server.game != "minecraft_java":
+            raise PermissionError("A customer-owned Minecraft Java server is required.")
+        if not isinstance(hostname, str) or not hostname or len(hostname) > 64:
+            raise ValueError("A valid allocation IP address is required.")
+        if (
+            not isinstance(port, int)
+            or isinstance(port, bool)
+            or not 1 <= port <= 65535
+        ):
+            raise ValueError("A valid allocation port is required.")
+        try:
+            address = ipaddress.ip_address(hostname)
+        except ValueError:
+            raise ValueError("Only canonical IP-literal allocations can be approved.") from None
+        if not address.is_global or str(address) != hostname:
+            raise PermissionError("Only canonical public allocation addresses can be approved.")
+
+        original = self._credential_loader(server.customer_id)
+        if not isinstance(original, Mapping):
+            raise PermissionError("This Orinoco account has no linked Pterodactyl credential.")
+        origin = self._origin_provider()
+        if origin != original.get("panel_origin"):
+            raise PermissionError("The configured Panel origin changed; reconnect the account.")
+        encrypted_token = original.get("encrypted_token")
+        if not isinstance(encrypted_token, str) or not encrypted_token:
+            raise PermissionError("The Pterodactyl credential is unavailable.")
+        token = self._token_decryptor(encrypted_token)
+        if not isinstance(token, str) or not token:
+            raise PermissionError("The Pterodactyl credential could not be decrypted.")
+
+        servers = await self._server_lister(origin, token)
+        if sum(
+            1 for item in servers
+            if isinstance(item, dict) and item.get("identifier") == server.server_id
+        ) != 1:
+            raise PermissionError("This server is not uniquely visible to the linked Pterodactyl account.")
+        if not self._same_credential(
+            self._credential_loader(server.customer_id), original
+        ) or self._origin_provider() != origin:
+            raise PermissionError("The Pterodactyl account changed during endpoint approval setup.")
+
+        allocations = await self._allocation_lister(origin, token, server.server_id)
+        if not any(
+            isinstance(item, dict)
+            and item.get("ip") == str(address)
+            and item.get("port") == port
+            for item in allocations[:32]
+        ):
+            raise PermissionError("That address and port are not an allocation for this server.")
+
+        if not self._same_credential(
+            self._credential_loader(server.customer_id), original
+        ) or self._origin_provider() != origin:
+            raise PermissionError("The Pterodactyl account changed during endpoint approval setup.")
+
+        intent = OperationIntent(
+            requester_id=str(server.customer_id),
+            tenant_id=str(server.customer_id),
+            provider_id="pterodactyl",
+            resource_id=server.server_id,
+            operation="game_server.endpoint.approve",
+            operation_class=OperationClass.REVERSIBLE,
+            required_capability="game_server_status",
+            payload={
+                "protocol": MINECRAFT_JAVA_PROTOCOL,
+                "transport": MINECRAFT_JAVA_TRANSPORT,
+                "hostname": str(address),
+                "port": port,
+            },
+            policy_version="game-server-endpoint-v1",
+        )
+        return create_approval_request(
+            server.customer_id,
+            intent,
+            expires_in_seconds=expires_in_seconds,
+            database_path=database_path,
+        )
+
     async def __call__(self, server: ServerReference) -> ApprovedGameEndpoint:
         if not isinstance(server, ServerReference):
             raise TypeError("A validated server reference is required.")
