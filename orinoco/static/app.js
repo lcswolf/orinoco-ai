@@ -41,6 +41,7 @@ const documentsLink = document.getElementById("documents-link");
 const chatLink = document.getElementById("chat-link");
 const chatView = document.querySelector(".welcome");
 const documentsView = document.getElementById("documents-view");
+const memoriesView = document.getElementById("memories-view");
 const researchLink = document.getElementById("research-link");
 const researchView = document.getElementById("research-view");
 const sharedDocumentTools = document.getElementById("shared-document-tools");
@@ -662,7 +663,7 @@ refreshAccount();
 
 // Main workspace navigation and document-library rendering/upload helpers.
 function setActiveNavigation(activeLink) {
-  for (const link of [chatLink, documentsLink]) {
+  for (const link of [chatLink, memoriesLink, documentsLink, researchLink, adminLink]) {
     link.classList.toggle("active", link === activeLink);
     if (link === activeLink) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -672,6 +673,7 @@ function setActiveNavigation(activeLink) {
 function showChatView() {
   chatView.hidden = false;
   documentsView.hidden = true;
+  memoriesView.hidden = true;
   researchView.hidden = true;
   adminView.hidden = true;
   setActiveNavigation(chatLink);
@@ -684,10 +686,25 @@ function showDocumentsView() {
   }
   chatView.hidden = true;
   documentsView.hidden = false;
+  memoriesView.hidden = true;
   researchView.hidden = true;
   adminView.hidden = true;
   setActiveNavigation(documentsLink);
   loadDocuments();
+}
+
+function showMemoriesView() {
+  if (!currentUser) {
+    loginDialog.showModal();
+    return;
+  }
+  chatView.hidden = true;
+  documentsView.hidden = true;
+  memoriesView.hidden = false;
+  researchView.hidden = true;
+  adminView.hidden = true;
+  setActiveNavigation(memoriesLink);
+  loadMemories();
 }
 
 function showResearchView() {
@@ -697,6 +714,7 @@ function showResearchView() {
   }
   chatView.hidden = true;
   documentsView.hidden = true;
+  memoriesView.hidden = true;
   researchView.hidden = false;
   adminView.hidden = true;
   setActiveNavigation(researchLink);
@@ -747,6 +765,7 @@ function showAdminView() {
   }
   chatView.hidden = true;
   documentsView.hidden = true;
+  memoriesView.hidden = true;
   researchView.hidden = true;
   adminView.hidden = false;
   setActiveNavigation(adminLink);
@@ -896,6 +915,7 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     const target = document.getElementById(button.dataset.adminSection);
     if (!target) return;
     settingsDialog.showModal();
+    showSettingsPanel(button.dataset.adminSection);
     await loadPreferences();
     await loadDiscordStatus();
     await loadHostingStatus();
@@ -903,9 +923,7 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     await loadAdminIdentity();
     await loadDiscordChannelPolicies();
     await loadAdminUsers();
-    await loadMemories();
-    await loadDocuments();
-    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (button.dataset.adminSection === "admin-tools") await loadAdminUsers();
   });
 });
 document.getElementById("admin-module-refresh").addEventListener("click", loadAdminModules);
@@ -1194,6 +1212,40 @@ async function loadDiscordChannelPolicies() {
   }
 }
 
+function showSettingsHub() {
+  document.getElementById("settings-hub").hidden = false;
+  document.querySelectorAll("[data-settings-panel]").forEach(panel => { panel.hidden = true; });
+  document.getElementById("settings-back").hidden = true;
+  document.getElementById("settings-title").textContent = "Account settings";
+  document.getElementById("settings-hub-admin").hidden = !currentUser || currentUser.role !== "admin";
+}
+
+function showSettingsPanel(panelId) {
+  const panel = document.querySelector('[data-settings-panel="' + panelId + '"]');
+  if (!panel || !currentUser) return;
+  if (panelId.startsWith("admin-") && currentUser.role !== "admin") return;
+  document.getElementById("settings-hub").hidden = true;
+  document.querySelectorAll("[data-settings-panel]").forEach(item => { item.hidden = item !== panel; });
+  document.getElementById("settings-back").hidden = false;
+  const heading = panel.querySelector("h3");
+  document.getElementById("settings-title").textContent = heading ? heading.textContent : "Account settings";
+  panel.scrollIntoView({ block: "start" });
+}
+
+document.querySelectorAll("[data-settings-open]").forEach(button => {
+  button.addEventListener("click", async () => {
+    const panelId = button.dataset.settingsOpen;
+    showSettingsPanel(panelId);
+    if (panelId === "preferences") await loadPreferences();
+    if (panelId === "discord-settings") await loadDiscordStatus();
+    if (panelId === "hosting-settings") await loadHostingStatus();
+    if (panelId === "admin-tools") { await loadDiscordChannelPolicies(); await loadAdminUsers(); await loadAdminModules(); }
+    if (panelId === "admin-identity-tools") await loadAdminIdentity();
+    if (panelId === "admin-persona-tools") await loadAdminPersona();
+  });
+});
+document.getElementById("settings-back").addEventListener("click", showSettingsHub);
+
 settingsButton.addEventListener("click", async () => {
   if (!currentUser) return;
   document.getElementById("password-feedback").hidden = true;
@@ -1203,12 +1255,11 @@ settingsButton.addEventListener("click", async () => {
   document.getElementById("password-form").reset();
   document.getElementById("create-user-form").reset();
   settingsDialog.showModal();
+  showSettingsHub();
   await loadPreferences();
   await loadDiscordStatus();
   await loadHostingStatus();
   if (currentUser.role === "admin") { await loadAdminPersona(); await loadAdminIdentity(); await loadDiscordChannelPolicies(); }
-  await loadMemories();
-  await loadDocuments();
   if (currentUser.role === "admin") {
     await loadAdminUsers();
   }
@@ -1641,18 +1692,9 @@ document.getElementById("memory-search").addEventListener("input", renderMemorie
 document.getElementById("memory-source-filter").addEventListener("change", renderMemories);
 document.getElementById("memory-sort").addEventListener("change", renderMemories);
 
-memoriesLink.addEventListener("click", async (event) => {
+memoriesLink.addEventListener("click", event => {
   event.preventDefault();
-  if (!currentUser) {
-    loginDialog.showModal();
-    document.getElementById("login-username").focus();
-    return;
-  }
-  document.getElementById("password-feedback").hidden = true;
-  document.getElementById("user-feedback").hidden = true;
-  settingsDialog.showModal();
-  document.getElementById("personal-memories").scrollIntoView({ block: "start" });
-  await loadMemories();
+  showMemoriesView();
 });
 
 document.getElementById("memory-form").addEventListener("submit", async (event) => {
