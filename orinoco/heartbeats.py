@@ -42,7 +42,7 @@ def write_heartbeat(
     directory: Path | None = None,
 ) -> None:
     """Atomically write one bounded, owner-only heartbeat."""
-    if status not in _STATES:
+    if not isinstance(status, str) or status not in _STATES:
         raise ValueError("Invalid heartbeat status.")
     current = now or datetime.now(timezone.utc)
     if current.tzinfo is None or current.utcoffset() is None:
@@ -117,7 +117,7 @@ def read_heartbeat(
             return unknown
         status = payload.get("status")
         timestamp = payload.get("observed_at")
-        if status not in _STATES or not isinstance(timestamp, str):
+        if not isinstance(status, str) or status not in _STATES or not isinstance(timestamp, str):
             return unknown
         parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
         if parsed.tzinfo is None or parsed.utcoffset() is None:
