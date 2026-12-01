@@ -20,7 +20,7 @@ Orinoco uses a small, provider-neutral contract for optional game-server integra
 | Adapter family | Protocols | Initial purpose | Status |
 |---|---|---|---|
 | Pterodactyl | Authenticated Client API | Customer-scoped hosting inventory and telemetry | Existing integration; separate provider package |
-| Minecraft Java | Server List Ping; Source RCON | Public status first, then approved read-only console queries | Bounded offline status-response parser added; network transport not implemented; RCON framing foundation in progress |
+| Minecraft Java | Server List Ping; Source RCON | Public status first, then approved read-only console queries | Bounded parser, transport and optional adapter bridge implemented on feature branches; live enablement remains gated on durable endpoint approval integration |
 | Minecraft Bedrock | RakNet-based discovery/query | Server status and player counts | Planned |
 | Valve / Source | A2S query | Server details, map and player counts | Planned |
 | Rust | A2S query; Source RCON | Public status first, then approved read-only queries | RCON foundation in progress |
@@ -55,7 +55,7 @@ This framework is an architectural foundation, not a claim that every listed pro
 
 ## Minecraft Java status parser
 
-The initial Java Server List Ping response parser validates VarInt framing, packet IDs, JSON length and player-count consistency. It returns only online/max player counts and a bounded version string. Server MOTD text, sample player names, favicon data and other provider-controlled fields are discarded. The current parser is offline-only: it opens no sockets and does not resolve hostnames. A separately reviewed transport must enforce operator-approved endpoints, DNS/IP safety, timeouts, response limits and rate limits before any live query is enabled.
+The Java Server List Ping parser validates VarInt framing, packet IDs, JSON length and player-count consistency. The bounded transport applies strict deadlines, response limits, concurrency/rate limits, validates DNS answers as public addresses, and pins the numeric address for the socket. It is read-only and does not use RCON. CI tests use fake transports; no customer server is contacted.
 
 ## Progressive investigation adapter bridge
 
@@ -69,4 +69,92 @@ The first game-server bridge now exposes an adapter's existing `get_status` meth
 - A short, tenant/resource/check-scoped cache can avoid repeated quick queries. The default TTL is five seconds and can be changed by the integration caller.
 - The bridge itself opens no sockets and does not implement Minecraft, Bedrock, A2S or RCON transport. It is tested with fake adapters only.
 
-This is the first integration seam, not a live game-server adapter. A reviewed network transport still needs approved endpoint resolution, DNS/IP and rebinding protections, bounded connect/read deadlines, response limits, per-target and per-tenant rate limits, cancellation-safe cleanup and audit events before it can be enabled.
+The adapter is optional and disabled by default. Its production enablement still requires the application route to supply a fresh authenticated customer ServerReference and to apply tenant/resource-scoped investigation context. No adapter is enabled by registry discovery or model request.
+
+## Pterodactyl allocation metadata
+
+The optional `get_server_allocations` helper reads the customer-visible server
+detail endpoint using that customer's stored Client API credential. It returns
+at most 32 allocation candidates, containing only canonical IP literals,
+valid TCP/UDP port numbers, the default-allocation flag, and an explicit
+`operator_approval_required` marker. DNS names, malformed addresses, invalid
+ports, and provider-controlled descriptive fields are discarded.
+
+This helper does **not** authorise a network connection. Private, loopback,
+link-local, and public addresses are all treated as untrusted metadata until a
+separate operator policy explicitly approves the target. A future resolver must
+re-check tenant/server ownership, enforce the configured network policy, pin
+the validated address for the connection, apply strict timeouts and response
+bounds, and audit the check. No allocation is pinged by this lookup.
+
+## Minecraft Java adapter bridge
+
+`MinecraftJavaAdapter` connects the bounded Java Server List Ping client to
+the provider-neutral game-server adapter contract. It accepts only an opaque
+`ServerReference`; an injected trusted resolver must return an
+`ApprovedGameEndpoint` whose tenant and resource IDs exactly match that
+reference and which carries an operator approval identifier. A missing or
+mismatched endpoint is rejected before the network client is called.
+
+The adapter is read-only, optional, and disabled by default. It returns only
+online state and bounded player counts. Remote version text is intentionally
+not forwarded. The existing Level 1 investigation bridge can then run this
+adapter as the quick status check and stop deeper investigation when the server
+is healthy.
+
+This is an integration seam, not yet a production Pterodactyl resolver. The
+resolver must re-fetch the authenticated customer's accessible server list,
+match the opaque server identifier, obtain allocation metadata, apply the
+operator's explicit destination policy, and create an approved endpoint only
+after those checks succeed. It must not trust customer chat, model output, or
+an allocation by itself as authorisation. The transport independently rejects
+non-public DNS answers and pins the validated numeric address for the socket.
+No live server checks are part of CI.
+
+## Quick-first Minecraft status service
+
+`MinecraftJavaStatusService` joins the approved Pterodactyl resolver, the
+read-only Minecraft Java adapter and the progressive investigation coordinator.
+A trusted application caller supplies the authenticated Orinoco user ID and a
+server identifier selected from that account's fresh Pterodactyl inventory.
+The service builds the matching tenant/resource context and runs only Level 1,
+with bounded concurrency/queue and no cached status results, so customer ownership and operator approval are rechecked for every query.
+It returns only the normalized status and player counts.
+
+This service is an application integration component, not yet an exposed web or
+Discord command. It must be called only behind an authenticated route or
+account-linked Discord identity, and the optional game-status module must remain
+disabled by default until operator configuration and the approval-request UI
+are complete. The service additionally enforces the `ENABLE_GAME_SERVER_STATUS`
+flag, which defaults to `false`; no status query runs unless the operator
+explicitly enables it.
+
+### Customer and administrator approval flow
+
+When both Hosting Support and `ENABLE_GAME_SERVER_STATUS` are enabled by the
+operator, an authenticated customer can submit a request for one exact
+Pterodactyl allocation through:
+
+- `POST /api/hosting/servers/{identifier}/minecraft-java-approval`
+- JSON body: `allocation_ip` and `allocation_port`
+
+The request route derives the customer ID from the signed-in Orinoco session;
+it does not accept a customer ID, hostname or port from model output. The
+resolver rechecks the customer's current Panel inventory and allocation list
+before creating a pending approval. Creating a request does not contact the
+game server.
+
+An active Orinoco administrator reviews pending requests through
+`GET /api/admin/approvals/game-servers`, and decides using
+`POST /api/admin/approvals/game-servers/{approval_id}/decision`. Approved
+endpoints can be revoked using
+`POST /api/admin/approvals/game-servers/{approval_id}/revoke`. State-changing
+admin calls require the session CSRF token. The durable store records actor,
+decision, expiry and revocation, and invalidates outstanding approvals when a
+customer's Panel credential changes, is disconnected, or the account trust
+state changes.
+
+The game-status flag defaults to `false` in both the example environment and
+Pterodactyl Egg. Keep it disabled until the operator has configured Hosting
+Support and reviewed the approval process.
+

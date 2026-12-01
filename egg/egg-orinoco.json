@@ -109,6 +109,15 @@
       "rules": "required|string|in:true,false"
     },
     {
+      "name": "Enable Minecraft Java Status Checks",
+      "description": "Enable the optional read-only Minecraft Java Server List Ping status check. Requires customer-scoped Pterodactyl access and a separate active administrator-approved endpoint permission. Disabled by default.",
+      "env_variable": "ENABLE_GAME_SERVER_STATUS",
+      "default_value": "false",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "required|string|in:true,false"
+    },
+    {
       "name": "Pterodactyl Panel URL",
       "description": "Administrator-configured HTTPS origin of the Pterodactyl Panel used for customer Client API connections. Do not accept customer-supplied Panel URLs.",
       "env_variable": "ORINOCO_PTERODACTYL_URL",
