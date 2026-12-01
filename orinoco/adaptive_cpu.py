@@ -47,7 +47,7 @@ class AdaptiveCpuController:
     ) -> None:
         self.cpu_count = max(1, int(cpu_count))
         self.cgroup_root = cgroup_root
-        self.mode = (mode or os.environ.get("ORINOCO_CPU_MODE", "auto")).strip().lower()
+        self.mode = (os.environ.get("ORINOCO_CPU_MODE", "auto") if mode is None else mode).strip().lower()
         if self.mode not in {"auto", "conservative", "performance"}:
             self.mode = "conservative"
         selected = os.environ.get("AI_THREADS", "0") if configured_threads is None else configured_threads
@@ -64,10 +64,19 @@ class AdaptiveCpuController:
         self._low_samples = 0
         self._high_samples = 0
         self.last_cpu_percent: float | None = None
+        self._high_cpu_samples = 0
+        self._high_cpu_latched = False
+        self._high_cpu_warning_pending = False
 
     @property
     def automatic(self) -> bool:
         return self.manual_threads is None and self.mode != "conservative"
+
+    def consume_high_cpu_warning(self) -> bool:
+        """Return true once per sustained high-CPU period, avoiding log floods."""
+        pending = self._high_cpu_warning_pending
+        self._high_cpu_warning_pending = False
+        return pending
 
     def begin_request(self) -> CpuSample:
         """Capture counters immediately before a generation starts."""
@@ -78,8 +87,7 @@ class AdaptiveCpuController:
         current_usage = read_cpu_usage_seconds(self.cgroup_root)
         elapsed = max(0.0, time.monotonic() - sample.wall_time)
         if (
-            not self.automatic
-            or sample.usage_seconds is None
+            sample.usage_seconds is None
             or current_usage is None
             or elapsed < 0.1
             or current_usage < sample.usage_seconds
@@ -91,6 +99,19 @@ class AdaptiveCpuController:
         used = current_usage - sample.usage_seconds
         pressure = min(1.0, max(0.0, used / (elapsed * self.cpu_count)))
         self.last_cpu_percent = round(pressure * 100, 1)
+        if self.last_cpu_percent >= 90.0:
+            self._high_cpu_samples += 1
+            if self._high_cpu_samples >= 2 and not self._high_cpu_latched:
+                self._high_cpu_warning_pending = True
+                self._high_cpu_latched = True
+        elif self.last_cpu_percent < 80.0:
+            self._high_cpu_samples = 0
+            self._high_cpu_latched = False
+
+        # Fixed/manual and conservative policies still measure pressure for diagnostics;
+        # only automatic policies are allowed to change their thread budget.
+        if not self.automatic:
+            return self.threads
 
         if self.threads < self.maximum_threads:
             low_threshold = min(0.95, (self.threads + 0.25) / self.cpu_count)
