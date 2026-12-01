@@ -246,7 +246,6 @@ class OllamaClient:
                 extra={
                     "event_code": "performance.high_cpu",
                     "cpu_percent": self.cpu_controller.last_cpu_percent,
-            "cpu_count": self.cpu_controller.cpu_count,
                     "cpu_count": self.cpu_controller.cpu_count,
                     "inference_threads": request_threads,
                 },
