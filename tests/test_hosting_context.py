@@ -170,6 +170,16 @@ def test_resource_question_resolves_server_only_from_customer_list(
         hosting_context, "get_server_resources", get_resources
     )
 
+    class FakeStatusService:
+        async def check(self, *, authenticated_user_id, server_id):
+            from orinoco.investigation.contracts import CheckResult
+            return CheckResult(status="healthy", details={"players_online": 2, "players_max": 10})
+
+    monkeypatch.setattr(
+        "orinoco.hosting.minecraft_status.build_pterodactyl_minecraft_status_service",
+        lambda *, database_path: FakeStatusService(),
+    )
+
     result = asyncio.run(
         hosting_context.build_hosting_reference_section(
             user_id=user.id,
@@ -457,3 +467,93 @@ def test_disconnect_during_resource_fetch_discards_telemetry(
     assert "current_state" not in result
     assert "cpu_absolute" not in result
 
+
+
+def test_minecraft_status_chat_uses_authenticated_pterodactyl_server_reference(
+    tmp_path, monkeypatch
+):
+    database, user = _connected_customer(
+        tmp_path, monkeypatch, "minecraftstatuscustomer"
+    )
+    calls = []
+
+    async def list_servers(_origin, _token):
+        return [{"identifier": "mine123", "name": "My Minecraft", "limits": {}}]
+
+    class FakeService:
+        async def check(self, *, authenticated_user_id, server_id):
+            calls.append((authenticated_user_id, server_id))
+            from orinoco.investigation.contracts import CheckResult
+            return CheckResult(
+                status="healthy",
+                details={"players_online": 3, "players_max": 20},
+            )
+
+    monkeypatch.setattr(
+        hosting_context, "configured_panel_origin",
+        lambda: "https://panel.example.test",
+    )
+    monkeypatch.setattr(
+        hosting_context, "list_accessible_servers", list_servers
+    )
+    monkeypatch.setattr(
+        "orinoco.hosting.minecraft_status.build_pterodactyl_minecraft_status_service",
+        lambda *, database_path: FakeService(),
+    )
+    async def unexpected_resources(*_args):
+        raise AssertionError("A healthy quick ping should not trigger deeper telemetry")
+    monkeypatch.setattr(hosting_context, "get_server_resources", unexpected_resources)
+
+    result = asyncio.run(
+        hosting_context.build_hosting_reference_section(
+            user_id=user.id,
+            message="Is My Minecraft online?",
+            database_path=database,
+        )
+    )
+
+    assert calls == [(user.id, "mine123")]
+    assert "Verified Minecraft Java Server List Ping response" in result
+    assert "players 3 of 20" in result
+
+
+def test_inconclusive_minecraft_ping_falls_back_to_panel_telemetry(
+    tmp_path, monkeypatch
+):
+    database, user = _connected_customer(
+        tmp_path, monkeypatch, "minecraftfallbackcustomer"
+    )
+
+    async def list_servers(_origin, _token):
+        return [{"identifier": "mine123", "name": "My Minecraft", "limits": {}}]
+
+    class FakeStatusService:
+        async def check(self, *, authenticated_user_id, server_id):
+            from orinoco.investigation.contracts import CheckResult
+            return CheckResult(status="timed_out")
+
+    async def get_resources(_origin, _token, _identifier):
+        return {"current_state": "running", "resources": {"memory_bytes": 2048}}
+
+    monkeypatch.setattr(
+        hosting_context, "configured_panel_origin",
+        lambda: "https://panel.example.test",
+    )
+    monkeypatch.setattr(hosting_context, "list_accessible_servers", list_servers)
+    monkeypatch.setattr(hosting_context, "get_server_resources", get_resources)
+    monkeypatch.setattr(
+        "orinoco.hosting.minecraft_status.build_pterodactyl_minecraft_status_service",
+        lambda *, database_path: FakeStatusService(),
+    )
+
+    result = asyncio.run(
+        hosting_context.build_hosting_reference_section(
+            user_id=user.id,
+            message="Is My Minecraft online?",
+            database_path=database,
+        )
+    )
+
+    assert "timed out" in result
+    assert "does not prove" in result
+    assert '"current_state": "running"' in result

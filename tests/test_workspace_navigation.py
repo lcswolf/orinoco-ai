@@ -1,0 +1,51 @@
+"""Regression tests for the separated workspace and focused settings navigation."""
+
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_personal_memories_have_a_dedicated_workspace_page() -> None:
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="memories-view"' in html
+    assert 'id="memory-form"' in html
+    assert 'id="memory-search"' in html
+    assert 'id="memory-source-filter"' in html
+    assert 'id="memory-sort"' in html
+    assert 'id="memory-list"' in html
+    assert 'memoriesLink.addEventListener("click"' in script
+    assert "showMemoriesView();" in script
+    assert 'settingsDialog.showModal();\n  document.getElementById("personal-memories")' not in script
+
+
+def test_account_settings_open_as_a_hub_with_individual_panels() -> None:
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="settings-hub"' in html
+    assert 'id="settings-back"' in html
+    for panel in (
+        "preferences",
+        "discord-settings",
+        "hosting-settings",
+        "password-settings",
+        "admin-tools",
+        "admin-identity-tools",
+        "admin-persona-tools",
+    ):
+        assert f'data-settings-panel="{panel}"' in html
+        assert f'data-settings-open="{panel}"' in html
+    assert "function showSettingsPanel(panelId)" in script
+    assert 'document.getElementById("settings-back").addEventListener("click", showSettingsHub)' in script
+    assert 'if (panelId.startsWith("admin-") && currentUser.role !== "admin") return;' in script
+
+
+def test_memory_navigation_and_settings_are_separate_from_admin_tools() -> None:
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    assert 'id="memories-link" href="#memories"' in html
+    assert 'id="settings-dialog"' in html
+    assert 'id="personal-memories"' in html
+    assert 'id="personal-memories" data-settings-panel' not in html

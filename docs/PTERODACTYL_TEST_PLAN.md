@@ -4,7 +4,7 @@
 
 This runbook is for live validation of the Orinoco PTDL_v1 Egg, using Panel 1.13.0 as the current project test baseline. It is not the latest upstream 1.x release; see the version note in [Pterodactyl Egg](PTERODACTYL_EGG.md) and repeat compatibility checks on the latest stable 1.x before production. It is deliberately separate from the automated container smoke test: CI can validate the image and scripts, but it cannot prove that a real Panel, Wings daemon, allocation, server volume, proxy or host behaves correctly.
 
-> **Image status (2026-11-29):** current accepted main is `cfdef270b1e115970e2265913428be0ddf36063d`. The fresh immutable staging image is `ghcr.io/lcswolf/orinoco-ai:staging-discord-cfdef270b1e115970e2265913428be0ddf36063d`, OCI digest `sha256:2d7d8795c448e6295e8b16705187147837677a3ff9d0210985888de8b75e237d` (publication workflow [46322723250](https://github.com/lcswolf/orinoco-ai/actions/runs/46322723250)). The project owner has imported the Egg using the Panel mobile interface; live server startup remains untested. Verify an anonymous pull of this exact image on the disposable node before creating the test server. Do not use older staging tags for acceptance.
+> **Latest published beta candidate (2026-12-01):** source commit `688212da27732228dff8b0aac4794c51fe1a7cbf`; immutable image `ghcr.io/lcswolf/orinoco-ai:sha-688212da27732228dff8b0aac4794c51fe1a7cbf`; mutable aliases `:latest-beta` and `:beta`; OCI digest `sha256:61d363551d64e5cac6b7df503bde43d504eba2e28337aa85182e7a6f628068e9` ([publication workflow 46699767870](https://github.com/lcswolf/orinoco-ai/actions/runs/46699767870)). This image includes the merged Qwen3 response safeguards and diagnostics privacy changes. It predates later documentation-only commits on the active branch. Verify anonymous pull access before use; publication is not live Panel acceptance.
 
 Do not use a production server or real personal data for this rehearsal. Do not publish an image or deploy to a public VPS as part of repository preparation.
 
@@ -13,7 +13,7 @@ Do not use a production server or real personal data for this rehearsal. Do not 
 Do not begin the live test until every item below is true:
 
 - [ ] A disposable Linux host is available with a supported Pterodactyl Panel 1.13.0 and Wings installation.
-- [ ] Publish a fresh immutable staging image from the exact accepted main commit, then confirm that exact tag/digest can be pulled by the test node. Do not use the historical `75eadab54fa58aba3d48ad1a1445b748539b2ad2` image. The Egg's repository pin is intentionally not rewritten for a one-off staging image; use the per-server Docker image override.
+- [ ] Confirm that the exact immutable beta image recorded at the top of this plan can be pulled by the disposable test node. Do not substitute a mutable tag or historical image. If source code changes after this snapshot, publish a new image and update this section before testing. The Egg's repository pin is intentionally not rewritten for a one-off test image; use the per-server Docker image override.
 - [ ] The image's source commit, image digest and build/smoke workflow run are recorded.
 - [x] The project owner has imported the Egg JSON through the Panel mobile interface. Before server creation, review the imported variables and confirm the expected version and defaults.
 - [ ] A spare allocation is available and its port is recorded.
@@ -31,7 +31,7 @@ If the Panel, Wings or image is not ready, stop here. Do not work around an unav
 4. Check that the image reference matches the exact image digest selected for this rehearsal.
 5. Create a disposable server using the Egg and assign one available allocation.
 6. For the initial app smoke test, leave backup features disabled and the backup key blank. Configure a unique backup key only when the backup/restore portion is explicitly being tested; never place it in startup commands or public notes.
-7. For a low-memory first boot, override the Egg defaults: `AI_MODEL=qwen2.5:0.5b`, `AUTO_DOWNLOAD_MODEL=false`, `MODEL_CONTEXT=1024` and `AI_CONCURRENCY=1`. Start app-only first; attempt model download only after app and Panel checks pass and available RAM/disk have been measured.
+7. Use the intended baseline model settings for the current test: `AI_MODEL=qwen3:4b`, `AUTO_DOWNLOAD_MODEL=true`, `MODEL_CONTEXT=2048` and `AI_CONCURRENCY=1`. The model weights are downloaded separately from the application image into `/home/container/data/models`; the first download can take several minutes and requires outbound access to the Ollama model registry. Do not disable automatic download for the normal end-to-end test. If deliberately running an app-only diagnostic, set `AUTO_DOWNLOAD_MODEL=false` only for that isolated test and restore it to `true` afterwards.
 8. Record the server UUID, allocation, image digest and configuration with secrets redacted.
 
 **Pass condition:** Egg imports without schema errors; server is created with the intended image, startup command, variables and allocation. No secret is exposed in the normal user-visible variable list or logs.
@@ -43,7 +43,7 @@ If the Panel, Wings or image is not ready, stop here. Do not work around an unav
 - [ ] The web service binds to the allocated `SERVER_PORT` on `0.0.0.0`.
 - [ ] The application responds on the host's public IP and allocated port, using HTTP only for this isolated initial connectivity check.
 - [ ] `/healthz` reports liveness.
-- [ ] `/readyz` reports not-ready while the model is absent or still downloading, then ready after model initialisation succeeds.
+- [ ] `/readyz` reports HTTP 503 while the model is absent or still downloading, then reports ready after model initialisation succeeds. The web interface may load before the model download finishes; that alone does not mean the model is installed.
 - [ ] The browser can sign in and complete a basic chat request after the model is ready.
 - [ ] Stop and start the server through the Panel; confirm the service returns without manual shell intervention.
 - [ ] Restart the container and confirm the selected model and application data persist.
@@ -52,7 +52,7 @@ Record the exact allocation and the externally observed URL. Direct IP-and-port 
 
 ## 4. Model download and failure recovery
 
-- [ ] With automatic download enabled, observe the selected allowlisted model being downloaded to persistent model storage.
+- [ ] With `AI_MODEL=qwen3:4b` and `AUTO_DOWNLOAD_MODEL=true`, observe `Waiting for the local Ollama API...`, then `Downloading model qwen3:4b into persistent storage...` and `Model qwen3:4b downloaded successfully.` (or the already-present message on later starts).
 - [ ] Confirm Ollama listens only on container loopback at `127.0.0.1:11434`; it must not be exposed through the Pterodactyl allocation.
 - [ ] Confirm cloud features are disabled and no external inference provider is contacted.
 - [ ] Complete a short chat prompt and verify a response is generated locally.
@@ -61,6 +61,20 @@ Record the exact allocation and the externally observed URL. Direct IP-and-port 
 - [ ] On another disposable run, interrupt model download or temporarily make the model registry unavailable; confirm bounded retries, clear logs and recoverability after the underlying issue is fixed.
 
 Do not simulate failures on a server containing data that must be retained.
+
+## Chat response and diagnostics regression checks
+
+Run these checks after the selected local model reports ready. Record the exact image commit, digest, model tag and context setting.
+
+- [ ] Send a short greeting (for example, `Peekaboo`) and confirm the browser receives a normal user-facing reply.
+- [ ] Confirm the assistant does not expose internal analysis, drafting notes, hidden instructions or planning text.
+- [ ] Repeat with a Welsh prompt and an English prompt; confirm the reply follows the requested language without leaking language-detection or translation notes.
+- [ ] If the browser reports `Load failed`, capture the Orinoco application log entries around the request and correlate them with the request ID. An Ollama GIN HTTP 200 entry alone is not a pass: it only confirms Ollama answered its local HTTP request.
+- [ ] Confirm an empty, oversized or rejected internal-draft response produces a controlled user-safe error and is not persisted as an assistant chat message.
+- [ ] Open **Administration → Diagnostics**, run the read-only checks and download the support bundle. Inspect it using synthetic test strings and confirm prompts, replies, memories, documents, credentials and free-form exception text are absent.
+- [ ] If the metadata-only error-log download is present in the tested build, verify it contains only allowlisted event metadata and never private chat text or raw exception content. Mark it Not available / Not tested if the feature is not included in the image.
+
+Do not mark these checks passed from source inspection alone. The browser workflow and the exact published image must be exercised on the disposable Panel instance.
 
 ## 5. Persistent data and account isolation
 
@@ -182,7 +196,7 @@ A live test is complete only when each applicable check has evidence and failure
 
 ## 12. Discord staging image and text-worker acceptance
 
-The manual staging-only publisher is [Publish Discord staging image](../.github/workflows/publish-discord-staging.yml). The currently recorded image and digest are at the top of this plan and in [Discord Staging Runbook](DISCORD_STAGING.md). The workflow publishes only a staging-specific immutable tag; it does not move the stable tag or deploy the application. Never substitute an older Egg-pinned image for this acceptance.
+The beta publisher is the manual [Publish Orinoco container image](../.github/workflows/publish-container.yml) workflow. The image and digest recorded at the top of this plan are the current published candidate. Publishing does not deploy the application, alter the Pterodactyl server or prove that a node can pull the image. Use the immutable tag and verify its digest before acceptance.
 
 Before provisioning a test host, confirm the target region, hourly rate and maximum spend. Linode credit does not remove the need to confirm any billable amount. Do not use the existing game-server VPS.
 

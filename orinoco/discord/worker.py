@@ -18,6 +18,7 @@ from orinoco.hosting.context import (
     HOSTING_CHAT_GUIDANCE,
     build_hosting_reference_section,
 )
+from orinoco.hosting.manual_minecraft import build_manual_minecraft_reference
 from orinoco.db import (
     consume_discord_link_code,
     delete_discord_channel_policy,
@@ -306,10 +307,17 @@ class OrinocoDiscordClient(discord.Client):
             linked_user_id,
             database_path=get_database_path(),
         )
-        hosting_reference = await build_hosting_reference_section(
-            user_id=linked_user_id,
+        manual_minecraft_reference = await build_manual_minecraft_reference(
             message=content,
-            database_path=get_database_path(),
+            authenticated_user_id=linked_user_id,
+        )
+        hosting_reference = (
+            None if manual_minecraft_reference is not None
+            else await build_hosting_reference_section(
+                user_id=linked_user_id,
+                message=content,
+                database_path=get_database_path(),
+            )
         )
         if hosting_reference is not None:
             # Never mix private Panel context into the shared guild-channel
@@ -342,14 +350,24 @@ class OrinocoDiscordClient(discord.Client):
             conversation_id=conversation_id,
             web_search=False,
             database_path=get_database_path(),
-            additional_reference_sections=(
-                [hosting_reference] if hosting_reference is not None else None
-            ),
+            additional_reference_sections=[
+                section for section in (manual_minecraft_reference, hosting_reference)
+                if section is not None
+            ] or None,
             additional_system_guidance=(
-                HOSTING_CHAT_GUIDANCE if hosting_reference is not None else None
+                (HOSTING_CHAT_GUIDANCE if hosting_reference is not None else "")
+                + (
+                    "\nFor this turn, a manual Minecraft status result may be attached. "
+                    "Report its exact outcome. A timeout or unreachable endpoint is not "
+                    "proof that the server is offline."
+                    if manual_minecraft_reference is not None else ""
+                )
+                or None
             ),
-            # Provider telemetry is transient reference data, not personal memory.
-            allow_auto_save_memories=hosting_reference is None,
+            # Live hosting/status data is transient reference data, not personal memory.
+            allow_auto_save_memories=(
+                hosting_reference is None and manual_minecraft_reference is None
+            ),
         )
         if conversation_id is None and hosting_reference is None:
             mapped = await asyncio.to_thread(

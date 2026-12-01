@@ -12,7 +12,7 @@ if [ "${AUTO_DOWNLOAD_MODEL:-true}" != "true" ]; then
     exit 0
 fi
 
-MODEL="${AI_MODEL:-qwen2.5:1.5b}"
+MODEL="${AI_MODEL:-qwen3:4b}"
 # Only curated model tags are accepted; arbitrary tags are not pulled at startup.
 case "$MODEL" in
     qwen2.5:0.5b|qwen2.5:1.5b|qwen2.5:3b|qwen3:4b) ;;

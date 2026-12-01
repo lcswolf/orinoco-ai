@@ -73,7 +73,7 @@ def test_egg_uses_the_curated_local_model_options(egg: dict) -> None:
     """Keep model choices aligned with the Ollama initialisation script."""
     variables = {item["env_variable"]: item for item in egg["variables"]}
     model = variables["AI_MODEL"]
-    assert model["default_value"] == "qwen2.5:1.5b"
+    assert model["default_value"] == "qwen3:4b"
     assert "qwen2.5:0.5b" in model["rules"]
     assert "qwen2.5:1.5b" in model["rules"]
     assert "qwen2.5:3b" in model["rules"]
@@ -131,8 +131,10 @@ def test_egg_startup_and_image_match_container_runtime(egg: dict) -> None:
     entrypoint = (repository_root / "docker" / "entrypoint.py").read_text(encoding="utf-8")
 
     assert egg["startup"] == "supervisord -n -c /opt/orinoco/docker/supervisord.conf"
-    assert len(egg["images"]) == 1
-    assert re.fullmatch(r"ghcr.io/lcswolf/orinoco-ai:sha-[0-9a-f]{40}", egg["images"][0])
+    assert egg["images"] == [
+        "ghcr.io/lcswolf/orinoco-ai:latest-stable",
+        "ghcr.io/lcswolf/orinoco-ai:latest-beta",
+    ]
     assert 'ENTRYPOINT ["python", "/usr/local/bin/orinoco-entrypoint"]' in dockerfile
     assert "os.execvp(args[0], args)" in entrypoint
     for program in ("ollama", "model-init", "orinoco-web", "backup-scheduler"):

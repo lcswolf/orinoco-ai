@@ -158,3 +158,16 @@ The game-status flag defaults to `false` in both the example environment and
 Pterodactyl Egg. Keep it disabled until the operator has configured Hosting
 Support and reviewed the approval process.
 
+
+## Authenticated manual Minecraft Java checks
+
+An authenticated user may explicitly ask Orinoco to ping one public Minecraft Java address or domain in chat, for example `ping play.example.net`, `check play.example.net:25565`, or `is 203.0.113.25:25565 online?`. Port 25565 is used when omitted. Bracketed IPv6 literals are accepted. This is a one-off status query only; it grants no console, RCON, Pterodactyl or management access and creates no persistent endpoint approval.
+
+Manual checks use the same bounded Server List Ping transport as approved Pterodactyl checks. The operator-controlled `ENABLE_GAME_SERVER_STATUS` flag must be enabled. The authenticated account ID scopes rate limiting; the client enforces a short timeout, bounded response, bounded concurrency and a per-target cooldown. Every DNS answer must be globally routable; loopback, private, link-local, reserved and mixed public/private answers are rejected. The validated numeric address is pinned for the socket to prevent a second DNS lookup. No port scanning, redirects or arbitrary protocol probing is performed. Manual checks are Java-only; Bedrock/RakNet support is separate work.
+
+Chat receives a concise factual result and an explicit instruction not to infer that a timeout means the server is offline. CI tests must use fake clients and must not contact public or customer servers.
+
+
+### Chat response dependency
+
+The manual status helper runs before model generation and attaches a bounded, factual result to the current chat context. The web chat currently still asks the local model to phrase that result for the user, so a successful network query can be followed by a failed chat response if model generation returns invalid content. The Ollama client now requests Qwen3's non-thinking chat mode, validates final content (non-empty and at most 16,000 characters), and converts invalid output into a controlled model error before persistence. This does not change the network safety rules above and does not make a timeout proof that a server is offline. A future improvement may render deterministic status results directly without requiring an additional model-generation step.

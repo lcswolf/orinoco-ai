@@ -28,9 +28,11 @@ A Panel-only fallback should also be documented for cases where the web interfac
 - Refuse a symlink at the active log-file or log-directory path.
 - Apply the same credential-redaction filter to console and file handlers before records are emitted.
 - If persistent storage is unavailable or read-only, Orinoco continues with console logging and emits a warning; logging failure must not prevent startup.
+- The admin error-log download reads only the four expected log filenames without following symlinks, includes WARNING/ERROR/CRITICAL event metadata only, excludes free-form messages and exception text, and is capped at 512 KiB. It includes recent rotated files as well as the active log.
 - Include stack traces for unexpected server-side exceptions, but pass all text through the redaction layer before persistence or export.
 - Avoid logging request bodies, prompts, model replies, uploaded document contents, memory contents, cookies, authorization headers or credentials.
 - Use stable event codes for common operational failures (database, migration, model startup/download, model request, backup, restore, scheduler, web research and optional integrations).
+- Treat an empty or oversized model final answer as a model-request failure. Do not log prompts, reasoning traces or generated content; return a short user-safe error and do not attempt to persist an invalid answer.
 
 ## Support bundle contents
 
@@ -68,7 +70,7 @@ Never include:
 Checks should be read-only, time-bounded and report useful explanations:
 
 - Database can be opened; expected schema version; integrity check outcome.
-- Ollama process/API reachable; configured model present; model readiness state.
+- Ollama process/API reachable; configured model present; model readiness state. If chat fails while readiness passes, inspect the model-request exception and response validation path; readiness proves the model is installed, not that every generation returns valid user-facing content.
 - Required persistent directories exist and are writable.
 - Disk space for data and model storage where the platform exposes it.
 - Backup scheduler state and last success/failure (planned follow-up; not yet surfaced by the current diagnostics panel).
@@ -77,9 +79,17 @@ Checks should be read-only, time-bounded and report useful explanations:
 
 Checks must not trigger model downloads, modify user data, run migrations, perform restores or contact external services beyond the configured local integration health endpoints.
 
+## Model-response safeguards and current chat troubleshooting
+
+The local Ollama client disables Qwen3's separate thinking output for chat requests and validates the final assistant response before it is stored. Empty, oversized or detected internal-draft responses are rejected as controlled model-request failures; they must not be shown as normal chat replies or persisted as assistant messages. The internal-draft guard is heuristic and is covered by regression tests, but it is not a guarantee that every model can never produce unsuitable output.
+
+When the browser displays a generic **Load failed** message, an Ollama GIN access-log entry with HTTP 200 only confirms that Ollama answered its local HTTP request. It does not prove that Orinoco validated and returned the final chat response. Capture the surrounding Orinoco application logs and request/correlation ID, then inspect the matching diagnostic event. Do not infer the cause from the Ollama access line alone.
+
+The metadata-only downloadable error-log export is tracked separately from the existing support ZIP. Its privacy filtering change is merged into the active feature branch, but the admin error-log feature PR #106 remains open and must not be described as released until it is merged, tested and included in a published image.
+
 ## Tests and acceptance criteria
 
-- A synthetic exception is recorded with a correlation ID and a useful stack trace.
+- A synthetic exception is recorded with a correlation ID and a useful stack trace in the private server log. The admin error-log download includes only validated event metadata, never the message or traceback.
 - Known test secrets in headers, URLs, nested structures and exception messages are redacted before disk persistence and bundle export.
 - Synthetic private chat, memory and document strings never appear in a generated bundle.
 - Bundle contains expected metadata/log/check files and can be opened as a ZIP.
@@ -94,7 +104,7 @@ Checks must not trigger model downloads, modify user data, run migrations, perfo
 
 1. Structured logger, correlation IDs, redaction and bounded rotation. (Implemented; verify operational behaviour on a disposable Panel instance.)
 2. Diagnostics service and read-only self-checks. (Implemented and covered by automated tests.)
-3. Admin-only diagnostics panel and downloadable ZIP. (Implemented and covered by automated tests.)
+3. Admin-only diagnostics panel, downloadable metadata-only error event summary and downloadable privacy-filtered ZIP. (Implemented in this change; automated tests cover access control, metadata filtering, rotation, symlink refusal and output bounds.)
 4. Adversarial privacy/security review and Panel-first documentation. (Initial tests cover ZIP contents, metadata allowlisting and symlink rejection; broader review remains.)
 5. Live disposable Pterodactyl test, including the web-UI-unavailable fallback. (Outstanding.)
 

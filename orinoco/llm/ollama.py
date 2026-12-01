@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import time
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
@@ -27,6 +28,26 @@ _CONTEXT_OVERHEAD_TOKENS = 64
 _ESTIMATED_BYTES_PER_TOKEN = 3.5
 _REFERENCE_CONTEXT_SHARE = 0.35
 _MIN_PARTIAL_HISTORY_BYTES = 256
+
+_INTERNAL_DRAFT_PATTERNS = (
+    re.compile(r"\b(?:the instructions say|the system prompt|current turn language requirement|example response|response:|let's go with)\b", re.IGNORECASE),
+    re.compile(r"\b(?:i must|i should|i need to|let me)\b.{0,100}\b(?:respond|reply|answer|craft|write|say|ensure|check|keep)\b", re.IGNORECASE),
+    re.compile(r"\b(?:we are in .{0,30} language mode|user said .{0,40} in .{0,20} english|i don't have to switch)\b", re.IGNORECASE),
+    re.compile(r"^\s*(?:[-*]\s*)?(?:important:|note:|let me check|i'll write|i will write)", re.IGNORECASE | re.MULTILINE),
+)
+
+
+def _looks_like_internal_draft(value: str) -> bool:
+    """Detect model planning/instruction narration before it can reach a user."""
+    text = value.strip()
+    if not text:
+        return False
+    if re.search(r"<\s*/?think\s*>|^\s*(?:analysis|chain of thought)\s*:", text, re.IGNORECASE):
+        return True
+    # One isolated phrase can occur in an ordinary answer. Require multiple
+    # independent drafting signals unless an explicit reasoning tag is present.
+    return sum(bool(pattern.search(text)) for pattern in _INTERNAL_DRAFT_PATTERNS) >= 2
+
 
 
 def _truncate_utf8(value: str, maximum_bytes: int, *, keep_end: bool = False) -> str:
@@ -130,7 +151,7 @@ class OllamaClient:
         timeout: float = 600.0,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        resolved_model = model or os.environ.get("AI_MODEL", "qwen2.5:1.5b")
+        resolved_model = model or os.environ.get("AI_MODEL", "qwen3:4b")
         resolved_context = (
             context_length
             if context_length is not None
@@ -197,6 +218,10 @@ class OllamaClient:
                     "model": self.model,
                     "messages": fitted_messages,
                     "stream": False,
+                    # Qwen3 can spend a short output budget in its private thinking
+                    # phase and return an empty user-facing content field. Keep
+                    # normal chat answers direct and reserve tokens for the reply.
+                    "think": False,
                     "options": {"num_ctx": self.context_length, "num_predict": 512, "num_thread": self.num_threads},
                 },
             )
@@ -212,6 +237,21 @@ class OllamaClient:
         content = message.get("content") if isinstance(message, dict) else None
         if not isinstance(content, str):
             raise OllamaError("The local Ollama service returned an unexpected response.")
+        if not content.strip():
+            raise OllamaError(
+                "The local AI model returned an empty final answer. "
+                "Please try again; no chat message was saved."
+            )
+        if len(content) > 16000:
+            raise OllamaError(
+                "The local AI model returned an answer that exceeds the "
+                "16,000-character chat limit. Please try a shorter request."
+            )
+        if _looks_like_internal_draft(content):
+            raise OllamaError(
+                "The local AI model returned internal drafting text instead of a finished reply. "
+                "Please try again; the unfinished text was not shown or saved."
+            )
 
         # Ollama reports token counts and nanosecond timings. Keep only bounded,
         # numeric operational metadata; never retain prompts or generated text.

@@ -1,5 +1,5 @@
 {
-  "_comment": "Orinoco AI Assistant Egg using the PTDL_v1 format for Pterodactyl Panel 1.13.0. The matching image is published to GHCR; this Egg remains a staging preview until import and runtime behaviour are validated on a live Panel. Use an isolated test server and dedicated allocation; do not treat as production-ready.",
+  "_comment": "Orinoco AI Assistant Egg using the PTDL_v1 format for Pterodactyl Panel 1.13.0. Select latest-stable for normal use or latest-beta for testing. Both tags are updated by the GitHub release workflow; no per-release Egg edit is required.",
   "meta": {
     "version": "PTDL_v1",
     "update_url": null
@@ -10,7 +10,8 @@
   "description": "Preview Egg for Orinoco, a self-hosted personal AI assistant with a custom interface, local Ollama chat, account security and private conversation storage.",
   "features": null,
   "images": [
-    "ghcr.io/lcswolf/orinoco-ai:sha-ceb861f9260af9bfbc6c6bfc850ef539970a90f3"
+    "ghcr.io/lcswolf/orinoco-ai:latest-stable",
+    "ghcr.io/lcswolf/orinoco-ai:latest-beta"
   ],
   "startup": "supervisord -n -c /opt/orinoco/docker/supervisord.conf",
   "config": {
@@ -31,7 +32,7 @@
       "name": "AI Model",
       "description": "Administrator-only selection for the local Ollama model. Choose a model appropriate for the server memory and CPU/GPU capacity.",
       "env_variable": "AI_MODEL",
-      "default_value": "qwen2.5:1.5b",
+      "default_value": "qwen3:4b",
       "user_viewable": false,
       "user_editable": false,
       "rules": "required|string|in:qwen2.5:0.5b,qwen2.5:1.5b,qwen2.5:3b,qwen3:4b"
@@ -110,7 +111,7 @@
     },
     {
       "name": "Enable Minecraft Java Status Checks",
-      "description": "Enable the optional read-only Minecraft Java Server List Ping status check. Requires customer-scoped Pterodactyl access and a separate active administrator-approved endpoint permission. Disabled by default.",
+      "description": "Enable read-only Minecraft Java Server List Ping checks. Supports one-off public IP/domain checks requested in chat, and connected Pterodactyl servers only when the exact allocation has a separate active administrator approval. Private, loopback and link-local targets are blocked. Disabled by default.",
       "env_variable": "ENABLE_GAME_SERVER_STATUS",
       "default_value": "false",
       "user_viewable": false,

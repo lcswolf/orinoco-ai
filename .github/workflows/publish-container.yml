@@ -1,8 +1,19 @@
 name: Publish Orinoco container image
 
+run-name: Publish Orinoco ${{ inputs.channel }} image from ${{ github.sha }}
+
 on:
-  # Publishing is deliberately manual. A passing PR build never publishes an image.
+  # Manual release: choose beta for testing or stable for an approved release.
   workflow_dispatch:
+    inputs:
+      channel:
+        description: Image channel to publish
+        required: true
+        type: choice
+        options:
+          - beta
+          - stable
+        default: beta
 
 permissions:
   contents: read
@@ -18,8 +29,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - name: Check out source
+      - name: Check out selected source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Protect the stable channel
+        if: inputs.channel == 'stable'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" != "refs/heads/main" && "${GITHUB_REF}" != "refs/heads/master" ]]; then
+            echo "Stable images can only be published from main or master after changes have been merged and approved."
+            exit 1
+          fi
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -31,19 +52,30 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and publish immutable and stable tags
+      - name: Build and publish selected channel
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: docker/Dockerfile
           push: true
           tags: |
-            ghcr.io/lcswolf/orinoco-ai:stable
+            ghcr.io/lcswolf/orinoco-ai:${{ inputs.channel == 'stable' && 'latest-stable' || 'latest-beta' }}
+            ghcr.io/lcswolf/orinoco-ai:${{ inputs.channel }}
             ghcr.io/lcswolf/orinoco-ai:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/lcswolf/orinoco-ai
             org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.description=Orinoco ${{ inputs.channel }} image
           provenance: true
           sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Report published image
+        env:
+          IMAGE_CHANNEL: ${{ inputs.channel }}
+          IMAGE_TAG: ghcr.io/lcswolf/orinoco-ai:${{ inputs.channel == 'stable' && 'latest-stable' || 'latest-beta' }}
+          IMMUTABLE_TAG: ghcr.io/lcswolf/orinoco-ai:sha-${{ github.sha }}
+        run: |
+          echo "Published ${IMAGE_CHANNEL} image: ${IMAGE_TAG}"
+          echo "Immutable rollback image: ${IMMUTABLE_TAG}"

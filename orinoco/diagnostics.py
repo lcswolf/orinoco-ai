@@ -119,7 +119,7 @@ def check_storage() -> list[dict[str, Any]]:
 
 async def check_ollama(model: str | None = None) -> dict[str, Any]:
     """Check only the local Ollama API; never trigger model downloads or inference."""
-    selected = model or os.environ.get("AI_MODEL", "qwen2.5:1.5b")
+    selected = model or os.environ.get("AI_MODEL", "qwen3:4b")
     try:
         async with httpx.AsyncClient(timeout=2.0, trust_env=False) as client:
             response = await client.get(f"{OLLAMA_API_BASE}/api/tags")
@@ -240,6 +240,79 @@ def _safe_recent_log_events(path: Path, limit_bytes: int = 256 * 1024) -> tuple[
 
         safe_records.append(json.dumps(safe, ensure_ascii=True, separators=(",", ":")))
     return "\n".join(safe_records) + ("\n" if safe_records else ""), truncated
+
+
+def build_error_log() -> str:
+    """Build a bounded text export containing operational metadata only.
+
+    Free-form messages and exception text are deliberately excluded: even
+    credential redaction cannot prove that those fields contain no user data.
+    """
+    log_dir = get_database_path().parent / "logs"
+    filenames = ("orinoco.log.3", "orinoco.log.2", "orinoco.log.1", "orinoco.log")
+    total_limit = 512 * 1024
+    output: list[str] = [
+        "Orinoco error event summary",
+        f"Generated: {datetime.now(timezone.utc).isoformat()}",
+        "Includes WARNING, ERROR and CRITICAL event metadata only.",
+        "Free-form messages, prompts, replies, memories, documents and tracebacks are not exported.",
+        "",
+    ]
+    remaining = total_limit
+    exported = 0
+    truncated = False
+
+    for filename in filenames:
+        if remaining <= 0:
+            truncated = True
+            break
+        events, file_truncated = _safe_recent_log_events(
+            log_dir / filename,
+            limit_bytes=min(128 * 1024, remaining),
+        )
+        truncated = truncated or file_truncated
+        if not events:
+            continue
+
+        section: list[str] = []
+        for line in events.splitlines():
+            try:
+                record = json.loads(line)
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(record, dict):
+                continue
+            level = record.get("level")
+            if level not in {"WARNING", "ERROR", "CRITICAL"}:
+                continue
+            timestamp = record.get("timestamp", "unknown time")
+            logger = record.get("logger", "unknown")
+            event_code = record.get("event_code", "unknown")
+            request_id = record.get("request_id", "-")
+            section.append(
+                f"[{timestamp}] {level} {logger} ({event_code}) "
+                f"Request ID: {request_id}"
+            )
+
+        if section:
+            block = f"--- {filename} ---\n" + "\n".join(section) + "\n"
+            encoded = block.encode("utf-8")
+            if len(encoded) > remaining:
+                block = encoded[:remaining].decode("utf-8", errors="ignore")
+                truncated = True
+            output.append(block)
+            remaining -= len(block.encode("utf-8"))
+            exported += 1
+
+    if not exported:
+        output.append("No recent warning or error event metadata was found.")
+    if truncated:
+        output.append("[Log export truncated to protect VPS memory and download size.]")
+    result = "\n".join(output).rstrip() + "\n"
+    encoded = result.encode("utf-8")
+    if len(encoded) > total_limit:
+        result = encoded[:total_limit].decode("utf-8", errors="ignore")
+    return result
 
 
 async def build_support_bundle() -> bytes:

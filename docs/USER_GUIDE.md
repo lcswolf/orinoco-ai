@@ -1,6 +1,6 @@
 # Orinoco AI User and Setup Guide
 
-**Status: preview guide.** Orinoco's application and container are under active development. The Discord text integration is implemented, but live Pterodactyl startup and real Discord gateway behaviour remain unverified. The previously published staging image predates the latest merged main changes and must not be used for the current test. Use this guide for controlled staging only; it is not a production-ready deployment guide. Check [Project Status](PROJECT_STATUS.md), the [Post-merge audit](POST_MERGE_AUDIT.md) and [Discord Staging Runbook](DISCORD_STAGING.md) before each test.
+**Status: preview guide.** Orinoco's application and container are under active development. The Discord text integration is implemented, but live Pterodactyl startup and real Discord gateway behaviour remain unverified. The published beta candidate is recorded with its exact commit and digest in [Project Status](PROJECT_STATUS.md) and [Pterodactyl Test Plan](PTERODACTYL_TEST_PLAN.md). Verify that the disposable node can pull that immutable image before testing. Use this guide for controlled staging only; it is not a production-ready deployment guide. Check [Project Status](PROJECT_STATUS.md), the [Post-merge audit](POST_MERGE_AUDIT.md) and [Discord Staging Runbook](DISCORD_STAGING.md) before each test.
 
 This guide is intended to cover the complete user journey. The operating goal is Panel-first management: after the VPS, Pterodactyl Panel and Wings are ready, routine Orinoco setup and operation should not require SSH or Docker commands. See [Panel-first Management](PANEL_MANAGEMENT.md) for the requirements and current gaps.
 
@@ -16,7 +16,7 @@ For the planned first installation:
 - A provisioned Pterodactyl host and node. Initial Ubuntu, Panel/Wings and host-network provisioning may still require infrastructure-level access; routine Orinoco management is intended to use the Panel.
 - A secure place away from the VPS to store the backup encryption key.
 
-Orinoco runs its language model locally through Ollama. The first launch downloads the selected model, so allow time and disk space for the model and its cache. The curated model choices include Qwen 2.5 0.5B, 1.5B and 3B, plus Qwen3 4B as an experimental evaluation option. Keep Qwen2.5 1.5B as the default until Qwen3 4B has passed the Welsh/English quality, peak-memory and response-speed benchmark on the target VPS.
+Orinoco runs its language model locally through Ollama. The first launch downloads the selected model, so allow time and disk space for the model and its cache. The curated choices include Qwen 2.5 0.5B, 1.5B and 3B, plus Qwen3 4B. The current Pterodactyl test baseline selects `qwen3:4b` with a 2048-token context and one concurrent generation. This is a test configuration, not a claim that Welsh/English quality, peak-memory use or response speed have passed acceptance on the target VPS.
 
 ## 2. Prepare the host and network
 
@@ -51,7 +51,7 @@ The following are the main settings currently exposed by the preview Egg.
 
 | Setting | What it does | Suggested initial value |
 |---|---|---|
-| AI Model | Local Ollama model | `qwen2.5:1.5b` (default); `qwen3:4b` for controlled evaluation |
+| AI Model | Local Ollama model | `qwen3:4b` (default for the next test); `qwen2.5:1.5b` as the lightweight baseline |
 | Automatically Download Model | Pull model into persistent storage on first start | `true` |
 | Model Context | Context length used for requests | `2048` |
 | Automatically Save Memories | Allow extraction of useful non-sensitive memories; users can manage their own memories | `true` |
@@ -208,7 +208,7 @@ For security issues, follow [Security](../SECURITY.md). For technical details an
 
 ## 10. Current limitations
 
-- The Egg has been imported through the Panel mobile interface. The published staging image still needs anonymous GHCR pull verification and a live Pterodactyl server startup/operation test.
+- The Egg has been imported through the Panel mobile interface. The current beta image still needs anonymous GHCR pull verification and a live Pterodactyl server startup/operation test.
 - The first VPS deployment and real resource measurements remain outstanding.
 - Discord text integration is implemented but requires a real bot token and disposable staging acceptance. Voice is not implemented.
 - S3 upload is implemented; convenient remote-download restore and remote bucket retention automation remain outstanding.

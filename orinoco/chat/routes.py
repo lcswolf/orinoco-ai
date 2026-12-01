@@ -35,6 +35,7 @@ from orinoco.hosting.context import (
     HOSTING_CHAT_GUIDANCE,
     build_hosting_reference_section,
 )
+from orinoco.hosting.manual_minecraft import build_manual_minecraft_reference
 
 router = APIRouter(prefix="/api", tags=["chat"])
 logger = logging.getLogger(__name__)
@@ -199,10 +200,17 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
     database_path = get_database_path()
     _check_chat_rate(user.id, str(database_path))
 
-    hosting_reference = await build_hosting_reference_section(
-        user_id=user.id,
+    manual_minecraft_reference = await build_manual_minecraft_reference(
         message=payload.message,
-        database_path=database_path,
+        authenticated_user_id=user.id,
+    )
+    hosting_reference = (
+        None if manual_minecraft_reference is not None
+        else await build_hosting_reference_section(
+            user_id=user.id,
+            message=payload.message,
+            database_path=database_path,
+        )
     )
     try:
         turn = await run_chat_turn(
@@ -215,14 +223,25 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
             memory_saver=_save_automatic_memories,
             client_factory=OllamaClient,
             lock=generation_lock,
-            additional_reference_sections=(
-                [hosting_reference] if hosting_reference is not None else None
-            ),
+            additional_reference_sections=[
+                section for section in (manual_minecraft_reference, hosting_reference)
+                if section is not None
+            ] or None,
             additional_system_guidance=(
-                HOSTING_CHAT_GUIDANCE if hosting_reference is not None else None
+                (HOSTING_CHAT_GUIDANCE if hosting_reference is not None else "")
+                + (
+                    "\nFor this turn, a manual Minecraft status result may be attached. "
+                    "Report its exact outcome. Never claim a check occurred if the "
+                    "reference says disabled, blocked, timed out or unavailable. "
+                    "A timeout or unreachable endpoint is not proof the server is offline."
+                    if manual_minecraft_reference is not None else ""
+                )
+                or None
             ),
-            # Temporary Panel telemetry is reference-only, never a memory source.
-            allow_auto_save_memories=hosting_reference is None,
+            # Live hosting/status data is reference-only, never a memory source.
+            allow_auto_save_memories=(
+                hosting_reference is None and manual_minecraft_reference is None
+            ),
         )
     except ConversationNotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -236,7 +255,7 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
     except OllamaError as exc:
         raise HTTPException(
             status_code=503,
-            detail="Orinoco cannot reach its local AI model right now. Please try again shortly.",
+            detail="Orinoco could not produce a valid reply from its local AI model. Please try again shortly.",
         ) from exc
 
     return {

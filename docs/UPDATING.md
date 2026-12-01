@@ -37,13 +37,39 @@ python -m orinoco.backups upload /home/container/data/backups/your-backup-file.o
 
 These commands run as the normal unprivileged container user. Do not change the image or delete existing backups until the operation succeeds.
 
-## Applying an application image update
+## Publishing and applying an application image update
 
-1. Stop the Orinoco Pterodactyl server.
-2. Keep a note of the current image tag so it can be restored if needed.
-3. Change the server's Docker image to the exact new version tag supplied with the release. Do not guess a tag; use the tag published in that release's notes.
-4. Keep the existing persistent server directory and Egg settings. Do not reinstall the server or delete its data directory.
-5. Before starting Supervisor, temporarily set the **Startup Command** to the migration command below, using the fresh backup path created in the pre-update step. Start the server once and wait for the migration command to exit successfully:
+Orinoco provides two moving image tags:
+
+- `ghcr.io/lcswolf/orinoco-ai:latest-stable` — approved releases for normal use.
+- `ghcr.io/lcswolf/orinoco-ai:latest-beta` — preview builds for testing.
+
+The Pterodactyl Egg offers both images, with stable listed first. Select the channel once in the server's Startup settings. Existing servers currently pinned to an old `sha-...` image need a one-time change to `latest-stable` or `latest-beta`. After that, the image field does not need changing for each release.
+
+### Publishing a beta or stable image
+
+1. Open the GitHub repository and select **Actions → Publish Orinoco container image → Run workflow**.
+2. Choose **beta** to publish the selected branch as `latest-beta`. This is the normal route for test builds.
+3. Choose **stable** only after the release has been approved and merged. The workflow rejects stable publishing from anything other than `main` or `master`.
+4. Wait for the workflow to complete successfully. It also publishes an immutable `sha-<commit>` tag for rollback.
+
+A pull request build does not publish either moving tag. The publish workflow is deliberately manual.
+
+### Updating a Pterodactyl server
+
+1. Confirm that the fresh encrypted backup and its key are available, as described above.
+2. Stop the Orinoco server.
+3. Confirm the server's Docker image is set to `ghcr.io/lcswolf/orinoco-ai:latest-stable` or `ghcr.io/lcswolf/orinoco-ai:latest-beta`, depending on the channel you chose. Do not change this on every release.
+4. Start the server. Wings refreshes the image when starting the server; watch the console for the image pull and startup messages. Do not use the Egg's **Reinstall** action as an application update mechanism: reinstall runs the Egg installation script, whereas changing the image is handled when Wings starts the server.
+5. If the release includes a database migration, follow the migration step below before starting the normal Supervisor command. Do not change the Ollama model at the same time.
+6. Check `/healthz` and `/readyz`, then test sign-in, chat, conversation history, memories, documents and any enabled integrations.
+7. Keep the immutable `sha-<commit>` tag from the previous working release recorded until the new version has passed its checks.
+
+If the server does not show an image pull on startup, stop and start it once more and check the Wings console/logs before proceeding. Do not delete the persistent server directory.
+
+### Database migration when required
+
+If the release notes identify a database migration, temporarily set the Panel's **Startup Command** to the migration command below, using the fresh backup path created in the pre-update step. Start the server once and wait for the migration command to exit successfully:
 
 If migration or its post-migration integrity checks fail, Orinoco now attempts to restore the verified pre-migration backup automatically while the application is stopped. Confirm the console explicitly reports that the backup was restored, then check the database and files before retrying. If the console says automatic restore also failed, do not start Supervisor; follow the manual restore procedure in the rollback section below.
 
@@ -51,14 +77,8 @@ If migration or its post-migration integrity checks fail, Orinoco now attempts t
 python -m orinoco.updates migrate --backup /home/container/data/backups/your-pre-update-backup.oribak
 ```
 
-6. Restore the normal startup command:
-   `supervisord -n -c /opt/orinoco/docker/supervisord.conf`.
-7. Start the server and watch the Pterodactyl console for Supervisor, Ollama, model initialisation, web and backup-scheduler startup messages.
-8. Check `/healthz` and `/readyz`. The first authenticated login also checks/initialises the SQLite schema as a fallback.
-9. Sign in and check a chat reply, conversation history, personal memories, private documents, shared documents and web research (if configured).
-10. Confirm the backup scheduler remains running and the next scheduled backup is recorded.
-
-Do not change the Ollama model at the same time as an application update. Keeping those changes separate makes faults easier to diagnose.
+After a successful migration, restore the normal startup command:
+`supervisord -n -c /opt/orinoco/docker/supervisord.conf`, then start the server and complete the checks above.
 
 ## Rolling back
 
