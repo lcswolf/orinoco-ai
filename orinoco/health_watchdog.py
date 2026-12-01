@@ -1,0 +1,200 @@
+"""Independent, low-overhead watchdog for Orinoco's web and local dependencies.
+
+Runs as a separate supervised process. It writes only bounded component states and
+UTC timestamps; it never records request data, credentials or exception messages.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sqlite3
+import stat
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from orinoco.db import get_database_path
+from orinoco.health import aggregate_health
+
+DEFAULT_STATE_PATH = Path("/tmp/orinoco-health-watchdog.json")
+DEFAULT_BASE_URL = "http://127.0.0.1:8000"
+MAX_STATE_BYTES = 32 * 1024
+
+
+def _interval_seconds() -> int:
+    """Return a bounded polling interval suitable for a small VPS."""
+    try:
+        value = int(os.environ.get("ORINOCO_HEALTH_INTERVAL_SECONDS", "30"))
+    except ValueError:
+        return 30
+    return value if 10 <= value <= 300 else 30
+
+
+def _state_path() -> Path:
+    """Resolve the private runtime state file path."""
+    raw = os.environ.get("ORINOCO_HEALTH_STATE_PATH", str(DEFAULT_STATE_PATH)).strip()
+    path = Path(raw)
+    if not path.is_absolute():
+        raise ValueError("Health state path must be absolute.")
+    return path
+
+
+def _observation(name: str, status: str, now: datetime) -> dict[str, str]:
+    return {"name": name, "status": status, "observed_at": now.astimezone(timezone.utc).isoformat()}
+
+
+def _http_json(url: str) -> tuple[int, dict[str, Any] | None]:
+    """Fetch a loopback health endpoint with a strict timeout and response bound."""
+    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+    try:
+        response = urllib.request.urlopen(request, timeout=2.0)
+    except urllib.error.HTTPError as exc:
+        response = exc
+    with response:
+        raw = response.read(4097)
+        if len(raw) > 4096:
+            return response.status, None
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            payload = None
+        return response.status, payload if isinstance(payload, dict) else None
+
+
+def _check_database(path: Path) -> str:
+    """Run a read-only SQLite quick_check without creating or migrating the DB."""
+    try:
+        if path.is_symlink() or not path.is_file():
+            return "fail"
+        uri = path.resolve().as_uri() + "?mode=ro"
+        connection = sqlite3.connect(uri, uri=True, timeout=1.0)
+        try:
+            row = connection.execute("PRAGMA quick_check(1)").fetchone()
+        finally:
+            connection.close()
+        return "pass" if row and row[0] == "ok" else "fail"
+    except (OSError, sqlite3.Error, ValueError):
+        return "fail"
+
+
+def collect_observations(
+    *,
+    base_url: str = DEFAULT_BASE_URL,
+    database_path: Path | None = None,
+    now: datetime | None = None,
+) -> list[dict[str, str]]:
+    """Collect a small set of read-only checks; no check can mutate customer systems."""
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("now must include a timezone")
+    if not base_url.startswith("http://127.0.0.1:") and not base_url.startswith("http://localhost:"):
+        raise ValueError("The watchdog may only call a loopback HTTP endpoint.")
+
+    observations: list[dict[str, str]] = []
+    try:
+        code, payload = _http_json(f"{base_url.rstrip('/')}/healthz")
+        alive = code == 200 and payload is not None and payload.get("status") == "ok" and payload.get("service") == "orinoco"
+        observations.append(_observation("web", "pass" if alive else "fail", current))
+    except (OSError, ValueError, TimeoutError):
+        observations.append(_observation("web", "fail", current))
+
+    try:
+        code, payload = _http_json(f"{base_url.rstrip('/')}/readyz")
+        ready = code == 200 and payload is not None and payload.get("status") == "ready"
+        observations.append(_observation("model_readiness", "pass" if ready else "warning", current))
+    except (OSError, ValueError, TimeoutError):
+        observations.append(_observation("model_readiness", "warning", current))
+
+    db_path = database_path or get_database_path()
+    observations.append(_observation("database", _check_database(db_path), current))
+
+    try:
+        usage = shutil.disk_usage(db_path.parent if db_path.parent.exists() else db_path.parent.parent)
+        disk_status = "pass" if usage.free >= 512 * 1024 * 1024 else "warning"
+    except OSError:
+        disk_status = "warning"
+    observations.append(_observation("disk_space", disk_status, current))
+    return observations
+
+
+def write_state(observations: list[dict[str, str]], path: Path | None = None) -> None:
+    """Atomically persist a small, owner-only state file without following symlinks."""
+    target = path or _state_path()
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if target.is_symlink():
+        raise OSError("Health state path must not be a symbolic link.")
+    payload = json.dumps({"observations": observations[:20]}, separators=(",", ":")).encode("utf-8")
+    if len(payload) > MAX_STATE_BYTES:
+        raise ValueError("Health state exceeded its size limit.")
+    descriptor, temporary_name = tempfile.mkstemp(prefix=".orinoco-health-", dir=target.parent)
+    temporary = Path(temporary_name)
+    try:
+        os.fchmod(descriptor, 0o600)
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if target.is_symlink():
+            raise OSError("Health state path must not be a symbolic link.")
+        os.replace(temporary, target)
+    finally:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def read_health_state(path: Path | None = None, *, now: datetime | None = None) -> dict[str, Any]:
+    """Return a fresh aggregated view; missing, unsafe or stale files are unknown."""
+    target = path or _state_path()
+    try:
+        metadata = target.lstat()
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > MAX_STATE_BYTES:
+            return aggregate_health([], now=now)
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+        descriptor = os.open(target, flags)
+        try:
+            opened = os.fstat(descriptor)
+            if not stat.S_ISREG(opened.st_mode) or opened.st_size > MAX_STATE_BYTES:
+                return aggregate_health([], now=now)
+            raw = os.read(descriptor, MAX_STATE_BYTES + 1)
+        finally:
+            os.close(descriptor)
+        if len(raw) > MAX_STATE_BYTES:
+            return aggregate_health([], now=now)
+        payload = json.loads(raw.decode("utf-8"))
+        observations = payload.get("observations") if isinstance(payload, dict) else None
+        if not isinstance(observations, list):
+            observations = []
+        return aggregate_health(observations, now=now, max_age_seconds=90)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        return aggregate_health([], now=now)
+
+
+def main() -> None:
+    """Run forever under Supervisor; failures are retried and never expose details."""
+    interval = _interval_seconds()
+    base_url = os.environ.get("ORINOCO_HEALTH_BASE_URL", DEFAULT_BASE_URL).strip() or DEFAULT_BASE_URL
+    while True:
+        try:
+            observations = collect_observations(base_url=base_url)
+            write_state(observations)
+            summary = aggregate_health(observations)
+            print(
+                f"Orinoco health watchdog: {summary['status']} "
+                f"({len(summary['components'])} checks)",
+                flush=True,
+            )
+        except Exception as exc:
+            # Do not print exception text; it may contain paths or environment data.
+            print(f"Orinoco health watchdog check failed ({type(exc).__name__})", flush=True)
+        time.sleep(interval)
+
+
+if __name__ == "__main__":
+    main()
