@@ -32,7 +32,8 @@ def record_generation(metrics: dict[str, Any] | None) -> None:
                 64 if key == "inference_threads" else
                 10_000_000_000
             )
-            and (key not in {"inference_threads", "cpu_count"} or isinstance(value, int))\n            and (key != "cpu_count" or value >= 1)
+            and (key not in {"inference_threads", "cpu_count"} or isinstance(value, int))
+            and (key != "cpu_count" or value >= 1)
         ):
             record[key] = value
     if "timestamp" not in record:
