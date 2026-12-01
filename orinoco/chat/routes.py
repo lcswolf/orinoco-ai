@@ -204,10 +204,13 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
         message=payload.message,
         authenticated_user_id=user.id,
     )
-    hosting_reference = await build_hosting_reference_section(
-        user_id=user.id,
-        message=payload.message,
-        database_path=database_path,
+    hosting_reference = (
+        None if manual_minecraft_reference is not None
+        else await build_hosting_reference_section(
+            user_id=user.id,
+            message=payload.message,
+            database_path=database_path,
+        )
     )
     try:
         turn = await run_chat_turn(
@@ -227,8 +230,7 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
             additional_system_guidance=(
                 (HOSTING_CHAT_GUIDANCE if hosting_reference is not None else "")
                 + (
-                    "
-For this turn, a manual Minecraft status result may be attached. "
+                    "\nFor this turn, a manual Minecraft status result may be attached. "
                     "Report its exact outcome. Never claim a check occurred if the "
                     "reference says disabled, blocked, timed out or unavailable. "
                     "A timeout or unreachable endpoint is not proof the server is offline."
