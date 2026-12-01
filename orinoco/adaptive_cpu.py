@@ -59,7 +59,8 @@ class AdaptiveCpuController:
         else:
             self.maximum_threads = self.cpu_count
         self.minimum_threads = 1
-        initial_threads = self.maximum_threads if self.mode == "performance" else max(1, self.cpu_count - 1)\n        self.threads = self.manual_threads or initial_threads
+        initial_threads = self.maximum_threads if self.mode == "performance" else max(1, self.cpu_count - 1)
+        self.threads = self.manual_threads or initial_threads
         self._low_samples = 0
         self._high_samples = 0
         self.last_cpu_percent: float | None = None
