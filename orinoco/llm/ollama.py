@@ -221,6 +221,11 @@ class OllamaClient:
                 "The local AI model returned an empty final answer. "
                 "Please try again; no chat message was saved."
             )
+        if len(content) > 16000:
+            raise OllamaError(
+                "The local AI model returned an answer that exceeds the "
+                "16,000-character chat limit. Please try a shorter request."
+            )
 
         # Ollama reports token counts and nanosecond timings. Keep only bounded,
         # numeric operational metadata; never retain prompts or generated text.
