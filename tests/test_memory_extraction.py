@@ -1,6 +1,9 @@
 """Tests for conservative model-generated memory extraction."""
 
+import pytest
+
 from orinoco.chat.routes import extract_memory_candidates
+from orinoco.chat.memory import save_automatic_memories
 
 
 def test_memory_extractor_keeps_only_safe_durable_facts() -> None:
@@ -65,3 +68,58 @@ def test_memory_extractor_rejects_sensitive_welsh_but_keeps_safe_welsh_facts() -
     raw = """["Mae gen i orbryder.", "Rwy'n Gristion.", "Fy mhen-blwydd yw 4 Mai.", "Rwy'n byw yn 12 Heol Santes Fair.", "Rwy'n mwynhau cerdded."]"""
 
     assert extract_memory_candidates(raw) == ["Rwy'n mwynhau cerdded."]
+
+
+
+@pytest.mark.anyio
+async def test_automatic_memory_extraction_skips_greetings_and_generic_questions() -> None:
+    class CountingClient:
+        calls = 0
+
+        async def chat(self, _messages):
+            self.calls += 1
+            return '["User enjoys the weather."]'
+
+    client = CountingClient()
+    result = await save_automatic_memories(
+        client, 1, [], "What is the weather in London?"
+    )
+
+    assert result == []
+    assert client.calls == 0
+
+
+@pytest.mark.anyio
+async def test_automatic_memory_extraction_allows_explicit_durable_preferences() -> None:
+    class CountingClient:
+        calls = 0
+
+        async def chat(self, _messages):
+            self.calls += 1
+            return "[]"
+
+    client = CountingClient()
+    result = await save_automatic_memories(
+        client, 1, [], "I prefer clear, practical step-by-step answers."
+    )
+
+    assert result == []
+    assert client.calls == 1
+
+
+@pytest.mark.anyio
+async def test_automatic_memory_extraction_recognises_welsh_personal_statements() -> None:
+    class CountingClient:
+        calls = 0
+
+        async def chat(self, _messages):
+            self.calls += 1
+            return "[]"
+
+    client = CountingClient()
+    result = await save_automatic_memories(
+        client, 1, [], "Rwy'n mwynhau cerdded."
+    )
+
+    assert result == []
+    assert client.calls == 1

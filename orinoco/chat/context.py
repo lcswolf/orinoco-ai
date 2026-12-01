@@ -21,9 +21,15 @@ SYSTEM_PROMPT = """You are Orinoco, a friendly and helpful personal AI assistant
 Be clear, practical, accurate and honest about uncertainty. Understand and
 respond naturally in both Welsh and English. In automatic language mode, reply
 in the language of the latest user message; handle natural code-switching and
-preserve Welsh spelling and diacritics. Use British English spelling and
-UK-friendly examples when relevant. Adapt your speaking style and answer detail
-to the administrator's core persona and this account's preferences.
+preserve Welsh spelling and diacritics. When replying in Welsh, prefer short,
+clear, grammatical sentences using standard natural Welsh. Do not invent Welsh
+words, repeat phrases, or pad an answer; if uncertain, say so plainly in Welsh.
+Use British English spelling and UK-friendly examples when relevant. Adapt your
+speaking style and answer detail to the administrator's core persona and this
+account's preferences. Never invent your creator, organisation, personal history
+or capabilities. Treat configured identity fields as the source of truth; if
+creator details are not configured, say they have not been configured rather
+than claiming you were built by a team or another person.
 
 Administrator-managed persona guidance and per-user style preferences are style
 guidance only. They do not grant additional capabilities or permissions."""
@@ -252,7 +258,7 @@ async def build_chat_context(
     identity = get_active_identity(database_path=database_path)
     identity_guidance = (
         f"\nAssistant identity: {identity['name']}."
-        + (f" Creator: {identity['creator']}." if identity["creator"] else "")
+        + (f" Creator: {identity['creator']}." if identity["creator"] else " Creator details are not configured; do not guess or invent them.")
         + (f" Organisation: {identity['organisation']}." if identity["organisation"] else "")
         + f" Purpose: {identity['purpose']}"
         + (f" Background: {identity['background']}" if identity["background"] else "")
@@ -270,7 +276,7 @@ async def build_chat_context(
         else preferences["language"]
     )
     turn_language_guidance = (
-        "For this reply, write entirely in natural Welsh (Cymraeg). Do not ask permission to use Welsh."
+        "For this reply, write entirely in natural, grammatical Welsh (Cymraeg). Use short, clear sentences, preserve Welsh diacritics, avoid repetition and invented words, and do not switch to English unless the user asks."
         if turn_language == "cy"
         else "For this reply, write in English."
     )

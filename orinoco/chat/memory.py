@@ -176,6 +176,30 @@ def _is_duplicate_memory(candidate: str, existing: list[str]) -> bool:
     return False
 
 
+def _has_durable_personal_memory_signal(message: str) -> bool:
+    """Avoid an extraction model call for greetings, questions and one-off requests.
+
+    This conservative first-person gate is deliberately language-aware. The
+    extractor still performs the detailed usefulness and privacy checks after
+    this gate; passing it does not mean a fact will be saved.
+    """
+    text = " ".join(message.casefold().split())
+    english = re.search(
+        r"\\b(?:i prefer|i like|i love|i enjoy|i work (?:as|at|in|on)|"
+        r"i live in|i speak|i am building|i'm building|i run|i manage|"
+        r"i own|i regularly use)\\b",
+        text,
+    )
+    welsh = re.search(
+        r"\\b(?:rwy'n hoffi|rwy'n mwynhau|rwy'n siarad|rwy'n gweithio|"
+        r"rwy'n adeiladu|dw i'n hoffi|dw i'n mwynhau|dw i'n siarad|"
+        r"dw i'n gweithio|dw i'n adeiladu|dwi'n hoffi|dwi'n mwynhau|"
+        r"dwi'n siarad|dwi'n gweithio|dwi'n adeiladu)\\b",
+        text,
+    )
+    return bool(english or welsh)
+
+
 async def save_automatic_memories(
     client: OllamaClient,
     user_id: int,
@@ -186,6 +210,10 @@ async def save_automatic_memories(
     if os.environ.get("AUTO_SAVE_MEMORIES", "true").strip().lower() in {
         "0", "false", "no", "off"
     }:
+        return []
+    # Most chat turns are not durable personal facts. Do not ask a small model
+    # to invent memories from greetings, generic questions or one-off requests.
+    if not _has_durable_personal_memory_signal(latest):
         return []
     user_context = [item for item in history if item.get("role") == "user"][-4:]
     user_context.append({"role": "user", "content": latest})

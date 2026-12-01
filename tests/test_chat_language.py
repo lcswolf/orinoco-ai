@@ -38,3 +38,10 @@ def test_detects_short_welsh_thanks_and_simple_questions() -> None:
     assert detect_message_language("Diolch!") == "cy"
     assert detect_message_language("Helo!") == "cy"
     assert detect_message_language("Wyt ti'n gallu helpu?") == "cy"
+
+
+
+def test_explicit_welsh_request_written_in_welsh_is_honoured() -> None:
+    assert detect_explicit_language_request(
+        "Atebwch yn Gymraeg: Beth yw prifddinas Cymru?"
+    ) == "cy"
