@@ -5,7 +5,6 @@ from orinoco.approvals.store import ApprovalStatus, get_approval_request
 from orinoco.db import create_user, initialise_database
 from orinoco.game_servers.contracts import ServerReference
 from orinoco.hosting.minecraft_resolver import (
-    EndpointApproval,
     PterodactylMinecraftEndpointResolver,
 )
 
