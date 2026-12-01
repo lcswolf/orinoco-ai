@@ -1968,6 +1968,42 @@ if (diagnosticsRunButton) {
 }
 
 
+// Error logs are downloaded only after an explicit administrator action.
+const diagnosticsErrorLogButton = document.getElementById("diagnostics-error-log");
+if (diagnosticsErrorLogButton) {
+  diagnosticsErrorLogButton.addEventListener("click", async () => {
+    const feedback = document.getElementById("diagnostics-download-feedback");
+    diagnosticsErrorLogButton.disabled = true;
+    feedback.hidden = false;
+    feedback.className = "settings-feedback";
+    feedback.textContent = "Preparing the redacted error log…";
+    try {
+      const response = await fetch("/api/admin/diagnostics/error-log", {
+        method: "GET",
+        headers: { Accept: "text/plain" },
+        credentials: "same-origin",
+      });
+      if (!response.ok) throw new Error(response.status === 403 ? "Administrator access is required." : "The error log could not be downloaded.");
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = "orinoco-error-log.txt";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+      feedback.textContent = "Error log downloaded. Review it carefully before sharing.";
+    } catch (error) {
+      feedback.textContent = error.message || "The error log could not be downloaded.";
+      feedback.className = "settings-feedback error";
+    } finally {
+      diagnosticsErrorLogButton.disabled = false;
+    }
+  });
+}
+
+
 // Support bundles are downloaded only after an explicit administrator action.
 const diagnosticsDownloadButton = document.getElementById("diagnostics-download");
 if (diagnosticsDownloadButton) {
