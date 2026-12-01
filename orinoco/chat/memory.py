@@ -20,7 +20,10 @@ from orinoco.llm.ollama import OllamaClient
 logger = logging.getLogger(__name__)
 
 MEMORY_PROMPT = """Extract up to three durable, useful facts or preferences that the
-user explicitly stated about themselves in their messages. Return ONLY a JSON array
+user explicitly stated about themselves in their messages. Never infer facts
+from questions or from the assistant's answers. Keep the subject/category clear
+(e.g. 'My favourite colour is green' or 'My dogs are called Max and Bella') so
+later corrections can update the same fact instead of creating a duplicate. Return ONLY a JSON array
 of short strings, or [] if nothing genuinely useful should be remembered. Do not
 infer facts, turn greetings or ordinary requests into memories, or save a note merely
 because a topic was discussed. A clearly stated ongoing preference (for example,
