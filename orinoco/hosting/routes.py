@@ -163,10 +163,12 @@ async def request_minecraft_java_endpoint_approval(
     except PermissionError:
         # Do not reveal whether a guessed server identifier belongs to another account.
         raise HTTPException(status_code=404, detail="That server allocation is not available to this account.") from None
+    except PterodactylError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    except (PterodactylError, RuntimeError) as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from None
     return {
         "approval_id": approval.approval_id,
         "status": approval.status.value,
