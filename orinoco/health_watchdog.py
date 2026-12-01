@@ -53,7 +53,8 @@ def _http_json(url: str) -> tuple[int, dict[str, Any] | None]:
     """Fetch a loopback health endpoint with a strict timeout and response bound."""
     request = urllib.request.Request(url, headers={"Accept": "application/json"})
     try:
-        response = urllib.request.urlopen(request, timeout=2.0)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        response = opener.open(request, timeout=2.0)
     except urllib.error.HTTPError as exc:
         response = exc
     with response:
