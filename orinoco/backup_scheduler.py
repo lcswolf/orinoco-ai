@@ -12,11 +12,13 @@ import json
 import os
 import sys
 import time
+from threading import Event, Thread
 from datetime import UTC, datetime, time as clock_time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from orinoco.backups import BackupError, create_backup, upload_backup
+from orinoco.heartbeats import write_heartbeat
 
 DEFAULT_BACKUP_ROOT = Path("/home/container/data/backups")
 STATE_FILENAME = ".scheduler-status.json"
@@ -199,6 +201,17 @@ def run_backup_cycle(
     return state
 
 
+def _heartbeat_loop(stop_event: Event) -> None:
+    """Keep a process-alive heartbeat fresh while the scheduler is enabled."""
+    while not stop_event.is_set():
+        try:
+            write_heartbeat("backup_scheduler")
+        except OSError:
+            # Monitoring must never stop the backup scheduler itself.
+            pass
+        stop_event.wait(20)
+
+
 def main() -> int:
     """Run the daily scheduler until Supervisor stops the process."""
     enabled = os.environ.get("ORINOCO_BACKUP_ENABLED", "false").strip().lower()
@@ -213,6 +226,15 @@ def main() -> int:
     except ValueError as exc:
         print(f"Orinoco backup scheduler configuration error: {exc}", file=sys.stderr, flush=True)
         return 2
+
+    heartbeat_stop = Event()
+    heartbeat_thread = Thread(
+        target=_heartbeat_loop,
+        args=(heartbeat_stop,),
+        name="orinoco-backup-heartbeat",
+        daemon=True,
+    )
+    heartbeat_thread.start()
 
     print(
         f"Orinoco backup scheduler: daily at {scheduled_time:%H:%M} "
