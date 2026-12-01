@@ -1,0 +1,119 @@
+"""Offline tests for quick-first Minecraft Java status orchestration."""
+from datetime import timezone
+
+import pytest
+
+from orinoco.game_servers.minecraft_adapter import MinecraftJavaAdapter
+from orinoco.game_servers.minecraft_java import ApprovedGameEndpoint
+from orinoco.game_servers.query import MinecraftJavaStatus
+from orinoco.hosting.minecraft_status import MinecraftJavaStatusService
+
+
+class FakeResolver:
+    def __init__(self):
+        self.servers = []
+
+    async def __call__(self, server):
+        self.servers.append(server)
+        return ApprovedGameEndpoint(
+            tenant_id=str(server.customer_id),
+            resource_id=server.server_id,
+            hostname="8.8.8.8",
+            port=25565,
+            approval_id="operator-approved-1",
+        )
+
+
+class FakeClient:
+    def __init__(self):
+        self.endpoints = []
+
+    async def query(self, endpoint):
+        self.endpoints.append(endpoint)
+        return MinecraftJavaStatus(
+            players_online=3,
+            players_max=20,
+            version="remote-text-is-not-forwarded",
+        )
+
+
+@pytest.mark.anyio
+async def test_service_runs_only_level_one_and_returns_bounded_status():
+    resolver = FakeResolver()
+    client = FakeClient()
+    adapter = MinecraftJavaAdapter(endpoint_resolver=resolver, client=client)
+    service = MinecraftJavaStatusService(adapter=adapter, enabled=True)
+
+    result = await service.check(authenticated_user_id=42, server_id="srvABC123")
+
+    assert result.status == "healthy"
+    assert result.details == {"players_online": 3, "players_max": 20}
+    assert result.observed_at.tzinfo == timezone.utc
+    assert resolver.servers[0].customer_id == 42
+    assert resolver.servers[0].server_id == "srvABC123"
+    assert client.endpoints[0].approval_id == "operator-approved-1"
+
+
+@pytest.mark.anyio
+async def test_service_rejects_invalid_authenticated_owner_before_resolver():
+    resolver = FakeResolver()
+    client = FakeClient()
+    service = MinecraftJavaStatusService(
+        adapter=MinecraftJavaAdapter(endpoint_resolver=resolver, client=client),
+        enabled=True,
+    )
+
+    with pytest.raises(PermissionError, match="authenticated"):
+        await service.check(authenticated_user_id=0, server_id="srvABC123")
+
+    assert resolver.servers == []
+    assert client.endpoints == []
+
+
+@pytest.mark.anyio
+async def test_service_rejects_invalid_server_reference_before_resolver():
+    resolver = FakeResolver()
+    client = FakeClient()
+    service = MinecraftJavaStatusService(
+        adapter=MinecraftJavaAdapter(endpoint_resolver=resolver, client=client),
+        enabled=True,
+    )
+
+    with pytest.raises(ValueError, match="server reference"):
+        await service.check(authenticated_user_id=42, server_id="")
+
+    assert resolver.servers == []
+    assert client.endpoints == []
+
+
+@pytest.mark.anyio
+async def test_service_rechecks_ownership_and_approval_for_each_quick_check():
+    resolver = FakeResolver()
+    client = FakeClient()
+    service = MinecraftJavaStatusService(
+        adapter=MinecraftJavaAdapter(endpoint_resolver=resolver, client=client),
+        enabled=True,
+    )
+
+    first = await service.check(authenticated_user_id=42, server_id="srvABC123")
+    second = await service.check(authenticated_user_id=42, server_id="srvABC123")
+
+    assert first.status == second.status == "healthy"
+    assert len(resolver.servers) == 2
+    assert len(client.endpoints) == 2
+
+
+@pytest.mark.anyio
+async def test_service_is_disabled_by_default_without_operator_flag():
+    resolver = FakeResolver()
+    client = FakeClient()
+    service = MinecraftJavaStatusService(
+        adapter=MinecraftJavaAdapter(endpoint_resolver=resolver, client=client),
+        enabled=False,
+    )
+
+    result = await service.check(authenticated_user_id=42, server_id="srvABC123")
+
+    assert result.status == "unsupported"
+    assert resolver.servers == []
+    assert client.endpoints == []

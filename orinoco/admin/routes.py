@@ -266,6 +266,14 @@ async def read_module_status(request: Request) -> dict[str, object]:
             and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
         ),
         _module_status(
+            "Minecraft Java status checks",
+            "Read-only Minecraft Java Server List Ping through customer-owned Pterodactyl allocations and separate administrator approval.",
+            _environment_enabled("ENABLE_GAME_SERVER_STATUS"),
+            _environment_enabled("ENABLE_HOSTING_SUPPORT")
+            and bool(os.environ.get("ORINOCO_PTERODACTYL_URL", "").strip())
+            and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
+        ),
+        _module_status(
             "Automatic encrypted backups",
             "Optional local encrypted backup scheduler.",
             _environment_enabled("ORINOCO_BACKUP_ENABLED"),
