@@ -110,3 +110,19 @@ after those checks succeed. It must not trust customer chat, model output, or
 an allocation by itself as authorisation. The transport independently rejects
 non-public DNS answers and pins the validated numeric address for the socket.
 No live server checks are part of CI.
+
+## Quick-first Minecraft status service
+
+`MinecraftJavaStatusService` joins the approved Pterodactyl resolver, the
+read-only Minecraft Java adapter and the progressive investigation coordinator.
+A trusted application caller supplies the authenticated Orinoco user ID and a
+server identifier selected from that account's fresh Pterodactyl inventory.
+The service builds the matching tenant/resource context and runs only Level 1,
+with a five-second tenant/resource-scoped cache and bounded concurrency/queue.
+It returns only the normalized status and player counts.
+
+This service is an application integration component, not yet an exposed web or
+Discord command. It must be called only behind an authenticated route or
+account-linked Discord identity, and the optional game-status module must remain
+disabled by default until operator configuration and the approval-request UI
+are complete.
