@@ -320,15 +320,15 @@ def test_error_log_includes_redacted_warning_error_and_traceback_from_rotated_lo
         "event_code": "worker.failed",
         "request_id": "0123456789abcdef",
         "message": "Worker failed token=top-secret",
-        "exception": "Traceback (most recent call last):\\nRuntimeError: password=private-value",
-    }) + "\\n", encoding="utf-8")
+        "exception": "Traceback (most recent call last):\nRuntimeError: password=private-value",
+    }) + "\n", encoding="utf-8")
     (log_dir / "orinoco.log").write_text(json.dumps({
         "timestamp": "2026-12-01T10:01:00+00:00",
         "level": "INFO",
         "logger": "orinoco.worker",
         "event_code": "worker.started",
         "message": "Started",
-    }) + "\\n", encoding="utf-8")
+    }) + "\n", encoding="utf-8")
     monkeypatch.setattr(diagnostics, "get_database_path", lambda: database)
 
     exported = diagnostics.build_error_log()
@@ -350,7 +350,7 @@ def test_error_log_ignores_unstructured_records_and_refuses_symlinks(tmp_path, m
     outside.write_text(json.dumps({
         "level": "ERROR", "logger": "orinoco.test", "event_code": "safe.event",
         "message": "must-not-be-read",
-    }) + "\\n", encoding="utf-8")
+    }) + "\n", encoding="utf-8")
     (log_dir / "orinoco.log").symlink_to(outside)
     monkeypatch.setattr(diagnostics, "get_database_path", lambda: database)
 
@@ -367,9 +367,9 @@ def test_error_log_rejects_oversized_records_and_bounds_export(tmp_path, monkeyp
     record = {
         "timestamp": "2026-12-01T10:00:00+00:00", "level": "ERROR",
         "logger": "orinoco.test", "event_code": "test.large",
-        "message": "x" * 2000, "exception": "Traceback\\n" + "y" * 8000,
+        "message": "x" * 2000, "exception": "Traceback\n" + "y" * 8000,
     }
-    (log_dir / "orinoco.log").write_text(json.dumps(record) + "\\n", encoding="utf-8")
+    (log_dir / "orinoco.log").write_text(json.dumps(record) + "\n", encoding="utf-8")
     monkeypatch.setattr(diagnostics, "get_database_path", lambda: database)
 
     exported = diagnostics.build_error_log()
