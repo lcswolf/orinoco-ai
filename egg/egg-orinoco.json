@@ -110,7 +110,7 @@
     },
     {
       "name": "Enable Minecraft Java Status Checks",
-      "description": "Enable the optional read-only Minecraft Java Server List Ping status check. Requires customer-scoped Pterodactyl access and a separate active administrator-approved endpoint permission. Disabled by default.",
+      "description": "Enable read-only Minecraft Java Server List Ping checks. Supports one-off public IP/domain checks requested in chat, and connected Pterodactyl servers only when the exact allocation has a separate active administrator approval. Private, loopback and link-local targets are blocked. Disabled by default.",
       "env_variable": "ENABLE_GAME_SERVER_STATUS",
       "default_value": "false",
       "user_viewable": false,
