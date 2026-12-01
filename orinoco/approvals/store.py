@@ -413,6 +413,47 @@ def revoke_approval_request(
     return cursor.rowcount == 1
 
 
+def list_pending_endpoint_approval_requests(
+    *,
+    limit: int = 100,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[ApprovalRequest]:
+    """List a bounded set of pending game-server endpoint requests for admin review."""
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 500:
+        raise ApprovalError("The approval review limit is invalid.")
+    now = _timestamp(_utc_now())
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        rows = connection.execute(
+            """
+            SELECT * FROM approval_requests
+            WHERE status = 'pending'
+              AND intent_json LIKE '%"operation":"game_server.endpoint.approve"%'
+            ORDER BY created_at ASC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+        for row in rows:
+            _expire_locked(connection, str(row["approval_id"]), now)
+        current = connection.execute(
+            """
+            SELECT * FROM approval_requests
+            WHERE status = 'pending'
+              AND intent_json LIKE '%"operation":"game_server.endpoint.approve"%'
+            ORDER BY created_at ASC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+    results = []
+    for row in current:
+        request = _request_from_row(row)
+        if request.intent.get("operation") == "game_server.endpoint.approve":
+            results.append(request)
+    return results
+
+
 def consume_approval_request(
     approval_id: str,
     owner_user_id: int,
