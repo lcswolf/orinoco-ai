@@ -93,11 +93,17 @@ def test_falls_back_to_affinity_and_host_cpu_count_when_cgroups_are_unavailable(
     ).cpu_count == 6
 
 
-def test_ai_threads_auto_uses_detected_count_and_override_only_reduces_it() -> None:
+def test_ai_threads_auto_reserves_one_cpu_and_override_remains_bounded() -> None:
     profile = detect_resources(host_cpu_count=6, affinity_cpu_count=4, cgroup_root=Path("/nonexistent"))
-    assert resolve_ai_threads(profile, configured="0") == 4
+    assert resolve_ai_threads(profile, configured="0") == 3
     assert resolve_ai_threads(profile, configured="2") == 2
+    # An explicit administrator setting may use the full detected allocation.
     assert resolve_ai_threads(profile, configured="8") == 4
+
+
+def test_ai_threads_auto_keeps_one_thread_on_single_cpu_container() -> None:
+    profile = detect_resources(host_cpu_count=1, affinity_cpu_count=1, cgroup_root=Path("/nonexistent"))
+    assert resolve_ai_threads(profile, configured="0") == 1
 
 
 @pytest.mark.parametrize("value", ["", "-1", "65", "auto", "1.5"])
