@@ -313,7 +313,7 @@ def build_error_log() -> str:
                     if not isinstance(record, dict):
                         continue
                     level = record.get("level")
-                    if level not in {"WARNING", "ERROR", "CRITICAL"}:
+                    if not isinstance(level, str) or level not in {"WARNING", "ERROR", "CRITICAL"}:
                         continue
                     event_code = record.get("event_code")
                     logger = record.get("logger")
@@ -364,7 +364,11 @@ def build_error_log() -> str:
     if truncated:
         output.append("[Log export truncated to protect VPS memory and download size.]")
     result = "\\n".join(output).rstrip() + "\\n"
-    return result[:total_limit]
+    encoded = result.encode("utf-8")
+    if len(encoded) > total_limit:
+        encoded = encoded[:total_limit]
+        result = encoded.decode("utf-8", errors="ignore")
+    return result
 
 
 async def build_support_bundle() -> bytes:
