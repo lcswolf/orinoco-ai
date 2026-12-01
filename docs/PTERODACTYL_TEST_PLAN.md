@@ -4,7 +4,7 @@
 
 This runbook is for live validation of the Orinoco PTDL_v1 Egg, using Panel 1.13.0 as the current project test baseline. It is not the latest upstream 1.x release; see the version note in [Pterodactyl Egg](PTERODACTYL_EGG.md) and repeat compatibility checks on the latest stable 1.x before production. It is deliberately separate from the automated container smoke test: CI can validate the image and scripts, but it cannot prove that a real Panel, Wings daemon, allocation, server volume, proxy or host behaves correctly.
 
-> **Published beta image (2026-12-01):** `ghcr.io/lcswolf/orinoco-ai:latest-beta` and `:beta` point to source commit `26472c2dd2bb2b15fa4bfd7d301fbf8e0e08f68f`, OCI digest `sha256:0a8304db31d9d35b6e6fafc4183de679f09330d55ab3388e15ac95c03973a88b` (publication workflow [46689416165](https://github.com/lcswolf/orinoco-ai/actions/runs/46689416165)). This is the last confirmed published beta; it does **not** include later PR #108 changes. Before accepting a newer build, record its exact source commit, image digest and workflow run.
+> **Latest published beta candidate (2026-12-01):** source commit `688212da27732228dff8b0aac4794c51fe1a7cbf`; immutable image `ghcr.io/lcswolf/orinoco-ai:sha-688212da27732228dff8b0aac4794c51fe1a7cbf`; mutable aliases `:latest-beta` and `:beta`; OCI digest `sha256:61d363551d64e5cac6b7df503bde43d504eba2e28337aa85182e7a6f628068e9` ([publication workflow 46699767870](https://github.com/lcswolf/orinoco-ai/actions/runs/46699767870)). This image includes the merged Qwen3 response safeguards and diagnostics privacy changes. It predates later documentation-only commits on the active branch. Verify anonymous pull access before use; publication is not live Panel acceptance.
 
 Do not use a production server or real personal data for this rehearsal. Do not publish an image or deploy to a public VPS as part of repository preparation.
 
@@ -13,7 +13,7 @@ Do not use a production server or real personal data for this rehearsal. Do not 
 Do not begin the live test until every item below is true:
 
 - [ ] A disposable Linux host is available with a supported Pterodactyl Panel 1.13.0 and Wings installation.
-- [ ] Publish a fresh immutable staging image from the exact accepted main commit, then confirm that exact tag/digest can be pulled by the test node. Do not use the historical `75eadab54fa58aba3d48ad1a1445b748539b2ad2` image. The Egg's repository pin is intentionally not rewritten for a one-off staging image; use the per-server Docker image override.
+- [ ] Confirm that the exact immutable beta image recorded at the top of this plan can be pulled by the disposable test node. Do not substitute a mutable tag or historical image. If source code changes after this snapshot, publish a new image and update this section before testing. The Egg's repository pin is intentionally not rewritten for a one-off test image; use the per-server Docker image override.
 - [ ] The image's source commit, image digest and build/smoke workflow run are recorded.
 - [x] The project owner has imported the Egg JSON through the Panel mobile interface. Before server creation, review the imported variables and confirm the expected version and defaults.
 - [ ] A spare allocation is available and its port is recorded.
@@ -196,7 +196,7 @@ A live test is complete only when each applicable check has evidence and failure
 
 ## 12. Discord staging image and text-worker acceptance
 
-The manual staging-only publisher is [Publish Discord staging image](../.github/workflows/publish-discord-staging.yml). The currently recorded image and digest are at the top of this plan and in [Discord Staging Runbook](DISCORD_STAGING.md). The workflow publishes only a staging-specific immutable tag; it does not move the stable tag or deploy the application. Never substitute an older Egg-pinned image for this acceptance.
+The beta publisher is the manual [Publish Orinoco container image](../.github/workflows/publish-container.yml) workflow. The image and digest recorded at the top of this plan are the current published candidate. Publishing does not deploy the application, alter the Pterodactyl server or prove that a node can pull the image. Use the immutable tag and verify its digest before acceptance.
 
 Before provisioning a test host, confirm the target region, hourly rate and maximum spend. Linode credit does not remove the need to confirm any billable amount. Do not use the existing game-server VPS.
 
