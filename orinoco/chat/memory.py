@@ -201,16 +201,34 @@ def _has_durable_personal_memory_signal(message: str) -> bool:
     )
 
 
-def _memory_slot(value: str) -> str | None:
-    """Identify a small set of unambiguous preference/fact slots for corrections."""
+def _memory_slots(value: str) -> set[str]:
+    """Identify supported fact categories present in a memory, including compound notes."""
     text = value.casefold().replace("’", "'")
+    slots: set[str] = set()
     if re.search(r"\b(?:favourite|favorite)\s+(?:colour|color)\b", text):
-        return "favourite_colour"
+        slots.add("favourite_colour")
     if re.search(r"\b(?:dogs?|pets?)\b", text):
-        return "pets"
-    if re.search(r"\b(?:my name|user name|called)\b", text):
-        return "name"
-    return None
+        slots.add("pets")
+    if re.search(r"\b(?:my name|user name)\b", text):
+        slots.add("name")
+    return slots
+
+
+def _memory_slot(value: str) -> str | None:
+    """Return a slot only when the memory contains one supported fact category."""
+    slots = _memory_slots(value)
+    return next(iter(slots)) if len(slots) == 1 else None
+
+
+def _remove_memory_slot(value: str, slot: str) -> str:
+    """Preserve other facts when removing a corrected category from a compound note."""
+    patterns = {
+        "favourite_colour": r"\b(?:my\s+)?(?:favourite|favorite)\s+(?:colour|color)\s+(?:is|:)\s*[^,.;]+(?:,\s*(?:and\s+)?)?",
+        "pets": r"\b(?:my\s+)?(?:dogs?|pets?)\s+(?:are|is|called)\s+[^,.;]+(?:,\s*(?:and\s+)?)?",
+        "name": r"\b(?:my\s+name|user\s+name)\s+(?:is|:)\s*[^,.;]+(?:,\s*(?:and\s+)?)?",
+    }
+    cleaned = re.sub(patterns[slot], "", value, flags=re.IGNORECASE)
+    return cleaned.strip(" ,;.-") 
 
 
 def _candidate_is_grounded(candidate: str, user_text: str) -> bool:
@@ -274,7 +292,7 @@ async def save_automatic_memories(
         matching = [
             item for item in existing
             if slot is not None
-            and _memory_slot(str(item["content"])) == slot
+            and slot in _memory_slots(str(item["content"]))
             and str(item.get("source", "manual")) == "automatic"
         ]
         # A manual memory is user-curated and is never silently overwritten.
@@ -287,21 +305,42 @@ async def save_automatic_memories(
         if manual_match:
             continue
         if matching:
-            # list_memories is newest-first: update the newest automatic entry,
-            # then remove only redundant automatic entries in this same slot.
-            primary = matching[0]
-            if str(primary["content"]).strip().casefold() == candidate.strip().casefold():
-                continue
-            if update_memory(
-                user_id, int(primary["id"]), candidate,
-                database_path=database_path,
-            ):
-                for duplicate in matching[1:]:
-                    delete_memory(
-                        user_id, int(duplicate["id"]),
-                        database_path=database_path,
-                    )
-                saved.append(candidate)
+            # Prefer a single-slot record so updating it cannot erase another
+            # fact from a compound note. Existing lists are newest-first.
+            primary = next(
+                (
+                    item for item in matching
+                    if _memory_slots(str(item["content"])) == {slot}
+                ),
+                matching[0],
+            )
+            changed = str(primary["content"]).strip().casefold() != candidate.strip().casefold()
+            updated = (
+                update_memory(
+                    user_id, int(primary["id"]), candidate,
+                    database_path=database_path,
+                )
+                if changed else True
+            )
+            if updated:
+                for duplicate in matching:
+                    if int(duplicate["id"]) == int(primary["id"]):
+                        continue
+                    remaining_slots = _memory_slots(str(duplicate["content"])) - {slot}
+                    if remaining_slots:
+                        residual = _remove_memory_slot(str(duplicate["content"]), slot)
+                        if residual:
+                            update_memory(
+                                user_id, int(duplicate["id"]), residual,
+                                database_path=database_path,
+                            )
+                    else:
+                        delete_memory(
+                            user_id, int(duplicate["id"]),
+                            database_path=database_path,
+                        )
+                if changed:
+                    saved.append(candidate)
             continue
         if _is_duplicate_memory(candidate, [str(item["content"]) for item in existing] + saved):
             continue
