@@ -272,7 +272,7 @@ def build_error_log() -> str:
     if directory_fd is not None:
         try:
             if not stat.S_ISDIR(os.fstat(directory_fd).st_mode):
-                return "\\n".join(output + ["No safe log directory is available."])
+                return "\n".join(output + ["No safe log directory is available."])
             for filename in filenames:
                 if remaining <= 0:
                     truncated = True
@@ -347,7 +347,7 @@ def build_error_log() -> str:
                     section.extend(entry)
 
                 if section:
-                    block = f"--- {filename} ---\\n" + "\\n".join(section) + "\\n"
+                    block = f"--- {filename} ---\n" + "\n".join(section) + "\n"
                     encoded_size = len(block.encode("utf-8"))
                     if encoded_size > remaining:
                         block = block.encode("utf-8")[:remaining].decode("utf-8", errors="ignore")
@@ -363,7 +363,7 @@ def build_error_log() -> str:
         output.append("No recent warning or error events with safe event codes were found.")
     if truncated:
         output.append("[Log export truncated to protect VPS memory and download size.]")
-    result = "\\n".join(output).rstrip() + "\\n"
+    result = "\n".join(output).rstrip() + "\n"
     encoded = result.encode("utf-8")
     if len(encoded) > total_limit:
         encoded = encoded[:total_limit]
