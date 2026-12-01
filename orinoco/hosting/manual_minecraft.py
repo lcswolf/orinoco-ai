@@ -16,7 +16,7 @@ from orinoco.game_servers.minecraft_java import (
 from orinoco.game_servers.query import GameQueryProtocolError
 
 _DEFAULT_PORT = 25565
-_INTENT = re.compile(r"\b(?:ping|check|status|online|reachable)\b", re.IGNORECASE)
+_INTENT = re.compile(r"\b(?:ping|check|test|query|status|online|reachable|responding|up)\b", re.IGNORECASE)
 _TARGET = re.compile(
     r"(?<![A-Za-z0-9_.-])"
     r"(?P<host>\[[0-9A-Fa-f:.]+\]|(?:\d{1,3}\.){3}\d{1,3}|"
