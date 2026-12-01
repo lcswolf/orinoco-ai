@@ -40,7 +40,7 @@ This milestone deliberately does not claim to monitor:
 
 - queue depth, queue age, stuck jobs or model-generation worker restarts;
 - scheduler lag, backup job completion/failure health or durable queue progress;
-- Discord gateway/worker connectivity;
+- Discord queue processing progress (gateway readiness is now heartbeat-monitored);
 - Pterodactyl or other provider adapter latency;
 - per-process/container CPU and memory trends;
 - repeated restart loops beyond Supervisor's automatic restart behaviour;
