@@ -66,7 +66,7 @@ class AssistantIdentityRequest(BaseModel):
 class EndpointApprovalDecisionRequest(BaseModel):
     """Admin decision for one customer-owned endpoint approval request."""
     owner_user_id: int = Field(gt=0, strict=True)
-    approve: bool
+    approve: bool = Field(strict=True)
 
 
 class EndpointApprovalOwnerRequest(BaseModel):
