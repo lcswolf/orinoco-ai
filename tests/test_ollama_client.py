@@ -38,7 +38,27 @@ def test_chat_sends_non_streaming_request_and_returns_content(monkeypatch) -> No
     assert isinstance(payload, dict)
     assert payload["model"] == "qwen3:4b"
     assert payload["stream"] is False
+    assert payload["think"] is False
     assert payload["options"] == {"num_ctx": 2048, "num_predict": 512, "num_thread": 2}
+
+
+def test_chat_rejects_empty_final_answer_without_persisting_it() -> None:
+    """An empty model final answer becomes a controlled inference error."""
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"message": {"role": "assistant", "content": "", "thinking": "internal reasoning"}},
+        )
+
+    async def run() -> None:
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            with pytest.raises(OllamaError, match="returned no final answer"):
+                await client.chat([{"role": "user", "content": "Check this server"}])
+        finally:
+            await client.aclose()
+
+    asyncio.run(run())
 
 
 def test_chat_rejects_unsupported_roles_before_network_call() -> None:
