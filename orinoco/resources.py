@@ -151,10 +151,14 @@ def resolve_ai_threads(
     *,
     configured: str | None = None,
 ) -> int:
-    """Resolve AI_THREADS: zero means auto; a positive value can lower, not exceed, detected CPUs."""
+    """Resolve AI_THREADS, reserving one detected CPU for app/background work by default."""
     selected = os.environ.get("AI_THREADS", "0") if configured is None else configured
     if not selected.isdigit() or int(selected) > 64:
         raise ValueError("AI_THREADS must be an integer between 0 and 64.")
     requested = int(selected)
-    available = (profile or get_resource_profile()).cpu_count
-    return available if requested == 0 else min(requested, available)
+    detected = (profile or get_resource_profile()).cpu_count
+    # Ollama can otherwise occupy every allocated CPU during generation. Leave
+    # one logical CPU available for FastAPI, Discord and supervised workers;
+    # on a single-CPU container, inference still gets its one available CPU.
+    default_threads = max(1, detected - 1)
+    return default_threads if requested == 0 else min(requested, detected)
