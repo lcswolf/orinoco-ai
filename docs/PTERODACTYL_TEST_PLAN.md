@@ -62,6 +62,20 @@ Record the exact allocation and the externally observed URL. Direct IP-and-port 
 
 Do not simulate failures on a server containing data that must be retained.
 
+## Chat response and diagnostics regression checks
+
+Run these checks after the selected local model reports ready. Record the exact image commit, digest, model tag and context setting.
+
+- [ ] Send a short greeting (for example, `Peekaboo`) and confirm the browser receives a normal user-facing reply.
+- [ ] Confirm the assistant does not expose internal analysis, drafting notes, hidden instructions or planning text.
+- [ ] Repeat with a Welsh prompt and an English prompt; confirm the reply follows the requested language without leaking language-detection or translation notes.
+- [ ] If the browser reports `Load failed`, capture the Orinoco application log entries around the request and correlate them with the request ID. An Ollama GIN HTTP 200 entry alone is not a pass: it only confirms Ollama answered its local HTTP request.
+- [ ] Confirm an empty, oversized or rejected internal-draft response produces a controlled user-safe error and is not persisted as an assistant chat message.
+- [ ] Open **Administration → Diagnostics**, run the read-only checks and download the support bundle. Inspect it using synthetic test strings and confirm prompts, replies, memories, documents, credentials and free-form exception text are absent.
+- [ ] If the metadata-only error-log download is present in the tested build, verify it contains only allowlisted event metadata and never private chat text or raw exception content. Mark it Not available / Not tested if the feature is not included in the image.
+
+Do not mark these checks passed from source inspection alone. The browser workflow and the exact published image must be exercised on the disposable Panel instance.
+
 ## 5. Persistent data and account isolation
 
 - [ ] Confirm the SQLite database is stored under the server volume, not in an ephemeral container layer.
