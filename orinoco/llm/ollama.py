@@ -12,7 +12,8 @@ from typing import Any
 
 import httpx
 
-from orinoco.adaptive_cpu import AdaptiveCpuController\nfrom orinoco.resources import get_resource_profile
+from orinoco.adaptive_cpu import AdaptiveCpuController
+from orinoco.resources import get_resource_profile
 
 
 class OllamaError(RuntimeError):
