@@ -10,6 +10,7 @@ from orinoco.hosting import manual_minecraft
         ("Ping play.example.net", "play.example.net", 25565),
         ("Please ping play.example.net.", "play.example.net", 25565),
         ("Check play.example.net:25570", "play.example.net", 25570),
+        ("Test play.example.net:25570", "play.example.net", 25570),
         ("Is 8.8.8.8 online?", "8.8.8.8", 25565),
         ("Ping 8.8.8.8:25570", "8.8.8.8", 25570),
         ("Check [2001:4860:4860::8888]:25565", "2001:4860:4860::8888", 25565),
