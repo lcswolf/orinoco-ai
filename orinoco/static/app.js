@@ -914,8 +914,10 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     if (!currentUser || currentUser.role !== "admin") return;
     const target = document.getElementById(button.dataset.adminSection);
     if (!target) return;
+    const containingPanel = target.closest("[data-settings-panel]");
+    const panelId = containingPanel ? containingPanel.dataset.settingsPanel : button.dataset.adminSection;
     settingsDialog.showModal();
-    showSettingsPanel(button.dataset.adminSection);
+    showSettingsPanel(panelId);
     await loadPreferences();
     await loadDiscordStatus();
     await loadHostingStatus();
@@ -923,7 +925,8 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     await loadAdminIdentity();
     await loadDiscordChannelPolicies();
     await loadAdminUsers();
-    if (button.dataset.adminSection === "admin-tools") await loadAdminUsers();
+    if (panelId === "admin-tools") await loadAdminUsers();
+    if (target.id === "admin-diagnostics") target.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 });
 document.getElementById("admin-module-refresh").addEventListener("click", loadAdminModules);
