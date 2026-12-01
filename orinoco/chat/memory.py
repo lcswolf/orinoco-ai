@@ -258,7 +258,7 @@ async def save_automatic_memories(
     ])
     # Candidates must be traceable to words in user-authored messages. The
     # assistant response is never supplied as an extraction source.
-    user_text = "\\n".join(item.get("content", "") for item in user_context)
+    user_text = "\n".join(item.get("content", "") for item in user_context)
     candidates = [
         candidate for candidate in extract_memory_candidates(raw)
         if _candidate_is_grounded(candidate, user_text)
