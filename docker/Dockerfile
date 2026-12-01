@@ -58,6 +58,9 @@ RUN pip install --no-cache-dir --require-hashes -r requirements.lock \
     && supervisord --version
 
 COPY orinoco ./orinoco
+# Ship the loopback-only language benchmark for isolated staging evaluation.
+RUN mkdir -p /opt/orinoco/scripts
+COPY scripts/benchmark_languages.py /opt/orinoco/scripts/benchmark_languages.py
 COPY docker/entrypoint.py /usr/local/bin/orinoco-entrypoint
 COPY docker/ollama-start.sh /usr/local/bin/orinoco-ollama-start
 COPY docker/model-init.sh /usr/local/bin/orinoco-model-init
