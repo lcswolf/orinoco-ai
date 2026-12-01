@@ -42,7 +42,7 @@ async def test_service_runs_only_level_one_and_returns_bounded_status():
     resolver = FakeResolver()
     client = FakeClient()
     adapter = MinecraftJavaAdapter(endpoint_resolver=resolver, client=client)
-    service = MinecraftJavaStatusService(adapter=adapter)
+    service = MinecraftJavaStatusService(adapter=adapter, enabled=True)
 
     result = await service.check(authenticated_user_id=42, server_id="srvABC123")
 
@@ -59,7 +59,8 @@ async def test_service_rejects_invalid_authenticated_owner_before_resolver():
     resolver = FakeResolver()
     client = FakeClient()
     service = MinecraftJavaStatusService(
-        adapter=MinecraftJavaAdapter(endpoint_resolver=resolver, client=client)
+        adapter=MinecraftJavaAdapter(endpoint_resolver=resolver, client=client),
+        enabled=True,
     )
 
     with pytest.raises(PermissionError, match="authenticated"):
@@ -98,3 +99,18 @@ async def test_service_uses_short_shared_cache_for_repeated_quick_checks():
     assert first.status == second.status == "healthy"
     assert len(resolver.servers) == 1
     assert len(client.endpoints) == 1
+
+@pytest.mark.anyio
+async def test_service_is_disabled_by_default_without_operator_flag():
+    resolver = FakeResolver()
+    client = FakeClient()
+    service = MinecraftJavaStatusService(
+        adapter=MinecraftJavaAdapter(endpoint_resolver=resolver, client=client),
+        enabled=False,
+    )
+
+    result = await service.check(authenticated_user_id=42, server_id="srvABC123")
+
+    assert result.status == "unsupported"
+    assert resolver.servers == []
+    assert client.endpoints == []
