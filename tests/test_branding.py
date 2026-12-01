@@ -29,3 +29,9 @@ def test_woodland_mascot_has_responsive_styling_and_uk_copy() -> None:
     assert ".welcome-mascot" in css
     assert ".welcome-mark { width: 126px; height: 126px;" in css
     assert "--mint: #a0c78b" in css
+
+def test_welcome_greeting_matches_the_configured_wording() -> None:
+    """Keep the exact requested welcome greeting on the first screen."""
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+
+    assert "Hello! my little nugget<br><em>What can I help you with today?</em>" in html
