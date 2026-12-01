@@ -128,3 +128,33 @@ disabled by default until operator configuration and the approval-request UI
 are complete. The service additionally enforces the `ENABLE_GAME_SERVER_STATUS`
 flag, which defaults to `false`; no status query runs unless the operator
 explicitly enables it.
+
+### Customer and administrator approval flow
+
+When both Hosting Support and `ENABLE_GAME_SERVER_STATUS` are enabled by the
+operator, an authenticated customer can submit a request for one exact
+Pterodactyl allocation through:
+
+- `POST /api/hosting/servers/{identifier}/minecraft-java-approval`
+- JSON body: `allocation_ip` and `allocation_port`
+
+The request route derives the customer ID from the signed-in Orinoco session;
+it does not accept a customer ID, hostname or port from model output. The
+resolver rechecks the customer's current Panel inventory and allocation list
+before creating a pending approval. Creating a request does not contact the
+game server.
+
+An active Orinoco administrator reviews pending requests through
+`GET /api/admin/approvals/game-servers`, and decides using
+`POST /api/admin/approvals/game-servers/{approval_id}/decision`. Approved
+endpoints can be revoked using
+`POST /api/admin/approvals/game-servers/{approval_id}/revoke`. State-changing
+admin calls require the session CSRF token. The durable store records actor,
+decision, expiry and revocation, and invalidates outstanding approvals when a
+customer's Panel credential changes, is disconnected, or the account trust
+state changes.
+
+The game-status flag defaults to `false` in both the example environment and
+Pterodactyl Egg. Keep it disabled until the operator has configured Hosting
+Support and reviewed the approval process.
+
