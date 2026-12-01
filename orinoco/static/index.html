@@ -434,6 +434,27 @@
           <button class="login-submit" id="memory-submit" type="submit">Save memory</button>
           <p class="settings-feedback" id="memory-feedback" role="status" hidden></p>
         </form>
+        <div class="memory-toolbar" aria-label="Memory filters">
+          <label class="memory-search-label" for="memory-search">Search memories</label>
+          <input id="memory-search" type="search" maxlength="200" placeholder="Search your saved memories…" autocomplete="off">
+          <div class="memory-filter-row">
+            <label for="memory-source-filter">Show
+              <select id="memory-source-filter">
+                <option value="all">All memories</option>
+                <option value="automatic">Saved by Orinoco</option>
+                <option value="manual">Added by you</option>
+              </select>
+            </label>
+            <label for="memory-sort">Sort
+              <select id="memory-sort">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="az">A–Z</option>
+              </select>
+            </label>
+          </div>
+          <p class="memory-count" id="memory-count" role="status" aria-live="polite"></p>
+        </div>
         <div class="user-list" id="memory-list" aria-live="polite"></div>
       </section>
     </div>
