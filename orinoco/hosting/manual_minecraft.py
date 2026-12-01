@@ -77,7 +77,13 @@ async def build_manual_minecraft_reference(
     authenticated_user_id: int,
 ) -> str | None:
     """Perform a bounded public query only when the user explicitly asks to ping a target."""
-    target = parse_manual_minecraft_target(message)
+    try:
+        target = parse_manual_minecraft_target(message)
+    except ValueError:
+        return (
+            "Manual Minecraft Java status check: the supplied address or port "
+            "is invalid. Use a valid public IP/domain and a port from 1 to 65535."
+        )
     if target is None:
         return None
     if not _enabled():
@@ -117,9 +123,14 @@ async def build_manual_minecraft_reference(
             "Manual Minecraft Java status check: the endpoint responded, but it "
             "did not provide a valid Minecraft Java status response."
         )
+    player_summary = (
+        f"players online {result.players_online} of {result.players_max}"
+        if isinstance(result.players_online, int)
+        and isinstance(result.players_max, int)
+        else "player counts unavailable"
+    )
     return (
         "Verified manual Minecraft Java status response: online and responding "
-        f"to Server List Ping on port {target.port}; "
-        f"players online {result.players_online} of {result.players_max}. "
+        f"to Server List Ping on port {target.port}; {player_summary}. "
         "This is a one-off public status check only, not permission to manage the server."
     )
