@@ -320,15 +320,15 @@ def test_error_log_exports_metadata_only_from_rotated_logs(tmp_path, monkeypatch
         "event_code": "worker.failed",
         "request_id": "0123456789abcdef0123456789abcdef",
         "message": "Worker failed with private chat content",
-        "exception": "Traceback\\nRuntimeError: private-value",
-    }) + "\\n", encoding="utf-8")
+        "exception": "Traceback\nRuntimeError: private-value",
+    }) + "\n", encoding="utf-8")
     (log_dir / "orinoco.log").write_text(json.dumps({
         "timestamp": "2026-12-01T10:01:00+00:00",
         "level": "INFO",
         "logger": "orinoco.worker",
         "event_code": "worker.started",
         "message": "Started",
-    }) + "\\n", encoding="utf-8")
+    }) + "\n", encoding="utf-8")
     monkeypatch.setattr(diagnostics, "get_database_path", lambda: database)
 
     exported = diagnostics.build_error_log()
