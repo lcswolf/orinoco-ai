@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from orinoco.health_watchdog import (
+    collect_observations,
+    read_health_state,
+    write_state,
+)
+
+
+NOW = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+
+
+def test_watchdog_collects_bounded_read_only_component_observations(tmp_path, monkeypatch):
+    database = tmp_path / "orinoco.sqlite3"
+    connection = sqlite3.connect(database)
+    connection.execute("CREATE TABLE sample (id INTEGER PRIMARY KEY)")
+    connection.close()
+
+    responses = iter([
+        (200, {"status": "ok", "service": "orinoco"}),
+        (503, {"status": "ollama_unavailable", "service": "orinoco"}),
+    ])
+    monkeypatch.setattr("orinoco.health_watchdog._http_json", lambda url: next(responses))
+
+    observations = collect_observations(
+        base_url="http://127.0.0.1:8000",
+        database_path=database,
+        now=NOW,
+    )
+
+    assert [item["name"] for item in observations] == [
+        "web", "model_readiness", "database", "disk_space"
+    ]
+    assert [item["status"] for item in observations] == [
+        "pass", "warning", "pass", "pass"
+    ]
+    assert all(item["observed_at"] == NOW.isoformat() for item in observations)
+
+
+def test_watchdog_rejects_non_loopback_probe_targets(tmp_path):
+    with pytest.raises(ValueError):
+        collect_observations(
+            base_url="http://localhost.attacker.example:8000",
+            database_path=tmp_path / "missing.sqlite3",
+            now=NOW,
+        )
+
+
+def test_watchdog_requires_timezone_aware_clock(tmp_path):
+    with pytest.raises(ValueError):
+        collect_observations(
+            database_path=tmp_path / "missing.sqlite3",
+            now=datetime(2026, 12, 1, 12, 0),
+        )
+
+
+def test_watchdog_state_is_private_and_aggregated(tmp_path):
+    state_path = tmp_path / "watchdog.json"
+    observations = [
+        {"name": "web", "status": "pass", "observed_at": NOW.isoformat()},
+        {"name": "database", "status": "pass", "observed_at": NOW.isoformat()},
+        {"name": "model_readiness", "status": "warning", "observed_at": NOW.isoformat()},
+    ]
+
+    write_state(observations, state_path)
+    report = read_health_state(state_path, now=NOW)
+
+    assert report["status"] == "degraded"
+    assert [item["name"] for item in report["components"]] == [
+        "web", "database", "model_readiness"
+    ]
+    assert state_path.stat().st_mode & 0o777 == 0o600
+
+
+def test_watchdog_marks_stale_observations_unknown(tmp_path):
+    state_path = tmp_path / "watchdog.json"
+    old = NOW - timedelta(seconds=91)
+    write_state(
+        [{"name": "web", "status": "pass", "observed_at": old.isoformat()}],
+        state_path,
+    )
+
+    report = read_health_state(state_path, now=NOW)
+
+    assert report["status"] == "unknown"
+    assert report["components"][0]["status"] == "unknown"
+
+
+def test_watchdog_missing_or_malformed_state_is_unknown(tmp_path):
+    missing = read_health_state(tmp_path / "missing.json", now=NOW)
+    assert missing["status"] == "unknown"
+
+    malformed = tmp_path / "malformed.json"
+    malformed.write_text("not-json", encoding="utf-8")
+    assert read_health_state(malformed, now=NOW)["status"] == "unknown"
+
+
+def test_watchdog_refuses_symlink_state_files(tmp_path):
+    target = tmp_path / "target.json"
+    target.write_text("{}", encoding="utf-8")
+    link = tmp_path / "watchdog.json"
+    link.symlink_to(target)
+
+    with pytest.raises(OSError):
+        write_state([], link)
+    assert read_health_state(link, now=NOW)["status"] == "unknown"
+
+
+def test_watchdog_state_output_is_bounded(tmp_path):
+    state_path = tmp_path / "watchdog.json"
+    huge = [{"name": "x" * 64, "status": "pass", "observed_at": NOW.isoformat()}] * 1000
+
+    with pytest.raises(ValueError):
+        write_state(huge, state_path)
