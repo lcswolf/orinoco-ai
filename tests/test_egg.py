@@ -77,6 +77,7 @@ def test_egg_uses_the_curated_local_model_options(egg: dict) -> None:
     assert "qwen2.5:0.5b" in model["rules"]
     assert "qwen2.5:1.5b" in model["rules"]
     assert "qwen2.5:3b" in model["rules"]
+    assert "qwen3:4b" in model["rules"]
     assert variables["AUTO_DOWNLOAD_MODEL"]["default_value"] == "true"
 
 
