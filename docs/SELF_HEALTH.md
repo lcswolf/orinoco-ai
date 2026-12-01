@@ -1,82 +1,77 @@
 # Orinoco Self-Health Monitoring
 
-**Status: partial foundation implemented; active monitoring and an independent watchdog are not implemented.**
+**Status: first independent watchdog milestone implemented; full worker/queue monitoring and external host monitoring remain outstanding.**
 
-The repository now contains a provider-neutral health aggregation contract in `orinoco/health.py`. It accepts bounded, timestamped component observations, rejects malformed or stale observations as unknown, limits output to 100 components, and emits only allowlisted component names, states and timestamps. It does not perform monitoring, schedule checks, collect heartbeats, poll dependencies or send alerts.
+Orinoco now has a lightweight watchdog process supervised separately from the FastAPI web process. It runs read-only checks on a bounded interval and writes a small, private runtime state file. The administrator can view the latest aggregated observations at `/api/admin/health`.
 
-## Purpose
+## Implemented in this milestone
 
-Orinoco should detect failures in its own application, workers and dependencies. A monitor that depends entirely on the component it monitors cannot reliably report total failure, so an independent heartbeat/watchdog remains part of the design.
-
-## Implemented foundation
-
-The current `aggregate_health` helper:
-
-- maps pass/healthy, warning/degraded and fail/unhealthy source states to a small public state vocabulary;
-- requires timezone-aware ISO-8601 observation timestamps;
-- marks invalid, future-dated or older-than-120-second observations as unknown by default;
-- reports an overall healthy, degraded, unhealthy or unknown state;
-- treats any known unhealthy component as unhealthy, even if another component is unknown;
-- marks truncated component lists as degraded;
-- caps output at 100 components and discards untrusted summaries, exception text, credentials and arbitrary metadata.
-
-Automated tests cover these rules, malformed observations, freshness, truncation and metadata filtering. This is an aggregation contract only; no production caller currently supplies a live observation stream.
+- A separate `orinoco.health_watchdog` process is started by Supervisor and automatically restarted if it exits.
+- The default polling interval is 30 seconds. `ORINOCO_HEALTH_INTERVAL_SECONDS` accepts 10–300 seconds; invalid values fall back to 30 seconds.
+- The watchdog probes only the local loopback web service; it rejects non-loopback probe URLs.
+- It checks:
+  - **Web liveness:** the local `/healthz` endpoint responds with the expected Orinoco identity.
+  - **Model readiness:** the local `/readyz` endpoint reports whether the configured Ollama model is ready. A missing/unavailable model is degraded rather than a web-process failure.
+  - **Database:** a read-only SQLite `quick_check(1)`; it never creates, migrates or writes to the database.
+  - **Disk headroom:** warns below 512 MiB free or when usage cannot be checked.
+- State is written atomically with owner-only permissions to `/tmp/orinoco-health-watchdog.json` by default. The path can be changed with `ORINOCO_HEALTH_STATE_PATH`.
+- The administrator-only `GET /api/admin/health` endpoint returns the latest state through the existing freshness-aware aggregator. Missing, malformed or older-than-90-second observations become unknown; old successful checks are never presented as current.
+- Watchdog console output contains only the overall state and check count. It does not log prompts, replies, customer content, credentials, exception messages or raw provider responses.
 
 ## Health dimensions
 
 Keep these states distinct:
 
-- **Liveness:** is the process alive?
-- **Readiness:** can the service safely accept the work it advertises?
-- **Degraded:** is it running but missing a dependency or operating with reduced capability?
-- **Unhealthy:** is the service unable to perform its required role?
-- **Unknown:** is there no valid, sufficiently recent observation?
+- **Liveness:** is the web process responding?
+- **Readiness:** can the selected local model currently accept work?
+- **Degraded:** the web process is alive but a dependency or resource check is impaired.
+- **Unhealthy:** a required check has failed, such as web liveness or database integrity.
+- **Unknown:** there is no valid, sufficiently recent observation.
 
-A successful liveness response must not imply that model inference, the scheduler, the database or Discord is healthy.
+A successful `/healthz` response still does not imply that every Orinoco module is healthy.
 
-## Components to observe
+## Not yet monitored
 
-Where enabled, collect bounded health signals for:
+This milestone deliberately does not claim to monitor:
 
-- FastAPI application and database connectivity;
-- local model runtime and inference readiness;
-- scheduler heartbeat, queue depth, oldest queued-job age and scheduler lag;
-- worker heartbeat, restart count, last success and repeated failures;
+- queue depth, queue age, stuck jobs or model-generation worker restarts;
+- scheduler heartbeat/lag or backup scheduler completion;
 - Discord gateway/worker connectivity;
-- hosting-provider adapter availability and latency;
-- backup scheduler and last verified backup result;
-- process/container CPU and memory, disk headroom and relevant cgroup limits.
+- Pterodactyl or other provider adapter latency;
+- per-process/container CPU and memory trends;
+- repeated restart loops beyond Supervisor's automatic restart behaviour;
+- alert delivery, alert deduplication or a dashboard history timeline.
 
-Do not collect customer message contents, raw console logs, API keys or session secrets as health telemetry.
+These should be added through provider-neutral monitor adapters and coordinated with the adaptive incident scheduler in [#61](https://github.com/lcswolf/orinoco-ai/issues/61). Health checks remain observational and never invoke customer-server mutations.
 
-## Independent watchdog
+## Independent monitoring boundary
 
-- A lightweight heartbeat must be emitted by the scheduler and critical workers.
-- An external host-level check or separate watchdog must detect missed heartbeats and total application unavailability.
-- The watchdog must not rely on the main application database/API to deliver its own failure signal.
-- Document the limits of each monitoring layer and what remains undetectable if the whole VPS or network is unavailable.
+The watchdog is a separate supervised process, so it can detect a failed/unresponsive web process while Supervisor and the container remain alive. If the watchdog itself stops, its last report becomes unknown after 90 seconds; Supervisor is configured to restart it.
 
-## Safe degraded operation
+This is **not** an external host-level monitor. It cannot report total VPS, Docker host, network or Supervisor failure if the whole environment is unavailable. Use a host-level uptime check against `/healthz` (and optionally `/readyz`) for that final failure boundary. A future host heartbeat integration is still required for automated private alerts.
 
-- If authorization, approval, audit or required persistence is unavailable, deny state-changing operations.
-- Preserve safe read-only status where its dependencies remain healthy.
-- Stop accepting work that cannot be durably queued or safely authorized.
-- Report stale telemetry explicitly; never present an old successful check as current.
-- Recovery should require successful checks over a defined stability window for flapping dependencies.
+## Safe operation and privacy
 
-## Alerts and dashboard
+- Checks are read-only and provider-neutral.
+- The database probe uses SQLite read-only mode and performs no migrations.
+- The model probe calls only the local readiness endpoint; it does not run inference or download models.
+- The watchdog never calls Discord, Pterodactyl or customer game servers.
+- No prompts, replies, memories, documents, tokens, credentials, raw logs or customer identifiers are stored in health state.
+- This milestone does not yet gate state-changing operations based on health. The shared approval/permissions engine and incident policy work remain separate dependencies.
 
-Administrator-only by default. Alerts should be configurable, private, deduplicated and rate-limited. Show component, state, first/last observed time, last successful heartbeat, impact and recovery status. Do not expose internal diagnostics or customer data to public Discord channels.
+## Tests
 
-## Acceptance tests
+Automated tests cover loopback-only probing, web/model/database/disk status mapping, read-only database checks, owner-only state permissions, stale/missing/malformed state, symlink refusal and bounded state output. CI container smoke tests verify the new supervised process configuration.
 
-- Simulate process/worker death, queue stall, database/model/provider outage, disk pressure and restart loops.
-- Distinguish liveness, readiness and degraded state.
-- Prove that an independent watchdog detects a missed main-service heartbeat.
-- Verify stale-data labels and recovery stability windows.
-- Verify alert deduplication and private destinations.
-- Verify degraded authorization/audit dependencies block state-changing operations.
-- Verify health checks never trigger customer server mutations.
+## Next steps
+
+1. Add scheduler, backup and worker heartbeat adapters with stale-heartbeat detection.
+2. Expose queue depth/age and model-worker restart/failure counters without recording request contents.
+3. Add Discord and provider-neutral adapter health only when those modules are enabled.
+4. Add CPU/memory telemetry and recovery stability windows.
+5. Add deduplicated private administrator alerts.
+6. Add an external host-level heartbeat/uptime integration.
+7. Integrate health gates with the approval/permissions engine so unsafe state-changing operations fail closed.
 
 ## Related work
 
