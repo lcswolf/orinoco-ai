@@ -28,6 +28,7 @@ def test_orinoco_egg_is_valid_pterodactyl_v1_definition() -> None:
         "AUTO_DOWNLOAD_MODEL",
         "MODEL_CONTEXT",
         "AI_THREADS",
+        "OLLAMA_KEEP_ALIVE",
         "AUTO_SAVE_MEMORIES",
         "ORINOCO_DATABASE_PATH",
         "AI_CONCURRENCY",
@@ -327,3 +328,17 @@ def test_session_cookie_security_is_enabled_by_default_and_admin_only() -> None:
     assert variable["user_viewable"] is True
     assert variable["user_editable"] is False
     assert variable["rules"] == "required|string|in:true,false"
+
+
+def test_model_keep_alive_is_configurable_and_admin_only() -> None:
+    """Keep the model warm by default while allowing administrators to trade RAM for latency."""
+    egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
+    variable = next(v for v in egg["variables"] if v["env_variable"] == "OLLAMA_KEEP_ALIVE")
+    script = (ROOT / "docker" / "ollama-start.sh").read_text(encoding="utf-8")
+    dockerfile = (ROOT / "docker" / "Dockerfile").read_text(encoding="utf-8")
+
+    assert variable["default_value"] == "15m"
+    assert variable["user_viewable"] is False
+    assert variable["user_editable"] is False
+    assert 'export OLLAMA_KEEP_ALIVE="${OLLAMA_KEEP_ALIVE:-15m}"' in script
+    assert "OLLAMA_KEEP_ALIVE=15m" in dockerfile
