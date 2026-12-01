@@ -52,7 +52,7 @@ HOSTING_CHAT_GUIDANCE = (
 
 _RESOURCE_INTENT = re.compile(
     r"\b(?:online|offline|running|stopped|status|state|cpu|memory|ram|disk|"
-    r"usage|resources?|traffic|network|uptime|performance|healthy|ar-lein|all-lein|"
+    r"usage|resources?|traffic|network|uptime|performance|healthy|ping|ar-lein|all-lein|"
     r"rhedeg|statws|cof|disg|defnydd|rhwydwaith|traffig|amser)\b",
     re.IGNORECASE,
 )
@@ -238,6 +238,61 @@ async def build_hosting_reference_section(
             "Orinoco server-selection status: ambiguous; no live resource snapshot "
             "was fetched. Available server names (untrusted provider data):\n"
             + json.dumps([server["name"] for server in servers], ensure_ascii=False)
+        )
+
+    if (
+        re.search(r"\\b(?:minecraft|minecraft java|java server)\\b", message, re.IGNORECASE)
+        and _RESOURCE_INTENT.search(message)
+    ):
+        try:
+            from orinoco.hosting.minecraft_status import (
+                build_pterodactyl_minecraft_status_service,
+            )
+
+            status_service = build_pterodactyl_minecraft_status_service(
+                database_path=database_path
+            )
+            status_result = await status_service.check(
+                authenticated_user_id=user_id,
+                server_id=selected["identifier"],
+            )
+        except (PermissionError, ValueError, RuntimeError):
+            return (
+                "Minecraft Java status could not be verified for "
+                + _safe_server_name(selected["name"])
+                + ". The server must have one current administrator-approved "
+                "Pterodactyl allocation before Orinoco can ping it. No live "
+                "network check was completed."
+            )
+        if status_result.status == "unsupported":
+            return (
+                "Minecraft Java status checks are disabled by the administrator. "
+                "No live network check was completed."
+            )
+        if status_result.status == "healthy":
+            details = status_result.details
+            return (
+                "Verified Minecraft Java Server List Ping response for "
+                + _safe_server_name(selected["name"])
+                + ": online and responding"
+                + (
+                    f"; players {details['players_online']} of {details['players_max']}"
+                    if "players_online" in details and "players_max" in details
+                    else ""
+                )
+                + ". This is a read-only status check."
+            )
+        if status_result.status == "timed_out":
+            return (
+                "Minecraft Java status check for "
+                + _safe_server_name(selected["name"])
+                + " timed out. Its state is unknown; a timeout does not prove "
+                "that the server is offline."
+            )
+        return (
+            "Orinoco could not verify a Minecraft Java status response for "
+            + _safe_server_name(selected["name"])
+            + ". The result is inconclusive, not proof that the server is offline."
         )
 
     try:
