@@ -307,3 +307,72 @@ def test_performance_ignores_invalid_measurements():
     assert "tokens_per_second" not in report["recent"][0]
     assert "reply_tokens" not in report["recent"][0]
     performance.clear_for_tests()
+
+
+def test_error_log_includes_redacted_warning_error_and_traceback_from_rotated_logs(tmp_path, monkeypatch):
+    database = tmp_path / "data" / "orinoco.sqlite3"
+    log_dir = database.parent / "logs"
+    log_dir.mkdir(parents=True)
+    (log_dir / "orinoco.log.1").write_text(json.dumps({
+        "timestamp": "2026-12-01T10:00:00+00:00",
+        "level": "ERROR",
+        "logger": "orinoco.worker",
+        "event_code": "worker.failed",
+        "request_id": "0123456789abcdef",
+        "message": "Worker failed token=top-secret",
+        "exception": "Traceback (most recent call last):\\nRuntimeError: password=private-value",
+    }) + "\\n", encoding="utf-8")
+    (log_dir / "orinoco.log").write_text(json.dumps({
+        "timestamp": "2026-12-01T10:01:00+00:00",
+        "level": "INFO",
+        "logger": "orinoco.worker",
+        "event_code": "worker.started",
+        "message": "Started",
+    }) + "\\n", encoding="utf-8")
+    monkeypatch.setattr(diagnostics, "get_database_path", lambda: database)
+
+    exported = diagnostics.build_error_log()
+
+    assert "worker.failed" in exported
+    assert "Traceback (most recent call last)" in exported
+    assert "Worker failed token=[REDACTED]" in exported
+    assert "password=[REDACTED]" in exported
+    assert "top-secret" not in exported
+    assert "private-value" not in exported
+    assert "worker.started" not in exported
+
+
+def test_error_log_ignores_unstructured_records_and_refuses_symlinks(tmp_path, monkeypatch):
+    database = tmp_path / "data" / "orinoco.sqlite3"
+    log_dir = database.parent / "logs"
+    log_dir.mkdir(parents=True)
+    outside = tmp_path / "outside.log"
+    outside.write_text(json.dumps({
+        "level": "ERROR", "logger": "orinoco.test", "event_code": "safe.event",
+        "message": "must-not-be-read",
+    }) + "\\n", encoding="utf-8")
+    (log_dir / "orinoco.log").symlink_to(outside)
+    monkeypatch.setattr(diagnostics, "get_database_path", lambda: database)
+
+    exported = diagnostics.build_error_log()
+
+    assert "must-not-be-read" not in exported
+    assert "No recent warning or error events" in exported
+
+
+def test_error_log_rejects_oversized_records_and_bounds_export(tmp_path, monkeypatch):
+    database = tmp_path / "data" / "orinoco.sqlite3"
+    log_dir = database.parent / "logs"
+    log_dir.mkdir(parents=True)
+    record = {
+        "timestamp": "2026-12-01T10:00:00+00:00", "level": "ERROR",
+        "logger": "orinoco.test", "event_code": "test.large",
+        "message": "x" * 2000, "exception": "Traceback\\n" + "y" * 8000,
+    }
+    (log_dir / "orinoco.log").write_text(json.dumps(record) + "\\n", encoding="utf-8")
+    monkeypatch.setattr(diagnostics, "get_database_path", lambda: database)
+
+    exported = diagnostics.build_error_log()
+
+    assert len(exported.encode("utf-8")) <= 512 * 1024
+    assert "test.large" in exported
