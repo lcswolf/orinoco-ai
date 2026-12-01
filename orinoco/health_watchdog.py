@@ -23,8 +23,22 @@ from orinoco.db import get_database_path
 from orinoco.health import aggregate_health
 
 DEFAULT_STATE_PATH = Path("/tmp/orinoco-health-watchdog.json")
-DEFAULT_BASE_URL = "http://127.0.0.1:8000"
 MAX_STATE_BYTES = 32 * 1024
+
+
+def _default_base_url() -> str:
+    """Use the same internal port as the Pterodactyl-assigned web process."""
+    raw_port = os.environ.get("SERVER_PORT", "8000").strip()
+    try:
+        port = int(raw_port)
+    except ValueError:
+        port = 8000
+    if not 1 <= port <= 65535:
+        port = 8000
+    return f"http://127.0.0.1:{port}"
+
+
+DEFAULT_BASE_URL = _default_base_url()
 
 
 def _interval_seconds() -> int:
@@ -190,7 +204,7 @@ def read_health_state(path: Path | None = None, *, now: datetime | None = None) 
 def main() -> None:
     """Run forever under Supervisor; failures are retried and never expose details."""
     interval = _interval_seconds()
-    base_url = os.environ.get("ORINOCO_HEALTH_BASE_URL", DEFAULT_BASE_URL).strip() or DEFAULT_BASE_URL
+    base_url = os.environ.get("ORINOCO_HEALTH_BASE_URL", "").strip() or _default_base_url()
     while True:
         try:
             observations = collect_observations(base_url=base_url)
