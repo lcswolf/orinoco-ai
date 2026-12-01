@@ -203,3 +203,21 @@ def test_chat_rejects_empty_final_answer_without_returning_blank_content() -> No
             await client.aclose()
 
     asyncio.run(run())
+
+
+def test_chat_rejects_oversized_final_answer_before_persistence() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"message": {"role": "assistant", "content": "A" * 16001}},
+        )
+
+    async def run() -> None:
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            with pytest.raises(OllamaError, match="exceeds the 16,000-character chat limit"):
+                await client.chat([{"role": "user", "content": "Give me a very long answer"}])
+        finally:
+            await client.aclose()
+
+    asyncio.run(run())
