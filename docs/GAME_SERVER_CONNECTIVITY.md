@@ -55,7 +55,7 @@ This framework is an architectural foundation, not a claim that every listed pro
 
 ## Minecraft Java status parser
 
-The initial Java Server List Ping response parser validates VarInt framing, packet IDs, JSON length and player-count consistency. It returns only online/max player counts and a bounded version string. Server MOTD text, sample player names, favicon data and other provider-controlled fields are discarded. The current parser is offline-only: it opens no sockets and does not resolve hostnames. A separately reviewed transport must enforce operator-approved endpoints, DNS/IP safety, timeouts, response limits and rate limits before any live query is enabled.
+The Java Server List Ping parser validates VarInt framing, packet IDs, JSON length and player-count consistency. The bounded transport applies strict deadlines, response limits, concurrency/rate limits, validates DNS answers as public addresses, and pins the numeric address for the socket. It is read-only and does not use RCON. CI tests use fake transports; no customer server is contacted.
 
 ## Progressive investigation adapter bridge
 
@@ -69,7 +69,7 @@ The first game-server bridge now exposes an adapter's existing `get_status` meth
 - A short, tenant/resource/check-scoped cache can avoid repeated quick queries. The default TTL is five seconds and can be changed by the integration caller.
 - The bridge itself opens no sockets and does not implement Minecraft, Bedrock, A2S or RCON transport. It is tested with fake adapters only.
 
-This is the first integration seam, not a live game-server adapter. A reviewed network transport still needs approved endpoint resolution, DNS/IP and rebinding protections, bounded connect/read deadlines, response limits, per-target and per-tenant rate limits, cancellation-safe cleanup and audit events before it can be enabled.
+The adapter is optional and disabled by default. Its production enablement still requires the application route to supply a fresh authenticated customer ServerReference and to apply tenant/resource-scoped investigation context. No adapter is enabled by registry discovery or model request.
 
 ## Pterodactyl allocation metadata
 
