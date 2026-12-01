@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from orinoco.main import app
 from orinoco.health_watchdog import (
     collect_observations,
+    _default_base_url,
     read_health_state,
     write_state,
 )
@@ -128,3 +129,14 @@ def test_admin_health_endpoint_rejects_anonymous_access():
     response = client.get("/api/admin/health")
 
     assert response.status_code == 401
+
+
+
+def test_watchdog_uses_pterodactyl_assigned_web_port(monkeypatch):
+    monkeypatch.setenv("SERVER_PORT", "8123")
+    assert _default_base_url() == "http://127.0.0.1:8123"
+
+
+def test_watchdog_falls_back_for_invalid_web_port(monkeypatch):
+    monkeypatch.setenv("SERVER_PORT", "not-a-port")
+    assert _default_base_url() == "http://127.0.0.1:8000"
