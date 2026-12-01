@@ -27,7 +27,8 @@ A Panel-only fallback should also be documented for cases where the web interfac
 - Log files are UTF-8 and restricted to owner read/write permissions (0600); the log directory is restricted to owner access (0700).
 - Refuse a symlink at the active log-file or log-directory path.
 - Apply the same credential-redaction filter to console and file handlers before records are emitted.
-- If persistent storage is unavailable or read-only, Orinoco continues with console logging and emits a warning; logging failure must not prevent startup.\n- The admin error-log download reads only the four expected log filenames without following symlinks, includes WARNING/ERROR/CRITICAL records with validated event codes, re-applies credential redaction, and is capped at 512 KiB. It includes recent rotated files as well as the active log.
+- If persistent storage is unavailable or read-only, Orinoco continues with console logging and emits a warning; logging failure must not prevent startup.
+- The admin error-log download reads only the four expected log filenames without following symlinks, includes WARNING/ERROR/CRITICAL event metadata only, excludes free-form messages and exception text, and is capped at 512 KiB. It includes recent rotated files as well as the active log.
 - Include stack traces for unexpected server-side exceptions, but pass all text through the redaction layer before persistence or export.
 - Avoid logging request bodies, prompts, model replies, uploaded document contents, memory contents, cookies, authorization headers or credentials.
 - Use stable event codes for common operational failures (database, migration, model startup/download, model request, backup, restore, scheduler, web research and optional integrations).
