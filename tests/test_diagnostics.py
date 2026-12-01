@@ -358,7 +358,7 @@ def test_error_log_includes_validated_high_cpu_details_without_free_form_data(tm
         "cpu_count": 4,
         "inference_threads": 3,
         "message": "PRIVATE_CHAT_MUST_NOT_EXPORT",
-    }) + "\\n", encoding="utf-8")
+    }) + "\n", encoding="utf-8")
     monkeypatch.setattr(diagnostics, "get_database_path", lambda: database)
 
     exported = diagnostics.build_error_log()
