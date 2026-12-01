@@ -147,6 +147,7 @@ def test_memory_gate_rejects_identity_questions_and_weather_requests() -> None:
     )
     assert not _has_durable_personal_memory_signal("What is the weather in London?")
     assert not _has_durable_personal_memory_signal("Hello")
+    assert not _has_durable_personal_memory_signal("I have a question about the weather.")
 
 
 def test_memory_candidates_must_be_grounded_in_user_wording() -> None:
