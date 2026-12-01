@@ -36,7 +36,7 @@ def test_chat_sends_non_streaming_request_and_returns_content(monkeypatch) -> No
     assert seen["path"] == "/api/chat"
     payload = seen["payload"]
     assert isinstance(payload, dict)
-    assert payload["model"] == "qwen2.5:1.5b"
+    assert payload["model"] == "qwen3:4b"
     assert payload["stream"] is False
     assert payload["options"] == {"num_ctx": 2048, "num_predict": 512, "num_thread": 2}
 
