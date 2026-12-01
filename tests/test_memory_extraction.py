@@ -3,7 +3,13 @@
 import pytest
 
 from orinoco.chat.routes import extract_memory_candidates
-from orinoco.chat.memory import save_automatic_memories
+from orinoco.chat.memory import (
+    _candidate_is_grounded,
+    _has_durable_personal_memory_signal,
+    _memory_slot,
+    save_automatic_memories,
+)
+from orinoco.db import create_memory, create_user, initialise_database
 
 
 def test_memory_extractor_keeps_only_safe_durable_facts() -> None:
@@ -123,3 +129,96 @@ async def test_automatic_memory_extraction_recognises_welsh_personal_statements(
 
     assert result == []
     assert client.calls == 1
+
+
+
+def test_memory_gate_accepts_colour_pet_and_correction_statements() -> None:
+    assert _has_durable_personal_memory_signal("My favourite colour is blue.")
+    assert _has_durable_personal_memory_signal("I have two dogs called Max and Bella.")
+    assert _has_durable_personal_memory_signal(
+        "Please remember that my favourite colour is green now, not blue."
+    )
+    assert _has_durable_personal_memory_signal("Dogs: Lassie and Max")
+
+
+def test_memory_gate_rejects_identity_questions_and_weather_requests() -> None:
+    assert not _has_durable_personal_memory_signal(
+        "What is your name, who built you, and what is your main purpose?"
+    )
+    assert not _has_durable_personal_memory_signal("What is the weather in London?")
+    assert not _has_durable_personal_memory_signal("Hello")
+
+
+def test_memory_candidates_must_be_grounded_in_user_wording() -> None:
+    user_text = "What is your name, who built you, and what is your main purpose?"
+    assert not _candidate_is_grounded(
+        "I was built by the Welsh Government and my purpose is to help people.",
+        user_text,
+    )
+    assert _candidate_is_grounded(
+        "User prefers clear practical step-by-step answers.",
+        "I prefer clear, practical step-by-step answers.",
+    )
+
+
+def test_memory_slots_identify_preferences_and_pets() -> None:
+    assert _memory_slot("My favourite colour is green.") == "favourite_colour"
+    assert _memory_slot("My dogs are called Lassie and Max.") == "pets"
+
+
+@pytest.mark.anyio
+async def test_automatic_memory_updates_existing_colour_instead_of_duplicating(
+    tmp_path, monkeypatch
+) -> None:
+    from orinoco.chat import memory as memory_module
+
+    database = tmp_path / "memory-update.sqlite3"
+    initialise_database(database)
+    user = create_user("memoryupdate", "a-long-test-password-123", database_path=database)
+    create_memory(
+        user.id, "My favourite colour is blue.", source="automatic",
+        database_path=database,
+    )
+    monkeypatch.setattr(memory_module, "get_database_path", lambda: database)
+
+    class CountingClient:
+        async def chat(self, _messages):
+            return '["My favourite colour is green."]'
+
+    result = await save_automatic_memories(
+        CountingClient(), user.id, [],
+        "Please remember that my favourite colour is green now, not blue.",
+    )
+    stored = memory_module.list_memories(user.id, database_path=database)
+
+    assert result == ["My favourite colour is green."]
+    assert [item["content"] for item in stored] == ["My favourite colour is green."]
+
+
+@pytest.mark.anyio
+async def test_automatic_memory_does_not_save_unanchored_assistant_identity_claim(
+    tmp_path, monkeypatch
+) -> None:
+    from orinoco.chat import memory as memory_module
+
+    database = tmp_path / "memory-provenance.sqlite3"
+    initialise_database(database)
+    user = create_user("memorysource", "a-long-test-password-123", database_path=database)
+    monkeypatch.setattr(memory_module, "get_database_path", lambda: database)
+
+    class CountingClient:
+        calls = 0
+
+        async def chat(self, _messages):
+            self.calls += 1
+            return '["I was built by the Welsh Government and my purpose is to help people."]'
+
+    client = CountingClient()
+    result = await save_automatic_memories(
+        client, user.id, [],
+        "What is your name, who built you, and what is your main purpose?",
+    )
+
+    assert result == []
+    assert client.calls == 0
+    assert memory_module.list_memories(user.id, database_path=database) == []
