@@ -216,7 +216,7 @@ def test_model_choices_match_confirmed_stable_auto_download_configuration() -> N
 
     assert len(egg["images"]) == 1
     assert re.fullmatch(r"ghcr.io/lcswolf/orinoco-ai:sha-[0-9a-f]{40}", egg["images"][0])
-    assert variables["AI_MODEL"]["default_value"] == "qwen2.5:1.5b"
+    assert variables["AI_MODEL"]["default_value"] == "qwen3:4b"
     assert variables["AI_MODEL"]["rules"] == "required|string|in:qwen2.5:0.5b,qwen2.5:1.5b,qwen2.5:3b,qwen3:4b"
     assert variables["AUTO_DOWNLOAD_MODEL"]["default_value"] == "true"
 
