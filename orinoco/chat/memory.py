@@ -12,6 +12,8 @@ from orinoco.db import (
     create_memory,
     get_database_path,
     list_memories,
+    update_memory,
+    delete_memory,
 )
 from orinoco.llm.ollama import OllamaClient
 
@@ -177,27 +179,55 @@ def _is_duplicate_memory(candidate: str, existing: list[str]) -> bool:
 
 
 def _has_durable_personal_memory_signal(message: str) -> bool:
-    """Avoid an extraction model call for greetings, questions and one-off requests.
-
-    This conservative first-person gate is deliberately language-aware. The
-    extractor still performs the detailed usefulness and privacy checks after
-    this gate; passing it does not mean a fact will be saved.
-    """
+    """Return whether the user's own message plausibly states a durable fact."""
     text = " ".join(message.casefold().split())
-    english = re.search(
-        r"\\b(?:i prefer|i like|i love|i enjoy|i work (?:as|at|in|on)|"
+    patterns = (
+        r"\b(?:i prefer|i like|i love|i enjoy|i work (?:as|at|in|on)|"
         r"i live in|i speak|i am building|i'm building|i run|i manage|"
-        r"i own|i regularly use)\\b",
-        text,
-    )
-    welsh = re.search(
-        r"\\b(?:rwy'n hoffi|rwy'n mwynhau|rwy'n siarad|rwy'n gweithio|"
+        r"i own|i regularly use|i have|my name is|my favourite colour is|"
+        r"my favorite color is|my dogs? (?:are|is)|my pets? (?:are|is)|"
+        r"my birthday is|please remember that my)\b",
+        r"\b(?:rwy'n hoffi|rwy'n mwynhau|rwy'n siarad|rwy'n gweithio|"
         r"rwy'n adeiladu|dw i'n hoffi|dw i'n mwynhau|dw i'n siarad|"
         r"dw i'n gweithio|dw i'n adeiladu|dwi'n hoffi|dwi'n mwynhau|"
-        r"dwi'n siarad|dwi'n gweithio|dwi'n adeiladu)\\b",
-        text,
+        r"dwi'n siarad|dwi'n gweithio|dwi'n adeiladu|mae gen i|"
+        r"fy enw i yw|fy hoff liw yw|fy nghŵn? yw|fy nghŵn? ydy)\b",
     )
-    return bool(english or welsh)
+    return any(re.search(pattern, text) for pattern in patterns)
+
+
+def _memory_slot(value: str) -> str | None:
+    """Identify a small set of unambiguous preference/fact slots for corrections."""
+    text = value.casefold().replace("’", "'")
+    if re.search(r"\b(?:favourite|favorite)\s+(?:colour|color)\b", text):
+        return "favourite_colour"
+    if re.search(r"\b(?:dogs?|pets?)\b", text):
+        return "pets"
+    if re.search(r"\b(?:my name|user name|called)\b", text):
+        return "name"
+    return None
+
+
+def _candidate_is_grounded(candidate: str, user_text: str) -> bool:
+    """Reject extractor inventions that cannot be traced to the user's wording."""
+    ignored = {
+        "a", "an", "and", "are", "as", "at", "by", "for", "from", "i",
+        "in", "is", "it", "me", "my", "of", "on", "or", "the", "to",
+        "user", "was", "we", "with", "you", "your",
+    }
+    def terms(value: str) -> set[str]:
+        return {
+            token for token in re.findall(r"[a-z0-9]+", value.casefold())
+            if len(token) > 1 and token not in ignored
+        }
+    proposed = terms(candidate)
+    source = terms(user_text)
+    if not proposed or not source:
+        return False
+    overlap = proposed & source
+    # Require multiple meaningful anchors, and reject broad assistant claims
+    # that merely repeat a word such as "built", "name", or "purpose".
+    return len(overlap) >= 2 and len(overlap) / len(proposed) >= 0.35
 
 
 async def save_automatic_memories(
@@ -221,18 +251,54 @@ async def save_automatic_memories(
         {"role": "system", "content": MEMORY_PROMPT},
         *user_context,
     ])
-    candidates = extract_memory_candidates(raw)
+    # Candidates must be traceable to words in user-authored messages. The
+    # assistant response is never supplied as an extraction source.
+    user_text = "\\n".join(item.get("content", "") for item in user_context)
+    candidates = [
+        candidate for candidate in extract_memory_candidates(raw)
+        if _candidate_is_grounded(candidate, user_text)
+    ]
     if not candidates:
         return []
 
     database_path = get_database_path()
-    existing = [
-        str(item["content"])
-        for item in list_memories(user_id, database_path=database_path)
-    ]
+    existing = list_memories(user_id, database_path=database_path)
     saved: list[str] = []
     for candidate in candidates:
-        if _is_duplicate_memory(candidate, existing + saved):
+        slot = _memory_slot(candidate)
+        matching = [
+            item for item in existing
+            if slot is not None
+            and _memory_slot(str(item["content"])) == slot
+            and str(item.get("source", "manual")) == "automatic"
+        ]
+        # A manual memory is user-curated and is never silently overwritten.
+        manual_match = any(
+            slot is not None
+            and _memory_slot(str(item["content"])) == slot
+            and str(item.get("source", "manual")) == "manual"
+            for item in existing
+        )
+        if manual_match:
+            continue
+        if matching:
+            # list_memories is newest-first: update the newest automatic entry,
+            # then remove only redundant automatic entries in this same slot.
+            primary = matching[0]
+            if str(primary["content"]).strip().casefold() == candidate.strip().casefold():
+                continue
+            if update_memory(
+                user_id, int(primary["id"]), candidate,
+                database_path=database_path,
+            ):
+                for duplicate in matching[1:]:
+                    delete_memory(
+                        user_id, int(duplicate["id"]),
+                        database_path=database_path,
+                    )
+                saved.append(candidate)
+            continue
+        if _is_duplicate_memory(candidate, [str(item["content"]) for item in existing] + saved):
             continue
         try:
             create_memory(
@@ -242,7 +308,6 @@ async def save_automatic_memories(
                 database_path=database_path,
             )
         except MemoryLimitExceeded:
-            # Keep existing user memories intact; a full collection is not a chat failure.
             logger.info("Automatic memory limit reached for user ID %s.", user_id)
             break
         saved.append(candidate)
