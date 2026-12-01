@@ -104,9 +104,10 @@ class AdaptiveCpuController:
             if self._high_cpu_samples >= 2 and not self._high_cpu_latched:
                 self._high_cpu_warning_pending = True
                 self._high_cpu_latched = True
-        elif self.last_cpu_percent < 80.0:
+        else:
             self._high_cpu_samples = 0
-            self._high_cpu_latched = False
+            if self.last_cpu_percent < 80.0:
+                self._high_cpu_latched = False
 
         # Fixed/manual and conservative policies still measure pressure for diagnostics;
         # only automatic policies are allowed to change their thread budget.
