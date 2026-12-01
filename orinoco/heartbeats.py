@@ -1,0 +1,161 @@
+"""Small, privacy-safe heartbeat files for supervised Orinoco workers.
+
+Heartbeats contain only a fixed component name, status and UTC timestamp.
+They never include job IDs, user data, provider responses or exception text.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import stat
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+DEFAULT_HEARTBEAT_DIR = Path("/tmp/orinoco-heartbeats")
+MAX_HEARTBEAT_BYTES = 2048
+_COMPONENT = re.compile(r"[a-z][a-z0-9_-]{0,31}")
+_STATES = {"pass", "warning", "fail"}
+
+
+def _directory() -> Path:
+    raw = os.environ.get("ORINOCO_HEARTBEAT_DIR", str(DEFAULT_HEARTBEAT_DIR)).strip()
+    path = Path(raw)
+    if not path.is_absolute():
+        raise ValueError("Heartbeat directory must be an absolute path.")
+    return path
+
+
+def _target(component: str, directory: Path | None = None) -> Path:
+    if not isinstance(component, str) or not _COMPONENT.fullmatch(component):
+        raise ValueError("Invalid heartbeat component.")
+    return (directory or _directory()) / f"{component}.json"
+
+
+def write_heartbeat(
+    component: str,
+    status: str = "pass",
+    *,
+    now: datetime | None = None,
+    directory: Path | None = None,
+) -> None:
+    """Atomically write one bounded, owner-only heartbeat."""
+    if status not in _STATES:
+        raise ValueError("Invalid heartbeat status.")
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("Heartbeat timestamp must include a timezone.")
+    target = _target(component, directory)
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if target.parent.is_symlink() or target.is_symlink():
+        raise OSError("Heartbeat paths must not be symbolic links.")
+    payload = json.dumps(
+        {
+            "component": component,
+            "status": status,
+            "observed_at": current.astimezone(timezone.utc).isoformat(),
+        },
+        separators=(",", ":"),
+    ).encode("utf-8")
+    if len(payload) > MAX_HEARTBEAT_BYTES:
+        raise ValueError("Heartbeat exceeded its size limit.")
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=".orinoco-heartbeat-", dir=target.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        os.fchmod(descriptor, 0o600)
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if target.is_symlink():
+            raise OSError("Heartbeat path must not be a symbolic link.")
+        os.replace(temporary, target)
+    finally:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def read_heartbeat(
+    component: str,
+    *,
+    now: datetime | None = None,
+    directory: Path | None = None,
+) -> dict[str, str]:
+    """Read one heartbeat as a safe health observation; absent data is unknown."""
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("Heartbeat clock must include a timezone.")
+    target = _target(component, directory)
+    unknown = {
+        "name": f"worker.{component}",
+        "status": "unknown",
+        "observed_at": current.astimezone(timezone.utc).isoformat(),
+    }
+    try:
+        metadata = target.lstat()
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > MAX_HEARTBEAT_BYTES:
+            return unknown
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+        descriptor = os.open(target, flags)
+        try:
+            opened = os.fstat(descriptor)
+            if not stat.S_ISREG(opened.st_mode) or opened.st_size > MAX_HEARTBEAT_BYTES:
+                return unknown
+            raw = os.read(descriptor, MAX_HEARTBEAT_BYTES + 1)
+        finally:
+            os.close(descriptor)
+        if len(raw) > MAX_HEARTBEAT_BYTES:
+            return unknown
+        payload: Any = json.loads(raw.decode("utf-8"))
+        if not isinstance(payload, dict) or payload.get("component") != component:
+            return unknown
+        status = payload.get("status")
+        timestamp = payload.get("observed_at")
+        if status not in _STATES or not isinstance(timestamp, str):
+            return unknown
+        parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            return unknown
+        parsed = parsed.astimezone(timezone.utc)
+        if parsed > current.astimezone(timezone.utc):
+            return unknown
+        return {
+            "name": f"worker.{component}",
+            "status": status,
+            "observed_at": parsed.isoformat(),
+        }
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        return unknown
+
+
+def expected_worker_components(environ: dict[str, str] | None = None) -> tuple[str, ...]:
+    """Return only enabled optional workers; disabled integrations are not unhealthy."""
+    values = environ if environ is not None else os.environ
+    expected: list[str] = []
+    if values.get("ORINOCO_BACKUP_ENABLED", "false").strip().lower() == "true":
+        expected.append("backup_scheduler")
+    discord_enabled = values.get("ENABLE_DISCORD", "false").strip().lower() in {
+        "true", "1", "yes", "on"
+    }
+    if discord_enabled and values.get("DISCORD_TOKEN", "").strip():
+        expected.append("discord")
+    return tuple(expected)
+
+
+def read_expected_heartbeats(
+    *,
+    now: datetime | None = None,
+    directory: Path | None = None,
+    environ: dict[str, str] | None = None,
+) -> list[dict[str, str]]:
+    """Read configured worker heartbeats, including unknown when one is missing."""
+    return [
+        read_heartbeat(component, now=now, directory=directory)
+        for component in expected_worker_components(environ)
+    ]
