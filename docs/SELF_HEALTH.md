@@ -8,7 +8,7 @@ Orinoco now has a lightweight watchdog process supervised separately from the Fa
 
 - A separate `orinoco.health_watchdog` process is started by Supervisor and automatically restarted if it exits.
 - The default polling interval is 30 seconds. `ORINOCO_HEALTH_INTERVAL_SECONDS` accepts 10–300 seconds; invalid values fall back to 30 seconds.
-- The watchdog probes only the local loopback web service; it rejects non-loopback probe URLs.
+- The watchdog probes only the local loopback web service; it uses Pterodactyl's assigned `SERVER_PORT` (default 8000) and rejects non-loopback probe URLs.
 - It checks:
   - **Web liveness:** the local `/healthz` endpoint responds with the expected Orinoco identity.
   - **Model readiness:** the local `/readyz` endpoint reports whether the configured Ollama model is ready. A missing/unavailable model is degraded rather than a web-process failure.
