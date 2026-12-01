@@ -4,7 +4,7 @@
 
 ## Current baseline
 
-- CPU inference is intentionally local. Ollama is configured for one parallel request, one loaded model, a 2048-token default context and a five-minute keep-alive.
+- CPU inference is intentionally local. Ollama is configured for one parallel request, one loaded model, a 2048-token default context and a five-minute keep-alive. The native `/api/chat` request disables Qwen3's separate thinking output for ordinary assistant replies and caps generation at 512 tokens; this favours responsive conversational answers on small CPU VPS plans. The client validates that final content is non-empty and no longer than the 16,000-character persistence limit before the chat layer can save it.
 - Effective CPU allocation is detected from host count, affinity, cpuset and cgroup quota. The startup profile is cached for inference thread selection.
 - Diagnostics calls `detect_resources()` independently, so its memory-current reading is refreshed for each diagnostics run. The cached startup profile is not used as the live memory meter.
 - Administrator diagnostics retain a thread-safe, process-local history of at most 20 model-call samples. It records allowlisted token counts and timing fields only; history is reset at process restart and does not include prompts or replies. The displayed model-call timing excludes queue waiting and context preparation.
@@ -60,3 +60,10 @@ For every optimisation:
 ## First measured experiment
 
 The highest-value first experiment is a dependency-footprint comparison: build the current image, then a disposable prototype with optional document and remote-backup dependencies separated. Compare image size and cold-start time, and run the full feature matrix. Do not remove a library from the default image until the prototype proves that feature gating is clear and reversible.
+
+
+## Model response safety and latency
+
+The current Qwen3 chat profile sends `think: false` as a top-level field on Ollama's native `/api/chat` request. Ollama documents this control for thinking-capable models such as Qwen3; it directs the model to produce the user-facing answer without emitting a separate `message.thinking` trace. Keep the setting at the request's top level, not inside `options`. The current generation cap is 512 tokens, which is a deliberate latency bound for the small CPU VPS baseline rather than a general maximum for every future model.
+
+The client treats empty/whitespace-only and over-16,000-character final answers as controlled model failures before persistence. This prevents the database's exchange validation from raising an unhandled `ValueError`. Regression tests cover both boundaries and assert that the `think` control is sent in the expected place. Revisit the token cap only after measuring reply quality, generation time and peak memory on the target VPS; do not increase it solely to hide an empty-answer bug.
