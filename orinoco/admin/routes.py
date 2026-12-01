@@ -9,6 +9,12 @@ from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import Response
 
 from orinoco.auth.sessions import get_session_user
+from orinoco.approvals.store import (
+    ApprovalError,
+    decide_approval_request,
+    list_pending_endpoint_approval_requests,
+    revoke_approval_request,
+)
 from pydantic import BaseModel, Field
 
 from orinoco.identity import get_identity, save_pending_identity
@@ -56,6 +62,17 @@ class AssistantIdentityRequest(BaseModel):
     response_length: str
     language_policy: str
     advanced_guidance: str = Field(max_length=2000)
+
+class EndpointApprovalDecisionRequest(BaseModel):
+    """Admin decision for one customer-owned endpoint approval request."""
+    owner_user_id: int = Field(gt=0, strict=True)
+    approve: bool = Field(strict=True)
+
+
+class EndpointApprovalOwnerRequest(BaseModel):
+    """Owner scope for revoking one customer endpoint approval."""
+    owner_user_id: int = Field(gt=0, strict=True)
+
 
 class AssistantPersonaRequest(BaseModel):
     """Administrator-managed core persona and humour level."""
@@ -300,3 +317,83 @@ async def download_support_bundle(request: Request) -> Response:
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+def _endpoint_approval_response(request) -> dict[str, object]:
+    """Expose only the bounded, non-secret endpoint approval details to admins."""
+    return {
+        "approval_id": request.approval_id,
+        "owner_user_id": request.owner_user_id,
+        "status": request.status.value,
+        "created_at": request.created_at,
+        "expires_at": request.expires_at,
+        "intent": {
+            "tenant_id": request.intent.get("tenant_id"),
+            "provider_id": request.intent.get("provider_id"),
+            "resource_id": request.intent.get("resource_id"),
+            "operation": request.intent.get("operation"),
+            "payload": request.intent.get("payload"),
+        },
+    }
+
+
+@router.get("/approvals/game-servers")
+async def list_game_server_endpoint_approvals(request: Request) -> dict[str, object]:
+    """List pending customer endpoint requests for the active administrator."""
+    _require_admin(request)
+    try:
+        requests = list_pending_endpoint_approval_requests(
+            database_path=get_database_path()
+        )
+    except ApprovalError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"approvals": [_endpoint_approval_response(item) for item in requests]}
+
+
+@router.post("/approvals/game-servers/{approval_id}/decision")
+async def decide_game_server_endpoint_approval(
+    approval_id: str,
+    payload: EndpointApprovalDecisionRequest,
+    request: Request,
+) -> dict[str, object]:
+    """Approve/reject one exact endpoint request as an active administrator."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    if not approval_id or len(approval_id) > 64:
+        raise HTTPException(status_code=404, detail="Approval request not found.")
+    try:
+        result = decide_approval_request(
+            approval_id,
+            payload.owner_user_id,
+            approve=payload.approve,
+            actor_user_id=admin.id,
+            database_path=get_database_path(),
+        )
+    except ApprovalError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"approval": _endpoint_approval_response(result)}
+
+
+@router.post("/approvals/game-servers/{approval_id}/revoke")
+async def revoke_game_server_endpoint_approval(
+    approval_id: str,
+    payload: EndpointApprovalOwnerRequest,
+    request: Request,
+) -> dict[str, bool]:
+    """Revoke one approved endpoint permission as an active administrator."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    if not approval_id or len(approval_id) > 64:
+        raise HTTPException(status_code=404, detail="Approval request not found.")
+    try:
+        revoked = revoke_approval_request(
+            approval_id,
+            payload.owner_user_id,
+            actor_user_id=admin.id,
+            database_path=get_database_path(),
+        )
+    except ApprovalError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if not revoked:
+        raise HTTPException(status_code=404, detail="Active approval request not found.")
+    return {"revoked": True}
+

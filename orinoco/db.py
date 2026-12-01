@@ -26,7 +26,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 12
+CURRENT_SCHEMA_VERSION = 13
 
 
 class MemoryLimitExceeded(ValueError):
@@ -385,6 +385,47 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             )
             """
         )
+        # v13 adds owner-scoped approval records and a minimal lifecycle audit.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS approval_requests (
+                approval_id TEXT PRIMARY KEY,
+                owner_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                intent_digest TEXT NOT NULL CHECK (length(intent_digest) = 64),
+                intent_json TEXT NOT NULL,
+                status TEXT NOT NULL CHECK (
+                    status IN ('pending', 'approved', 'rejected', 'revoked', 'expired', 'consumed', 'invalidated')
+                ),
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                decided_at TEXT,
+                decided_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                consumed_at TEXT
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_approval_requests_owner_status "
+            "ON approval_requests(owner_user_id, status, expires_at)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS approval_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                approval_id TEXT NOT NULL REFERENCES approval_requests(approval_id) ON DELETE CASCADE,
+                actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                event_type TEXT NOT NULL CHECK (
+                    event_type IN ('requested', 'approved', 'rejected', 'revoked', 'expired', 'consumed', 'invalidated')
+                ),
+                occurred_at TEXT NOT NULL,
+                reason TEXT
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_approval_events_request "
+            "ON approval_events(approval_id, event_id)"
+        )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
     try:
@@ -527,6 +568,38 @@ def list_users(*, database_path: Path = DEFAULT_DATABASE_PATH) -> list[User]:
     ]
 
 
+def _invalidate_account_approvals(
+    connection: sqlite3.Connection,
+    user_id: int,
+    reason: str,
+) -> int:
+    """Atomically invalidate outstanding approvals when account trust changes."""
+    now = datetime.now(UTC).isoformat()
+    rows = connection.execute(
+        "SELECT approval_id FROM approval_requests "
+        "WHERE owner_user_id = ? AND status IN ('pending', 'approved')",
+        (user_id,),
+    ).fetchall()
+    invalidated = 0
+    for row in rows:
+        approval_id = str(row["approval_id"])
+        cursor = connection.execute(
+            "UPDATE approval_requests SET status = 'invalidated', decided_at = ?, "
+            "decided_by_user_id = NULL WHERE approval_id = ? AND owner_user_id = ? "
+            "AND status IN ('pending', 'approved')",
+            (now, approval_id, user_id),
+        )
+        if cursor.rowcount:
+            connection.execute(
+                "INSERT INTO approval_events "
+                "(approval_id, actor_user_id, event_type, occurred_at, reason) "
+                "VALUES (?, NULL, 'invalidated', ?, ?)",
+                (approval_id, now, reason),
+            )
+            invalidated += 1
+    return invalidated
+
+
 def set_user_active(
     user_id: int,
     active: bool,
@@ -551,6 +624,7 @@ def set_user_active(
             "UPDATE users SET active = ?, session_version = session_version + 1 WHERE id = ?",
             (1 if active else 0, user_id),
         )
+        _invalidate_account_approvals(connection, user_id, "identity_changed")
         return True
 
 
@@ -579,6 +653,7 @@ def change_user_password(
             "UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?",
             (new_hash, user_id),
         )
+        _invalidate_account_approvals(connection, user_id, "identity_changed")
         return True
 
 
@@ -598,6 +673,8 @@ def reset_user_password(
             "UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?",
             (new_hash, user_id),
         )
+        if cursor.rowcount:
+            _invalidate_account_approvals(connection, user_id, "identity_changed")
         return cursor.rowcount == 1
 
 def reset_admin_password_with_recovery_token(
@@ -653,6 +730,7 @@ def reset_admin_password_with_recovery_token(
             """,
             (new_hash, user_id),
         )
+        _invalidate_account_approvals(connection, user_id, "identity_changed")
         connection.execute(
             "INSERT INTO used_admin_recovery_tokens (token_hash, consumed_at) VALUES (?, ?)",
             (token_hash, consumed_at),
@@ -1802,6 +1880,7 @@ def save_hosting_client_credential(
             """,
             (user_id, panel_origin, encrypted_token, now),
         )
+        _invalidate_account_approvals(connection, user_id, "credential_revoked")
 
 
 def get_hosting_client_credential(
@@ -1840,4 +1919,6 @@ def delete_hosting_client_credential(
             "DELETE FROM hosting_client_credentials WHERE user_id = ?",
             (user_id,),
         )
+        if cursor.rowcount:
+            _invalidate_account_approvals(connection, user_id, "credential_revoked")
     return cursor.rowcount == 1
