@@ -51,7 +51,7 @@ The following are the main settings currently exposed by the preview Egg.
 
 | Setting | What it does | Suggested initial value |
 |---|---|---|
-| AI Model | Local Ollama model | `qwen2.5:1.5b` (default); `qwen3:4b` for controlled evaluation |
+| AI Model | Local Ollama model | `qwen3:4b` (default for the next test); `qwen2.5:1.5b` as the lightweight baseline |
 | Automatically Download Model | Pull model into persistent storage on first start | `true` |
 | Model Context | Context length used for requests | `2048` |
 | Automatically Save Memories | Allow extraction of useful non-sensitive memories; users can manage their own memories | `true` |
