@@ -7,6 +7,7 @@ preventing a second hostname lookup between validation and connection.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import ipaddress
 import socket
 from collections import OrderedDict
@@ -214,6 +215,47 @@ class MinecraftJavaStatusClient:
             raise GameQueryUnavailable("The approved game endpoint has no usable address.")
         candidates.sort(key=lambda item: 0 if item[0] == socket.AF_INET else 1)
         return candidates[0]
+
+    async def query_manual(
+        self,
+        *,
+        authenticated_user_id: int,
+        hostname: str,
+        port: int = 25565,
+    ) -> MinecraftJavaStatus:
+        """Run one explicitly requested public status check for an authenticated user.
+
+        This grants no management access and creates no persistent approval. The
+        authenticated request authorises this single read-only query; the normal
+        DNS validation, public-address checks, address pinning and rate limits
+        still apply before a socket is opened.
+        """
+        if (
+            not isinstance(authenticated_user_id, int)
+            or isinstance(authenticated_user_id, bool)
+            or authenticated_user_id < 1
+        ):
+            raise PermissionError("An authenticated Orinoco account is required.")
+        if not isinstance(hostname, str) or not hostname or len(hostname) > MAX_HOST_LENGTH:
+            raise UnsafeGameEndpoint("A valid public hostname or IP address is required.")
+        if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+            raise UnsafeGameEndpoint("The Minecraft server port must be between 1 and 65535.")
+        if all(character in "0123456789." for character in hostname):
+            try:
+                ipaddress.IPv4Address(hostname)
+            except ipaddress.AddressValueError:
+                raise UnsafeGameEndpoint("The IPv4 address is invalid.") from None
+        target_key = hashlib.sha256(
+            f"{hostname.casefold()}:{port}".encode("utf-8")
+        ).hexdigest()[:32]
+        endpoint = ApprovedGameEndpoint(
+            tenant_id=str(authenticated_user_id),
+            resource_id=f"manual-{target_key}",
+            hostname=hostname,
+            port=port,
+            approval_id="authenticated-manual-status-request",
+        )
+        return await self.query(endpoint)
 
     async def query(self, endpoint: ApprovedGameEndpoint) -> MinecraftJavaStatus:
         """Query an approved endpoint; never accepts a raw host/port pair."""
