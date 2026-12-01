@@ -74,6 +74,24 @@ def test_sustained_high_cpu_pressure_triggers_one_warning_until_recovered(monkey
     assert controller.consume_high_cpu_warning() is False
 
 
+def test_medium_cpu_sample_breaks_high_cpu_consecutive_streak(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import orinoco.adaptive_cpu as adaptive
+
+    controller = AdaptiveCpuController(4, mode="conservative", cgroup_root=tmp_path)
+    readings = iter([4.0, 7.4, 11.4, 15.4])
+    monkeypatch.setattr(adaptive, "read_cpu_usage_seconds", lambda _: next(readings))
+    monkeypatch.setattr(adaptive.time, "monotonic", lambda: 1.0)
+    sample = CpuSample(0.0, 0.0)
+
+    controller.finish_request(sample)  # 100%
+    controller.finish_request(sample)  # 85%, breaks the streak
+    assert controller.consume_high_cpu_warning() is False
+    controller.finish_request(sample)  # 100%, first high sample
+    assert controller.consume_high_cpu_warning() is False
+    controller.finish_request(sample)  # 100%, second consecutive high sample
+    assert controller.consume_high_cpu_warning() is True
+
+
 def test_manual_override_is_fixed_and_bounded() -> None:
     controller = AdaptiveCpuController(4, configured_threads="2", mode="performance")
     assert controller.threads == 2
