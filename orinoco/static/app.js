@@ -1697,6 +1697,11 @@ document.getElementById("memory-sort").addEventListener("change", renderMemories
 
 memoriesLink.addEventListener("click", event => {
   event.preventDefault();
+  if (!currentUser) {
+    loginDialog.showModal();
+    document.getElementById("login-username").focus();
+    return;
+  }
   showMemoriesView();
 });
 
