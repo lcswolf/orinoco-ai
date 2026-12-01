@@ -35,6 +35,8 @@ def test_heartbeat_missing_malformed_or_future_is_unknown(tmp_path):
     malformed = tmp_path / "backup_scheduler.json"
     malformed.write_text("invalid", encoding="utf-8")
     assert read_heartbeat("backup_scheduler", now=NOW, directory=tmp_path)["status"] == "unknown"
+    malformed.write_text(json.dumps({"component": "backup_scheduler", "status": [], "observed_at": NOW.isoformat()}), encoding="utf-8")
+    assert read_heartbeat("backup_scheduler", now=NOW, directory=tmp_path)["status"] == "unknown"
 
     write_heartbeat(
         "backup_scheduler",
@@ -49,6 +51,8 @@ def test_heartbeat_rejects_bad_component_status_and_naive_time(tmp_path):
         write_heartbeat("../discord", directory=tmp_path)
     with pytest.raises(ValueError):
         write_heartbeat("discord", "unknown", directory=tmp_path)
+    with pytest.raises(ValueError):
+        write_heartbeat("discord", [], directory=tmp_path)
     with pytest.raises(ValueError):
         write_heartbeat("discord", now=datetime(2026, 12, 1), directory=tmp_path)
 
