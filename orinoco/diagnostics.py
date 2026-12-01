@@ -238,6 +238,19 @@ def _safe_recent_log_events(path: Path, limit_bytes: int = 256 * 1024) -> tuple[
         if isinstance(timestamp, str) and re.fullmatch(r"[0-9T:+.Z-]{1,40}", timestamp):
             safe["timestamp"] = timestamp
 
+        cpu_percent = record.get("cpu_percent")
+        if (
+            isinstance(cpu_percent, (int, float))
+            and not isinstance(cpu_percent, bool)
+            and 0 <= cpu_percent <= 100
+        ):
+            safe["cpu_percent"] = cpu_percent
+
+        for key, maximum in (("cpu_count", 256), ("inference_threads", 64)):
+            value = record.get(key)
+            if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= maximum:
+                safe[key] = value
+
         safe_records.append(json.dumps(safe, ensure_ascii=True, separators=(",", ":")))
     return "\n".join(safe_records) + ("\n" if safe_records else ""), truncated
 
@@ -289,9 +302,23 @@ def build_error_log() -> str:
             logger = record.get("logger", "unknown")
             event_code = record.get("event_code", "unknown")
             request_id = record.get("request_id", "-")
+            detail = ""
+            if event_code == "performance.high_cpu":
+                cpu_percent = record.get("cpu_percent")
+                cpu_count = record.get("cpu_count")
+                inference_threads = record.get("inference_threads")
+                if (
+                    isinstance(cpu_percent, (int, float))
+                    and isinstance(cpu_count, int)
+                    and isinstance(inference_threads, int)
+                ):
+                    detail = (
+                        f" CPU pressure: {cpu_percent}% of {cpu_count} allocated CPUs; "
+                        f"inference threads: {inference_threads}."
+                    )
             section.append(
                 f"[{timestamp}] {level} {logger} ({event_code}) "
-                f"Request ID: {request_id}"
+                f"Request ID: {request_id}.{detail}"
             )
 
         if section:

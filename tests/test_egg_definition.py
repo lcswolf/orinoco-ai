@@ -342,3 +342,12 @@ def test_model_keep_alive_is_configurable_and_admin_only() -> None:
     assert variable["user_editable"] is False
     assert 'export OLLAMA_KEEP_ALIVE="${OLLAMA_KEEP_ALIVE:-15m}"' in script
     assert "OLLAMA_KEEP_ALIVE=15m" in dockerfile
+
+
+def test_cpu_management_mode_is_hidden_and_defaults_to_adaptive() -> None:
+    egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
+    variable = next(v for v in egg["variables"] if v["env_variable"] == "ORINOCO_CPU_MODE")
+    assert variable["default_value"] == "auto"
+    assert variable["user_viewable"] is False
+    assert variable["user_editable"] is False
+    assert variable["rules"] == "required|string|in:auto,conservative,performance"

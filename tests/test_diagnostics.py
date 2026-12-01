@@ -297,6 +297,23 @@ def test_recent_performance_is_bounded_and_contains_no_prompt_content():
     performance.clear_for_tests()
 
 
+def test_recent_performance_retains_bounded_cpu_metrics():
+    from orinoco import performance
+
+    performance.clear_for_tests()
+    performance.record_generation({
+        "timestamp": "2026-12-01T10:00:00+00:00",
+        "cpu_percent": 96.2,
+        "inference_threads": 3,
+        "cpu_count": 4,
+    })
+    recent = performance.recent_performance()["recent"][0]
+    assert recent["cpu_percent"] == 96.2
+    assert recent["inference_threads"] == 3
+    assert recent["cpu_count"] == 4
+    performance.clear_for_tests()
+
+
 def test_performance_ignores_invalid_measurements():
     from orinoco import performance
 
@@ -342,6 +359,30 @@ def test_error_log_exports_metadata_only_from_rotated_logs(tmp_path, monkeypatch
     assert "private-value" not in exported
     assert "Traceback" not in exported
     assert "Message:" not in exported
+
+
+def test_error_log_includes_validated_high_cpu_details_without_free_form_data(tmp_path, monkeypatch):
+    database = tmp_path / "data" / "orinoco.sqlite3"
+    log_dir = database.parent / "logs"
+    log_dir.mkdir(parents=True)
+    (log_dir / "orinoco.log").write_text(json.dumps({
+        "timestamp": "2026-12-01T10:00:00+00:00",
+        "level": "WARNING",
+        "logger": "orinoco.llm.ollama",
+        "event_code": "performance.high_cpu",
+        "request_id": "0123456789abcdef0123456789abcdef",
+        "cpu_percent": 96.2,
+        "cpu_count": 4,
+        "inference_threads": 3,
+        "message": "PRIVATE_CHAT_MUST_NOT_EXPORT",
+    }) + "\n", encoding="utf-8")
+    monkeypatch.setattr(diagnostics, "get_database_path", lambda: database)
+
+    exported = diagnostics.build_error_log()
+
+    assert "performance.high_cpu" in exported
+    assert "CPU pressure: 96.2% of 4 allocated CPUs; inference threads: 3." in exported
+    assert "PRIVATE_CHAT_MUST_NOT_EXPORT" not in exported
 
 
 def test_error_log_ignores_unstructured_records_and_refuses_symlinks(tmp_path, monkeypatch):

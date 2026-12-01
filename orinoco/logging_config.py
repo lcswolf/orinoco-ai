@@ -70,6 +70,19 @@ class JsonFormatter(logging.Formatter):
         event_code = getattr(record, "event_code", None)
         if isinstance(event_code, str) and re.fullmatch(r"[a-z0-9_.-]{1,80}", event_code):
             payload["event_code"] = event_code
+        for key, minimum, maximum, integer_only in (
+            ("cpu_percent", 0, 100, False),
+            ("cpu_count", 1, 256, True),
+            ("inference_threads", 1, 64, True),
+        ):
+            value = getattr(record, key, None)
+            if (
+                isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and minimum <= value <= maximum
+                and (not integer_only or isinstance(value, int))
+            ):
+                payload[key] = value
         if record.exc_text:
             payload["exception"] = record.exc_text[-8000:]
         return json.dumps(payload, ensure_ascii=True, separators=(",", ":"))

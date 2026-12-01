@@ -12,7 +12,9 @@ from orinoco.llm.ollama import OllamaClient, OllamaError
 def test_chat_sends_non_streaming_request_and_returns_content(monkeypatch) -> None:
     from orinoco.llm import ollama as ollama_module
 
-    monkeypatch.setattr(ollama_module, "resolve_ai_threads", lambda: 2)
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(ollama_module, "get_resource_profile", lambda: SimpleNamespace(cpu_count=3))
     seen: dict[str, object] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import time
@@ -12,7 +13,11 @@ from typing import Any
 
 import httpx
 
-from orinoco.resources import resolve_ai_threads
+from orinoco.adaptive_cpu import AdaptiveCpuController
+from orinoco.resources import get_resource_profile
+
+
+logger = logging.getLogger(__name__)
 
 
 class OllamaError(RuntimeError):
@@ -181,7 +186,8 @@ class OllamaClient:
 
         self.model = resolved_model
         self.context_length = resolved_context
-        self.num_threads = resolve_ai_threads()
+        self.cpu_controller = AdaptiveCpuController(get_resource_profile().cpu_count)
+        self.num_threads = self.cpu_controller.threads
         self.last_metrics: dict[str, int | float | str | None] | None = None
         self._client = httpx.AsyncClient(
             base_url=resolved_url.rstrip("/"),
@@ -210,6 +216,8 @@ class OllamaClient:
             safe_messages.append({"role": role, "content": content})
 
         fitted_messages = _fit_messages_to_context(safe_messages, self.context_length)
+        cpu_sample = self.cpu_controller.begin_request()
+        request_threads = self.cpu_controller.threads
         started = time.perf_counter()
         try:
             response = await self._client.post(
@@ -222,13 +230,27 @@ class OllamaClient:
                     # phase and return an empty user-facing content field. Keep
                     # normal chat answers direct and reserve tokens for the reply.
                     "think": False,
-                    "options": {"num_ctx": self.context_length, "num_predict": 512, "num_thread": self.num_threads},
+                    "options": {"num_ctx": self.context_length, "num_predict": 512, "num_thread": request_threads},
                 },
             )
             response.raise_for_status()
             payload: Any = response.json()
         except (httpx.HTTPError, ValueError) as exc:
             raise OllamaError("The local Ollama service did not return a valid response.") from exc
+
+        # Adapt only after generation completes; the selected value applies to the next request.
+        self.num_threads = self.cpu_controller.finish_request(cpu_sample)
+        if self.cpu_controller.consume_high_cpu_warning():
+            logger.warning(
+                "Sustained high CPU pressure detected during local inference",
+                extra={
+                    "event_code": "performance.high_cpu",
+                    "cpu_percent": self.cpu_controller.last_cpu_percent,
+            "cpu_count": self.cpu_controller.cpu_count,
+                    "cpu_count": self.cpu_controller.cpu_count,
+                    "inference_threads": request_threads,
+                },
+            )
 
         if not isinstance(payload, dict):
             raise OllamaError("The local Ollama service returned an unexpected response.")
@@ -267,6 +289,8 @@ class OllamaClient:
         self.last_metrics = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "model": self.model[:100],
+            "inference_threads": request_threads,
+            "cpu_percent": self.cpu_controller.last_cpu_percent,
             "prompt_tokens": prompt_tokens,
             "reply_tokens": reply_tokens,
             "prompt_eval_ms": round(prompt_ns / 1_000_000, 2) if prompt_ns is not None else None,
