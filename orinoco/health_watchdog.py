@@ -101,6 +101,7 @@ def collect_observations(
         or parsed_url.password is not None
         or parsed_url.query
         or parsed_url.fragment
+        or parsed_url.path not in {"", "/"}
     ):
         raise ValueError("The watchdog may only call a loopback HTTP endpoint.")
 
