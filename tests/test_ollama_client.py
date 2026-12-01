@@ -221,3 +221,39 @@ def test_chat_rejects_oversized_final_answer_before_persistence() -> None:
             await client.aclose()
 
     asyncio.run(run())
+
+def test_chat_rejects_internal_drafting_instead_of_exposing_it() -> None:
+    draft = (
+        'We are in English language mode (user said "Hello" in English). '
+        'I must be friendly and professional. Let me craft a response. '
+        'Example response: "Hello! How can I help?"'
+    )
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": draft}})
+
+    async def run() -> None:
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            with pytest.raises(OllamaError, match="internal drafting text"):
+                await client.chat([{"role": "user", "content": "Hello"}])
+        finally:
+            await client.aclose()
+
+    asyncio.run(run())
+
+
+def test_chat_allows_a_normal_first_person_greeting() -> None:
+    answer = "Hello! I'm Orinoco, your friendly Cymru Hosting assistant. How can I help?"
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": answer}})
+
+    async def run() -> None:
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            assert await client.chat([{"role": "user", "content": "Hello"}]) == answer
+        finally:
+            await client.aclose()
+
+    asyncio.run(run())
