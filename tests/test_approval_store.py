@@ -13,6 +13,7 @@ from orinoco.approvals.store import (
     create_approval_request,
     decide_approval_request,
     get_approval_request,
+    find_approved_requests,
     invalidate_approval_requests,
     list_approval_events,
     revoke_approval_request,
@@ -26,7 +27,8 @@ def database(tmp_path):
     initialise_database(path)
     owner = create_user("approvalowner", "a-long-test-password-123", database_path=path)
     other = create_user("approvalother", "a-long-test-password-123", database_path=path)
-    return path, owner, other
+    admin = create_user("approvaladmin", "a-long-test-password-123", role="admin", database_path=path)
+    return path, owner, other, admin
 
 
 @pytest.fixture
@@ -36,13 +38,13 @@ def clock(monkeypatch):
     return lambda seconds=0: now + timedelta(seconds=seconds)
 
 
-def make_intent(owner_id, *, operation_class=OperationClass.REVERSIBLE, payload=None):
+def make_intent(owner_id, *, operation_class=OperationClass.REVERSIBLE, payload=None, operation="file.write"):
     return OperationIntent(
         requester_id=str(owner_id),
         tenant_id=f"tenant-{owner_id}",
         provider_id="ptero",
         resource_id="server-42",
-        operation="file.write",
+        operation=operation,
         operation_class=operation_class,
         required_capability="file_write",
         payload={"path": "server.properties", "motd": "hello"} if payload is None else payload,
@@ -51,7 +53,7 @@ def make_intent(owner_id, *, operation_class=OperationClass.REVERSIBLE, payload=
 
 
 def test_request_is_owner_scoped_and_stores_exact_intent(database, clock):
-    path, owner, other = database
+    path, owner, other, admin = database
     intent = make_intent(owner.id)
     request = create_approval_request(owner.id, intent, database_path=path)
 
@@ -72,7 +74,7 @@ def test_intent_requester_must_match_authenticated_owner(database):
 
 
 def test_read_only_intent_cannot_create_approval(database):
-    path, owner, _ = database
+    path, owner, _, _admin = database
     with pytest.raises(ApprovalError, match="Read-only"):
         create_approval_request(
             owner.id, make_intent(owner.id, operation_class=OperationClass.READ_ONLY),
@@ -82,13 +84,13 @@ def test_read_only_intent_cannot_create_approval(database):
 
 @pytest.mark.parametrize("ttl", [0, 29, 86401, True, 30.5, "300"])
 def test_invalid_expiry_is_rejected(database, ttl):
-    path, owner, _ = database
+    path, owner, _, _admin = database
     with pytest.raises(ApprovalError, match="expiry"):
         create_approval_request(owner.id, make_intent(owner.id), expires_in_seconds=ttl, database_path=path)
 
 
 def test_approval_is_exact_single_use_and_audited(database, clock):
-    path, owner, _ = database
+    path, owner, _, _admin = database
     intent = make_intent(owner.id)
     request = create_approval_request(owner.id, intent, database_path=path)
     approved = decide_approval_request(request.approval_id, owner.id, approve=True, database_path=path)
@@ -267,3 +269,79 @@ def test_password_change_invalidates_outstanding_approvals(database):
     updated = get_approval_request(request.approval_id, owner.id, database_path=path)
     assert updated is not None
     assert updated.status is ApprovalStatus.INVALIDATED
+
+def test_game_server_endpoint_approval_requires_active_admin_and_is_revocable(database):
+    path, owner, other, admin = database
+    intent = make_intent(
+        owner.id,
+        operation="game_server.endpoint.approve",
+        payload={
+            "protocol": "minecraft-java-status",
+            "transport": "tcp",
+            "hostname": "8.8.8.8",
+            "port": 25565,
+        },
+    )
+    request = create_approval_request(owner.id, intent, expires_in_seconds=3600, database_path=path)
+
+    with pytest.raises(ApprovalError, match="active administrator"):
+        decide_approval_request(
+            request.approval_id, owner.id, approve=True, actor_user_id=other.id,
+            database_path=path,
+        )
+
+    approved = decide_approval_request(
+        request.approval_id, owner.id, approve=True, actor_user_id=admin.id,
+        database_path=path,
+    )
+    assert approved.status is ApprovalStatus.APPROVED
+    assert approved.decided_by_user_id == admin.id
+
+    matches = find_approved_requests(owner.id, intent.canonical_digest(), database_path=path)
+    assert [item.approval_id for item in matches] == [request.approval_id]
+
+    assert revoke_approval_request(
+        request.approval_id, owner.id, actor_user_id=admin.id, database_path=path
+    )
+    assert find_approved_requests(owner.id, intent.canonical_digest(), database_path=path) == []
+
+
+def test_owner_cannot_self_approve_game_server_endpoint(database):
+    path, owner, _other, _admin = database
+    intent = make_intent(
+        owner.id,
+        operation="game_server.endpoint.approve",
+        payload={
+            "protocol": "minecraft-java-status",
+            "transport": "tcp",
+            "hostname": "8.8.8.8",
+            "port": 25565,
+        },
+    )
+    request = create_approval_request(owner.id, intent, database_path=path)
+
+    with pytest.raises(ApprovalError, match="active administrator"):
+        decide_approval_request(request.approval_id, owner.id, approve=True, database_path=path)
+
+
+def test_approved_endpoint_lookup_is_exact_and_owner_scoped(database):
+    path, owner, other, admin = database
+    intent = make_intent(
+        owner.id,
+        operation="game_server.endpoint.approve",
+        payload={
+            "protocol": "minecraft-java-status",
+            "transport": "tcp",
+            "hostname": "8.8.8.8",
+            "port": 25565,
+        },
+    )
+    request = create_approval_request(owner.id, intent, expires_in_seconds=3600, database_path=path)
+    decide_approval_request(
+        request.approval_id, owner.id, approve=True, actor_user_id=admin.id,
+        database_path=path,
+    )
+
+    assert find_approved_requests(owner.id, intent.canonical_digest(), database_path=path)
+    assert find_approved_requests(other.id, intent.canonical_digest(), database_path=path) == []
+    assert find_approved_requests(owner.id, "0" * 64, database_path=path) == []
