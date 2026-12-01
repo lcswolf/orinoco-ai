@@ -84,7 +84,16 @@ A hidden Pterodactyl variable is not a secret vault: processes inside the contai
 
 ## Processing acknowledgements
 
-The requested behaviour — a short "I'm working on that" acknowledgement for slow or queued requests, followed by the final answer as a reply to the original message, plus a friendly error notice when needed — is **not implemented yet**. It is tracked in [issue #56](https://github.com/lcswolf/orinoco-ai/issues/56). Do not promise this behaviour in a live test until the issue is implemented and its acceptance tests pass.
+Processing acknowledgements are implemented in the Discord text worker (issue #56), pending automated checks and live gateway acceptance:
+
+- Requests accepted behind active or waiting work receive an immediate, explicit queued notice.
+- A request that starts without waiting receives a processing acknowledgement only if it is still running after the configured delay (2 seconds by default). Quick replies remain uncluttered.
+- The final answer remains a reply to the original message; longer answers continue in channel messages without allowing mentions.
+- Processing failures produce a friendly notice only after the worker rechecks the user's account link and current channel policy.
+- A failed acknowledgement does not remove, retry or duplicate the queued request. Duplicate Discord events remain suppressed.
+- Administrators can configure the processing, queued and error text plus the delay using the hidden Egg variables ORINOCO_DISCORD_ACK_MESSAGE, ORINOCO_DISCORD_QUEUED_MESSAGE, ORINOCO_DISCORD_ERROR_MESSAGE and ORINOCO_DISCORD_ACK_DELAY_SECONDS. The delay is bounded to 0.5–10 seconds; copy is bounded to 1,800 characters.
+
+Automated checks are pending. Live gateway behaviour still requires isolated staging acceptance.
 
 ## Staging acceptance
 
