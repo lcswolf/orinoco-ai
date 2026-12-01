@@ -255,7 +255,7 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
     except OllamaError as exc:
         raise HTTPException(
             status_code=503,
-            detail="Orinoco cannot reach its local AI model right now. Please try again shortly.",
+            detail="Orinoco could not produce a valid reply from its local AI model. Please try again shortly.",
         ) from exc
 
     return {

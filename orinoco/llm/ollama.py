@@ -197,6 +197,10 @@ class OllamaClient:
                     "model": self.model,
                     "messages": fitted_messages,
                     "stream": False,
+                    # Qwen3 can spend a short output budget in its private thinking
+                    # phase and return an empty user-facing content field. Keep
+                    # normal chat answers direct and reserve tokens for the reply.
+                    "think": False,
                     "options": {"num_ctx": self.context_length, "num_predict": 512, "num_thread": self.num_threads},
                 },
             )
@@ -212,6 +216,16 @@ class OllamaClient:
         content = message.get("content") if isinstance(message, dict) else None
         if not isinstance(content, str):
             raise OllamaError("The local Ollama service returned an unexpected response.")
+        if not content.strip():
+            raise OllamaError(
+                "The local AI model returned an empty final answer. "
+                "Please try again; no chat message was saved."
+            )
+        if len(content) > 16000:
+            raise OllamaError(
+                "The local AI model returned an answer that exceeds the "
+                "16,000-character chat limit. Please try a shorter request."
+            )
 
         # Ollama reports token counts and nanosecond timings. Keep only bounded,
         # numeric operational metadata; never retain prompts or generated text.

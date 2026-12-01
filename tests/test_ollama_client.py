@@ -38,6 +38,7 @@ def test_chat_sends_non_streaming_request_and_returns_content(monkeypatch) -> No
     assert isinstance(payload, dict)
     assert payload["model"] == "qwen3:4b"
     assert payload["stream"] is False
+    assert payload["think"] is False
     assert payload["options"] == {"num_ctx": 2048, "num_predict": 512, "num_thread": 2}
 
 
@@ -184,3 +185,39 @@ def test_chat_records_ollama_token_counts_and_timing_metrics() -> None:
     assert metrics["tokens_per_second"] == 10.0
     assert isinstance(metrics["wall_time_ms"], (int, float))
     assert isinstance(metrics["timestamp"], str)
+
+
+def test_chat_rejects_empty_final_answer_without_returning_blank_content() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"message": {"role": "assistant", "content": "", "thinking": "private reasoning only"}},
+        )
+
+    async def run() -> None:
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            with pytest.raises(OllamaError, match="empty final answer"):
+                await client.chat([{"role": "user", "content": "Check this Minecraft server"}])
+        finally:
+            await client.aclose()
+
+    asyncio.run(run())
+
+
+def test_chat_rejects_oversized_final_answer_before_persistence() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"message": {"role": "assistant", "content": "A" * 16001}},
+        )
+
+    async def run() -> None:
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            with pytest.raises(OllamaError, match="exceeds the 16,000-character chat limit"):
+                await client.chat([{"role": "user", "content": "Give me a very long answer"}])
+        finally:
+            await client.aclose()
+
+    asyncio.run(run())
