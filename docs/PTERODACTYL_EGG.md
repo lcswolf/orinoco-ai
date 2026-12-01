@@ -16,7 +16,7 @@ For the full installation, configuration and user walkthrough, see the [User and
 - `docker/web-start.sh` — starts the web app on the primary Pterodactyl allocation.
 - `orinoco/backups.py` — encrypted backup, restore and S3-compatible upload commands.
 
-The checked-in Egg keeps its own immutable baseline image pin; that pin is not the current Discord staging image. For the disposable test, set the server's per-server Docker image override to the exact staging tag recorded in [Discord Staging Runbook](DISCORD_STAGING.md), and verify the digest. Do not edit the repository Egg's immutable pin for a one-off test, and do not assume `:stable` points to the current source. See [Updating and Rollback](UPDATING.md) for the one-shot Pterodactyl startup-command procedure for manual backups and restore.
+The Egg offers two moving image channels: `ghcr.io/lcswolf/orinoco-ai:latest-stable` for approved releases and `ghcr.io/lcswolf/orinoco-ai:latest-beta` for test builds. Stable is listed first and is the recommended choice. Choose the channel once in the server's Startup settings; after that, new images are published under the same tag, so there is no need to edit the Docker image field for every release. The separate staging workflow still publishes a commit-specific tag for isolated PR testing. See [Updating and Rollback](UPDATING.md) for publishing, applying updates, backup and rollback steps.
 
 ## Runtime layout
 

@@ -15,8 +15,10 @@ def test_orinoco_egg_is_valid_pterodactyl_v1_definition() -> None:
 
     assert egg["meta"]["version"] == "PTDL_v1"
     assert egg["name"] == "Orinoco AI Assistant"
-    assert len(egg["images"]) == 1
-    assert re.fullmatch(r"ghcr.io/lcswolf/orinoco-ai:sha-[0-9a-f]{40}", egg["images"][0])
+    assert egg["images"] == [
+        "ghcr.io/lcswolf/orinoco-ai:latest-stable",
+        "ghcr.io/lcswolf/orinoco-ai:latest-beta",
+    ]
     assert "supervisord -n" in egg["startup"]
     assert egg["config"]["stop"] == "^C"
     assert egg["scripts"]["installation"]["container"]
@@ -214,8 +216,10 @@ def test_model_choices_match_confirmed_stable_auto_download_configuration() -> N
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     variables = {item["env_variable"]: item for item in egg["variables"]}
 
-    assert len(egg["images"]) == 1
-    assert re.fullmatch(r"ghcr.io/lcswolf/orinoco-ai:sha-[0-9a-f]{40}", egg["images"][0])
+    assert egg["images"] == [
+        "ghcr.io/lcswolf/orinoco-ai:latest-stable",
+        "ghcr.io/lcswolf/orinoco-ai:latest-beta",
+    ]
     assert variables["AI_MODEL"]["default_value"] == "qwen3:4b"
     assert variables["AI_MODEL"]["rules"] == "required|string|in:qwen2.5:0.5b,qwen2.5:1.5b,qwen2.5:3b,qwen3:4b"
     assert variables["AUTO_DOWNLOAD_MODEL"]["default_value"] == "true"
