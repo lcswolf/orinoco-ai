@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import time
@@ -14,6 +15,9 @@ import httpx
 
 from orinoco.adaptive_cpu import AdaptiveCpuController
 from orinoco.resources import get_resource_profile
+
+
+logger = logging.getLogger(__name__)
 
 
 class OllamaError(RuntimeError):
@@ -236,6 +240,16 @@ class OllamaClient:
 
         # Adapt only after generation completes; the selected value applies to the next request.
         self.num_threads = self.cpu_controller.finish_request(cpu_sample)
+        if self.cpu_controller.consume_high_cpu_warning():
+            logger.warning(
+                "Sustained high CPU pressure detected during local inference",
+                extra={
+                    "event_code": "performance.high_cpu",
+                    "cpu_percent": self.cpu_controller.last_cpu_percent,
+                    "cpu_count": self.cpu_controller.cpu_count,
+                    "inference_threads": request_threads,
+                },
+            )
 
         if not isinstance(payload, dict):
             raise OllamaError("The local Ollama service returned an unexpected response.")
