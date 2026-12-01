@@ -4,7 +4,7 @@
 
 This runbook is for live validation of the Orinoco PTDL_v1 Egg, using Panel 1.13.0 as the current project test baseline. It is not the latest upstream 1.x release; see the version note in [Pterodactyl Egg](PTERODACTYL_EGG.md) and repeat compatibility checks on the latest stable 1.x before production. It is deliberately separate from the automated container smoke test: CI can validate the image and scripts, but it cannot prove that a real Panel, Wings daemon, allocation, server volume, proxy or host behaves correctly.
 
-> **Image status (2026-11-29):** current accepted main is `cfdef270b1e115970e2265913428be0ddf36063d`. The fresh immutable staging image is `ghcr.io/lcswolf/orinoco-ai:staging-discord-cfdef270b1e115970e2265913428be0ddf36063d`, OCI digest `sha256:2d7d8795c448e6295e8b16705187147837677a3ff9d0210985888de8b75e237d` (publication workflow [46322723250](https://github.com/lcswolf/orinoco-ai/actions/runs/46322723250)). The project owner has imported the Egg using the Panel mobile interface; live server startup remains untested. Verify an anonymous pull of this exact image on the disposable node before creating the test server. Do not use older staging tags for acceptance.
+> **Published beta image (2026-12-01):** `ghcr.io/lcswolf/orinoco-ai:latest-beta` and `:beta` point to source commit `26472c2dd2bb2b15fa4bfd7d301fbf8e0e08f68f`, OCI digest `sha256:0a8304db31d9d35b6e6fafc4183de679f09330d55ab3388e15ac95c03973a88b` (publication workflow [46689416165](https://github.com/lcswolf/orinoco-ai/actions/runs/46689416165)). This is the last confirmed published beta; it does **not** include later PR #108 changes. Before accepting a newer build, record its exact source commit, image digest and workflow run.
 
 Do not use a production server or real personal data for this rehearsal. Do not publish an image or deploy to a public VPS as part of repository preparation.
 
@@ -31,7 +31,7 @@ If the Panel, Wings or image is not ready, stop here. Do not work around an unav
 4. Check that the image reference matches the exact image digest selected for this rehearsal.
 5. Create a disposable server using the Egg and assign one available allocation.
 6. For the initial app smoke test, leave backup features disabled and the backup key blank. Configure a unique backup key only when the backup/restore portion is explicitly being tested; never place it in startup commands or public notes.
-7. For a low-memory first boot, override the Egg defaults: `AI_MODEL=qwen2.5:0.5b`, `AUTO_DOWNLOAD_MODEL=false`, `MODEL_CONTEXT=1024` and `AI_CONCURRENCY=1`. Start app-only first; attempt model download only after app and Panel checks pass and available RAM/disk have been measured.
+7. Use the intended baseline model settings for the current test: `AI_MODEL=qwen3:4b`, `AUTO_DOWNLOAD_MODEL=true`, `MODEL_CONTEXT=2048` and `AI_CONCURRENCY=1`. The model weights are downloaded separately from the application image into `/home/container/data/models`; the first download can take several minutes and requires outbound access to the Ollama model registry. Do not disable automatic download for the normal end-to-end test. If deliberately running an app-only diagnostic, set `AUTO_DOWNLOAD_MODEL=false` only for that isolated test and restore it to `true` afterwards.
 8. Record the server UUID, allocation, image digest and configuration with secrets redacted.
 
 **Pass condition:** Egg imports without schema errors; server is created with the intended image, startup command, variables and allocation. No secret is exposed in the normal user-visible variable list or logs.
@@ -43,7 +43,7 @@ If the Panel, Wings or image is not ready, stop here. Do not work around an unav
 - [ ] The web service binds to the allocated `SERVER_PORT` on `0.0.0.0`.
 - [ ] The application responds on the host's public IP and allocated port, using HTTP only for this isolated initial connectivity check.
 - [ ] `/healthz` reports liveness.
-- [ ] `/readyz` reports not-ready while the model is absent or still downloading, then ready after model initialisation succeeds.
+- [ ] `/readyz` reports HTTP 503 while the model is absent or still downloading, then reports ready after model initialisation succeeds. The web interface may load before the model download finishes; that alone does not mean the model is installed.
 - [ ] The browser can sign in and complete a basic chat request after the model is ready.
 - [ ] Stop and start the server through the Panel; confirm the service returns without manual shell intervention.
 - [ ] Restart the container and confirm the selected model and application data persist.
@@ -52,7 +52,7 @@ Record the exact allocation and the externally observed URL. Direct IP-and-port 
 
 ## 4. Model download and failure recovery
 
-- [ ] With automatic download enabled, observe the selected allowlisted model being downloaded to persistent model storage.
+- [ ] With `AI_MODEL=qwen3:4b` and `AUTO_DOWNLOAD_MODEL=true`, observe `Waiting for the local Ollama API...`, then `Downloading model qwen3:4b into persistent storage...` and `Model qwen3:4b downloaded successfully.` (or the already-present message on later starts).
 - [ ] Confirm Ollama listens only on container loopback at `127.0.0.1:11434`; it must not be exposed through the Pterodactyl allocation.
 - [ ] Confirm cloud features are disabled and no external inference provider is contacted.
 - [ ] Complete a short chat prompt and verify a response is generated locally.
