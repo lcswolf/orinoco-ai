@@ -1523,6 +1523,102 @@ document.getElementById("create-user-form").addEventListener("submit", async (ev
 });
 
 
+let cachedMemories = [];
+
+function renderMemories() {
+  const list = document.getElementById("memory-list");
+  const query = document.getElementById("memory-search").value.trim().toLocaleLowerCase();
+  const sourceFilter = document.getElementById("memory-source-filter").value;
+  const sortOrder = document.getElementById("memory-sort").value;
+  const count = document.getElementById("memory-count");
+  list.replaceChildren();
+
+  let visible = cachedMemories.filter((memory) => {
+    const matchesQuery = !query || memory.content.toLocaleLowerCase().includes(query);
+    const matchesSource = sourceFilter === "all" || memory.source === sourceFilter;
+    return matchesQuery && matchesSource;
+  });
+  visible.sort((a, b) => {
+    if (sortOrder === "az") return a.content.localeCompare(b.content, undefined, { sensitivity: "base" });
+    const aTime = Date.parse(a.updated_at || a.created_at || "") || 0;
+    const bTime = Date.parse(b.updated_at || b.created_at || "") || 0;
+    return sortOrder === "oldest" ? aTime - bTime : bTime - aTime;
+  });
+
+  count.textContent = visible.length + " of " + cachedMemories.length + " memories";
+  if (!cachedMemories.length) {
+    const empty = document.createElement("p");
+    empty.className = "conversation-empty";
+    empty.textContent = "No memories saved yet.";
+    list.append(empty);
+    return;
+  }
+  if (!visible.length) {
+    const empty = document.createElement("p");
+    empty.className = "conversation-empty";
+    empty.textContent = "No memories match those filters. Try another search or choose All memories.";
+    list.append(empty);
+    return;
+  }
+
+  for (const memory of visible) {
+    const item = document.createElement("div");
+    item.className = "admin-user memory-item";
+    const copy = document.createElement("div");
+    copy.className = "admin-user-copy";
+    const body = document.createElement("span");
+    body.textContent = memory.content;
+    const source = document.createElement("span");
+    source.className = "memory-source";
+    source.textContent = memory.source === "automatic" ? "Saved by Orinoco" : "Added by you";
+    copy.append(body, source);
+
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.textContent = "Edit";
+    edit.addEventListener("click", async () => {
+      const revised = window.prompt("Edit this memory", memory.content);
+      if (revised === null || !revised.trim() || revised.trim() === memory.content) return;
+      try {
+        const csrf = await getCsrfToken();
+        const update = await fetch("/api/memories/" + memory.id, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+          body: JSON.stringify({ content: revised }),
+        });
+        const payload = await update.json();
+        if (!update.ok) throw new Error(payload.detail || "Could not update memory.");
+        await loadMemories();
+      } catch (error) {
+        window.alert(error.message || "Could not update memory.");
+      }
+    });
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Delete";
+    remove.className = "suspend";
+    remove.addEventListener("click", async () => {
+      if (!window.confirm("Delete this memory? Encrypted backups may retain previous copies until their retention expires.")) return;
+      try {
+        const csrf = await getCsrfToken();
+        const deletion = await fetch("/api/memories/" + memory.id, {
+          method: "DELETE",
+          headers: { "X-CSRF-Token": csrf },
+        });
+        const payload = await deletion.json();
+        if (!deletion.ok) throw new Error(payload.detail || "Could not delete memory.");
+        await loadMemories();
+      } catch (error) {
+        window.alert(error.message || "Could not delete memory.");
+      }
+    });
+
+    item.append(copy, edit, remove);
+    list.append(item);
+  }
+}
+
 async function loadMemories() {
   const list = document.getElementById("memory-list");
   list.replaceChildren();
@@ -1530,78 +1626,20 @@ async function loadMemories() {
     const response = await fetch("/api/memories", { headers: { Accept: "application/json" } });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not load memories.");
-
-    if (!result.memories.length) {
-      const empty = document.createElement("p");
-      empty.className = "conversation-empty";
-      empty.textContent = "No memories saved yet.";
-      list.append(empty);
-      return;
-    }
-
-    for (const memory of result.memories) {
-      const item = document.createElement("div");
-      item.className = "admin-user memory-item";
-      const copy = document.createElement("div");
-      copy.className = "admin-user-copy";
-      const body = document.createElement("span");
-      body.textContent = memory.content;
-      const source = document.createElement("span");
-      source.className = "memory-source";
-      source.textContent = memory.source === "automatic" ? "Saved by Orinoco" : "Added by you";
-      copy.append(body, source);
-
-      const edit = document.createElement("button");
-      edit.type = "button";
-      edit.textContent = "Edit";
-      edit.addEventListener("click", async () => {
-        const revised = window.prompt("Edit this memory", memory.content);
-        if (revised === null || !revised.trim() || revised.trim() === memory.content) return;
-        try {
-          const csrf = await getCsrfToken();
-          const update = await fetch("/api/memories/" + memory.id, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-            body: JSON.stringify({ content: revised }),
-          });
-          const payload = await update.json();
-          if (!update.ok) throw new Error(payload.detail || "Could not update memory.");
-          await loadMemories();
-        } catch (error) {
-          window.alert(error.message || "Could not update memory.");
-        }
-      });
-
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.textContent = "Delete";
-      remove.className = "suspend";
-      remove.addEventListener("click", async () => {
-        if (!window.confirm("Delete this memory? Encrypted backups may retain previous copies until their retention expires.")) return;
-        try {
-          const csrf = await getCsrfToken();
-          const deletion = await fetch("/api/memories/" + memory.id, {
-            method: "DELETE",
-            headers: { "X-CSRF-Token": csrf },
-          });
-          const payload = await deletion.json();
-          if (!deletion.ok) throw new Error(payload.detail || "Could not delete memory.");
-          await loadMemories();
-        } catch (error) {
-          window.alert(error.message || "Could not delete memory.");
-        }
-      });
-
-      item.append(copy, edit, remove);
-      list.append(item);
-    }
+    cachedMemories = Array.isArray(result.memories) ? result.memories : [];
+    renderMemories();
   } catch (error) {
+    cachedMemories = [];
     const message = document.createElement("p");
     message.className = "settings-feedback error";
     message.textContent = error.message || "Could not load memories.";
     list.append(message);
   }
 }
+
+document.getElementById("memory-search").addEventListener("input", renderMemories);
+document.getElementById("memory-source-filter").addEventListener("change", renderMemories);
+document.getElementById("memory-sort").addEventListener("change", renderMemories);
 
 memoriesLink.addEventListener("click", async (event) => {
   event.preventDefault();
