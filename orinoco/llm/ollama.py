@@ -182,7 +182,8 @@ class OllamaClient:
 
         self.model = resolved_model
         self.context_length = resolved_context
-        self.num_threads = resolve_ai_threads()
+        self.cpu_controller = AdaptiveCpuController(get_resource_profile().cpu_count)
+        self.num_threads = self.cpu_controller.threads
         self.last_metrics: dict[str, int | float | str | None] | None = None
         self._client = httpx.AsyncClient(
             base_url=resolved_url.rstrip("/"),
@@ -211,6 +212,8 @@ class OllamaClient:
             safe_messages.append({"role": role, "content": content})
 
         fitted_messages = _fit_messages_to_context(safe_messages, self.context_length)
+        cpu_sample = self.cpu_controller.begin_request()
+        request_threads = self.cpu_controller.threads
         started = time.perf_counter()
         try:
             response = await self._client.post(
@@ -230,6 +233,9 @@ class OllamaClient:
             payload: Any = response.json()
         except (httpx.HTTPError, ValueError) as exc:
             raise OllamaError("The local Ollama service did not return a valid response.") from exc
+
+        # Adapt only after generation completes; the selected value applies to the next request.
+        self.num_threads = self.cpu_controller.finish_request(cpu_sample)
 
         if not isinstance(payload, dict):
             raise OllamaError("The local Ollama service returned an unexpected response.")
@@ -268,6 +274,8 @@ class OllamaClient:
         self.last_metrics = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "model": self.model[:100],
+            "inference_threads": request_threads,
+            "cpu_percent": self.cpu_controller.last_cpu_percent,
             "prompt_tokens": prompt_tokens,
             "reply_tokens": reply_tokens,
             "prompt_eval_ms": round(prompt_ns / 1_000_000, 2) if prompt_ns is not None else None,
