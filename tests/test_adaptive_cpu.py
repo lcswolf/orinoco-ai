@@ -57,6 +57,23 @@ def test_auto_mode_scales_down_after_three_high_pressure_samples(monkeypatch: py
     assert controller.finish_request(sample) == 3
 
 
+def test_sustained_high_cpu_pressure_triggers_one_warning_until_recovered(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import orinoco.adaptive_cpu as adaptive
+
+    controller = AdaptiveCpuController(4, mode="conservative", cgroup_root=tmp_path)
+    readings = iter([4.0, 8.0, 12.0, 16.0, 20.0, 21.0, 22.0])
+    monkeypatch.setattr(adaptive, "read_cpu_usage_seconds", lambda _: next(readings))
+    monkeypatch.setattr(adaptive.time, "monotonic", lambda: 1.0)
+    sample = CpuSample(0.0, 0.0)
+
+    controller.finish_request(sample)
+    assert controller.consume_high_cpu_warning() is False
+    controller.finish_request(sample)
+    assert controller.consume_high_cpu_warning() is True
+    controller.finish_request(sample)
+    assert controller.consume_high_cpu_warning() is False
+
+
 def test_manual_override_is_fixed_and_bounded() -> None:
     controller = AdaptiveCpuController(4, configured_threads="2", mode="performance")
     assert controller.threads == 2
