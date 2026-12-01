@@ -187,7 +187,7 @@ def _has_durable_personal_memory_signal(message: str) -> bool:
     patterns = (
         r"\b(?:i prefer|i like|i love|i enjoy|i work (?:as|at|in|on)|"
         r"i live in|i speak|i am building|i'm building|i run|i manage|"
-        r"i own|i regularly use|i have|my name is|my favourite colour is|"
+        r"i own|i regularly use|i have (?:one|two|three|four|five|six|seven|eight|nine|ten|a|an) (?:dogs?|cats?|pets?|children|cars?|homes?)|my name is|my favourite colour is|"
         r"my favorite color is|my dogs? (?:are|is)|my pets? (?:are|is)|"
         r"my birthday is|please remember that my|dogs?\s*:)\b",
         r"\b(?:rwy'n hoffi|rwy'n mwynhau|rwy'n siarad|rwy'n gweithio|"
