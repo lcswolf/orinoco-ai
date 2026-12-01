@@ -114,7 +114,7 @@ def test_watchdog_refuses_symlink_state_files(tmp_path):
 
 def test_watchdog_state_output_is_bounded(tmp_path):
     state_path = tmp_path / "watchdog.json"
-    huge = [{"name": "x" * 64, "status": "pass", "observed_at": NOW.isoformat()}] * 1000
+    huge = [{"name": "x" * 5000, "status": "pass", "observed_at": NOW.isoformat()}] * 20
 
     with pytest.raises(ValueError):
         write_state(huge, state_path)
