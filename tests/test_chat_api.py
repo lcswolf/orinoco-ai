@@ -135,6 +135,10 @@ def test_failed_model_request_does_not_save_message(tmp_path, monkeypatch) -> No
         conversations = client.get("/api/conversations").json()["conversations"]
 
     assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "Orinoco could not produce a valid reply from its local AI model. "
+        "Please try again shortly."
+    )
     assert conversations == []
 
 
