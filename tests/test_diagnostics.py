@@ -310,7 +310,7 @@ def test_recent_performance_retains_bounded_cpu_metrics():
     recent = performance.recent_performance()["recent"][0]
     assert recent["cpu_percent"] == 96.2
     assert recent["inference_threads"] == 3
-    assert "cpu_count" not in recent
+    assert recent["cpu_count"] == 4
     performance.clear_for_tests()
 
 
