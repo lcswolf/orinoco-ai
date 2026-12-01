@@ -242,6 +242,131 @@ def _safe_recent_log_events(path: Path, limit_bytes: int = 256 * 1024) -> tuple[
     return "\n".join(safe_records) + ("\n" if safe_records else ""), truncated
 
 
+def build_error_log() -> str:
+    """Build a bounded, redacted text export of recent warning/error events."""
+    from orinoco.logging_config import redact_text
+
+    log_dir = get_database_path().parent / "logs"
+    filenames = ("orinoco.log.3", "orinoco.log.2", "orinoco.log.1", "orinoco.log")
+    total_limit = 512 * 1024
+    per_file_limit = 128 * 1024
+    output: list[str] = [
+        "Orinoco error log",
+        f"Generated: {datetime.now(timezone.utc).isoformat()}",
+        "Includes WARNING, ERROR and CRITICAL events with a validated event code.",
+        "Credentials are redacted. Chat content, prompts, replies, memories and documents are not exported.",
+        "",
+    ]
+    remaining = total_limit
+    exported = 0
+    truncated = False
+
+    directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    directory_flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    file_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        directory_fd = os.open(log_dir, directory_flags)
+    except OSError:
+        directory_fd = None
+
+    if directory_fd is not None:
+        try:
+            if not stat.S_ISDIR(os.fstat(directory_fd).st_mode):
+                return "\\n".join(output + ["No safe log directory is available."])
+            for filename in filenames:
+                if remaining <= 0:
+                    truncated = True
+                    break
+                try:
+                    descriptor = os.open(filename, file_flags, dir_fd=directory_fd)
+                except OSError:
+                    continue
+                try:
+                    metadata = os.fstat(descriptor)
+                    if not stat.S_ISREG(metadata.st_mode):
+                        continue
+                    read_limit = min(per_file_limit, remaining)
+                    if metadata.st_size > read_limit:
+                        os.lseek(descriptor, metadata.st_size - read_limit, os.SEEK_SET)
+                        truncated = True
+                    chunks: list[bytes] = []
+                    bytes_left = read_limit
+                    while bytes_left:
+                        chunk = os.read(descriptor, min(65536, bytes_left))
+                        if not chunk:
+                            break
+                        chunks.append(chunk)
+                        bytes_left -= len(chunk)
+                    raw = b"".join(chunks).decode("utf-8", errors="replace")
+                finally:
+                    os.close(descriptor)
+
+                section: list[str] = []
+                for line in raw.splitlines()[-1000:]:
+                    if len(line) > 16384:
+                        truncated = True
+                        continue
+                    try:
+                        record = json.loads(line)
+                    except (TypeError, ValueError):
+                        continue
+                    if not isinstance(record, dict):
+                        continue
+                    level = record.get("level")
+                    if level not in {"WARNING", "ERROR", "CRITICAL"}:
+                        continue
+                    event_code = record.get("event_code")
+                    logger = record.get("logger")
+                    timestamp = record.get("timestamp")
+                    if not isinstance(event_code, str) or not re.fullmatch(r"[a-z0-9_.-]{1,80}", event_code):
+                        continue
+                    if not isinstance(logger, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", logger):
+                        continue
+                    if not isinstance(timestamp, str) or not re.fullmatch(r"[0-9T:+.Z-]{1,40}", timestamp):
+                        timestamp = "unknown time"
+                    request_id = record.get("request_id")
+                    if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", request_id):
+                        request_id = "-"
+                    message = record.get("message")
+                    if not isinstance(message, str):
+                        message = ""
+                    message = redact_text(message[:2000])
+                    exception = record.get("exception")
+                    if not isinstance(exception, str):
+                        exception = ""
+                    exception = redact_text(exception[-8000:])
+                    entry = [
+                        f"[{timestamp}] {level} {logger} ({event_code})",
+                        f"Request ID: {request_id}",
+                    ]
+                    if message:
+                        entry.append("Message: " + message)
+                    if exception:
+                        entry.extend(["Traceback:", exception])
+                    entry.append("")
+                    section.extend(entry)
+
+                if section:
+                    block = f"--- {filename} ---\\n" + "\\n".join(section) + "\\n"
+                    encoded_size = len(block.encode("utf-8"))
+                    if encoded_size > remaining:
+                        block = block.encode("utf-8")[:remaining].decode("utf-8", errors="ignore")
+                        truncated = True
+                        encoded_size = len(block.encode("utf-8"))
+                    output.append(block)
+                    remaining -= encoded_size
+                    exported += 1
+        finally:
+            os.close(directory_fd)
+
+    if not exported:
+        output.append("No recent warning or error events with safe event codes were found.")
+    if truncated:
+        output.append("[Log export truncated to protect VPS memory and download size.]")
+    result = "\\n".join(output).rstrip() + "\\n"
+    return result[:total_limit]
+
+
 async def build_support_bundle() -> bytes:
     """Build a bounded in-memory ZIP containing diagnostics and safe event metadata."""
     report = await run_diagnostics()
