@@ -1,6 +1,8 @@
 """Quick-first Minecraft Java status service for trusted application callers."""
 from __future__ import annotations
 
+import os
+
 from orinoco.game_servers.contracts import ServerReference
 from orinoco.game_servers.investigation import game_server_status_check
 from orinoco.game_servers.minecraft_adapter import MinecraftJavaAdapter
@@ -16,10 +18,18 @@ class MinecraftJavaStatusService:
         *,
         adapter: MinecraftJavaAdapter,
         coordinator: InvestigationCoordinator | None = None,
+        enabled: bool | None = None,
     ) -> None:
         if not isinstance(adapter, MinecraftJavaAdapter):
             raise TypeError("A trusted Minecraft Java adapter is required.")
         self._adapter = adapter
+        self._enabled = (
+            os.environ.get("ENABLE_GAME_SERVER_STATUS", "false").strip().lower()
+            in {"1", "true", "yes", "on"}
+            if enabled is None else enabled
+        )
+        if not isinstance(self._enabled, bool):
+            raise TypeError("The game-server status feature flag must be boolean.")
         self._coordinator = coordinator or InvestigationCoordinator(
             timeout_seconds=4.0,
             max_concurrent_checks=4,
@@ -29,6 +39,8 @@ class MinecraftJavaStatusService:
 
     async def check(self, *, authenticated_user_id: int, server_id: str) -> CheckResult:
         """Check a server selected by an authenticated caller, never a model endpoint."""
+        if not self._enabled:
+            return CheckResult(status="unsupported")
         if (
             not isinstance(authenticated_user_id, int)
             or isinstance(authenticated_user_id, bool)
