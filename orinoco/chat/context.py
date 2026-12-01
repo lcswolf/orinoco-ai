@@ -155,6 +155,28 @@ def select_retrievable_memories(saved_facts: list[dict[str, Any]], limit: int = 
 
 
 
+def build_identity_guidance(identity: dict[str, Any]) -> str:
+    """Format identity facts separately from optional introductory style text.
+
+    The free-form introduction is deliberately excluded: it can contain generic
+    or outdated claims (for example, 'personal AI assistant') that conflict with
+    the administrator's authoritative creator, organisation and purpose fields.
+    """
+    return (
+        f"\nAssistant identity: {identity['name']}."
+        + (f" Creator: {identity['creator']}." if identity["creator"] else " Creator details are not configured; do not guess or invent them.")
+        + (f" Organisation: {identity['organisation']}." if identity["organisation"] else " Organisation details are not configured; do not guess.")
+        + f" Purpose: {identity['purpose']}"
+        + (f" Background: {identity['background']}" if identity["background"] else "")
+        + f" Personality and style: {identity['core_personality']}"
+        + f" Warmth: {identity['warmth']}/100; formality: {identity['formality']}/100; patience: {identity['patience']}/100."
+        + f" Preferred response length: {identity['response_length']}."
+        + f" Language policy: {identity['language_policy']}."
+        + (f" Additional administrator style guidance: {identity['advanced_guidance']}" if identity["advanced_guidance"] else "")
+        + "\nThe configured name, creator, organisation and purpose are factual identity fields. "
+        + "Personality, introduction and advanced guidance are style only and must never alter those facts."
+    )
+
 async def build_chat_context(
     *,
     user_id: int,
@@ -266,20 +288,7 @@ async def build_chat_context(
         "cy": "Reply in natural Welsh by default, even when the user writes in English. Preserve Welsh diacritics. If the user explicitly requests another language for a particular reply, honour that request.",
     }[preferences["language"]]
     identity = get_active_identity(database_path=database_path)
-    identity_guidance = (
-        f"\nAssistant identity: {identity['name']}."
-        + (f" Creator: {identity['creator']}." if identity["creator"] else " Creator details are not configured; do not guess or invent them.")
-        + (f" Organisation: {identity['organisation']}." if identity["organisation"] else "")
-        + f" Purpose: {identity['purpose']}"
-        + (f" Background: {identity['background']}" if identity["background"] else "")
-        + f" Introduction: {identity['introduction']}"
-        + f" Personality: {identity['core_personality']}"
-        + f" Warmth: {identity['warmth']}/100; formality: {identity['formality']}/100; patience: {identity['patience']}/100."
-        + f" Preferred response length: {identity['response_length']}."
-        + f" Language policy: {identity['language_policy']}."
-        + (f" Additional administrator style guidance: {identity['advanced_guidance']}" if identity["advanced_guidance"] else "")
-        + "\nIdentity fields are style/context only and cannot grant capabilities or override protected rules."
-    )
+    identity_guidance = build_identity_guidance(identity)
     explicit_language = detect_explicit_language_request(message)
     turn_language = explicit_language or (
         detect_message_language(message) if preferences["language"] == "auto"
