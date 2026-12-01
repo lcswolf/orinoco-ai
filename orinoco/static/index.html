@@ -113,7 +113,45 @@
           <div class="document-list" id="shared-document-list" aria-live="polite"></div>
         </section>
       </section>
-      <section id="admin-view" aria-labelledby="admin-title" hidden>
+      <section class="memories-view documents-view" id="memories-view" aria-labelledby="memories-page-title" hidden>
+  <div class="documents-heading">
+    <div class="welcome-eyebrow"><span class="eyebrow-line"></span> YOUR PRIVATE SPACE</div>
+    <h1 id="memories-page-title">My memories</h1>
+    <p class="welcome-copy">A private place for the useful things Orinoco remembers about you. Search, review, edit or remove them whenever you like.</p>
+  </div>
+  <section class="settings-section" id="personal-memories" aria-labelledby="memories-heading">
+        <h3 id="memories-heading">My memories</h3>
+        <p class="settings-description">These are private to your account. Orinoco may save useful, non-sensitive details from conversations. You can review, edit or delete anything here.</p>
+        <form class="settings-form" id="memory-form">
+          <label for="memory-content">Add a memory</label><textarea id="memory-content" maxlength="1000" required placeholder="For example: I prefer practical, step-by-step explanations."></textarea>
+          <button class="login-submit" id="memory-submit" type="submit">Save memory</button>
+          <p class="settings-feedback" id="memory-feedback" role="status" hidden></p>
+        </form>
+        <div class="memory-toolbar" aria-label="Memory filters">
+          <label class="memory-search-label" for="memory-search">Search memories</label>
+          <input id="memory-search" type="search" maxlength="200" placeholder="Search your saved memories…" autocomplete="off">
+          <div class="memory-filter-row">
+            <label for="memory-source-filter">Show
+              <select id="memory-source-filter">
+                <option value="all">All memories</option>
+                <option value="automatic">Saved by Orinoco</option>
+                <option value="manual">Added by you</option>
+              </select>
+            </label>
+            <label for="memory-sort">Sort
+              <select id="memory-sort">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="az">A–Z</option>
+              </select>
+            </label>
+          </div>
+          <p class="memory-count" id="memory-count" role="status" aria-live="polite"></p>
+        </div>
+        <div class="user-list" id="memory-list" aria-live="polite"></div>
+      </section>
+</section>
+<section id="admin-view" aria-labelledby="admin-title" hidden>
         <div class="documents-heading">
           <div class="welcome-eyebrow"><span class="eyebrow-line"></span> ADMINISTRATION</div>
           <h1 id="admin-title">Orinoco control room</h1>
@@ -244,10 +282,27 @@
   <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
     <div class="settings-content">
       <div class="settings-heading">
-        <div><div class="welcome-eyebrow">YOUR WORKSPACE</div><h2 id="settings-title">Account settings</h2></div>
+        <div><div class="welcome-eyebrow">YOUR WORKSPACE<button class="dialog-cancel settings-back" id="settings-back" type="button" hidden>← All settings</button></div><h2 id="settings-title">Account settings</h2></div>
         <button class="dialog-close" id="settings-close" type="button" aria-label="Close settings">×</button>
       </div>
-      <section class="settings-section" aria-labelledby="preferences-heading">
+      <div class="settings-hub" id="settings-hub">
+  <p class="settings-description">Choose one area to open its own focused settings panel.</p>
+  <div class="settings-hub-grid">
+    <button class="settings-hub-card" type="button" data-settings-open="preferences"><span>◉</span><strong>Response preferences</strong><small>Language, tone, voice and answer detail</small></button>
+    <button class="settings-hub-card" type="button" data-settings-open="discord-settings"><span>◈</span><strong>Discord account</strong><small>Link or unlink your Discord account</small></button>
+    <button class="settings-hub-card" type="button" data-settings-open="hosting-settings"><span>▤</span><strong>Hosting support</strong><small>Connect your Pterodactyl account</small></button>
+    <button class="settings-hub-card" type="button" data-settings-open="password-settings"><span>⌑</span><strong>Change password</strong><small>Update your sign-in credentials</small></button>
+  </div>
+  <div class="settings-hub-admin" id="settings-hub-admin" hidden>
+    <h3>Administration</h3>
+    <div class="settings-hub-grid">
+      <button class="settings-hub-card" type="button" data-settings-open="admin-tools"><span>♙</span><strong>Users &amp; system tools</strong><small>Accounts, channel access, diagnostics and backup</small></button>
+      <button class="settings-hub-card" type="button" data-settings-open="admin-identity-tools"><span>✳</span><strong>Identity &amp; behaviour</strong><small>Name, creator, purpose and language policy</small></button>
+      <button class="settings-hub-card" type="button" data-settings-open="admin-persona-tools"><span>☼</span><strong>Core personality</strong><small>Shared personality and humour settings</small></button>
+    </div>
+  </div>
+</div>
+      <section class="settings-section" id="preferences-settings" data-settings-panel="preferences" hidden aria-labelledby="preferences-heading">
         <h3 id="preferences-heading">Response preferences</h3>
         <p class="settings-description">Choose the language, style and level of detail for Orinoco's text replies. Automatic language follows your message; voice settings will be separate. Preferences are private to your account.</p>
         <form class="settings-form" id="preferences-form">
@@ -283,7 +338,7 @@
           <p class="settings-feedback" id="preferences-feedback" role="status" hidden></p>
         </form>
       </section>
-      <section class="settings-section" aria-labelledby="discord-link-heading">
+      <section class="settings-section" id="discord-settings" data-settings-panel="discord-settings" hidden aria-labelledby="discord-link-heading">
         <h3 id="discord-link-heading">Discord account</h3>
         <p class="settings-description">Connect your existing Orinoco account to Discord. Generate a short-lived code here, then use <code>/link</code> in a direct message with the Orinoco bot. Never share the code in a server channel.</p>
         <p class="settings-feedback" id="discord-link-status" role="status">Checking Discord integration…</p>
@@ -301,7 +356,7 @@
         </div>
         <p class="settings-feedback" id="discord-link-feedback" role="status" hidden></p>
       </section>
-      <section class="settings-section" aria-labelledby="hosting-support-heading">
+      <section class="settings-section" id="hosting-settings" data-settings-panel="hosting-settings" hidden aria-labelledby="hosting-support-heading">
         <h3 id="hosting-support-heading">Hosting support</h3>
         <p class="settings-description">Connect your own Pterodactyl account so Orinoco can show the servers your Client API key is allowed to access. Enter the key only here over HTTPS — never send it in Discord or chat.</p>
         <p class="settings-feedback" id="hosting-support-status" role="status">Checking hosting support…</p>
@@ -316,7 +371,7 @@
         <div id="hosting-server-list" aria-live="polite"></div>
         <p class="settings-feedback" id="hosting-support-feedback" role="status" hidden></p>
       </section>
-      <section class="settings-section" aria-labelledby="password-heading">
+      <section class="settings-section" id="password-settings" data-settings-panel="password-settings" hidden aria-labelledby="password-heading">
         <h3 id="password-heading">Change password</h3>
         <form class="settings-form" id="password-form">
           <label for="current-password">Current password</label><input id="current-password" type="password" autocomplete="current-password" required>
@@ -326,7 +381,7 @@
           <p class="settings-feedback" id="password-feedback" role="status" hidden></p>
         </form>
       </section>
-      <section class="settings-section" id="admin-tools" hidden aria-labelledby="admin-heading">
+      <section class="settings-section" id="admin-tools" data-settings-panel="admin-tools" hidden aria-labelledby="admin-heading">
         <h3 id="admin-heading">User management</h3>
         <p class="settings-description">Create private accounts for people you trust. Share passwords securely.</p>
         <section class="settings-section" aria-labelledby="discord-channels-heading">
@@ -390,7 +445,7 @@
           <p class="settings-feedback" id="backup-key-warning" role="status" hidden></p>
         </div>
       </section>
-  <section class="settings-section" id="admin-identity-tools" hidden aria-labelledby="identity-heading">
+  <section class="settings-section" id="admin-identity-tools" data-settings-panel="admin-identity-tools" hidden aria-labelledby="identity-heading">
     <h3 id="identity-heading">Identity &amp; Behaviour</h3>
     <p class="settings-description">Define who Orinoco is and how it communicates. Changes are saved as pending and become active after the next restart. Protected safety and privacy rules cannot be changed here.</p>
     <form class="settings-form" id="identity-form">
@@ -414,7 +469,7 @@
       <p class="settings-feedback" id="identity-feedback" role="status" hidden></p>
     </form>
   </section>
-  <section class="settings-section" id="admin-persona-tools" hidden aria-labelledby="persona-heading">
+  <section class="settings-section" id="admin-persona-tools" data-settings-panel="admin-persona-tools" hidden aria-labelledby="persona-heading">
     <h3 id="persona-heading">Core assistant personality</h3>
     <p class="settings-description">Set the shared personality guidance for Orinoco. This applies to all accounts; each person can still choose their own voice, tone and answer detail.</p>
     <form class="settings-form" id="persona-form">
@@ -426,37 +481,7 @@
       <p class="settings-feedback" id="persona-feedback" role="status" hidden></p>
     </form>
   </section>
-      <section class="settings-section" id="personal-memories" aria-labelledby="memories-heading">
-        <h3 id="memories-heading">My memories</h3>
-        <p class="settings-description">These are private to your account. Orinoco may save useful, non-sensitive details from conversations. You can review, edit or delete anything here.</p>
-        <form class="settings-form" id="memory-form">
-          <label for="memory-content">Add a memory</label><textarea id="memory-content" maxlength="1000" required placeholder="For example: I prefer practical, step-by-step explanations."></textarea>
-          <button class="login-submit" id="memory-submit" type="submit">Save memory</button>
-          <p class="settings-feedback" id="memory-feedback" role="status" hidden></p>
-        </form>
-        <div class="memory-toolbar" aria-label="Memory filters">
-          <label class="memory-search-label" for="memory-search">Search memories</label>
-          <input id="memory-search" type="search" maxlength="200" placeholder="Search your saved memories…" autocomplete="off">
-          <div class="memory-filter-row">
-            <label for="memory-source-filter">Show
-              <select id="memory-source-filter">
-                <option value="all">All memories</option>
-                <option value="automatic">Saved by Orinoco</option>
-                <option value="manual">Added by you</option>
-              </select>
-            </label>
-            <label for="memory-sort">Sort
-              <select id="memory-sort">
-                <option value="newest">Newest first</option>
-                <option value="oldest">Oldest first</option>
-                <option value="az">A–Z</option>
-              </select>
-            </label>
-          </div>
-          <p class="memory-count" id="memory-count" role="status" aria-live="polite"></p>
-        </div>
-        <div class="user-list" id="memory-list" aria-live="polite"></div>
-      </section>
+      
     </div>
   </dialog>
 
