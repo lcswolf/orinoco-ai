@@ -57,6 +57,11 @@ _RESOURCE_INTENT = re.compile(
     re.IGNORECASE,
 )
 
+_DETAILED_RESOURCE_INTENT = re.compile(
+    r"\b(?:cpu|memory|ram|disk|usage|resources?|traffic|network|uptime|performance)\b",
+    re.IGNORECASE,
+)
+
 
 def _enabled() -> bool:
     return os.environ.get("ENABLE_HOSTING_SUPPORT", "false").strip().lower() in {
@@ -296,6 +301,10 @@ async def build_hosting_reference_section(
                     + _safe_server_name(selected["name"])
                     + ". The result is inconclusive, not proof that the server is offline."
                 )
+        # Keep a healthy quick ping quick. Fetch deeper Panel telemetry only
+        # when the customer explicitly asks for resource/performance details.
+        if not _DETAILED_RESOURCE_INTENT.search(message):
+            return minecraft_status_reference
 
     try:
         # The identifier is selected only from the fresh server list returned by
