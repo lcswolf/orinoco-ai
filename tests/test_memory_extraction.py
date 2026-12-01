@@ -223,3 +223,35 @@ async def test_automatic_memory_does_not_save_unanchored_assistant_identity_clai
     assert result == []
     assert client.calls == 0
     assert memory_module.list_memories(user.id, database_path=database) == []
+
+
+@pytest.mark.anyio
+async def test_automatic_memory_updates_pet_list_and_removes_automatic_duplicates(
+    tmp_path, monkeypatch
+) -> None:
+    from orinoco.chat import memory as memory_module
+
+    database = tmp_path / "memory-pets.sqlite3"
+    initialise_database(database)
+    user = create_user("memorypets", "a-long-test-password-123", database_path=database)
+    create_memory(
+        user.id, "My dogs are called Bella and Max.", source="automatic",
+        database_path=database,
+    )
+    create_memory(
+        user.id, "Dogs: Bella and Max", source="automatic",
+        database_path=database,
+    )
+    monkeypatch.setattr(memory_module, "get_database_path", lambda: database)
+
+    class CountingClient:
+        async def chat(self, _messages):
+            return '["My dogs are called Lassie and Max."]'
+
+    result = await save_automatic_memories(
+        CountingClient(), user.id, [], "Dogs: Lassie and Max"
+    )
+    stored = memory_module.list_memories(user.id, database_path=database)
+
+    assert result == ["My dogs are called Lassie and Max."]
+    assert [item["content"] for item in stored] == ["My dogs are called Lassie and Max."]
