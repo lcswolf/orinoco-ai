@@ -180,6 +180,10 @@ async def test_automatic_memory_updates_existing_colour_instead_of_duplicating(
         user.id, "My favourite colour is blue.", source="automatic",
         database_path=database,
     )
+    create_memory(
+        user.id, "My favourite colour is blue, and my dogs are Max and Bella.",
+        source="automatic", database_path=database,
+    )
     monkeypatch.setattr(memory_module, "get_database_path", lambda: database)
 
     class CountingClient:
@@ -193,7 +197,10 @@ async def test_automatic_memory_updates_existing_colour_instead_of_duplicating(
     stored = memory_module.list_memories(user.id, database_path=database)
 
     assert result == ["My favourite colour is green."]
-    assert [item["content"] for item in stored] == ["My favourite colour is green."]
+    assert {item["content"] for item in stored} == {
+        "My favourite colour is green.",
+        "my dogs are Max and Bella",
+    }
 
 
 @pytest.mark.anyio
