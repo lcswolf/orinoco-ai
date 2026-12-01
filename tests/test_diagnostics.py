@@ -309,7 +309,7 @@ def test_performance_ignores_invalid_measurements():
     performance.clear_for_tests()
 
 
-def test_error_log_includes_redacted_warning_error_and_traceback_from_rotated_logs(tmp_path, monkeypatch):
+def test_error_log_exports_metadata_only_from_rotated_logs(tmp_path, monkeypatch):
     database = tmp_path / "data" / "orinoco.sqlite3"
     log_dir = database.parent / "logs"
     log_dir.mkdir(parents=True)
@@ -318,9 +318,9 @@ def test_error_log_includes_redacted_warning_error_and_traceback_from_rotated_lo
         "level": "ERROR",
         "logger": "orinoco.worker",
         "event_code": "worker.failed",
-        "request_id": "0123456789abcdef",
-        "message": "Worker failed token=top-secret",
-        "exception": "Traceback (most recent call last):\nRuntimeError: password=private-value",
+        "request_id": "0123456789abcdef0123456789abcdef",
+        "message": "Worker failed with private chat content",
+        "exception": "Traceback\nRuntimeError: private-value",
     }) + "\n", encoding="utf-8")
     (log_dir / "orinoco.log").write_text(json.dumps({
         "timestamp": "2026-12-01T10:01:00+00:00",
@@ -334,12 +334,14 @@ def test_error_log_includes_redacted_warning_error_and_traceback_from_rotated_lo
     exported = diagnostics.build_error_log()
 
     assert "worker.failed" in exported
-    assert "Traceback (most recent call last)" in exported
-    assert "Worker failed token=[REDACTED]" in exported
-    assert "password=[REDACTED]" in exported
-    assert "top-secret" not in exported
-    assert "private-value" not in exported
+    assert "ERROR" in exported
+    assert "orinoco.worker" in exported
+    assert "0123456789abcdef0123456789abcdef" in exported
     assert "worker.started" not in exported
+    assert "private chat content" not in exported
+    assert "private-value" not in exported
+    assert "Traceback" not in exported
+    assert "Message:" not in exported
 
 
 def test_error_log_ignores_unstructured_records_and_refuses_symlinks(tmp_path, monkeypatch):
@@ -357,7 +359,7 @@ def test_error_log_ignores_unstructured_records_and_refuses_symlinks(tmp_path, m
     exported = diagnostics.build_error_log()
 
     assert "must-not-be-read" not in exported
-    assert "No recent warning or error events" in exported
+    assert "No recent warning or error event metadata" in exported
 
 
 def test_error_log_rejects_oversized_records_and_bounds_export(tmp_path, monkeypatch):
