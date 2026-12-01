@@ -9,6 +9,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, SecretStr
 
 from orinoco.auth.sessions import get_session_user
+from orinoco.game_servers.contracts import ServerReference
+from orinoco.hosting.minecraft_resolver import build_pterodactyl_minecraft_endpoint_resolver
 from orinoco.db import (
     delete_hosting_client_credential,
     get_database_path,
@@ -36,6 +38,12 @@ def _require_csrf(request: Request) -> None:
     supplied = request.headers.get("x-csrf-token")
     if not isinstance(expected, str) or not isinstance(supplied, str) or not hmac.compare_digest(expected, supplied):
         raise HTTPException(status_code=403, detail="Refresh the page and try again.")
+
+
+class EndpointApprovalRequest(BaseModel):
+    """One exact allocation candidate selected from the customer's current server details."""
+    allocation_ip: str = Field(min_length=2, max_length=64)
+    allocation_port: int = Field(ge=1, le=65535, strict=True)
 
 
 class ConnectRequest(BaseModel):
@@ -123,3 +131,46 @@ async def disconnect_pterodactyl(request: Request) -> dict[str, bool]:
     _require_csrf(request)
     user = get_session_user(request)
     return {"disconnected": delete_hosting_client_credential(user.id, database_path=get_database_path())}
+
+@router.post("/servers/{identifier}/minecraft-java-approval")
+async def request_minecraft_java_endpoint_approval(
+    identifier: str,
+    payload: EndpointApprovalRequest,
+    request: Request,
+) -> dict[str, object]:
+    """Request admin approval for one customer-owned allocation; never ping it."""
+    _require_csrf(request)
+    user = get_session_user(request)
+    if not hosting_support_enabled():
+        raise HTTPException(status_code=503, detail="Hosting Support is not enabled by the operator.")
+    if os.environ.get("ENABLE_GAME_SERVER_STATUS", "false").strip().lower() not in {"1", "true", "yes", "on"}:
+        raise HTTPException(status_code=503, detail="Minecraft Java status checks are not enabled by the operator.")
+    try:
+        database_path = get_database_path()
+        resolver = build_pterodactyl_minecraft_endpoint_resolver(
+            database_path=database_path
+        )
+        approval = await resolver.request_endpoint_approval(
+            ServerReference(
+                customer_id=user.id,
+                server_id=identifier,
+                game="minecraft_java",
+            ),
+            hostname=payload.allocation_ip,
+            port=payload.allocation_port,
+            database_path=database_path,
+        )
+    except PermissionError:
+        # Do not reveal whether a guessed server identifier belongs to another account.
+        raise HTTPException(status_code=404, detail="That server allocation is not available to this account.") from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except (PterodactylError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    return {
+        "approval_id": approval.approval_id,
+        "status": approval.status.value,
+        "expires_at": approval.expires_at,
+        "message": "Request submitted for administrator review. No game-server connection was made.",
+    }
+
