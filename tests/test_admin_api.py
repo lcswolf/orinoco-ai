@@ -166,3 +166,29 @@ def test_admin_can_download_support_bundle(tmp_path, monkeypatch) -> None:
     assert response.content == b"safe-test-zip"
     assert response.headers["content-type"] == "application/zip"
     assert "no-store" in response.headers["cache-control"]
+
+
+def test_admin_can_download_error_log_and_standard_user_cannot(tmp_path, monkeypatch):
+    from orinoco import diagnostics
+
+    monkeypatch.setattr(diagnostics, "build_error_log", lambda: "safe redacted log")
+    database = tmp_path / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("adminuser", "a-long-admin-password-123", role="admin", database_path=database)
+    create_user("normaluser", "a-long-user-password-456", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        anonymous = client.get("/api/admin/diagnostics/error-log")
+        sign_in(client, "normaluser", "a-long-user-password-456")
+        standard_user = client.get("/api/admin/diagnostics/error-log")
+        sign_in(client, "adminuser", "a-long-admin-password-123")
+        response = client.get("/api/admin/diagnostics/error-log")
+
+    assert anonymous.status_code in {401, 403}
+    assert standard_user.status_code == 403
+    assert response.status_code == 200
+    assert response.text == "safe redacted log"
+    assert response.headers["content-type"].startswith("text/plain")
+    assert 'filename="orinoco-error-log.txt"' in response.headers["content-disposition"]
+    assert "no-store" in response.headers["cache-control"]
