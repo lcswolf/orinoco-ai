@@ -130,7 +130,7 @@ class OllamaClient:
         timeout: float = 600.0,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        resolved_model = model or os.environ.get("AI_MODEL", "qwen2.5:1.5b")
+        resolved_model = model or os.environ.get("AI_MODEL", "qwen3:4b")
         resolved_context = (
             context_length
             if context_length is not None
