@@ -81,14 +81,14 @@ def test_medium_cpu_sample_breaks_high_cpu_consecutive_streak(monkeypatch: pytes
     readings = iter([4.0, 7.4, 11.4, 15.4])
     monkeypatch.setattr(adaptive, "read_cpu_usage_seconds", lambda _: next(readings))
     monkeypatch.setattr(adaptive.time, "monotonic", lambda: 1.0)
-    sample = CpuSample(0.0, 0.0)
+    samples = [CpuSample(0.0, 0.0), CpuSample(4.0, 0.0), CpuSample(7.4, 0.0), CpuSample(11.4, 0.0)]
 
-    controller.finish_request(sample)  # 100%
-    controller.finish_request(sample)  # 85%, breaks the streak
+    controller.finish_request(samples[0])  # 100%
+    controller.finish_request(samples[1])  # 85%, breaks the streak
     assert controller.consume_high_cpu_warning() is False
-    controller.finish_request(sample)  # 100%, first high sample
+    controller.finish_request(samples[2])  # 100%, first high sample
     assert controller.consume_high_cpu_warning() is False
-    controller.finish_request(sample)  # 100%, second consecutive high sample
+    controller.finish_request(samples[3])  # 100%, second consecutive high sample
     assert controller.consume_high_cpu_warning() is True
 
 
