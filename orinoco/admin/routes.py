@@ -69,6 +69,11 @@ class EndpointApprovalDecisionRequest(BaseModel):
     approve: bool
 
 
+class EndpointApprovalOwnerRequest(BaseModel):
+    """Owner scope for revoking one customer endpoint approval."""
+    owner_user_id: int = Field(gt=0, strict=True)
+
+
 class AssistantPersonaRequest(BaseModel):
     """Administrator-managed core persona and humour level."""
     core_persona: str = Field(min_length=1, max_length=2000)
@@ -371,7 +376,7 @@ async def decide_game_server_endpoint_approval(
 @router.post("/approvals/game-servers/{approval_id}/revoke")
 async def revoke_game_server_endpoint_approval(
     approval_id: str,
-    payload: EndpointApprovalDecisionRequest,
+    payload: EndpointApprovalOwnerRequest,
     request: Request,
 ) -> dict[str, bool]:
     """Revoke one approved endpoint permission as an active administrator."""
