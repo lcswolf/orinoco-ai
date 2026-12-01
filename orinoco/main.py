@@ -44,7 +44,7 @@ logger.info(
 )
 
 OLLAMA_API_BASE = "http://127.0.0.1:11434"
-DEFAULT_MODEL = os.environ.get("AI_MODEL", "qwen2.5:1.5b")
+DEFAULT_MODEL = os.environ.get("AI_MODEL", "qwen3:4b")
 STATIC_DIR = Path(__file__).parent / "static"
 
 app = FastAPI(
