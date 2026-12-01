@@ -21,6 +21,7 @@ from typing import Any
 
 from orinoco.db import get_database_path
 from orinoco.health import aggregate_health
+from orinoco.heartbeats import read_expected_heartbeats
 
 DEFAULT_STATE_PATH = Path("/tmp/orinoco-health-watchdog.json")
 MAX_STATE_BYTES = 32 * 1024
@@ -151,6 +152,7 @@ def collect_observations(
     except OSError:
         disk_status = "warning"
     observations.append(_observation("disk_space", disk_status, current))
+    observations.extend(read_expected_heartbeats(now=current))
     return observations
 
 

@@ -17,6 +17,10 @@ Orinoco now has a lightweight watchdog process supervised separately from the Fa
 - State is written atomically with owner-only permissions to `/tmp/orinoco-health-watchdog.json` by default. The path can be changed with `ORINOCO_HEALTH_STATE_PATH`.
 - The administrator-only `GET /api/admin/health` endpoint returns the latest state through the existing freshness-aware aggregator. Missing, malformed or older-than-90-second observations become unknown; old successful checks are never presented as current.
 - Watchdog console output contains only the overall state and check count. It does not log prompts, replies, customer content, credentials, exception messages or raw provider responses.
+- Enabled optional workers publish privacy-safe heartbeats containing only a fixed component name, status and UTC timestamp. Files are atomically written with owner-only permissions.
+- The backup scheduler emits a process heartbeat while automatic backups are enabled. The Discord worker reports gateway readiness, disconnects and reconnects.
+- The watchdog includes only configured workers: backup scheduler when `ORINOCO_BACKUP_ENABLED=true`, and Discord when `ENABLE_DISCORD` is enabled and a token is configured. Disabled optional modules are not marked unhealthy.
+- Missing or invalid worker heartbeat data is reported as unknown; stale observations become unknown through the existing 90-second freshness rule.
 
 ## Health dimensions
 
@@ -35,8 +39,8 @@ A successful `/healthz` response still does not imply that every Orinoco module 
 This milestone deliberately does not claim to monitor:
 
 - queue depth, queue age, stuck jobs or model-generation worker restarts;
-- scheduler heartbeat/lag or backup scheduler completion;
-- Discord gateway/worker connectivity;
+- scheduler lag, backup job completion/failure health or durable queue progress;
+- Discord queue processing progress (gateway readiness is now heartbeat-monitored);
 - Pterodactyl or other provider adapter latency;
 - per-process/container CPU and memory trends;
 - repeated restart loops beyond Supervisor's automatic restart behaviour;
@@ -65,7 +69,7 @@ Automated tests cover loopback-only probing, web/model/database/disk status mapp
 
 ## Next steps
 
-1. Add scheduler, backup and worker heartbeat adapters with stale-heartbeat detection.
+1. Extend heartbeats to the durable scheduler, queue worker and backup completion state; current backup/Discord heartbeats indicate process/gateway liveness only.
 2. Expose queue depth/age and model-worker restart/failure counters without recording request contents.
 3. Add Discord and provider-neutral adapter health only when those modules are enabled.
 4. Add CPU/memory telemetry and recovery stability windows.

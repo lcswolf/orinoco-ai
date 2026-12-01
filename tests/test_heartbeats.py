@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from orinoco.heartbeats import (
+    expected_worker_components,
+    read_expected_heartbeats,
+    read_heartbeat,
+    write_heartbeat,
+)
+
+
+NOW = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+
+
+def test_heartbeat_write_is_private_and_contains_only_allowlisted_fields(tmp_path):
+    path = tmp_path / "discord.json"
+    write_heartbeat("discord", now=NOW, directory=tmp_path)
+
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert set(payload) == {"component", "status", "observed_at"}
+    assert payload["component"] == "discord"
+    assert payload["status"] == "pass"
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert read_heartbeat("discord", now=NOW, directory=tmp_path)["status"] == "pass"
+
+
+def test_heartbeat_missing_malformed_or_future_is_unknown(tmp_path):
+    assert read_heartbeat("backup_scheduler", now=NOW, directory=tmp_path)["status"] == "unknown"
+
+    malformed = tmp_path / "backup_scheduler.json"
+    malformed.write_text("invalid", encoding="utf-8")
+    assert read_heartbeat("backup_scheduler", now=NOW, directory=tmp_path)["status"] == "unknown"
+    malformed.write_text(json.dumps({"component": "backup_scheduler", "status": [], "observed_at": NOW.isoformat()}), encoding="utf-8")
+    assert read_heartbeat("backup_scheduler", now=NOW, directory=tmp_path)["status"] == "unknown"
+
+    write_heartbeat(
+        "backup_scheduler",
+        now=NOW + timedelta(seconds=1),
+        directory=tmp_path,
+    )
+    assert read_heartbeat("backup_scheduler", now=NOW, directory=tmp_path)["status"] == "unknown"
+
+
+def test_heartbeat_rejects_bad_component_status_and_naive_time(tmp_path):
+    with pytest.raises(ValueError):
+        write_heartbeat("../discord", directory=tmp_path)
+    with pytest.raises(ValueError):
+        write_heartbeat("discord", "unknown", directory=tmp_path)
+    with pytest.raises(ValueError):
+        write_heartbeat("discord", [], directory=tmp_path)
+    with pytest.raises(ValueError):
+        write_heartbeat("discord", now=datetime(2026, 12, 1), directory=tmp_path)
+
+
+def test_heartbeat_refuses_symlink_target(tmp_path):
+    outside = tmp_path / "outside.json"
+    outside.write_text("{}", encoding="utf-8")
+    link = tmp_path / "discord.json"
+    link.symlink_to(outside)
+
+    with pytest.raises(OSError):
+        write_heartbeat("discord", directory=tmp_path)
+    assert read_heartbeat("discord", now=NOW, directory=tmp_path)["status"] == "unknown"
+
+
+def test_only_enabled_optional_workers_are_expected():
+    assert expected_worker_components({}) == ()
+    assert expected_worker_components({
+        "ORINOCO_BACKUP_ENABLED": "true",
+        "ENABLE_DISCORD": "false",
+        "DISCORD_TOKEN": "unused",
+    }) == ("backup_scheduler",)
+    assert expected_worker_components({
+        "ORINOCO_BACKUP_ENABLED": "false",
+        "ENABLE_DISCORD": "true",
+        "DISCORD_TOKEN": "secret",
+    }) == ("discord",)
+    assert expected_worker_components({
+        "ENABLE_DISCORD": "true",
+        "DISCORD_TOKEN": "",
+    }) == ()
+
+
+def test_expected_heartbeat_missing_is_unknown_and_fresh_is_reported(tmp_path):
+    env = {"ORINOCO_BACKUP_ENABLED": "true"}
+    missing = read_expected_heartbeats(now=NOW, directory=tmp_path, environ=env)
+    assert missing[0]["name"] == "worker.backup_scheduler"
+    assert missing[0]["status"] == "unknown"
+
+    write_heartbeat("backup_scheduler", now=NOW, directory=tmp_path)
+    fresh = read_expected_heartbeats(now=NOW, directory=tmp_path, environ=env)
+    assert fresh[0]["status"] == "pass"
