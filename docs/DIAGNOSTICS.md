@@ -31,6 +31,7 @@ A Panel-only fallback should also be documented for cases where the web interfac
 - Include stack traces for unexpected server-side exceptions, but pass all text through the redaction layer before persistence or export.
 - Avoid logging request bodies, prompts, model replies, uploaded document contents, memory contents, cookies, authorization headers or credentials.
 - Use stable event codes for common operational failures (database, migration, model startup/download, model request, backup, restore, scheduler, web research and optional integrations).
+- Treat an empty or oversized model final answer as a model-request failure. Do not log prompts, reasoning traces or generated content; return a short user-safe error and do not attempt to persist an invalid answer.
 
 ## Support bundle contents
 
@@ -68,7 +69,7 @@ Never include:
 Checks should be read-only, time-bounded and report useful explanations:
 
 - Database can be opened; expected schema version; integrity check outcome.
-- Ollama process/API reachable; configured model present; model readiness state.
+- Ollama process/API reachable; configured model present; model readiness state. If chat fails while readiness passes, inspect the model-request exception and response validation path; readiness proves the model is installed, not that every generation returns valid user-facing content.
 - Required persistent directories exist and are writable.
 - Disk space for data and model storage where the platform exposes it.
 - Backup scheduler state and last success/failure (planned follow-up; not yet surfaced by the current diagnostics panel).
