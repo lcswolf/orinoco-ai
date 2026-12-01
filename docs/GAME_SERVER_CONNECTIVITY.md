@@ -125,4 +125,6 @@ This service is an application integration component, not yet an exposed web or
 Discord command. It must be called only behind an authenticated route or
 account-linked Discord identity, and the optional game-status module must remain
 disabled by default until operator configuration and the approval-request UI
-are complete.
+are complete. The service additionally enforces the `ENABLE_GAME_SERVER_STATUS`
+flag, which defaults to `false`; no status query runs unless the operator
+explicitly enables it.
