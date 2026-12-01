@@ -50,6 +50,21 @@ def test_json_log_has_timestamp_level_and_correlation_id() -> None:
     assert payload["timestamp"].endswith("+00:00")
 
 
+def test_json_log_includes_only_bounded_cpu_metrics() -> None:
+    record = logging.LogRecord("orinoco.test", logging.WARNING, __file__, 12, "high CPU", (), None)
+    record.event_code = "performance.high_cpu"
+    record.cpu_percent = 96.2
+    record.cpu_count = 4
+    record.inference_threads = 3
+    record.prompt = "PRIVATE_PROMPT_MUST_NOT_EXPORT"
+    payload = json.loads(JsonFormatter().format(record))
+
+    assert payload["cpu_percent"] == 96.2
+    assert payload["cpu_count"] == 4
+    assert payload["inference_threads"] == 3
+    assert "prompt" not in payload
+
+
 def test_invalid_incoming_correlation_id_is_replaced() -> None:
     token = set_request_id("bad id with spaces")
     try:
