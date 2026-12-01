@@ -295,7 +295,7 @@ def build_error_log() -> str:
             )
 
         if section:
-            block = f"--- {filename} ---\\n" + "\\n".join(section) + "\\n"
+            block = f"--- {filename} ---\n" + "\n".join(section) + "\n"
             encoded = block.encode("utf-8")
             if len(encoded) > remaining:
                 block = encoded[:remaining].decode("utf-8", errors="ignore")
@@ -308,7 +308,7 @@ def build_error_log() -> str:
         output.append("No recent warning or error event metadata was found.")
     if truncated:
         output.append("[Log export truncated to protect VPS memory and download size.]")
-    result = "\\n".join(output).rstrip() + "\\n"
+    result = "\n".join(output).rstrip() + "\n"
     encoded = result.encode("utf-8")
     if len(encoded) > total_limit:
         result = encoded[:total_limit].decode("utf-8", errors="ignore")
