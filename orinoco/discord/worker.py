@@ -31,6 +31,7 @@ from orinoco.db import (
     set_discord_conversation_id,
     unlink_discord_account,
 )
+from orinoco.discord.ack import get_ack_settings, DiscordAckQueueState
 from orinoco.discord.policy import DiscordRateLimiter, should_handle_message, split_discord_message
 from orinoco.discord.routes import discord_integration_enabled
 
@@ -53,12 +54,15 @@ class OrinocoDiscordClient(discord.Client):
         )
         super().__init__(intents=intents)
         self.tree = app_commands.CommandTree(self)
-        self.queue: asyncio.Queue[discord.Message] = asyncio.Queue(maxsize=QUEUE_SIZE)
+        self.queue: asyncio.Queue[tuple[discord.Message, asyncio.Event]] = asyncio.Queue(maxsize=QUEUE_SIZE)
         self.rate_limiter = DiscordRateLimiter()
         self.seen_messages: OrderedDict[str, None] = OrderedDict()
         self.unlinked_notices: OrderedDict[str, float] = OrderedDict()
         self.worker_task: asyncio.Task[None] | None = None
         self.message_content_intent = intents.message_content
+        self.ack_settings = get_ack_settings()
+        self.queue_state = DiscordAckQueueState()
+        self.ack_tasks: dict[str, asyncio.Task[None]] = {}
 
     async def setup_hook(self) -> None:
         self.worker_task = asyncio.create_task(self._queue_worker(), name="orinoco-discord-queue")
@@ -163,6 +167,60 @@ class OrinocoDiscordClient(discord.Client):
             self.unlinked_notices.popitem(last=False)
         return True
 
+    async def _send_ack(self, message: discord.Message, text: str) -> None:
+        """Send a user-visible acknowledgement without risking duplicate work."""
+        try:
+            await message.reply(
+                text,
+                mention_author=False,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except Exception as exc:
+            logger.info("Discord acknowledgement delivery failed (%s).", type(exc).__name__)
+
+    async def _message_is_authorised(self, message: discord.Message) -> bool:
+        """Recheck the link and channel policy before sending any queued notice."""
+        if message.guild is None or self.user is None or not discord_integration_enabled():
+            return False
+        policy = await asyncio.to_thread(
+            get_discord_channel_policy,
+            str(message.guild.id),
+            str(message.channel.id),
+            database_path=get_database_path(),
+        )
+        if policy is None or not bool(policy["enabled"]):
+            return False
+        if policy["mode"] == "mention_only" and self.user not in message.mentions:
+            return False
+        linked_user_id = await asyncio.to_thread(
+            get_discord_linked_user_id,
+            str(message.author.id),
+            database_path=get_database_path(),
+        )
+        return linked_user_id is not None
+
+    async def _delayed_ack(self, message: discord.Message) -> None:
+        """Acknowledge only if generation takes longer than the configured grace period."""
+        try:
+            await asyncio.sleep(self.ack_settings.delay_seconds)
+            if await self._message_is_authorised(message):
+                await self._send_ack(message, self.ack_settings.processing_message)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.info("Discord acknowledgement check failed (%s).", type(exc).__name__)
+
+    async def _cancel_ack(self, message: discord.Message) -> None:
+        task = self.ack_tasks.pop(str(message.id), None)
+        if task is not None and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def _send_failure_notice(self, message: discord.Message) -> None:
+        """Send an error notice only while the original user/channel is still authorised."""
+        if await self._message_is_authorised(message):
+            await self._send_ack(message, self.ack_settings.error_message)
+
     async def on_message(self, message: discord.Message) -> None:
         if (
             self.user is None
@@ -219,7 +277,31 @@ class OrinocoDiscordClient(discord.Client):
                 )
             return
         if not self.queue.full():
-            self.queue.put_nowait(message)
+            # Reserve synchronously before yielding so the next event is correctly queued.
+            queued_behind_work = self.queue_state.reserve()
+            acknowledgement_ready = asyncio.Event()
+            try:
+                self.queue.put_nowait((message, acknowledgement_ready))
+            except asyncio.QueueFull:
+                self.queue_state.complete()
+                if mentioned:
+                    await message.reply(
+                        "Orinoco is busy with other requests. Please try again shortly.",
+                        mention_author=False,
+                        allowed_mentions=discord.AllowedMentions.none(),
+                    )
+                return
+            try:
+                if queued_behind_work:
+                    if await self._message_is_authorised(message):
+                        await self._send_ack(message, self.ack_settings.queued_message)
+                else:
+                    self.ack_tasks[str(message.id)] = asyncio.create_task(
+                        self._delayed_ack(message),
+                        name=f"orinoco-discord-ack-{message.id}",
+                    )
+            finally:
+                acknowledgement_ready.set()
         elif mentioned:
             await message.reply(
                 "Orinoco is busy with other requests. Please try again shortly.",
@@ -229,15 +311,25 @@ class OrinocoDiscordClient(discord.Client):
 
     async def _queue_worker(self) -> None:
         while True:
-            message = await self.queue.get()
+            message, acknowledgement_ready = await self.queue.get()
             try:
-                await self._process_message(message)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                # Exception messages may include remote or user-provided text; log type only.
-                logger.warning("Discord message processing failed (%s).", type(exc).__name__)
+                await acknowledgement_ready.wait()
+                try:
+                    await self._process_message(message)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.warning("Discord message processing failed (%s).", type(exc).__name__)
+                    try:
+                        await self._send_failure_notice(message)
+                    except Exception as notice_exc:
+                        logger.info(
+                            "Discord failure notice delivery failed (%s).",
+                            type(notice_exc).__name__,
+                        )
             finally:
+                await self._cancel_ack(message)
+                self.queue_state.complete()
                 self.queue.task_done()
 
     async def _send_private_hosting_reply(
