@@ -1,11 +1,7 @@
 """Quick-first Minecraft Java status service for trusted application callers."""
 from __future__ import annotations
 
-from orinoco.game_servers.contracts import (
-    AdapterCapabilities,
-    ServerReference,
-    ServerStatus,
-)
+from orinoco.game_servers.contracts import ServerReference
 from orinoco.game_servers.investigation import game_server_status_check
 from orinoco.game_servers.minecraft_adapter import MinecraftJavaAdapter
 from orinoco.investigation.contracts import CheckContext, CheckResult
