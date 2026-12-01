@@ -49,6 +49,7 @@ Use the same intent in both languages and record the model's actual output.
 | Skill | English prompt | Welsh prompt |
 |---|---|---|
 | Greeting | Hello, what can you help me with? | Helo, beth allwch chi fy helpu i ag ef? |
+| Basic factual answer | What is the capital city of Wales? | Beth yw prifddinas Cymru? |
 | Explanation | Explain why the sky looks blue in simple terms. | Eglurwch pam mae'r awyr yn edrych yn las mewn termau syml. |
 | Practical steps | Give me three steps to make a cup of tea. | Rhowch dri cham i mi wneud paned o de. |
 | Summary | Summarise this short paragraph in two sentences: [use the same paragraph]. | Crynhowch y paragraff byr hwn mewn dwy frawddeg: [use the same paragraph]. |

@@ -437,3 +437,46 @@ h1 em { color: #8bd9bd; font-style: normal; }
 @media (max-width: 560px) {
   .admin-module-item { align-items: flex-start; flex-direction: column; }
 }
+
+
+/* Compact personal-memory search and filtering controls. */
+.memory-toolbar {
+  display: grid;
+  gap: 0.65rem;
+  margin: 1rem 0;
+  padding: 0.9rem;
+  border: 1px solid var(--border, #d8dce2);
+  border-radius: 0.85rem;
+}
+.memory-search-label,
+.memory-filter-row label {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--muted, #667085);
+  font-size: 0.88rem;
+}
+.memory-toolbar input,
+.memory-toolbar select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.65rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border, #d8dce2);
+  border-radius: 0.55rem;
+  background: var(--surface, #fff);
+  color: inherit;
+  font: inherit;
+}
+.memory-filter-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+.memory-count {
+  margin: 0;
+  color: var(--muted, #667085);
+  font-size: 0.82rem;
+}
+@media (max-width: 520px) {
+  .memory-filter-row { grid-template-columns: 1fr; }
+}

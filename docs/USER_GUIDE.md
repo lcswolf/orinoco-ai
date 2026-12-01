@@ -16,7 +16,7 @@ For the planned first installation:
 - A provisioned Pterodactyl host and node. Initial Ubuntu, Panel/Wings and host-network provisioning may still require infrastructure-level access; routine Orinoco management is intended to use the Panel.
 - A secure place away from the VPS to store the backup encryption key.
 
-Orinoco runs its language model locally through Ollama. The first launch downloads the selected model, so allow time and disk space for the model and its cache. The initial model choices are Qwen 2.5 0.5B, 1.5B and 3B. The 1.5B model is the recommended starting point for the planned VPS; 3B is experimental at this memory size.
+Orinoco runs its language model locally through Ollama. The first launch downloads the selected model, so allow time and disk space for the model and its cache. The curated model choices include Qwen 2.5 0.5B, 1.5B and 3B, plus Qwen3 4B as an experimental evaluation option. Keep Qwen2.5 1.5B as the default until Qwen3 4B has passed the Welsh/English quality, peak-memory and response-speed benchmark on the target VPS.
 
 ## 2. Prepare the host and network
 
@@ -51,7 +51,7 @@ The following are the main settings currently exposed by the preview Egg.
 
 | Setting | What it does | Suggested initial value |
 |---|---|---|
-| AI Model | Local Ollama model | `qwen2.5:1.5b` |
+| AI Model | Local Ollama model | `qwen2.5:1.5b` (default); `qwen3:4b` for controlled evaluation |
 | Automatically Download Model | Pull model into persistent storage on first start | `true` |
 | Model Context | Context length used for requests | `2048` |
 | Automatically Save Memories | Allow extraction of useful non-sensitive memories; users can manage their own memories | `true` |

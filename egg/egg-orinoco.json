@@ -34,7 +34,7 @@
       "default_value": "qwen2.5:1.5b",
       "user_viewable": false,
       "user_editable": false,
-      "rules": "required|string|in:qwen2.5:0.5b,qwen2.5:1.5b,qwen2.5:3b"
+      "rules": "required|string|in:qwen2.5:0.5b,qwen2.5:1.5b,qwen2.5:3b,qwen3:4b"
     },
     {
       "name": "Automatically Download Model",

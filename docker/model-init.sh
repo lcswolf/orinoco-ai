@@ -15,7 +15,7 @@ fi
 MODEL="${AI_MODEL:-qwen2.5:1.5b}"
 # Only curated model tags are accepted; arbitrary tags are not pulled at startup.
 case "$MODEL" in
-    qwen2.5:0.5b|qwen2.5:1.5b|qwen2.5:3b) ;;
+    qwen2.5:0.5b|qwen2.5:1.5b|qwen2.5:3b|qwen3:4b) ;;
     *)
         echo "ERROR: Unsupported AI_MODEL '$MODEL'." >&2
         exit 2

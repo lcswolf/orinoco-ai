@@ -38,6 +38,16 @@ CASES = [
         "prompt": "Helo, beth allwch chi fy helpu i ag ef?",
     },
     {
+        "id": "welsh_fact",
+        "language": "en",
+        "prompt": "What is the capital city of Wales?",
+    },
+    {
+        "id": "welsh_fact",
+        "language": "cy",
+        "prompt": "Beth yw prifddinas Cymru?",
+    },
+    {
         "id": "simple_explanation",
         "language": "en",
         "prompt": "Explain why the sky looks blue in simple terms.",

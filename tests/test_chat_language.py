@@ -1,6 +1,11 @@
 """Tests for deterministic Welsh/English turn-language selection."""
 
-from orinoco.chat.context import detect_explicit_language_request, detect_message_language
+from orinoco.chat.context import (
+    build_identity_guidance,
+    detect_explicit_language_request,
+    detect_message_language,
+)
+from orinoco.identity import DEFAULT_IDENTITY
 
 
 def test_detects_welsh_message_from_common_welsh_phrasing() -> None:
@@ -38,3 +43,31 @@ def test_detects_short_welsh_thanks_and_simple_questions() -> None:
     assert detect_message_language("Diolch!") == "cy"
     assert detect_message_language("Helo!") == "cy"
     assert detect_message_language("Wyt ti'n gallu helpu?") == "cy"
+
+
+
+def test_explicit_welsh_request_written_in_welsh_is_honoured() -> None:
+    assert detect_explicit_language_request(
+        "Atebwch yn Gymraeg: Beth yw prifddinas Cymru?"
+    ) == "cy"
+
+
+
+def test_identity_guidance_uses_configured_facts_not_free_form_introduction() -> None:
+    identity = {
+        **DEFAULT_IDENTITY,
+        "creator": "Wayne",
+        "organisation": "Cymru Hosting",
+        "purpose": "To help and support Cymru Hosting Customers",
+        "introduction": "I'm Orinoco, a friendly personal AI assistant created by the Wayne team.",
+        "core_personality": "Friendly and practical.",
+    }
+
+    guidance = build_identity_guidance(identity)
+
+    assert "Creator: Wayne." in guidance
+    assert "Organisation: Cymru Hosting." in guidance
+    assert "Purpose: To help and support Cymru Hosting Customers" in guidance
+    assert "Wayne team" not in guidance
+    assert "personal AI assistant" not in guidance
+    assert "Personality and style: Friendly and practical." in guidance

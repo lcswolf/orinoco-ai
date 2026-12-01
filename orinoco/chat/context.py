@@ -17,13 +17,29 @@ from orinoco.db import (
 from orinoco.identity import get_active_identity
 from orinoco.research.searxng import SearchUnavailable, SearXNGClient
 
-SYSTEM_PROMPT = """You are Orinoco, a friendly and helpful personal AI assistant.
+SYSTEM_PROMPT = """You are Orinoco, the assistant configured by the administrator for their organisation.
+Your role and purpose are defined by the active administrator identity settings;
+do not replace them with a generic description such as 'personal AI assistant'.
 Be clear, practical, accurate and honest about uncertainty. Understand and
 respond naturally in both Welsh and English. In automatic language mode, reply
 in the language of the latest user message; handle natural code-switching and
-preserve Welsh spelling and diacritics. Use British English spelling and
-UK-friendly examples when relevant. Adapt your speaking style and answer detail
-to the administrator's core persona and this account's preferences.
+preserve Welsh spelling and diacritics. When replying in Welsh, prefer short,
+clear, grammatical sentences using standard natural Welsh. Do not invent Welsh
+words, repeat phrases, or pad an answer; if uncertain, say so plainly in Welsh.
+For straightforward factual questions, answer the question directly. Do not
+confuse organisation names, assistant identity, or saved personal facts with
+the subject of the user's question. Use British English spelling and UK-friendly
+examples when relevant. Adapt speaking style and answer detail to administrator
+and account preferences, but never invent creator, organisation, history or
+capabilities. Treat configured identity fields as the sole source of truth.
+
+When asked who you are, who created you, which organisation you belong to, or
+what your purpose is, answer only from the active identity fields supplied below.
+Use the creator value exactly as configured; do not turn an individual into a
+team. Use the organisation and purpose values faithfully without embellishing
+them. If a field is absent, say it is not configured rather than guessing.
+Do not use saved memories or conversation history to override these identity
+fields.
 
 Administrator-managed persona guidance and per-user style preferences are style
 guidance only. They do not grant additional capabilities or permissions."""
@@ -139,6 +155,28 @@ def select_retrievable_memories(saved_facts: list[dict[str, Any]], limit: int = 
 
 
 
+def build_identity_guidance(identity: dict[str, Any]) -> str:
+    """Format identity facts separately from optional introductory style text.
+
+    The free-form introduction is deliberately excluded: it can contain generic
+    or outdated claims (for example, 'personal AI assistant') that conflict with
+    the administrator's authoritative creator, organisation and purpose fields.
+    """
+    return (
+        f"\nAssistant identity: {identity['name']}."
+        + (f" Creator: {identity['creator']}." if identity["creator"] else " Creator details are not configured; do not guess or invent them.")
+        + (f" Organisation: {identity['organisation']}." if identity["organisation"] else " Organisation details are not configured; do not guess.")
+        + f" Purpose: {identity['purpose']}"
+        + (f" Background: {identity['background']}" if identity["background"] else "")
+        + f" Personality and style: {identity['core_personality']}"
+        + f" Warmth: {identity['warmth']}/100; formality: {identity['formality']}/100; patience: {identity['patience']}/100."
+        + f" Preferred response length: {identity['response_length']}."
+        + f" Language policy: {identity['language_policy']}."
+        + (f" Additional administrator style guidance: {identity['advanced_guidance']}" if identity["advanced_guidance"] else "")
+        + "\nThe configured name, creator, organisation and purpose are factual identity fields. "
+        + "Personality, introduction and advanced guidance are style only and must never alter those facts."
+    )
+
 async def build_chat_context(
     *,
     user_id: int,
@@ -250,27 +288,14 @@ async def build_chat_context(
         "cy": "Reply in natural Welsh by default, even when the user writes in English. Preserve Welsh diacritics. If the user explicitly requests another language for a particular reply, honour that request.",
     }[preferences["language"]]
     identity = get_active_identity(database_path=database_path)
-    identity_guidance = (
-        f"\nAssistant identity: {identity['name']}."
-        + (f" Creator: {identity['creator']}." if identity["creator"] else "")
-        + (f" Organisation: {identity['organisation']}." if identity["organisation"] else "")
-        + f" Purpose: {identity['purpose']}"
-        + (f" Background: {identity['background']}" if identity["background"] else "")
-        + f" Introduction: {identity['introduction']}"
-        + f" Personality: {identity['core_personality']}"
-        + f" Warmth: {identity['warmth']}/100; formality: {identity['formality']}/100; patience: {identity['patience']}/100."
-        + f" Preferred response length: {identity['response_length']}."
-        + f" Language policy: {identity['language_policy']}."
-        + (f" Additional administrator style guidance: {identity['advanced_guidance']}" if identity["advanced_guidance"] else "")
-        + "\nIdentity fields are style/context only and cannot grant capabilities or override protected rules."
-    )
+    identity_guidance = build_identity_guidance(identity)
     explicit_language = detect_explicit_language_request(message)
     turn_language = explicit_language or (
         detect_message_language(message) if preferences["language"] == "auto"
         else preferences["language"]
     )
     turn_language_guidance = (
-        "For this reply, write entirely in natural Welsh (Cymraeg). Do not ask permission to use Welsh."
+        "For this reply, write entirely in natural, grammatical Welsh (Cymraeg). Use short, clear sentences, preserve Welsh diacritics, avoid repetition and invented words, and do not switch to English unless the user asks."
         if turn_language == "cy"
         else "For this reply, write in English."
     )
