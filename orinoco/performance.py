@@ -27,7 +27,12 @@ def record_generation(metrics: dict[str, Any] | None) -> None:
                 record[key] = value[:100]
         elif value is None or (
             isinstance(value, (int, float)) and not isinstance(value, bool)
-            and 0 <= value <= 10_000_000_000
+            and 0 <= value <= (
+                100 if key == "cpu_percent" else
+                64 if key == "inference_threads" else
+                10_000_000_000
+            )
+            and (key != "inference_threads" or isinstance(value, int))
         ):
             record[key] = value
     if "timestamp" not in record:
