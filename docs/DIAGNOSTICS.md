@@ -27,7 +27,7 @@ A Panel-only fallback should also be documented for cases where the web interfac
 - Log files are UTF-8 and restricted to owner read/write permissions (0600); the log directory is restricted to owner access (0700).
 - Refuse a symlink at the active log-file or log-directory path.
 - Apply the same credential-redaction filter to console and file handlers before records are emitted.
-- If persistent storage is unavailable or read-only, Orinoco continues with console logging and emits a warning; logging failure must not prevent startup.
+- If persistent storage is unavailable or read-only, Orinoco continues with console logging and emits a warning; logging failure must not prevent startup.\n- The admin error-log download reads only the four expected log filenames without following symlinks, includes WARNING/ERROR/CRITICAL records with validated event codes, re-applies credential redaction, and is capped at 512 KiB. It includes recent rotated files as well as the active log.
 - Include stack traces for unexpected server-side exceptions, but pass all text through the redaction layer before persistence or export.
 - Avoid logging request bodies, prompts, model replies, uploaded document contents, memory contents, cookies, authorization headers or credentials.
 - Use stable event codes for common operational failures (database, migration, model startup/download, model request, backup, restore, scheduler, web research and optional integrations).
@@ -80,7 +80,7 @@ Checks must not trigger model downloads, modify user data, run migrations, perfo
 
 ## Tests and acceptance criteria
 
-- A synthetic exception is recorded with a correlation ID and a useful stack trace.
+- A synthetic exception is recorded with a correlation ID and a useful stack trace. The admin error-log download includes redacted tracebacks for validated operational events.
 - Known test secrets in headers, URLs, nested structures and exception messages are redacted before disk persistence and bundle export.
 - Synthetic private chat, memory and document strings never appear in a generated bundle.
 - Bundle contains expected metadata/log/check files and can be opened as a ZIP.
@@ -95,7 +95,7 @@ Checks must not trigger model downloads, modify user data, run migrations, perfo
 
 1. Structured logger, correlation IDs, redaction and bounded rotation. (Implemented; verify operational behaviour on a disposable Panel instance.)
 2. Diagnostics service and read-only self-checks. (Implemented and covered by automated tests.)
-3. Admin-only diagnostics panel and downloadable ZIP. (Implemented and covered by automated tests.)
+3. Admin-only diagnostics panel, downloadable redacted error log and downloadable privacy-filtered ZIP. (Implemented in this change; automated tests cover access control, redaction, rotation, symlink refusal and output bounds.)
 4. Adversarial privacy/security review and Panel-first documentation. (Initial tests cover ZIP contents, metadata allowlisting and symlink rejection; broader review remains.)
 5. Live disposable Pterodactyl test, including the web-UI-unavailable fallback. (Outstanding.)
 
