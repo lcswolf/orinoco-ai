@@ -197,6 +197,9 @@ class OllamaClient:
                     "model": self.model,
                     "messages": fitted_messages,
                     "stream": False,
+                    # Qwen3 defaults to a separate thinking channel. Disable it for
+                    # ordinary chat so the output budget is used for the user-facing answer.
+                    "think": False,
                     "options": {"num_ctx": self.context_length, "num_predict": 512, "num_thread": self.num_threads},
                 },
             )
@@ -212,6 +215,16 @@ class OllamaClient:
         content = message.get("content") if isinstance(message, dict) else None
         if not isinstance(content, str):
             raise OllamaError("The local Ollama service returned an unexpected response.")
+        if not content.strip():
+            # Never let an empty final answer reach persistence, where it would
+            # otherwise surface as an unhandled database ValueError.
+            raise OllamaError(
+                "The local AI model returned no final answer. Please try again."
+            )
+        if len(content) > 16000:
+            raise OllamaError(
+                "The local AI model returned an answer that was too long. Please try again."
+            )
 
         # Ollama reports token counts and nanosecond timings. Keep only bounded,
         # numeric operational metadata; never retain prompts or generated text.
