@@ -34,6 +34,7 @@ from orinoco.db import (
 from orinoco.discord.ack import get_ack_settings, DiscordAckQueueState
 from orinoco.discord.policy import DiscordRateLimiter, should_handle_message, split_discord_message
 from orinoco.discord.routes import discord_integration_enabled
+from orinoco.heartbeats import write_heartbeat
 
 logger = logging.getLogger("orinoco.discord")
 MAX_MESSAGE_CHARS = 1800
@@ -63,9 +64,13 @@ class OrinocoDiscordClient(discord.Client):
         self.ack_settings = get_ack_settings()
         self.queue_state = DiscordAckQueueState()
         self.ack_tasks: dict[str, asyncio.Task[None]] = {}
+        self.heartbeat_task: asyncio.Task[None] | None = None
 
     async def setup_hook(self) -> None:
         self.worker_task = asyncio.create_task(self._queue_worker(), name="orinoco-discord-queue")
+        self.heartbeat_task = asyncio.create_task(
+            self._heartbeat_loop(), name="orinoco-discord-heartbeat"
+        )
         self._register_commands()
         await self.tree.sync()
 
@@ -141,7 +146,32 @@ class OrinocoDiscordClient(discord.Client):
                 ephemeral=True,
             )
 
+    async def _heartbeat_loop(self) -> None:
+        """Report gateway readiness without recording Discord message content."""
+        while True:
+            try:
+                write_heartbeat("discord", "pass" if self.is_ready() else "warning")
+            except OSError as exc:
+                logger.info("Discord heartbeat write failed (%s).", type(exc).__name__)
+            await asyncio.sleep(20)
+
+    async def on_disconnect(self) -> None:
+        try:
+            write_heartbeat("discord", "warning")
+        except OSError:
+            pass
+
+    async def on_resumed(self) -> None:
+        try:
+            write_heartbeat("discord", "pass")
+        except OSError:
+            pass
+
     async def on_ready(self) -> None:
+        try:
+            write_heartbeat("discord", "pass")
+        except OSError:
+            pass
         if self.user is not None:
             logger.info(
                 "Discord text worker connected as bot ID %s; message-content intent requested=%s.",
@@ -525,6 +555,9 @@ async def run() -> None:
     except discord.PrivilegedIntentsRequired:
         logger.error("Discord requires Message Content Intent for a configured natural-participation channel. Enable it in the Developer Portal or switch the channel back to mention-only, then restart Orinoco.")
     finally:
+        if client.heartbeat_task is not None:
+            client.heartbeat_task.cancel()
+            await asyncio.gather(client.heartbeat_task, return_exceptions=True)
         await client.close()
 
 
