@@ -1,6 +1,6 @@
-name: Publish Discord staging image
+name: Publish Orinoco staging image
 
-run-name: Publish Discord staging image from ${{ github.sha }}
+run-name: Publish Orinoco staging image from ${{ github.sha }}
 
 on:
   # Explicitly manual: this publishes a staging-only tag and never moves stable.
@@ -11,14 +11,12 @@ permissions:
   packages: write
 
 concurrency:
-  group: orinoco-discord-staging-publish
+  group: orinoco-staging-publish
   cancel-in-progress: false
 
 jobs:
   publish:
-    # Prevent manual dispatch from publishing images from feature branches.
-    if: github.ref == 'refs/heads/main'
-    name: Build and publish Discord staging image
+    name: Build and publish Orinoco staging image
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -42,11 +40,11 @@ jobs:
           context: .
           file: docker/Dockerfile
           push: true
-          tags: ghcr.io/lcswolf/orinoco-ai:staging-discord-${{ github.sha }}
+          tags: ghcr.io/lcswolf/orinoco-ai:staging-pr102-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/lcswolf/orinoco-ai
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.description=Orinoco Discord integration staging build
+            org.opencontainers.image.description=Orinoco PR #102 staging build
           provenance: true
           sbom: true
           cache-from: type=gha
@@ -54,7 +52,7 @@ jobs:
 
       - name: Report staging image
         env:
-          IMAGE_TAG: ghcr.io/lcswolf/orinoco-ai:staging-discord-${{ github.sha }}
+          IMAGE_TAG: ghcr.io/lcswolf/orinoco-ai:staging-pr102-${{ github.sha }}
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           echo "Published staging image: $IMAGE_TAG"
