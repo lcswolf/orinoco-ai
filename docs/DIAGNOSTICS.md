@@ -80,7 +80,7 @@ Checks must not trigger model downloads, modify user data, run migrations, perfo
 
 ## Tests and acceptance criteria
 
-- A synthetic exception is recorded with a correlation ID and a useful stack trace. The admin error-log download includes redacted tracebacks for validated operational events.
+- A synthetic exception is recorded with a correlation ID and a useful stack trace in the private server log. The admin error-log download includes only validated event metadata, never the message or traceback.
 - Known test secrets in headers, URLs, nested structures and exception messages are redacted before disk persistence and bundle export.
 - Synthetic private chat, memory and document strings never appear in a generated bundle.
 - Bundle contains expected metadata/log/check files and can be opened as a ZIP.
@@ -95,7 +95,7 @@ Checks must not trigger model downloads, modify user data, run migrations, perfo
 
 1. Structured logger, correlation IDs, redaction and bounded rotation. (Implemented; verify operational behaviour on a disposable Panel instance.)
 2. Diagnostics service and read-only self-checks. (Implemented and covered by automated tests.)
-3. Admin-only diagnostics panel, downloadable redacted error log and downloadable privacy-filtered ZIP. (Implemented in this change; automated tests cover access control, redaction, rotation, symlink refusal and output bounds.)
+3. Admin-only diagnostics panel, downloadable metadata-only error event summary and downloadable privacy-filtered ZIP. (Implemented in this change; automated tests cover access control, metadata filtering, rotation, symlink refusal and output bounds.)
 4. Adversarial privacy/security review and Panel-first documentation. (Initial tests cover ZIP contents, metadata allowlisting and symlink rejection; broader review remains.)
 5. Live disposable Pterodactyl test, including the web-UI-unavailable fallback. (Outstanding.)
 
