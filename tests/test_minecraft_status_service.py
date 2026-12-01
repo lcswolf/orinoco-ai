@@ -75,7 +75,8 @@ async def test_service_rejects_invalid_server_reference_before_resolver():
     resolver = FakeResolver()
     client = FakeClient()
     service = MinecraftJavaStatusService(
-        adapter=MinecraftJavaAdapter(endpoint_resolver=resolver, client=client)
+        adapter=MinecraftJavaAdapter(endpoint_resolver=resolver, client=client),
+        enabled=True,
     )
 
     with pytest.raises(ValueError, match="server reference"):
@@ -99,6 +100,7 @@ async def test_service_uses_short_shared_cache_for_repeated_quick_checks():
     assert first.status == second.status == "healthy"
     assert len(resolver.servers) == 1
     assert len(client.endpoints) == 1
+
 
 @pytest.mark.anyio
 async def test_service_is_disabled_by_default_without_operator_flag():
