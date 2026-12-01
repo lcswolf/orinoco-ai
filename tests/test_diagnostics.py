@@ -297,6 +297,23 @@ def test_recent_performance_is_bounded_and_contains_no_prompt_content():
     performance.clear_for_tests()
 
 
+def test_recent_performance_retains_bounded_cpu_metrics():
+    from orinoco import performance
+
+    performance.clear_for_tests()
+    performance.record_generation({
+        "timestamp": "2026-12-01T10:00:00+00:00",
+        "cpu_percent": 96.2,
+        "inference_threads": 3,
+        "cpu_count": 4,
+    })
+    recent = performance.recent_performance()["recent"][0]
+    assert recent["cpu_percent"] == 96.2
+    assert recent["inference_threads"] == 3
+    assert "cpu_count" not in recent
+    performance.clear_for_tests()
+
+
 def test_performance_ignores_invalid_measurements():
     from orinoco import performance
 
