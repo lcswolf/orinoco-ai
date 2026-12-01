@@ -30,6 +30,7 @@ def record_generation(metrics: dict[str, Any] | None) -> None:
             and 0 <= value <= (
                 100 if key == "cpu_percent" else
                 64 if key == "inference_threads" else
+                256 if key == "cpu_count" else
                 10_000_000_000
             )
             and (key not in {"inference_threads", "cpu_count"} or isinstance(value, int))
