@@ -73,7 +73,7 @@ def test_egg_uses_the_curated_local_model_options(egg: dict) -> None:
     """Keep model choices aligned with the Ollama initialisation script."""
     variables = {item["env_variable"]: item for item in egg["variables"]}
     model = variables["AI_MODEL"]
-    assert model["default_value"] == "qwen2.5:1.5b"
+    assert model["default_value"] == "qwen3:4b"
     assert "qwen2.5:0.5b" in model["rules"]
     assert "qwen2.5:1.5b" in model["rules"]
     assert "qwen2.5:3b" in model["rules"]
