@@ -68,7 +68,7 @@ def test_request_is_owner_scoped_and_stores_exact_intent(database, clock):
 
 
 def test_intent_requester_must_match_authenticated_owner(database):
-    path, owner, other = database
+    path, owner, other, _admin = database
     with pytest.raises(ApprovalError, match="requester must match"):
         create_approval_request(owner.id, make_intent(other.id), database_path=path)
 
@@ -112,7 +112,7 @@ def test_approval_is_exact_single_use_and_audited(database, clock):
 
 
 def test_rejected_request_cannot_be_approved_or_consumed(database):
-    path, owner, _ = database
+    path, owner, _, _admin = database
     request = create_approval_request(owner.id, make_intent(owner.id), database_path=path)
     rejected = decide_approval_request(request.approval_id, owner.id, approve=False, database_path=path)
     assert rejected.status is ApprovalStatus.REJECTED
@@ -124,7 +124,7 @@ def test_rejected_request_cannot_be_approved_or_consumed(database):
 
 
 def test_approved_request_expires_before_consumption(database, clock, monkeypatch):
-    path, owner, _ = database
+    path, owner, _, _admin = database
     request = create_approval_request(
         owner.id, make_intent(owner.id), expires_in_seconds=30, database_path=path
     )
@@ -141,7 +141,7 @@ def test_approved_request_expires_before_consumption(database, clock, monkeypatc
 
 
 def test_pending_request_expires_and_cannot_be_approved(database, clock, monkeypatch):
-    path, owner, _ = database
+    path, owner, _, _admin = database
     request = create_approval_request(
         owner.id, make_intent(owner.id), expires_in_seconds=30, database_path=path
     )
@@ -155,7 +155,7 @@ def test_pending_request_expires_and_cannot_be_approved(database, clock, monkeyp
 
 
 def test_revocation_prevents_consumption_and_is_idempotently_denied_after(database):
-    path, owner, _ = database
+    path, owner, _, _admin = database
     request = create_approval_request(owner.id, make_intent(owner.id), database_path=path)
     decide_approval_request(request.approval_id, owner.id, approve=True, database_path=path)
     assert revoke_approval_request(request.approval_id, owner.id, database_path=path)
@@ -167,7 +167,7 @@ def test_revocation_prevents_consumption_and_is_idempotently_denied_after(databa
 
 
 def test_only_owner_can_decide_or_revoke(database):
-    path, owner, other = database
+    path, owner, other, _admin = database
     request = create_approval_request(owner.id, make_intent(owner.id), database_path=path)
     with pytest.raises(ApprovalError, match="not found"):
         decide_approval_request(request.approval_id, other.id, approve=True, database_path=path)
@@ -178,7 +178,7 @@ def test_only_owner_can_decide_or_revoke(database):
 def test_concurrent_consumers_can_use_approval_only_once(database):
     from concurrent.futures import ThreadPoolExecutor
 
-    path, owner, _ = database
+    path, owner, _, _admin = database
     intent = make_intent(owner.id)
     request = create_approval_request(owner.id, intent, database_path=path)
     decide_approval_request(request.approval_id, owner.id, approve=True, database_path=path)
@@ -194,14 +194,14 @@ def test_concurrent_consumers_can_use_approval_only_once(database):
 
 
 def test_decision_requires_an_explicit_boolean(database):
-    path, owner, _ = database
+    path, owner, _, _admin = database
     request = create_approval_request(owner.id, make_intent(owner.id), database_path=path)
     with pytest.raises(ApprovalError, match="explicit"):
         decide_approval_request(request.approval_id, owner.id, approve=1, database_path=path)
 
 
 def test_trust_change_invalidates_all_pending_and_approved_requests(database):
-    path, owner, _ = database
+    path, owner, _, _admin = database
     approved_request = create_approval_request(owner.id, make_intent(owner.id), database_path=path)
     pending_request = create_approval_request(
         owner.id, make_intent(owner.id, payload={"path": "another.ini"}), database_path=path
@@ -228,7 +228,7 @@ def test_trust_change_invalidates_all_pending_and_approved_requests(database):
 
 
 def test_invalidation_rejects_unknown_reason(database):
-    path, owner, _ = database
+    path, owner, _, _admin = database
     with pytest.raises(ApprovalError, match="reason"):
         invalidate_approval_requests(owner.id, "misc", database_path=path)
 
@@ -243,13 +243,13 @@ def test_invalidation_rejects_unknown_reason(database):
     ],
 )
 def test_approval_payload_rejects_secret_fields(database, payload):
-    path, owner, _ = database
+    path, owner, _, _admin = database
     with pytest.raises(ApprovalError, match="secret fields"):
         create_approval_request(owner.id, make_intent(owner.id, payload=payload), database_path=path)
 
 
 def test_approval_payload_allows_secure_secret_reference(database):
-    path, owner, _ = database
+    path, owner, _, _admin = database
     request = create_approval_request(
         owner.id, make_intent(owner.id, payload={"password_ref": "secret-store:item-42"}),
         database_path=path,
@@ -258,7 +258,7 @@ def test_approval_payload_allows_secure_secret_reference(database):
 
 
 def test_password_change_invalidates_outstanding_approvals(database):
-    path, owner, _ = database
+    path, owner, _, _admin = database
     request = create_approval_request(owner.id, make_intent(owner.id), database_path=path)
     assert change_user_password(
         owner.id,
