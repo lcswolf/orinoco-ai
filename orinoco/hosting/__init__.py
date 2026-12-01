@@ -2,12 +2,14 @@
 
 from orinoco.hosting.minecraft_resolver import (
     EndpointApproval,
+    build_operator_approval_lookup,
     PterodactylMinecraftEndpointResolver,
     build_pterodactyl_minecraft_endpoint_resolver,
 )
 
 __all__ = [
     "EndpointApproval",
+    "build_operator_approval_lookup",
     "PterodactylMinecraftEndpointResolver",
     "build_pterodactyl_minecraft_endpoint_resolver",
 ]
