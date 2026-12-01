@@ -197,7 +197,7 @@ def _has_durable_personal_memory_signal(message: str) -> bool:
         r"fy enw i yw|fy hoff liw yw|fy nghŵn? yw|fy nghŵn? ydy)\b",
     )
     return any(re.search(pattern, text) for pattern in patterns) or bool(
-        re.search(r"\\bdogs?\\s*:", text)
+        re.search(r"\bdogs?\s*:", text)
     )
 
 
