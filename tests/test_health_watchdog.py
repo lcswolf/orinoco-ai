@@ -5,7 +5,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
+from orinoco.main import app
 from orinoco.health_watchdog import (
     collect_observations,
     read_health_state,
@@ -14,6 +16,7 @@ from orinoco.health_watchdog import (
 
 
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+client = TestClient(app)
 
 
 def test_watchdog_collects_bounded_read_only_component_observations(tmp_path, monkeypatch):
@@ -118,3 +121,10 @@ def test_watchdog_state_output_is_bounded(tmp_path):
 
     with pytest.raises(ValueError):
         write_state(huge, state_path)
+
+
+
+def test_admin_health_endpoint_rejects_anonymous_access():
+    response = client.get("/api/admin/health")
+
+    assert response.status_code == 401
