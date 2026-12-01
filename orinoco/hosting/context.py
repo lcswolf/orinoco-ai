@@ -241,7 +241,7 @@ async def build_hosting_reference_section(
         )
 
     if (
-        re.search(r"\\b(?:minecraft|minecraft java|java server)\\b", message, re.IGNORECASE)
+        re.search(r"\b(?:minecraft|minecraft java|java server)\b", message, re.IGNORECASE)
         and _RESOURCE_INTENT.search(message)
     ):
         try:
