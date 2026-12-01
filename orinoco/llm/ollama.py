@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 
-from orinoco.resources import resolve_ai_threads
+from orinoco.adaptive_cpu import AdaptiveCpuController\nfrom orinoco.resources import get_resource_profile
 
 
 class OllamaError(RuntimeError):
@@ -222,7 +222,7 @@ class OllamaClient:
                     # phase and return an empty user-facing content field. Keep
                     # normal chat answers direct and reserve tokens for the reply.
                     "think": False,
-                    "options": {"num_ctx": self.context_length, "num_predict": 512, "num_thread": self.num_threads},
+                    "options": {"num_ctx": self.context_length, "num_predict": 512, "num_thread": request_threads},
                 },
             )
             response.raise_for_status()
