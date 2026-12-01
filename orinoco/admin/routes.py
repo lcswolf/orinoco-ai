@@ -304,6 +304,28 @@ async def read_diagnostics(request: Request) -> dict[str, object]:
 
 
 
+@router.get("/diagnostics/error-log")
+async def download_error_log(request: Request) -> Response:
+    """Download a bounded, redacted operational error log for administrators."""
+    _require_admin(request)
+    from orinoco.diagnostics import build_error_log
+
+    try:
+        content = build_error_log()
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="The error log could not be generated safely.") from exc
+    return Response(
+        content=content,
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="orinoco-error-log.txt"',
+            "Cache-Control": "no-store, private",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @router.post("/diagnostics/support-bundle")
 async def download_support_bundle(request: Request) -> Response:
     """Generate a bounded, privacy-filtered support ZIP for administrators."""
