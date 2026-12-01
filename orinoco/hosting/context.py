@@ -246,6 +246,7 @@ async def build_hosting_reference_section(
         )
 
     minecraft_status_reference = None
+    status_result = None
     if (
         re.search(r"\b(?:minecraft|minecraft java|java server)\b", message, re.IGNORECASE)
         and _RESOURCE_INTENT.search(message)
@@ -303,7 +304,13 @@ async def build_hosting_reference_section(
                 )
         # Keep a healthy quick ping quick. Fetch deeper Panel telemetry only
         # when the customer explicitly asks for resource/performance details.
-        if not _DETAILED_RESOURCE_INTENT.search(message):
+        # Stop after a healthy ping (or an explicitly disabled feature). If the
+        # ping is inconclusive, continue to read-only Panel telemetry as fallback.
+        if (
+            not _DETAILED_RESOURCE_INTENT.search(message)
+            and status_result is not None
+            and status_result.status in {"healthy", "unsupported"}
+        ):
             return minecraft_status_reference
 
     try:
