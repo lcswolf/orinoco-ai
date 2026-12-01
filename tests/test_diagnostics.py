@@ -359,7 +359,7 @@ def test_error_log_ignores_unstructured_records_and_refuses_symlinks(tmp_path, m
     exported = diagnostics.build_error_log()
 
     assert "must-not-be-read" not in exported
-    assert "No recent warning or error events" in exported
+    assert "No recent warning or error event metadata" in exported
 
 
 def test_error_log_rejects_oversized_records_and_bounds_export(tmp_path, monkeypatch):
