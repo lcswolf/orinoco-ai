@@ -139,6 +139,8 @@ Record CPU, memory and disk use during first model download, idle operation and 
 - [ ] Confirm the daily backup scheduler starts and reports its status.
 - [ ] Confirm backup retention does not prune old backups after a failed backup or failed required remote upload.
 - [ ] Confirm logs are visible in the Panel console and do not contain passwords, session cookies, backup keys or private document contents.
+- [ ] During a controlled disposable load test, verify sustained CPU usage at or above 90% of the container quota for two completed requests emits one `performance.high_cpu` warning; confirm the admin error-log download shows the measured percentage, allocated CPU count and inference thread count without chat content.
+- [ ] Reduce CPU pressure below 80%, repeat the load test and confirm a later sustained high-CPU period can generate a fresh warning without flooding the log.
 - [ ] Stop/restart the server and verify child processes are terminated cleanly.
 
 The planned small VPS is a constrained target. If memory pressure, OOM termination or disk exhaustion occurs, record the exact configuration and measurements; do not increase resource assumptions without checking the hosting budget.
