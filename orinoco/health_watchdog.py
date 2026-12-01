@@ -14,6 +14,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -92,7 +93,15 @@ def collect_observations(
     current = now or datetime.now(timezone.utc)
     if current.tzinfo is None or current.utcoffset() is None:
         raise ValueError("now must include a timezone")
-    if not base_url.startswith("http://127.0.0.1:") and not base_url.startswith("http://localhost:"):
+    parsed_url = urlsplit(base_url)
+    if (
+        parsed_url.scheme != "http"
+        or parsed_url.hostname not in {"127.0.0.1", "localhost", "::1"}
+        or parsed_url.username is not None
+        or parsed_url.password is not None
+        or parsed_url.query
+        or parsed_url.fragment
+    ):
         raise ValueError("The watchdog may only call a loopback HTTP endpoint.")
 
     observations: list[dict[str, str]] = []
