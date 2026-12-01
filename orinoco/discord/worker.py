@@ -34,7 +34,7 @@ from orinoco.db import (
 from orinoco.discord.ack import get_ack_settings, DiscordAckQueueState
 from orinoco.discord.policy import DiscordRateLimiter, should_handle_message, split_discord_message
 from orinoco.discord.routes import discord_integration_enabled
-from orinoco.heartbeats import write_heartbeat
+from orinoco.heartbeats import discord_queue_status, write_heartbeat
 
 logger = logging.getLogger("orinoco.discord")
 MAX_MESSAGE_CHARS = 1800
@@ -147,10 +147,18 @@ class OrinocoDiscordClient(discord.Client):
             )
 
     async def _heartbeat_loop(self) -> None:
-        """Report gateway readiness without recording Discord message content."""
+        """Report gateway and queue-worker health without message content."""
         while True:
             try:
                 write_heartbeat("discord", "pass" if self.is_ready() else "warning")
+                queue_task = self.worker_task
+                queue_running = queue_task is not None and not queue_task.done()
+                queue_status = discord_queue_status(
+                    queue_running,
+                    self.queue.qsize(),
+                    self.queue.maxsize,
+                )
+                write_heartbeat("discord_queue", queue_status)
             except OSError as exc:
                 logger.info("Discord heartbeat write failed (%s).", type(exc).__name__)
             await asyncio.sleep(20)

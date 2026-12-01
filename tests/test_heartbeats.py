@@ -79,7 +79,7 @@ def test_only_enabled_optional_workers_are_expected():
         "ORINOCO_BACKUP_ENABLED": "false",
         "ENABLE_DISCORD": "true",
         "DISCORD_TOKEN": "secret",
-    }) == ("discord",)
+    }) == ("discord", "discord_queue")
     assert expected_worker_components({
         "ENABLE_DISCORD": "true",
         "DISCORD_TOKEN": "",

@@ -1,6 +1,6 @@
 # Orinoco Self-Health Monitoring
 
-**Status: first independent watchdog milestone implemented; full worker/queue monitoring and external host monitoring remain outstanding.**
+**Status: independent watchdog, supervised-worker heartbeats and Discord queue-worker liveness/pressure checks implemented; full queue-progress and external host monitoring remain outstanding.**
 
 Orinoco now has a lightweight watchdog process supervised separately from the FastAPI web process. It runs read-only checks on a bounded interval and writes a small, private runtime state file. The administrator can view the latest aggregated observations at `/api/admin/health`.
 
@@ -18,7 +18,8 @@ Orinoco now has a lightweight watchdog process supervised separately from the Fa
 - The administrator-only `GET /api/admin/health` endpoint returns the latest state through the existing freshness-aware aggregator. Missing, malformed or older-than-90-second observations become unknown; old successful checks are never presented as current.
 - Watchdog console output contains only the overall state and check count. It does not log prompts, replies, customer content, credentials, exception messages or raw provider responses.
 - Enabled optional workers publish privacy-safe heartbeats containing only a fixed component name, status and UTC timestamp. Files are atomically written with owner-only permissions.
-- The backup scheduler emits a process heartbeat while automatic backups are enabled. The Discord worker reports gateway readiness, disconnects and reconnects.
+- The backup scheduler emits a process heartbeat while automatic backups are enabled. Discord reports gateway readiness/disconnects/reconnects and a separate queue-worker heartbeat.
+- The Discord queue heartbeat fails if the queue task exits and warns when the waiting queue reaches 6 of 8 slots. It contains no message text or user identifiers.
 - The watchdog includes only configured workers: backup scheduler when `ORINOCO_BACKUP_ENABLED=true`, and Discord when `ENABLE_DISCORD` is enabled and a token is configured. Disabled optional modules are not marked unhealthy.
 - Missing or invalid worker heartbeat data is reported as unknown; stale observations become unknown through the existing 90-second freshness rule.
 
@@ -40,7 +41,7 @@ This milestone deliberately does not claim to monitor:
 
 - queue depth, queue age, stuck jobs or model-generation worker restarts;
 - scheduler lag, backup job completion/failure health or durable queue progress;
-- Discord queue processing progress (gateway readiness is now heartbeat-monitored);
+- Discord request-level progress, oldest queued request age or detection of a worker stuck inside a long operation (gateway and queue-task liveness plus queue pressure are monitored);
 - Pterodactyl or other provider adapter latency;
 - per-process/container CPU and memory trends;
 - repeated restart loops beyond Supervisor's automatic restart behaviour;
@@ -69,7 +70,7 @@ Automated tests cover loopback-only probing, web/model/database/disk status mapp
 
 ## Next steps
 
-1. Extend heartbeats to the durable scheduler, queue worker and backup completion state; current backup/Discord heartbeats indicate process/gateway liveness only.
+1. Extend heartbeats to the durable scheduler and backup completion state; the Discord queue heartbeat currently reports task liveness and queue pressure, not request-level progress.
 2. Expose queue depth/age and model-worker restart/failure counters without recording request contents.
 3. Add Discord and provider-neutral adapter health only when those modules are enabled.
 4. Add CPU/memory telemetry and recovery stability windows.

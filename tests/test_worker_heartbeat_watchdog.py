@@ -63,3 +63,42 @@ def test_watchdog_marks_missing_enabled_worker_unknown(tmp_path, monkeypatch):
 
     worker = next(item for item in observations if item["name"] == "worker.backup_scheduler")
     assert worker["status"] == "unknown"
+
+
+
+def test_discord_queue_worker_heartbeat_is_expected_only_when_enabled():
+    from orinoco.heartbeats import expected_worker_components
+
+    enabled = expected_worker_components({
+        "ENABLE_DISCORD": "true",
+        "DISCORD_TOKEN": "configured",
+        "ORINOCO_BACKUP_ENABLED": "false",
+    })
+    disabled = expected_worker_components({
+        "ENABLE_DISCORD": "false",
+        "DISCORD_TOKEN": "configured",
+        "ORINOCO_BACKUP_ENABLED": "false",
+    })
+
+    assert enabled == ("discord", "discord_queue")
+    assert disabled == ()
+
+
+def test_discord_queue_health_reports_worker_failure_and_pressure():
+    from orinoco.heartbeats import discord_queue_status
+
+    assert discord_queue_status(True, 0, 8) == "pass"
+    assert discord_queue_status(True, 5, 8) == "pass"
+    assert discord_queue_status(True, 6, 8) == "warning"
+    assert discord_queue_status(True, 8, 8) == "warning"
+    assert discord_queue_status(False, 0, 8) == "fail"
+
+
+def test_discord_queue_health_rejects_invalid_metrics():
+    import pytest
+    from orinoco.heartbeats import discord_queue_status
+
+    with pytest.raises(ValueError):
+        discord_queue_status(True, -1, 8)
+    with pytest.raises(ValueError):
+        discord_queue_status(True, 9, 8)

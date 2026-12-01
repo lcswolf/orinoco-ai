@@ -144,7 +144,7 @@ def expected_worker_components(environ: dict[str, str] | None = None) -> tuple[s
         "true", "1", "yes", "on"
     }
     if discord_enabled and values.get("DISCORD_TOKEN", "").strip():
-        expected.append("discord")
+        expected.extend(("discord", "discord_queue"))
     return tuple(expected)
 
 
@@ -159,3 +159,23 @@ def read_expected_heartbeats(
         read_heartbeat(component, now=now, directory=directory)
         for component in expected_worker_components(environ)
     ]
+
+
+def discord_queue_status(worker_running: bool, queue_depth: int, queue_capacity: int) -> str:
+    """Classify Discord queue-worker liveness and bounded queue pressure."""
+    if (
+        not isinstance(worker_running, bool)
+        or isinstance(queue_depth, bool)
+        or not isinstance(queue_depth, int)
+        or isinstance(queue_capacity, bool)
+        or not isinstance(queue_capacity, int)
+        or queue_depth < 0
+        or queue_capacity < 1
+        or queue_depth > queue_capacity
+    ):
+        raise ValueError("Invalid Discord queue health values.")
+    if not worker_running:
+        return "fail"
+    if queue_depth >= max(1, queue_capacity - 2):
+        return "warning"
+    return "pass"
