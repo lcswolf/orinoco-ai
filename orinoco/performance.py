@@ -17,7 +17,7 @@ def record_generation(metrics: dict[str, Any] | None) -> None:
     allowed = (
         "timestamp", "model", "prompt_tokens", "reply_tokens", "prompt_eval_ms",
         "generation_ms", "total_model_ms", "wall_time_ms", "tokens_per_second",
-        "inference_threads", "cpu_percent",
+        "inference_threads", "cpu_percent", "cpu_count",
     )
     record: dict[str, Any] = {}
     for key in allowed:
@@ -32,7 +32,7 @@ def record_generation(metrics: dict[str, Any] | None) -> None:
                 64 if key == "inference_threads" else
                 10_000_000_000
             )
-            and (key != "inference_threads" or isinstance(value, int))
+            and (key not in {"inference_threads", "cpu_count"} or isinstance(value, int))\n            and (key != "cpu_count" or value >= 1)
         ):
             record[key] = value
     if "timestamp" not in record:
