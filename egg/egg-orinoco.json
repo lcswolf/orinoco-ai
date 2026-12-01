@@ -65,6 +65,15 @@
       "rules": "required|integer|min:0|max:64"
     },
     {
+      "name": "Model Keep Alive",
+      "description": "How long Ollama keeps the selected model loaded after its last request. A longer period can make repeat replies faster by avoiding model reloads, but uses more RAM. Administrator-only; reduce this on memory-constrained servers.",
+      "env_variable": "OLLAMA_KEEP_ALIVE",
+      "default_value": "15m",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "required|string|max:16"
+    },
+    {
       "name": "Automatically Save Memories",
       "description": "Allow Orinoco to extract a small number of durable, non-sensitive personal memories after a chat. Users can review, edit and delete their own memories.",
       "env_variable": "AUTO_SAVE_MEMORIES",
