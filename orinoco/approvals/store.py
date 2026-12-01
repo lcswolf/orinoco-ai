@@ -258,16 +258,40 @@ def get_approval_request(
     return _request_from_row(row)
 
 
+def _authorize_decision_actor(
+    connection: sqlite3.Connection,
+    *,
+    owner_user_id: int,
+    actor_user_id: int,
+    operation: str,
+) -> None:
+    """Require an active administrator for operator endpoint approvals."""
+    actor = connection.execute(
+        "SELECT role, active FROM users WHERE id = ?", (actor_user_id,)
+    ).fetchone()
+    if actor is None or not bool(actor["active"]):
+        raise ApprovalError("The approval decision account is unavailable.")
+    if operation == "game_server.endpoint.approve":
+        if str(actor["role"]) != "admin":
+            raise ApprovalError("Game-server endpoint approval requires an active administrator.")
+    elif actor_user_id != owner_user_id:
+        raise ApprovalError("Only the owning account may decide this approval request.")
+
+
 def decide_approval_request(
     approval_id: str,
     owner_user_id: int,
     *,
     approve: bool,
+    actor_user_id: int | None = None,
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> ApprovalRequest:
-    """Approve or reject a pending request once, by its owning account."""
+    """Decide an owner-scoped request; endpoint approvals require an admin actor."""
     if not isinstance(approve, bool):
         raise ApprovalError("Approval decision must be explicit.")
+    actor_id = owner_user_id if actor_user_id is None else actor_user_id
+    if not isinstance(actor_id, int) or isinstance(actor_id, bool) or actor_id < 1:
+        raise ApprovalError("The approval decision account is invalid.")
     now = _timestamp(_utc_now())
     new_status = ApprovalStatus.APPROVED if approve else ApprovalStatus.REJECTED
     event = new_status.value
@@ -280,26 +304,26 @@ def decide_approval_request(
         ).fetchone()
         if row is None:
             raise ApprovalError("Approval request was not found.")
-        # Commit expiry and its audit event before reporting the expired request.
         if _expire_locked(connection, approval_id, now):
             expired = True
         elif str(row["status"]) != ApprovalStatus.PENDING.value:
             raise ApprovalError("Approval request is no longer pending.")
         else:
-            account = connection.execute(
-                "SELECT active FROM users WHERE id = ?", (owner_user_id,)
-            ).fetchone()
-            if account is None or not bool(account["active"]):
-                raise ApprovalError("The approval owner account is unavailable.")
+            _authorize_decision_actor(
+                connection,
+                owner_user_id=owner_user_id,
+                actor_user_id=actor_id,
+                operation=str(json.loads(str(row["intent_json"])).get("operation", "")),
+            )
             connection.execute(
                 """
                 UPDATE approval_requests
                 SET status = ?, decided_at = ?, decided_by_user_id = ?
                 WHERE approval_id = ? AND owner_user_id = ? AND status = 'pending'
                 """,
-                (new_status.value, now, owner_user_id, approval_id, owner_user_id),
+                (new_status.value, now, actor_id, approval_id, owner_user_id),
             )
-            _audit(connection, approval_id, owner_user_id, event, now)
+            _audit(connection, approval_id, actor_id, event, now)
             updated = connection.execute(
                 "SELECT * FROM approval_requests WHERE approval_id = ?", (approval_id,)
             ).fetchone()
@@ -308,32 +332,84 @@ def decide_approval_request(
     return _request_from_row(updated)
 
 
+def find_approved_requests(
+    owner_user_id: int,
+    intent_digest: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[ApprovalRequest]:
+    """Return unexpired, exact-digest approvals within one owner account."""
+    if (
+        not isinstance(owner_user_id, int)
+        or isinstance(owner_user_id, bool)
+        or owner_user_id < 1
+        or not isinstance(intent_digest, str)
+        or len(intent_digest) != 64
+        or any(character not in "0123456789abcdef" for character in intent_digest)
+    ):
+        return []
+    now = _timestamp(_utc_now())
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        rows = connection.execute(
+            """
+            SELECT approval_id FROM approval_requests
+            WHERE owner_user_id = ? AND intent_digest = ?
+              AND status IN ('pending', 'approved')
+            """,
+            (owner_user_id, intent_digest),
+        ).fetchall()
+        for row in rows:
+            _expire_locked(connection, str(row["approval_id"]), now)
+        approved = connection.execute(
+            """
+            SELECT * FROM approval_requests
+            WHERE owner_user_id = ? AND intent_digest = ?
+              AND status = 'approved' AND expires_at > ?
+            ORDER BY created_at DESC
+            """,
+            (owner_user_id, intent_digest, now),
+        ).fetchall()
+    return [_request_from_row(row) for row in approved]
+
+
 def revoke_approval_request(
     approval_id: str,
     owner_user_id: int,
     *,
+    actor_user_id: int | None = None,
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> bool:
-    """Revoke a pending or approved request; consumed approvals cannot be revived."""
+    """Revoke an owner-scoped request; endpoint approvals may be revoked by admins."""
+    actor_id = owner_user_id if actor_user_id is None else actor_user_id
+    if not isinstance(actor_id, int) or isinstance(actor_id, bool) or actor_id < 1:
+        raise ApprovalError("The approval decision account is invalid.")
     now = _timestamp(_utc_now())
     with _database(database_path) as connection:
         connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
-            "SELECT status FROM approval_requests WHERE approval_id = ? AND owner_user_id = ?",
+            "SELECT status, intent_json FROM approval_requests WHERE approval_id = ? AND owner_user_id = ?",
             (approval_id, owner_user_id),
         ).fetchone()
         if row is None:
             return False
+        operation = str(json.loads(str(row["intent_json"])).get("operation", ""))
+        _authorize_decision_actor(
+            connection,
+            owner_user_id=owner_user_id,
+            actor_user_id=actor_id,
+            operation=operation,
+        )
         _expire_locked(connection, approval_id, now)
         cursor = connection.execute(
             """
             UPDATE approval_requests SET status = 'revoked', decided_at = ?, decided_by_user_id = ?
             WHERE approval_id = ? AND owner_user_id = ? AND status IN ('pending', 'approved')
             """,
-            (now, owner_user_id, approval_id, owner_user_id),
+            (now, actor_id, approval_id, owner_user_id),
         )
         if cursor.rowcount:
-            _audit(connection, approval_id, owner_user_id, "revoked", now)
+            _audit(connection, approval_id, actor_id, "revoked", now)
     return cursor.rowcount == 1
 
 
