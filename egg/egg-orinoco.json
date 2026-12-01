@@ -65,6 +65,15 @@
       "rules": "required|integer|min:0|max:64"
     },
     {
+      "name": "CPU Management Mode",
+      "description": "Administrator-only inference CPU policy. Auto adjusts threads between requests using recent container CPU pressure; conservative always leaves one detected CPU free; performance may use all detected CPUs. AI_THREADS above zero overrides automatic selection.",
+      "env_variable": "ORINOCO_CPU_MODE",
+      "default_value": "auto",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "required|string|in:auto,conservative,performance"
+    },
+    {
       "name": "Model Keep Alive",
       "description": "How long Ollama keeps the selected model loaded after its last request. A longer period can make repeat replies faster by avoiding model reloads, but uses more RAM. Administrator-only; reduce this on memory-constrained servers.",
       "env_variable": "OLLAMA_KEEP_ALIVE",
