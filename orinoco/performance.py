@@ -16,7 +16,7 @@ def record_generation(metrics: dict[str, Any] | None) -> None:
         return
     allowed = (
         "timestamp", "model", "prompt_tokens", "reply_tokens", "prompt_eval_ms",
-        "generation_ms", "total_model_ms", "wall_time_ms", "tokens_per_second",
+        "generation_ms", "total_model_ms", "wall_time_ms", "tokens_per_second",\n        "inference_threads", "cpu_percent",
     )
     record: dict[str, Any] = {}
     for key in allowed:
