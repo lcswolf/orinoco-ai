@@ -78,6 +78,14 @@ Checks should be read-only, time-bounded and report useful explanations:
 
 Checks must not trigger model downloads, modify user data, run migrations, perform restores or contact external services beyond the configured local integration health endpoints.
 
+## Model-response safeguards and current chat troubleshooting
+
+The local Ollama client disables Qwen3's separate thinking output for chat requests and validates the final assistant response before it is stored. Empty, oversized or detected internal-draft responses are rejected as controlled model-request failures; they must not be shown as normal chat replies or persisted as assistant messages. The internal-draft guard is heuristic and is covered by regression tests, but it is not a guarantee that every model can never produce unsuitable output.
+
+When the browser displays a generic **Load failed** message, an Ollama GIN access-log entry with HTTP 200 only confirms that Ollama answered its local HTTP request. It does not prove that Orinoco validated and returned the final chat response. Capture the surrounding Orinoco application logs and request/correlation ID, then inspect the matching diagnostic event. Do not infer the cause from the Ollama access line alone.
+
+The metadata-only downloadable error-log export is tracked separately from the existing support ZIP. Its privacy filtering change is merged into the active feature branch, but the admin error-log feature PR #106 remains open and must not be described as released until it is merged, tested and included in a published image.
+
 ## Tests and acceptance criteria
 
 - A synthetic exception is recorded with a correlation ID and a useful stack trace.
