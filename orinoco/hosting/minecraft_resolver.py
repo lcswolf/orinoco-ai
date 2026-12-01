@@ -208,16 +208,97 @@ class PterodactylMinecraftEndpointResolver:
             approval_id=record.approval_id,
         )
 
+
+
+def build_operator_approval_lookup(*, database_path: Any) -> ApprovalLookup:
+    """Adapt durable Orinoco approvals to exact, repeatable endpoint permissions.
+
+    The customer owns the approval request, but the approval store requires an
+    active administrator to approve/revoke the special endpoint operation.
+    Approved records remain valid only until their short expiry or revocation.
+    """
+    from orinoco.approvals.policy import OperationClass, OperationIntent
+    from orinoco.approvals.store import ApprovalStatus, find_approved_requests
+
+    async def lookup(
+        *,
+        tenant_id: str,
+        resource_id: str,
+        protocol: str,
+        transport: str,
+        hostname: str,
+        port: int,
+    ) -> EndpointApproval | None:
+        try:
+            owner_user_id = int(tenant_id)
+        except (TypeError, ValueError):
+            return None
+        if owner_user_id < 1:
+            return None
+
+        intent = OperationIntent(
+            requester_id=str(owner_user_id),
+            tenant_id=tenant_id,
+            provider_id="pterodactyl",
+            resource_id=resource_id,
+            operation="game_server.endpoint.approve",
+            operation_class=OperationClass.REVERSIBLE,
+            required_capability="game_server_status",
+            payload={
+                "protocol": protocol,
+                "transport": transport,
+                "hostname": hostname,
+                "port": port,
+            },
+            policy_version="game-server-endpoint-v1",
+        )
+        matches = find_approved_requests(
+            owner_user_id,
+            intent.canonical_digest(),
+            database_path=database_path,
+        )
+        # Duplicate matching approvals are ambiguous and must be resolved by
+        # an operator rather than selecting one implicitly.
+        if len(matches) != 1:
+            return None
+        request = matches[0]
+        if (
+            request.status is not ApprovalStatus.APPROVED
+            or request.owner_user_id != owner_user_id
+            or request.intent_digest != intent.canonical_digest()
+            or request.decided_by_user_id is None
+        ):
+            return None
+        try:
+            expires_at = datetime.fromisoformat(request.expires_at)
+        except (TypeError, ValueError):
+            return None
+        if expires_at.tzinfo is None or expires_at <= datetime.now(timezone.utc):
+            return None
+        return EndpointApproval(
+            approval_id=request.approval_id,
+            tenant_id=tenant_id,
+            resource_id=resource_id,
+            protocol=protocol,
+            transport=transport,
+            hostname=hostname,
+            port=port,
+            approved=True,
+            expires_at=expires_at,
+        )
+
+    return lookup
+
+
 def build_pterodactyl_minecraft_endpoint_resolver(
     *,
     database_path: Any,
-    approval_lookup: ApprovalLookup,
+    approval_lookup: ApprovalLookup | None = None,
 ) -> PterodactylMinecraftEndpointResolver:
-    """Build the resolver using Orinoco's encrypted per-user Panel credentials.
+    """Build the resolver using encrypted per-user credentials and durable approvals.
 
-    The approval lookup remains a mandatory injected dependency because the
-    current hosting credential alone is not permission to contact a game port.
-    The caller must supply the durable operator approval-store implementation.
+    The default approval lookup uses the durable owner-scoped approval store.
+    Tests and alternative deployments may inject a compatible trusted lookup.
     """
     from orinoco.db import get_hosting_client_credential
     from orinoco.hosting.credentials import decrypt_client_token
@@ -227,6 +308,9 @@ def build_pterodactyl_minecraft_endpoint_resolver(
         list_accessible_servers,
     )
 
+    trusted_lookup = approval_lookup or build_operator_approval_lookup(
+        database_path=database_path
+    )
     return PterodactylMinecraftEndpointResolver(
         credential_loader=lambda user_id: get_hosting_client_credential(
             user_id, database_path=database_path
@@ -235,5 +319,5 @@ def build_pterodactyl_minecraft_endpoint_resolver(
         origin_provider=configured_panel_origin,
         server_lister=list_accessible_servers,
         allocation_lister=get_server_allocations,
-        approval_lookup=approval_lookup,
+        approval_lookup=trusted_lookup,
     )
