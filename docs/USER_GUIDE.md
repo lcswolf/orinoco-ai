@@ -61,6 +61,7 @@ The following are the main settings currently exposed by the preview Egg.
 | Enable Voice | Reserved for a future voice module | `false`; voice is not implemented |
 | SearXNG URL | Administrator-configured search service endpoint | Blank until configured |
 | Timezone | Timezone used by services and backup schedule | `Europe/London` |
+| Secure Session Cookies | Mark browser session cookies as HTTPS-only | `true` for normal HTTPS use; `false` only for isolated HTTP staging |
 | Backup Encryption Key | Key for encrypted backups | Optional until encrypted backups are enabled; generate and store securely |
 | Automatic Backup Scheduler | Enables Orinoco's own scheduled backup job | `false` by default; Pterodactyl backups may be used instead |
 | Daily Backup Time | Local time for scheduled backup, when enabled | `03:00` |
@@ -200,6 +201,7 @@ A live response from `/healthz` does not necessarily mean the model has finished
 | Chat returns busy/overloaded | A generation is already running or the queue is full. Wait for it to finish, then retry once. |
 | Web search is unavailable | Confirm `ENABLE_WEB_SEARCH`, `SEARXNG_URL`, and connectivity to the configured SearXNG service. |
 | HTTPS or proxy access fails | Check the domain/IP certificate, Caddy and Nginx logs, actual allocation port, firewall and proxy forwarding configuration. |
+| Setup page reports that the security token has expired immediately over plain HTTP | On an isolated staging server only, have a Panel administrator set `ORINOCO_COOKIE_SECURE=false`; use a fresh browser tab. Restore `true` when HTTPS is configured. |
 | Real client IP is always loopback | Stop and correct the proxy chain. Do not trust arbitrary forwarded headers or use a wildcard proxy allowlist. |
 | Backup verification/restore fails | Confirm the correct backup key and file, read the CLI error, and do not delete recovery copies. |
 | Older image will not start after update | The database may have a newer schema. Restore the verified pre-update backup before starting the older image. |
