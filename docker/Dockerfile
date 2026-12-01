@@ -89,7 +89,7 @@ ENV USER=container \
     OLLAMA_NUM_PARALLEL=1 \
     OLLAMA_MAX_LOADED_MODELS=1 \
     OLLAMA_MAX_QUEUE=8 \
-    OLLAMA_KEEP_ALIVE=5m
+    OLLAMA_KEEP_ALIVE=15m
 
 WORKDIR /home/container
 USER container
