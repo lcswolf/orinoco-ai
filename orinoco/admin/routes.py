@@ -294,6 +294,15 @@ async def read_module_status(request: Request) -> dict[str, object]:
     return {"modules": modules, "controls": "Pterodactyl Egg variables", "restart_required": True}
 
 
+@router.get("/health")
+async def read_self_health(request: Request) -> dict[str, object]:
+    """Return the latest bounded watchdog observations to administrators only."""
+    _require_admin(request)
+    from orinoco.health_watchdog import read_health_state
+
+    return read_health_state()
+
+
 @router.get("/diagnostics")
 async def read_diagnostics(request: Request) -> dict[str, object]:
     """Run bounded, read-only operational checks for administrators."""
