@@ -91,7 +91,8 @@ async def test_service_uses_short_shared_cache_for_repeated_quick_checks():
     resolver = FakeResolver()
     client = FakeClient()
     service = MinecraftJavaStatusService(
-        adapter=MinecraftJavaAdapter(endpoint_resolver=resolver, client=client)
+        adapter=MinecraftJavaAdapter(endpoint_resolver=resolver, client=client),
+        enabled=True,
     )
 
     first = await service.check(authenticated_user_id=42, server_id="srvABC123")
