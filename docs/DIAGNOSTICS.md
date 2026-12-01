@@ -29,6 +29,7 @@ A Panel-only fallback should also be documented for cases where the web interfac
 - Apply the same credential-redaction filter to console and file handlers before records are emitted.
 - If persistent storage is unavailable or read-only, Orinoco continues with console logging and emits a warning; logging failure must not prevent startup.
 - The admin error-log download reads only the four expected log filenames without following symlinks, includes WARNING/ERROR/CRITICAL event metadata only, excludes free-form messages and exception text, and is capped at 512 KiB. It includes recent rotated files as well as the active log.
+- Sustained high CPU pressure is sampled around completed local inference requests. Two consecutive samples at or above 90% of the container CPU quota produce one `WARNING` event (`performance.high_cpu`); it rearms after a sample below 80%. The downloadable error log includes only the validated CPU percentage, allocated CPU count and inference thread count for this event. It never exports the log message or request content.
 - Include stack traces for unexpected server-side exceptions, but pass all text through the redaction layer before persistence or export.
 - Avoid logging request bodies, prompts, model replies, uploaded document contents, memory contents, cookies, authorization headers or credentials.
 - Use stable event codes for common operational failures (database, migration, model startup/download, model request, backup, restore, scheduler, web research and optional integrations).
@@ -85,7 +86,7 @@ The local Ollama client disables Qwen3's separate thinking output for chat reque
 
 When the browser displays a generic **Load failed** message, an Ollama GIN access-log entry with HTTP 200 only confirms that Ollama answered its local HTTP request. It does not prove that Orinoco validated and returned the final chat response. Capture the surrounding Orinoco application logs and request/correlation ID, then inspect the matching diagnostic event. Do not infer the cause from the Ollama access line alone.
 
-The metadata-only downloadable error-log export is tracked separately from the existing support ZIP. Its privacy filtering change is merged into the active feature branch, but the admin error-log feature PR #106 remains open and must not be described as released until it is merged, tested and included in a published image.
+The metadata-only downloadable error-log export is available in the repository and includes allowlisted warning/error event metadata. Sustained high CPU warnings add validated numeric CPU details; prompts, replies, free-form messages and exception text remain excluded. Live Panel acceptance is still outstanding.
 
 ## Tests and acceptance criteria
 
