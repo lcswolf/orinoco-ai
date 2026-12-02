@@ -91,6 +91,9 @@ The metadata-only downloadable error-log export is available in the repository a
 
 ## Support bundle console log
 
+The support-bundle download offers two bounded snapshot sizes: **Standard (last 500 lines)** and **Extended (last 2,000 lines)**. The extended snapshot reads a larger bounded window (up to 1 MiB before filtering); the standard snapshot uses a smaller window (up to 256 KiB). The ZIP remains size-limited, and the manifest records the requested snapshot size.
+
+
 The support ZIP includes `logs/recent-console.log`, a readable, privacy-filtered mirror of Orinoco's own structured stdout, alongside `logs/recent-events.jsonl`. Both are built from the same bounded persistent application log, so request IDs and timestamps can be correlated with inference failure classifications. The console mirror includes safe operational identifiers and allowlisted model failure metadata, but deliberately omits free-form messages, prompts, replies, response bodies and tracebacks.
 
 This is not a byte-for-byte export of the Pterodactyl Console. The application cannot read the Panel's console history from inside its own container, and independent supervisor, Ollama or llama-server output may not be present in Orinoco's persistent application log. For those cases, use the Panel Console/File Manager as a separate diagnostic source. The ZIP manifest documents this scope so the exported file is not mistaken for a complete supervisor log.
