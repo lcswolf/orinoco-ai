@@ -432,6 +432,15 @@
       "user_viewable": true,
       "user_editable": false,
       "rules": "required|string|in:true,false"
+    },
+    {
+      "name": "Pastebin API Key",
+      "description": "Optional administrator-only Pastebin.com developer API key used only when an administrator explicitly previews and publishes a redacted diagnostics report. Leave blank to disable Pastebin sharing. Never expose or share this key.",
+      "env_variable": "PASTEBIN_API_KEY",
+      "default_value": "",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "nullable|string|max:128"
     }
   ]
 }

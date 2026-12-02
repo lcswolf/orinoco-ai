@@ -192,3 +192,80 @@ def test_admin_can_download_error_log_and_standard_user_cannot(tmp_path, monkeyp
     assert response.headers["content-type"].startswith("text/plain")
     assert 'filename="orinoco-error-log.txt"' in response.headers["content-disposition"]
     assert "no-store" in response.headers["cache-control"]
+
+
+
+def test_pastebin_preview_and_publish_are_admin_only_csrf_protected_and_match_preview(tmp_path, monkeypatch):
+    from orinoco import pastebin
+
+    safe_report = "ORINOCO AI — REDACTED SUPPORT REPORT\\nSafe report"
+
+    async def fake_preview(*, snapshot_lines=500):
+        return safe_report
+
+    async def fake_publish(content):
+        assert content == safe_report
+        return "https://pastebin.com/Ab12Cd34"
+
+    monkeypatch.setattr(pastebin, "build_pastebin_preview", fake_preview)
+    monkeypatch.setattr(pastebin, "publish_pastebin_report", fake_publish)
+    monkeypatch.setattr(pastebin, "create_preview_token", lambda content, **kwargs: "signed-preview")
+    monkeypatch.setattr(
+        pastebin, "validate_preview_token",
+        lambda token, content, **kwargs: token == "signed-preview" and content == safe_report,
+    )
+    database = tmp_path / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("adminuser", "a-long-admin-password-123", role="admin", database_path=database)
+    create_user("normaluser", "a-long-user-password-456", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "adminuser", "a-long-admin-password-123")
+        no_csrf = client.post("/api/admin/diagnostics/pastebin/preview")
+        preview = client.post(
+            "/api/admin/diagnostics/pastebin/preview?snapshot_lines=500",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        publish = client.post(
+            "/api/admin/diagnostics/pastebin/publish",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"content": safe_report, "snapshot_lines": 500, "preview_token": "signed-preview"},
+        )
+        sign_in(client, "normaluser", "a-long-user-password-456")
+        standard_user = client.post(
+            "/api/admin/diagnostics/pastebin/publish",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"content": safe_report, "snapshot_lines": 500, "preview_token": "signed-preview"},
+        )
+
+    assert no_csrf.status_code == 403
+    assert preview.status_code == 200
+    assert preview.json() == {"content": safe_report, "preview_token": "signed-preview"}
+    assert publish.status_code == 200
+    assert publish.json() == {"url": "https://pastebin.com/Ab12Cd34"}
+    assert standard_user.status_code == 403
+
+
+def test_pastebin_publish_rejects_tampered_or_invalid_preview_token(tmp_path, monkeypatch):
+    from orinoco import pastebin
+
+    async def should_not_publish(content):
+        raise AssertionError("A stale preview must not be published")
+
+    monkeypatch.setattr(pastebin, "validate_preview_token", lambda *args, **kwargs: False)
+    monkeypatch.setattr(pastebin, "publish_pastebin_report", should_not_publish)
+    database = tmp_path / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("adminuser", "a-long-admin-password-123", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "adminuser", "a-long-admin-password-123")
+        response = client.post(
+            "/api/admin/diagnostics/pastebin/publish",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"content": "ORINOCO AI — REDACTED SUPPORT REPORT\\nEdited report", "snapshot_lines": 500, "preview_token": "invalid-preview"},
+        )
+
+    assert response.status_code == 409

@@ -434,6 +434,19 @@
           </select>
           <button class="dialog-cancel" id="diagnostics-download" type="button">Download support bundle</button>
           <p class="settings-feedback" id="diagnostics-download-feedback" role="status" hidden></p>
+          <div class="settings-section" aria-labelledby="pastebin-heading">
+            <h4 id="pastebin-heading">Share a redacted report with Pastebin</h4>
+            <p class="settings-description">Preview the exact report first. Publishing creates an unlisted Pastebin link that expires after 24 hours. Anyone with the link can view it, so do not treat it as confidential.</p>
+            <button class="dialog-cancel" id="diagnostics-pastebin-preview" type="button">Preview Pastebin report</button>
+            <label class="settings-description" for="diagnostics-pastebin-content">Report preview — nothing is shared until you publish</label>
+            <textarea id="diagnostics-pastebin-content" rows="12" readonly spellcheck="false" placeholder="Choose Preview Pastebin report to prepare a redacted report." autocomplete="off"></textarea>
+            <div class="settings-actions">
+              <button class="login-submit" id="diagnostics-pastebin-publish" type="button" hidden disabled>Publish unlisted paste</button>
+              <button class="dialog-cancel" id="diagnostics-pastebin-copy" type="button" hidden>Copy Pastebin link</button>
+            </div>
+            <p class="settings-feedback" id="diagnostics-pastebin-feedback" role="status" aria-live="polite" hidden></p>
+            <p class="settings-feedback" id="diagnostics-pastebin-link" hidden></p>
+          </div>
         </section>
         <div class="settings-section" aria-labelledby="backup-key-heading">
           <h3 id="backup-key-heading">Backup encryption key</h3>

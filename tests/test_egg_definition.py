@@ -55,6 +55,7 @@ def test_orinoco_egg_is_valid_pterodactyl_v1_definition() -> None:
         "ORINOCO_MAX_PENDING_GENERATIONS",
         "ORINOCO_MAX_MEMORIES_PER_USER",
         "ORINOCO_COOKIE_SECURE",
+        "PASTEBIN_API_KEY",
     }
 
 
@@ -351,3 +352,12 @@ def test_cpu_management_mode_is_hidden_and_defaults_to_adaptive() -> None:
     assert variable["user_viewable"] is False
     assert variable["user_editable"] is False
     assert variable["rules"] == "required|string|in:auto,conservative,performance"
+
+
+
+def test_pastebin_api_key_is_optional_and_hidden() -> None:
+    egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
+    variable = next(v for v in egg["variables"] if v["env_variable"] == "PASTEBIN_API_KEY")
+    assert variable["default_value"] == ""
+    assert variable["user_viewable"] is False
+    assert variable["user_editable"] is False
