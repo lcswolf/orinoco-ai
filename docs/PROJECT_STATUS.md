@@ -1,6 +1,6 @@
 # Project Status
 
-> **Current verified snapshot (1 December 2026):** `main` is at `3db3e507bd2ae2fac68347c928f9d4c27f724800`. The active integration branch `feat/separate-memory-and-settings-pages` is at `cb86ef4a4a855aadc0fc1125dd3fe8e35f926bdc`; PR #108 (internal-draft protection), PR #109 (Qwen3:4B test-plan refresh) and the diagnostics privacy change from PR #107 are included. Tests and container build passed for the active branch ([tests 46700280582](https://github.com/lcswolf/orinoco-ai/actions/runs/46700280582), [build 46700280667](https://github.com/lcswolf/orinoco-ai/actions/runs/46700280667)). The latest beta image was published successfully from its earlier code commit `688212da27732228dff8b0aac4794c51fe1a7cbf` ([workflow 46699767870](https://github.com/lcswolf/orinoco-ai/actions/runs/46699767870)); its digest is `sha256:61d363551d64e5cac6b7df503bde43d504eba2e28337aa85182e7a6f628068e9`. The later changes on the active branch are documentation-only. Verify GHCR pull access and complete disposable Panel/Wings acceptance before treating the image as deployable.
+> **Current verified snapshot (2 December 2026):** `main` is at `a015b1c68f64009ba1fc07871121d39b38bffc4d`. PR #118 (privacy-safe inference failure diagnostics) is merged. Post-merge Python tests passed ([run 46780425857](https://github.com/lcswolf/orinoco-ai/actions/runs/46780425857)) and the container build passed ([run 46780425980](https://github.com/lcswolf/orinoco-ai/actions/runs/46780425980)). The latest published beta is still based on PR #116 source commit `3e4ad82ea97d06181d4fa68c120c4da368300440`, digest `sha256:3a011fbdd3506735214e7d9d562f8b6a31db66425268ab923b54ad611206d290`; it does not include PR #118. PR #119 (optional preview-first Pastebin diagnostics sharing) is open and its Python tests and container build passed on head `0483fe999664524996c537e029c78ed6a8782b3b`. PR #117 (conservative Welsh detection) remains open: its container build passed, but one Python test fails because the explicit phrase “Cymraeg, os gwelwch yn dda!” is not recognised. Neither open PR is included in `main` or the published beta. Live disposable Panel/Wings and Discord gateway acceptance remain outstanding.
 
 **Overall status: active development / staging preview.** The core assistant and Discord text integration are implemented in the repository. The fresh staging image is published but not deployed or live-accepted. Orinoco is not production-ready.
 
@@ -50,7 +50,7 @@ This page separates confirmed project decisions from implementation work. A plan
 - Configurable per-user personal-memory count cap (100 by default), with atomic quota enforcement and graceful automatic-extraction behaviour when full.
 - Network deployment design for Caddy public TLS, Nginx loopback edge limits, HTTPS public-IP access and private Tailscale Serve; Uvicorn forwarded-header trust is disabled by default.
 
-Latest `main` is `3db3e507bd2ae2fac68347c928f9d4c27f724800`; its Python tests and container build passed in workflows [46618110653](https://github.com/lcswolf/orinoco-ai/actions/runs/46618110653) and [46618110649](https://github.com/lcswolf/orinoco-ai/actions/runs/46618110649). The active integration branch and current beta candidate are recorded in the verified snapshot above. The beta image was built from `688212da27732228dff8b0aac4794c51fe1a7cbf`, digest `sha256:61d363551d64e5cac6b7df503bde43d504eba2e28337aa85182e7a6f628068e9`; it predates only subsequent documentation changes on the active branch. Anonymous GHCR pull verification, live Panel/Wings startup and Discord gateway acceptance remain outstanding.
+Latest `main` is `a015b1c68f64009ba1fc07871121d39b38bffc4d`; its post-merge Python tests and container build passed in workflows [46780425857](https://github.com/lcswolf/orinoco-ai/actions/runs/46780425857) and [46780425980](https://github.com/lcswolf/orinoco-ai/actions/runs/46780425980). The published beta remains based on PR #116 source commit `3e4ad82ea97d06181d4fa68c120c4da368300440`, digest `sha256:3a011fbdd3506735214e7d9d562f8b6a31db66425268ab923b54ad611206d290`; it does not include PR #118. PR #119 is open with passing Python tests and container build; PR #117 is open with one failing Python test. Anonymous GHCR pull verification, live Panel/Wings startup and Discord gateway acceptance remain outstanding.
 
 - GPU detection and automatic memory-based model-fit recommendations remain future resource-awareness work. The current implementation detects CPU and memory limits and adapts inference thread selection; it does not automatically select a model or context length based on RAM. Administrator performance history is now implemented: up to 20 process-local model-call measurements are exposed in diagnostics; see [Post-merge audit](POST_MERGE_AUDIT.md).
 - The Orinoco-managed automatic backup scheduler is intended to be optional and disabled by default; Pterodactyl's own backup system remains a valid primary backup mechanism.
@@ -67,7 +67,7 @@ Latest `main` is `3db3e507bd2ae2fac68347c928f9d4c27f724800`; its Python tests an
 - Stable releases are preferred for updates.
 - Curated model list: Qwen 2.5 0.5B, 1.5B and 3B; 1.5B is the default.
 - Initial context target is 2048 tokens and one model request at a time.
-- Discord text integration is implemented as an optional module; live staging acceptance is the next milestone. Processing acknowledgements are tracked separately in [issue #56](https://github.com/lcswolf/orinoco-ai/issues/56). Voice is not implemented and any future listening must require explicit activation.
+- Discord text integration is implemented as an optional module; live staging acceptance is the next milestone. Processing acknowledgements are implemented in main and require live gateway acceptance. Voice is not implemented and any future listening must require explicit activation.
 - Private chats, memories and documents must be isolated per account.
 - Public registration should be disabled by default.
 
@@ -93,7 +93,7 @@ Latest `main` is `3db3e507bd2ae2fac68347c928f9d4c27f724800`; its Python tests an
 5. Validate the Egg on a disposable server in Panel 1.13.0 and test the proxy-to-allocation path.
 6. Perform a real encrypted backup/restore and update/rollback drill on the disposable Pterodactyl server.
 7. Browser-test the mobile navigation, narrow-screen layout and account settings on iOS, Android and desktop.
-8. Run the disposable Discord text acceptance in [DISCORD_STAGING.md](DISCORD_STAGING.md). Implement and test processing acknowledgements under [issue #56](https://github.com/lcswolf/orinoco-ai/issues/56). Do not begin voice until text is accepted.
+8. Run the disposable Discord text acceptance in [DISCORD_STAGING.md](DISCORD_STAGING.md). Verify processing acknowledgements during the live Discord staging test. Do not begin voice until text is accepted.
 
 ## Resource assumptions
 
