@@ -16,7 +16,7 @@ No diagnostic data is sent automatically. Optional Pastebin sharing is an explic
 4. **Run checks** performs bounded, read-only checks and reports pass/warning/fail with a short explanation.
 5. **Download support bundle** sends a CSRF-protected POST request and creates a bounded ZIP in memory containing diagnostics, a manifest, allowlisted event metadata and a readable redacted mirror of Orinoco's structured application stdout.
 6. The administrator downloads it and can review it before sharing.
-7. The administrator can optionally choose **Preview Pastebin report**, inspect the exact redacted text, and explicitly confirm **Publish unlisted paste**. Orinoco verifies the report has not changed since preview before sending it.
+7. The administrator can optionally choose **Preview Pastebin report**, inspect the exact redacted text, and explicitly confirm **Publish unlisted paste**. Orinoco validates a short-lived signed preview token tied to the administrator, selected snapshot size and exact report text before sending it. The token remains valid for 10 minutes; the report is not regenerated at publish time because live diagnostic readings can change between preview and confirmation.
 8. The page displays the resulting link and offers a copy action. The ZIP download remains available.
 
 A Panel-only fallback should also be documented for cases where the web interface is unavailable: the operator can retrieve bounded, redacted logs through the Pterodactyl Console/File Manager. Do not require Docker exec or SSH for routine diagnosis.
@@ -107,7 +107,7 @@ The administrator workflow is deliberately two-step:
 1. Select the Standard (500-line) or Extended (2,000-line) snapshot.
 2. Choose **Preview Pastebin report**. Orinoco builds the text from the same allowlisted `diagnostics.json` and redacted `recent-console.log` files used in the support ZIP.
 3. Review the complete preview. The report preserves headings, timestamps, JSON formatting, indentation and fenced code blocks.
-4. Choose **Publish unlisted paste** and confirm the browser prompt. The server reconstructs the report and checks it matches the submitted preview before publishing.
+4. Choose **Publish unlisted paste** and confirm the browser prompt. The server verifies the signed preview token and exact report text, including administrator identity, snapshot size and 10-minute expiry. It publishes the reviewed preview itself rather than rebuilding diagnostics that may change between the two steps.
 5. Copy the returned link. The ZIP download remains available as an offline alternative.
 
 Pastes are created with Pastebin privacy setting **unlisted** and a **24-hour expiry**. Unlisted does not mean confidential: anyone who obtains the URL can view the paste, and Pastebin is an external service. Never publish if the report could expose information the administrator does not want shared. Only the privacy-filtered support report is uploaded; the raw error-log download and binary ZIP are never sent.
