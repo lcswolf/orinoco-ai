@@ -164,7 +164,7 @@ async def run_diagnostics() -> dict[str, Any]:
     }
 
 
-def _safe_recent_log_events(path: Path, limit_bytes: int = 256 * 1024) -> tuple[str, bool]:
+def _safe_recent_log_events(\n    path: Path, limit_bytes: int = 256 * 1024, line_limit: int = 500\n) -> tuple[str, bool]:
     """Export bounded operational metadata using directory-relative, no-follow opens."""
     if limit_bytes < 1 or limit_bytes > 1024 * 1024:
         raise ValueError("Log export limit is outside the permitted range.")
@@ -207,7 +207,7 @@ def _safe_recent_log_events(path: Path, limit_bytes: int = 256 * 1024) -> tuple[
         os.close(directory_fd)
 
     safe_records: list[str] = []
-    for line in raw.splitlines()[-500:]:
+    for line in raw.splitlines()[-line_limit:]:
         try:
             record = json.loads(line)
         except (TypeError, ValueError):
@@ -432,7 +432,7 @@ async def build_support_bundle() -> bytes:
         ],
         "log_window_truncated": truncated,
         "console_log_scope": (
-            "Redacted mirror of Orinoco application structured stdout. "
+            f"Redacted mirror of Orinoco application structured stdout; up to {snapshot_lines} lines requested. "
             "It does not include independent Pterodactyl supervisor, Ollama or llama-server output."
         ),
         "privacy": (
