@@ -164,10 +164,14 @@ async def run_diagnostics() -> dict[str, Any]:
     }
 
 
-def _safe_recent_log_events(\n    path: Path, limit_bytes: int = 256 * 1024, line_limit: int = 500\n) -> tuple[str, bool]:
+def _safe_recent_log_events(
+    path: Path, limit_bytes: int = 256 * 1024, line_limit: int = 500
+) -> tuple[str, bool]:
     """Export bounded operational metadata using directory-relative, no-follow opens."""
     if limit_bytes < 1 or limit_bytes > 1024 * 1024:
         raise ValueError("Log export limit is outside the permitted range.")
+    if line_limit not in {500, 2000}:
+        raise ValueError("Log line limit is outside the permitted range.")
     directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
     directory_flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
     file_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
