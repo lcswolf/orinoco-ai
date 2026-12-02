@@ -117,7 +117,7 @@ The final merge of #77 is commit `eb80873820a90a0e71386dde9597a6d498425e4f`.
 **Current `main`:** `182925ba531dd74ffe7a73d59bc0c4df9e0a351e` (PR #121 branch-audit documentation merged; PR #117 and #119 also merged).
 
 - Main CodeQL passed on the post-PR #121 documentation-only commit: [run 46840915572](https://github.com/lcswolf/orinoco-ai/actions/runs/46840915572).
-- Main Python tests were running at this snapshot: [run 46840916938](https://github.com/lcswolf/orinoco-ai/actions/runs/46840916938).
+- Main Python tests passed: [run 46840916938](https://github.com/lcswolf/orinoco-ai/actions/runs/46840916938).
 - The container build passed on the immediately preceding code commit `ddf28e902069342ed0ae8f5bbf89a15fdc2c5de8`: [run 46840064290](https://github.com/lcswolf/orinoco-ai/actions/runs/46840064290). PR #121 changed documentation only.
 - PR #117 Welsh language detection is merged; its PR tests, CodeQL and container build passed, and main post-merge tests/build passed ([tests 46839472309](https://github.com/lcswolf/orinoco-ai/actions/runs/46839472309), [build 46839472027](https://github.com/lcswolf/orinoco-ai/actions/runs/46839472027)).
 - PR #119 Pastebin diagnostics sharing is merged. Its reviewed head passed 681 Python tests ([run 46839613473](https://github.com/lcswolf/orinoco-ai/actions/runs/46839613473)), CodeQL and container build/smoke test ([run 46839613722](https://github.com/lcswolf/orinoco-ai/actions/runs/46839613722)). The exact preview is signed for the admin and snapshot, with a 10-minute expiry; publish does not regenerate volatile diagnostics.
