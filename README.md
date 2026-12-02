@@ -55,7 +55,7 @@ The latest published beta image remains based on PR #116 source commit `3e4ad82e
 Current follow-up work:
 - PR #119 optional preview-first Pastebin diagnostics sharing is **merged**. Its latest reviewed head passed 681 Python tests, CodeQL and the container build/smoke test. The report is explicitly previewed and signed for the administrator before publishing; the feature is in source, not the published beta.
 - PR #117 conservative Welsh language detection is **merged**. The explicit Cymraeg request, Welsh-name/diacritic regression cases and long-whitespace regex-safety test pass; CodeQL and container checks passed.
-- PR #121 branch-audit documentation is **merged**. The cleanup snapshot lists 89 exact merged-PR branch refs and two additional ancestor candidates; no branch refs were deleted. Six Dependabot PRs remain open..
+- PR #121 branch-audit documentation is **merged**. The cleanup snapshot lists 89 exact merged-PR branch refs and two additional ancestor candidates; no branch refs were deleted. Six Dependabot PRs remain open.
 - Live disposable Pterodactyl/Wings and Discord gateway acceptance remain outstanding. Orinoco is not production-ready.
 
 Before live acceptance, deploy only to a separate disposable staging server, verify the immutable image digest and keep Discord disabled during the first web/Panel acceptance pass. See [Project Status](docs/PROJECT_STATUS.md), [Post-merge audit](docs/POST_MERGE_AUDIT.md) and [Discord Staging Runbook](docs/DISCORD_STAGING.md).
