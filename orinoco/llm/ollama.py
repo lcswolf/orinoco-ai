@@ -367,12 +367,12 @@ class OllamaClient:
                         0, {"role": "system", "content": repair_instruction}
                     )
                 logger.warning(
-                        "Retrying local model response after draft validation "
-                        "(event_code=llm.response_retry model=%s)",
-                        self.model[:100],
-                        extra={"event_code": "llm.response_retry"},
-                    )
-                    return await self.chat(retry_messages, _draft_retry=True)
+                    "Retrying local model response after draft validation "
+                    "(event_code=llm.response_retry model=%s)",
+                    self.model[:100],
+                    extra={"event_code": "llm.response_retry"},
+                )
+                return await self.chat(retry_messages, _draft_retry=True)
             _record_inference_failure(
                 "internal_draft", "response_validation", self.model,
                 draft_signals=signals,
