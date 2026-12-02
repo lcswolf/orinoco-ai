@@ -268,7 +268,7 @@ def test_internal_draft_diagnostics_expose_only_allowlisted_signal_names() -> No
 def test_internal_draft_log_records_signal_names_without_generated_text(caplog) -> None:
     import logging
 
-    draft = "I should respond carefully. Let me craft a response. Example response: Hello!"
+    draft = "The system prompt says to use English. I should respond carefully. Let me craft a response. Example response: Hello!"
 
     def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"message": {"role": "assistant", "content": draft}})
@@ -289,6 +289,9 @@ def test_internal_draft_log_records_signal_names_without_generated_text(caplog) 
     assert "draft_signals" in record.__dict__
     assert "I should respond carefully" not in record.getMessage()
     assert "PRIVATE USER TEXT" not in record.getMessage()
+    assert "error_code=internal_draft" in record.getMessage()
+    assert "stage=response_validation" in record.getMessage()
+    assert "draft_signals=instruction_narration,planning_language" in record.getMessage()
 
 def test_chat_allows_a_normal_first_person_greeting() -> None:
     answer = "Hello! I'm Orinoco, your friendly Cymru Hosting assistant. How can I help?"
