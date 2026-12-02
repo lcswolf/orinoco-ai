@@ -336,7 +336,10 @@ async def download_error_log(request: Request) -> Response:
 
 
 @router.post("/diagnostics/support-bundle")
-async def download_support_bundle(\n    request: Request,\n    snapshot_lines: int = Query(default=500, alias="snapshot_lines", ge=500, le=2000),\n) -> Response:
+async def download_support_bundle(
+    request: Request,
+    snapshot_lines: int = Query(default=500, alias="snapshot_lines", ge=500, le=2000),
+) -> Response:
     """Generate a bounded, privacy-filtered support ZIP for administrators."""
     _require_csrf(request)
     _require_admin(request)
