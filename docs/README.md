@@ -8,6 +8,7 @@ This page is the documentation starting point. If you are new to Orinoco, begin 
 | --- | --- |
 | Understand what works today and what is still planned | [Project Status](PROJECT_STATUS.md) |
 | See the latest merged-source audit and outstanding release gates | [Post-merge audit](POST_MERGE_AUDIT.md) |
+| Review branch/PR inventory and safe repository cleanup | [Repository Housekeeping](REPOSITORY_HOUSEKEEPING.md) |
 | Install or use Orinoco (preview/staging only) | [User and Setup Guide](USER_GUIDE.md) |
 | Install with standalone Docker Compose | [Docker Compose installation](DOCKER_COMPOSE.md) |
 | Import and configure the Pterodactyl Egg | [Pterodactyl Egg](PTERODACTYL_EGG.md) |
