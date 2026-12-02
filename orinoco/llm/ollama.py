@@ -252,8 +252,13 @@ class OllamaClient:
             trust_env=False,
         )
 
-    async def chat(self, messages: Sequence[dict[str, str]]) -> str:
-        """Validate and send chat messages to the local Ollama API."""
+    async def chat(
+        self,
+        messages: Sequence[dict[str, str]],
+        *,
+        _draft_retry: bool = False,
+    ) -> str:
+        """Validate and send chat messages, with one safe repair attempt for draft-like output."""
         if not messages:
             raise ValueError("at least one message is required")
 
