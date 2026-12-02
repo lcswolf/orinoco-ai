@@ -209,6 +209,11 @@ def test_pastebin_preview_and_publish_are_admin_only_csrf_protected_and_match_pr
 
     monkeypatch.setattr(pastebin, "build_pastebin_preview", fake_preview)
     monkeypatch.setattr(pastebin, "publish_pastebin_report", fake_publish)
+    monkeypatch.setattr(pastebin, "create_preview_token", lambda content, **kwargs: "signed-preview")
+    monkeypatch.setattr(
+        pastebin, "validate_preview_token",
+        lambda token, content, **kwargs: token == "signed-preview" and content == safe_report,
+    )
     database = tmp_path / "orinoco.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     initialise_database(database)
@@ -225,7 +230,7 @@ def test_pastebin_preview_and_publish_are_admin_only_csrf_protected_and_match_pr
         publish = client.post(
             "/api/admin/diagnostics/pastebin/publish",
             headers={"X-CSRF-Token": csrf(client)},
-            json={"content": safe_report, "snapshot_lines": 500},
+            json={"content": safe_report, "snapshot_lines": 500, "preview_token": "signed-preview"},
         )
         sign_in(client, "normaluser", "a-long-user-password-456")
         standard_user = client.post(
@@ -236,22 +241,19 @@ def test_pastebin_preview_and_publish_are_admin_only_csrf_protected_and_match_pr
 
     assert no_csrf.status_code == 403
     assert preview.status_code == 200
-    assert preview.json() == {"content": safe_report}
+    assert preview.json() == {"content": safe_report, "preview_token": "signed-preview"}
     assert publish.status_code == 200
     assert publish.json() == {"url": "https://pastebin.com/Ab12Cd34"}
     assert standard_user.status_code == 403
 
 
-def test_pastebin_publish_rejects_stale_preview(tmp_path, monkeypatch):
+def test_pastebin_publish_rejects_tampered_or_invalid_preview_token(tmp_path, monkeypatch):
     from orinoco import pastebin
-
-    async def changed_preview(*, snapshot_lines=500):
-        return "ORINOCO AI — REDACTED SUPPORT REPORT\\nNew report"
 
     async def should_not_publish(content):
         raise AssertionError("A stale preview must not be published")
 
-    monkeypatch.setattr(pastebin, "build_pastebin_preview", changed_preview)
+    monkeypatch.setattr(pastebin, "validate_preview_token", lambda *args, **kwargs: False)
     monkeypatch.setattr(pastebin, "publish_pastebin_report", should_not_publish)
     database = tmp_path / "orinoco.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
@@ -263,7 +265,7 @@ def test_pastebin_publish_rejects_stale_preview(tmp_path, monkeypatch):
         response = client.post(
             "/api/admin/diagnostics/pastebin/publish",
             headers={"X-CSRF-Token": csrf(client)},
-            json={"content": "ORINOCO AI — REDACTED SUPPORT REPORT\\nOld report", "snapshot_lines": 500},
+            json={"content": "ORINOCO AI — REDACTED SUPPORT REPORT\\nEdited report", "snapshot_lines": 500, "preview_token": "invalid-preview"},
         )
 
     assert response.status_code == 409
