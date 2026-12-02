@@ -142,7 +142,7 @@ def test_admin_can_run_diagnostics(tmp_path, monkeypatch) -> None:
 def test_admin_can_download_support_bundle(tmp_path, monkeypatch) -> None:
     from orinoco import diagnostics
 
-    async def fake_bundle():
+    async def fake_bundle(*, snapshot_lines=500):
         return b"safe-test-zip"
 
     monkeypatch.setattr(diagnostics, "build_support_bundle", fake_bundle)

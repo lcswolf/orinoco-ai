@@ -164,10 +164,14 @@ async def run_diagnostics() -> dict[str, Any]:
     }
 
 
-def _safe_recent_log_events(path: Path, limit_bytes: int = 256 * 1024) -> tuple[str, bool]:
+def _safe_recent_log_events(
+    path: Path, limit_bytes: int = 256 * 1024, line_limit: int = 500
+) -> tuple[str, bool]:
     """Export bounded operational metadata using directory-relative, no-follow opens."""
     if limit_bytes < 1 or limit_bytes > 1024 * 1024:
         raise ValueError("Log export limit is outside the permitted range.")
+    if line_limit not in {500, 2000}:
+        raise ValueError("Log line limit is outside the permitted range.")
     directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
     directory_flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
     file_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
@@ -207,7 +211,7 @@ def _safe_recent_log_events(path: Path, limit_bytes: int = 256 * 1024) -> tuple[
         os.close(directory_fd)
 
     safe_records: list[str] = []
-    for line in raw.splitlines()[-500:]:
+    for line in raw.splitlines()[-line_limit:]:
         try:
             record = json.loads(line)
         except (TypeError, ValueError):
@@ -246,10 +250,25 @@ def _safe_recent_log_events(path: Path, limit_bytes: int = 256 * 1024) -> tuple[
         ):
             safe["cpu_percent"] = cpu_percent
 
-        for key, maximum in (("cpu_count", 256), ("inference_threads", 64)):
+        for key, maximum in (("cpu_count", 256), ("inference_threads", 64), ("http_status", 599)):
             value = record.get(key)
-            if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= maximum:
+            minimum = 100 if key == "http_status" else 1
+            if isinstance(value, int) and not isinstance(value, bool) and minimum <= value <= maximum:
                 safe[key] = value
+
+        for key, pattern in (
+            ("error_code", r"[a-z0-9_.-]{1,64}"),
+            ("failure_stage", r"[a-z0-9_.-]{1,64}"),
+            ("response_shape", r"[a-z0-9_.-]{1,64}"),
+            ("model", r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}"),
+        ):
+            value = record.get(key)
+            if isinstance(value, str) and re.fullmatch(pattern, value):
+                safe[key] = value
+
+        latency_ms = record.get("latency_ms")
+        if isinstance(latency_ms, (int, float)) and not isinstance(latency_ms, bool) and 0 <= latency_ms <= 3_600_000:
+            safe["latency_ms"] = latency_ms
 
         safe_records.append(json.dumps(safe, ensure_ascii=True, separators=(",", ":")))
     return "\n".join(safe_records) + ("\n" if safe_records else ""), truncated
@@ -303,7 +322,18 @@ def build_error_log() -> str:
             event_code = record.get("event_code", "unknown")
             request_id = record.get("request_id", "-")
             detail = ""
-            if event_code == "performance.high_cpu":
+            if event_code == "llm.request_failed":
+                error_code = record.get("error_code", "unknown")
+                failure_stage = record.get("failure_stage", "unknown")
+                model = record.get("model", "unknown")
+                detail = f" Failure: {error_code} at {failure_stage}; model: {model}."
+                http_status = record.get("http_status")
+                if isinstance(http_status, int):
+                    detail += f" HTTP status: {http_status}."
+                latency_ms = record.get("latency_ms")
+                if isinstance(latency_ms, (int, float)):
+                    detail += f" Elapsed: {latency_ms} ms."
+            elif event_code == "performance.high_cpu":
                 cpu_percent = record.get("cpu_percent")
                 cpu_count = record.get("cpu_count")
                 inference_threads = record.get("inference_threads")
@@ -342,28 +372,91 @@ def build_error_log() -> str:
     return result
 
 
-async def build_support_bundle() -> bytes:
-    """Build a bounded in-memory ZIP containing diagnostics and safe event metadata."""
+def _format_redacted_console_log(events: str, line_limit: int = 500) -> str:
+    """Render a readable, privacy-filtered mirror of Orinoco's structured stdout."""
+    lines = [
+        "Orinoco application console log (redacted)",
+        "This is the application's structured stdout mirror, not the full Pterodactyl supervisor console.",
+        "Free-form messages, prompts, replies, response bodies and tracebacks are deliberately omitted.",
+        "",
+    ]
+    for line in events.splitlines():
+        try:
+            record = json.loads(line)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(record, dict):
+            continue
+        timestamp = record.get("timestamp", "unknown time")
+        level = record.get("level", "INFO")
+        logger = record.get("logger", "unknown")
+        event_code = record.get("event_code", "event")
+        request_id = record.get("request_id", "-")
+        if not isinstance(timestamp, str) or not re.fullmatch(r"[0-9T:+.Z-]{1,40}", timestamp):
+            timestamp = "unknown time"
+        if level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+            level = "INFO"
+        if not isinstance(logger, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", logger):
+            logger = "unknown"
+        if not isinstance(event_code, str) or not re.fullmatch(r"[a-z0-9_.-]{1,80}", event_code):
+            event_code = "event"
+        if not isinstance(request_id, str) or not re.fullmatch(r"[a-f0-9]{32}|-", request_id):
+            request_id = "-"
+        detail = ""
+        for key, output_key, pattern in (
+            ("error_code", "error", r"[a-z0-9_.-]{1,64}"),
+            ("failure_stage", "stage", r"[a-z0-9_.-]{1,64}"),
+            ("model", "model", r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}"),
+        ):
+            value = record.get(key)
+            if isinstance(value, str) and re.fullmatch(pattern, value):
+                detail += f" {output_key}={value}"
+        http_status = record.get("http_status")
+        if isinstance(http_status, int) and not isinstance(http_status, bool) and 100 <= http_status <= 599:
+            detail += f" http_status={http_status}"
+        lines.append(f"[{timestamp}] {level} {logger} ({event_code}) request_id={request_id}{detail}")
+    return "\n".join(lines[:line_limit + 5]) + "\n"
+
+
+async def build_support_bundle(snapshot_lines: int = 500) -> bytes:
+    """Build a bounded in-memory ZIP with a selectable redacted app-console snapshot."""
+    if snapshot_lines not in {500, 2000}:
+        raise ValueError("Unsupported support bundle snapshot size.")
     report = await run_diagnostics()
     log_path = get_database_path().parent / "logs" / "orinoco.log"
-    events, truncated = _safe_recent_log_events(log_path)
+    log_limit_bytes = 256 * 1024 if snapshot_lines == 500 else 1024 * 1024
+    events, truncated = _safe_recent_log_events(
+        log_path, limit_bytes=log_limit_bytes, line_limit=snapshot_lines
+    )
+    console_log = _format_redacted_console_log(events, line_limit=snapshot_lines)
     created = datetime.now(timezone.utc).isoformat()
     manifest = {
         "created_at": created,
-        "format_version": 1,
-        "files": ["diagnostics.json", "logs/recent-events.jsonl", "manifest.json"],
+        "format_version": 2,
+        "files": [
+            "diagnostics.json",
+            "logs/recent-events.jsonl",
+            "logs/recent-console.log",
+            "manifest.json",
+        ],
         "log_window_truncated": truncated,
+        "console_log_scope": (
+            f"Redacted mirror of Orinoco application structured stdout; up to {snapshot_lines} lines requested. "
+            "It does not include independent Pterodactyl supervisor, Ollama or llama-server output."
+        ),
         "privacy": (
             "No conversations, prompts, replies, memories, documents, database files, "
-            "environment values, credentials, free-form log messages or exception text are included."
+            "environment values, credentials, free-form log messages or exception text are included. "
+            "Only allowlisted operational fields and inference failure metadata are exported."
         ),
     }
     output = io.BytesIO()
     with zipfile.ZipFile(output, mode="w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         archive.writestr("diagnostics.json", json.dumps(report, ensure_ascii=True, indent=2))
         archive.writestr("logs/recent-events.jsonl", events)
+        archive.writestr("logs/recent-console.log", console_log)
         archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=True, indent=2))
     bundle = output.getvalue()
-    if len(bundle) > 512 * 1024:
+    if len(bundle) > 1536 * 1024:
         raise RuntimeError("The generated support bundle exceeded its size limit.")
     return bundle

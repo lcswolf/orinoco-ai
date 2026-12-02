@@ -259,3 +259,60 @@ def test_chat_allows_a_normal_first_person_greeting() -> None:
             await client.aclose()
 
     asyncio.run(run())
+
+
+def test_inference_failures_emit_classified_metadata_without_prompt_content(caplog) -> None:
+    """Failure events identify the stage and code without recording chat content."""
+    import logging
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"message": {"role": "assistant", "content": "", "thinking": "private text"}},
+        )
+
+    async def run() -> None:
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            with pytest.raises(OllamaError) as raised:
+                await client.chat([{"role": "user", "content": "PRIVATE PROMPT MUST NOT BE LOGGED"}])
+            assert raised.value.error_code == "empty_answer"
+            assert raised.value.stage == "response_validation"
+        finally:
+            await client.aclose()
+
+    with caplog.at_level(logging.ERROR, logger="orinoco.llm.ollama"):
+        asyncio.run(run())
+
+    record = next(item for item in caplog.records if item.name == "orinoco.llm.ollama")
+    assert record.event_code == "llm.request_failed"
+    assert record.error_code == "empty_answer"
+    assert record.failure_stage == "response_validation"
+    assert record.model == "qwen3:4b"
+    assert "PRIVATE PROMPT MUST NOT BE LOGGED" not in record.getMessage()
+    assert "private text" not in record.getMessage()
+
+
+def test_http_failure_records_status_without_response_body(caplog) -> None:
+    """HTTP status is retained as safe metadata; response body is not logged."""
+    import logging
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, text="private upstream diagnostic body")
+
+    async def run() -> None:
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            with pytest.raises(OllamaError) as raised:
+                await client.chat([{"role": "user", "content": "Hello"}])
+            assert raised.value.error_code == "http_status"
+        finally:
+            await client.aclose()
+
+    with caplog.at_level(logging.ERROR, logger="orinoco.llm.ollama"):
+        asyncio.run(run())
+
+    record = next(item for item in caplog.records if item.name == "orinoco.llm.ollama")
+    assert record.http_status == 503
+    assert record.failure_stage == "transport"
+    assert "private upstream diagnostic body" not in record.getMessage()

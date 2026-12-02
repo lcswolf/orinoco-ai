@@ -20,8 +20,36 @@ from orinoco.resources import get_resource_profile
 logger = logging.getLogger(__name__)
 
 
+def _record_inference_failure(
+    error_code: str,
+    failure_stage: str,
+    model: str,
+    *,
+    http_status: int | None = None,
+    response_shape: str | None = None,
+) -> None:
+    """Record allowlisted inference failure metadata without request or response text."""
+    safe_model = model[:100] if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}", model) else "unknown"
+    extra: dict[str, Any] = {
+        "event_code": "llm.request_failed",
+        "error_code": error_code,
+        "failure_stage": failure_stage,
+        "model": safe_model,
+    }
+    if http_status is not None and 100 <= http_status <= 599:
+        extra["http_status"] = http_status
+    if response_shape and re.fullmatch(r"[a-z0-9_.-]{1,64}", response_shape):
+        extra["response_shape"] = response_shape
+    logger.error("Local model request failed", extra=extra)
+
+
 class OllamaError(RuntimeError):
     """Raised when the local Ollama service cannot complete a chat request."""
+
+    def __init__(self, message: str, *, error_code: str = "inference_failed", stage: str = "generation") -> None:
+        super().__init__(message)
+        self.error_code = error_code
+        self.stage = stage
 
 
 class OllamaContextError(OllamaError):
@@ -234,9 +262,21 @@ class OllamaClient:
                 },
             )
             response.raise_for_status()
+        except httpx.TimeoutException as exc:
+            _record_inference_failure("timeout", "transport", self.model)
+            raise OllamaError("The local model request timed out.", error_code="timeout", stage="transport") from exc
+        except httpx.HTTPStatusError as exc:
+            _record_inference_failure("http_status", "transport", self.model, http_status=int(exc.response.status_code))
+            raise OllamaError("The local model service returned an HTTP error.", error_code="http_status", stage="transport") from exc
+        except httpx.HTTPError as exc:
+            _record_inference_failure("connection_error", "transport", self.model)
+            raise OllamaError("The local model service could not be reached.", error_code="connection_error", stage="transport") from exc
+
+        try:
             payload: Any = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise OllamaError("The local Ollama service did not return a valid response.") from exc
+        except ValueError as exc:
+            _record_inference_failure("invalid_json", "response_decode", self.model)
+            raise OllamaError("The local model service returned invalid JSON.", error_code="invalid_json", stage="response_decode") from exc
 
         # Adapt only after generation completes; the selected value applies to the next request.
         self.num_threads = self.cpu_controller.finish_request(cpu_sample)
@@ -253,26 +293,31 @@ class OllamaClient:
             )
 
         if not isinstance(payload, dict):
-            raise OllamaError("The local Ollama service returned an unexpected response.")
+            _record_inference_failure("invalid_payload", "response_validation", self.model, response_shape="not_object")
+            raise OllamaError("The local model service returned an unexpected response.", error_code="invalid_payload", stage="response_validation")
 
         message = payload.get("message")
         content = message.get("content") if isinstance(message, dict) else None
         if not isinstance(content, str):
-            raise OllamaError("The local Ollama service returned an unexpected response.")
+            _record_inference_failure("missing_content", "response_validation", self.model, response_shape="missing_message_content")
+            raise OllamaError("The local model service returned an unexpected response.", error_code="missing_content", stage="response_validation")
         if not content.strip():
+            _record_inference_failure("empty_answer", "response_validation", self.model, response_shape="empty_content")
             raise OllamaError(
-                "The local AI model returned an empty final answer. "
-                "Please try again; no chat message was saved."
+                "The local AI model returned an empty final answer. Please try again; no chat message was saved.",
+                error_code="empty_answer", stage="response_validation",
             )
         if len(content) > 16000:
+            _record_inference_failure("answer_too_long", "response_validation", self.model)
             raise OllamaError(
-                "The local AI model returned an answer that exceeds the "
-                "16,000-character chat limit. Please try a shorter request."
+                "The local AI model returned an answer that exceeds the 16,000-character chat limit. Please try a shorter request.",
+                error_code="answer_too_long", stage="response_validation",
             )
         if _looks_like_internal_draft(content):
+            _record_inference_failure("internal_draft", "response_validation", self.model)
             raise OllamaError(
-                "The local AI model returned internal drafting text instead of a finished reply. "
-                "Please try again; the unfinished text was not shown or saved."
+                "The local AI model returned internal drafting text instead of a finished reply. Please try again; the unfinished text was not shown or saved.",
+                error_code="internal_draft", stage="response_validation",
             )
 
         # Ollama reports token counts and nanosecond timings. Keep only bounded,
