@@ -34,6 +34,12 @@ from orinoco.db import (
 router = APIRouter(prefix="/api/admin", tags=["administration"])
 
 
+class PastebinPublishRequest(BaseModel):
+    """Exact preview text confirmed by an administrator before publishing."""
+    content: str = Field(min_length=1, max_length=100000)
+    snapshot_lines: int = Field(default=500, ge=500, le=2000)
+
+
 class CreateUserRequest(BaseModel):
     """Validated fields required to create a standard user account."""
     username: str = Field(min_length=3, max_length=32)
@@ -361,6 +367,47 @@ async def download_support_bundle(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+@router.post("/diagnostics/pastebin/preview")
+async def preview_pastebin_report(
+    request: Request,
+    snapshot_lines: int = Query(default=500, alias="snapshot_lines", ge=500, le=2000),
+) -> dict[str, str]:
+    """Return the exact redacted text an administrator can review before sharing."""
+    _require_csrf(request)
+    _require_admin(request)
+    if snapshot_lines not in {500, 2000}:
+        raise HTTPException(status_code=422, detail="Choose either 500 or 2,000 console lines.")
+    from orinoco.pastebin import PastebinError, build_pastebin_preview
+
+    try:
+        content = await build_pastebin_preview(snapshot_lines=snapshot_lines)
+    except (OSError, RuntimeError, ValueError, PastebinError) as exc:
+        raise HTTPException(status_code=503, detail="The redacted Pastebin preview could not be generated.") from exc
+    return {"content": content}
+
+
+@router.post("/diagnostics/pastebin/publish")
+async def publish_pastebin_report(
+    payload: PastebinPublishRequest,
+    request: Request,
+) -> dict[str, str]:
+    """Publish only a fresh, server-reconstructed report identical to the preview."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.pastebin import PastebinError, build_pastebin_preview, publish_pastebin_report as publish
+
+    try:
+        current = await build_pastebin_preview(snapshot_lines=payload.snapshot_lines)
+        if not hmac.compare_digest(current, payload.content):
+            raise HTTPException(status_code=409, detail="Diagnostics changed since the preview. Please preview the report again.")
+        url = await publish(current)
+    except PastebinError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="The redacted report could not be published safely.") from exc
+    return {"url": url}
+
 
 def _endpoint_approval_response(request) -> dict[str, object]:
     """Expose only the bounded, non-secret endpoint approval details to admins."""
