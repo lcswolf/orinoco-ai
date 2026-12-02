@@ -10,7 +10,7 @@ Account settings → Response preferences → Reply language:
 - `en`: prefer English.
 - `cy`: prefer natural Welsh (Cymraeg).
 
-A direct request to answer in another language may override the saved preference for that reply. Preserve Welsh spelling and diacritics. Do not translate unless asked. If a user code-switches, follow the predominant or latest language naturally.
+A direct request to answer in another language may override the saved preference for that reply. Preserve Welsh spelling and diacritics. Do not translate unless asked. If a user code-switches, follow the predominant or latest language naturally. The automatic detector is intentionally conservative: Welsh grammar and common Welsh vocabulary are signals, but a Welsh name or diacritic inside an English sentence must not alone switch the reply to Welsh.
 
 ## Local model evaluation
 

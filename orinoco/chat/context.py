@@ -74,39 +74,98 @@ _WELSH_MARKERS = frozenset({
 
 
 def detect_explicit_language_request(message: str) -> str | None:
-    """Return a one-turn language request when the user clearly states one."""
+    """Return a one-turn language request using bounded, linear token checks."""
     import re
 
-    lowered = message.casefold()
-    if re.search(r"\b(?:answer|reply|respond|speak|write|use)\b.{0,40}\bwelsh\b|\bin welsh\b", lowered):
-        if not re.search(r"\b(?:do not|don't|never|not)\b.{0,24}\bwelsh\b", lowered):
-            return "cy"
-    if re.search(r"\b(?:answer|reply|respond|speak|write|use)\b.{0,40}\benglish\b|\bin english\b", lowered):
-        if not re.search(r"\b(?:do not|don't|never|not)\b.{0,24}\benglish\b", lowered):
-            return "en"
-    if re.search(r"\byn gymraeg\b", lowered):
+    # Limit work on unusually large user messages. Token matching avoids broad
+    # wildcard expressions over uncontrolled text (CodeQL polynomial regex).
+    normalized = message.casefold()[:2048].replace("don't", "dont")
+    tokens = re.findall(r"[a-z]+", normalized)
+    if not tokens:
+        return None
+
+    def has_sequence(sequence: tuple[str, ...]) -> bool:
+        width = len(sequence)
+        return any(
+            tuple(tokens[index:index + width]) == sequence
+            for index in range(max(0, len(tokens) - width + 1))
+        )
+
+    negative_tokens = {"not", "dont", "never"}
+    verbs = {"answer", "reply", "respond", "speak", "write", "use"}
+    for index, token in enumerate(tokens):
+        language = None
+        if token in {"welsh", "cymraeg", "gymraeg"}:
+            language = "cy"
+        elif token in {"english", "saesneg"}:
+            language = "en"
+        if language is None:
+            continue
+
+        preceding = tokens[max(0, index - 10):index]
+        if negative_tokens.intersection(preceding):
+            continue
+
+        if any(verb in preceding for verb in verbs):
+            return language
+        if index > 0 and (
+            (tokens[index - 1] == "in" and language in {"cy", "en"})
+            or (tokens[index - 1] == "yn" and language == "cy")
+        ):
+            return language
+
+        # Short direct requests: "Welsh please", "Cymraeg", or
+        # "Cymraeg, os gwelwch yn dda".
+        if index == 0:
+            tail = tokens[index + 1:]
+            if not tail or tail == ["please"] or tail == ["os", "gwelwch", "yn", "dda"]:
+                return language
+
+    if has_sequence(("yn", "gymraeg")):
         return "cy"
-    if re.search(r"\byn saesneg\b", lowered):
+    if has_sequence(("yn", "saesneg")):
         return "en"
     return None
 
+_WELSH_MARKERS = frozenset({
+    "ac", "alla", "allwch", "angen", "beth", "ble", "bore", "chi", "croeso",
+    "cymraeg", "di", "diolch", "dwi", "dw", "dy", "eich", "eisiau", "fi",
+    "fawr", "fy", "gan", "gyda", "hei", "helo", "hoffi", "iawn", "mae",
+    "na", "neu", "ni", "ond", "os", "rwy", "rydw", "shwmae", "siarad",
+    "sut", "ti", "wyt", "yn", "yr", "yw", "da",
+})
+
+# Welsh names (e.g. Llŷr or Siân) can appear in English turns. A diacritic
+# alone must not switch the reply language.
+_WELSH_DISTINCTIVE_WORDS = frozenset({
+    "bwrw", "bwyd", "dŵr", "gŵyl", "môr", "pŵer", "tŷ",
+    "cŵn",
+})
+
 
 def detect_message_language(message: str) -> str:
-    """Conservatively identify clear Welsh messages without an external service."""
+    """Conservatively identify Welsh turns without mistaking Welsh names for language."""
     import re
 
-    words = set(re.findall(r"[a-zà-ÿ]+", message.casefold()))
-    if any(character in message.casefold() for character in "ŵŷâêîôû"):
-        return "cy"
-    marker_count = len(words.intersection(_WELSH_MARKERS))
+    words = set(re.findall(r"[a-zà-ÿŵŷ]+", message.casefold()))
     if (
-        words in ({"shwmae"}, {"helo"}, {"diolch"}, {"hwyl"}, {"croeso"})
+        (words.intersection(_WELSH_DISTINCTIVE_WORDS) and len(words) <= 2)
+        or words in ({"shwmae"}, {"helo"}, {"diolch"}, {"hwyl"}, {"croeso"}, {"cymraeg"})
         or {"bore", "da"} <= words
         or {"nos", "da"} <= words
         or {"diolch", "yn", "fawr"} <= words
-        or marker_count >= 2
+        or {"sut", "mae"} <= words
+        or {"wyt", "ti"} <= words
+        or {"dw", "i"} <= words
+        or {"rwy", "i"} <= words
+        or {"rydw", "i"} <= words
     ):
         return "cy"
+
+    marker_count = len(words.intersection(_WELSH_MARKERS))
+    if marker_count >= 2:
+        return "cy"
+
     # A single Welsh word mentioned inside an English sentence is not enough
     # to change the reply language.
     return "en"

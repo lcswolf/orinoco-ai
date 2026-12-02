@@ -71,3 +71,40 @@ def test_identity_guidance_uses_configured_facts_not_free_form_introduction() ->
     assert "Wayne team" not in guidance
     assert "personal AI assistant" not in guidance
     assert "Personality and style: Friendly and practical." in guidance
+
+def test_english_sentence_with_welsh_names_and_diacritics_stays_english() -> None:
+    assert detect_message_language(
+        "Please write a sentence using Llŷr, Siân and Ceredigion."
+    ) == "en"
+
+
+def test_welsh_specific_vocabulary_in_a_short_turn_is_detected() -> None:
+    assert detect_message_language("Dŵr") == "cy"
+    assert detect_message_language("Mae'r dŵr yn oer.") == "cy"
+
+
+def test_welsh_english_code_switch_uses_welsh_when_welsh_is_predominant() -> None:
+    assert detect_message_language(
+        "Dw i'n gweithio ar Orinoco. Can you help me?"
+    ) == "cy"
+
+
+def test_english_code_switch_with_welsh_name_stays_english() -> None:
+    assert detect_message_language(
+        "Can you explain the name Llŷr in English?"
+    ) == "en"
+
+
+def test_explicit_language_request_can_be_a_short_language_label() -> None:
+    assert detect_explicit_language_request("Cymraeg, os gwelwch yn dda!") == "cy"
+    assert detect_explicit_language_request("English please.") == "en"
+
+
+def test_explicit_language_request_handles_long_whitespace_without_regex_backtracking() -> None:
+    message = "Please answer" + (" " * 500) + "in Welsh."
+    assert detect_explicit_language_request(message) == "cy"
+
+
+def test_explicit_request_not_triggered_by_negative_instruction() -> None:
+    assert detect_explicit_language_request("Please do not answer in Welsh.") is None
+
