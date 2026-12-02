@@ -419,3 +419,28 @@ def test_error_log_rejects_oversized_records_and_bounds_export(tmp_path, monkeyp
 
     assert len(exported.encode("utf-8")) <= 512 * 1024
     assert "test.large" in exported
+
+
+def test_inference_failure_metadata_is_exported_but_free_form_fields_are_not(tmp_path):
+    log_file = tmp_path / "orinoco.log"
+    log_file.write_text(json.dumps({
+        "timestamp": "2026-12-02T00:20:00+00:00",
+        "level": "ERROR",
+        "logger": "orinoco.llm.ollama",
+        "event_code": "llm.request_failed",
+        "request_id": "0123456789abcdef0123456789abcdef",
+        "error_code": "empty_answer",
+        "failure_stage": "response_validation",
+        "model": "qwen3:4b",
+        "response_shape": "empty_content",
+        "http_status": 503,
+        "message": "PRIVATE_PROMPT_AND_REPLY",
+        "exception": "private traceback",
+    }) + "\\n", encoding="utf-8")
+
+    records, _ = diagnostics._safe_recent_log_events(log_file)
+    assert '"error_code":"empty_answer"' in records
+    assert '"failure_stage":"response_validation"' in records
+    assert '"model":"qwen3:4b"' in records
+    assert "PRIVATE_PROMPT_AND_REPLY" not in records
+    assert "private traceback" not in records
