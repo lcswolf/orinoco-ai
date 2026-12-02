@@ -287,11 +287,11 @@ class OllamaClient:
                     "model": self.model,
                     "messages": fitted_messages,
                     "stream": False,
-                    # Qwen3 can spend a short output budget in its private thinking
-                    # phase and return an empty user-facing content field. Keep
-                    # normal chat answers direct and reserve tokens for the reply.
+                    # Qwen3 is configured for direct answers. Keep the normal
+                    # response budget generous, but bound the single repair attempt
+                    # so a second draft cannot consume another full generation window.
                     "think": False,
-                    "options": {"num_ctx": self.context_length, "num_predict": 512, "num_thread": request_threads},
+                    "options": {"num_ctx": self.context_length, "num_predict": 256 if _draft_retry else 512, "num_thread": request_threads},
                 },
             )
             response.raise_for_status()

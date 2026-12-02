@@ -258,6 +258,7 @@ def test_chat_retries_draft_like_output_once_without_replaying_rejected_text() -
     assert isinstance(retry_messages, list)
     assert "directly" in retry_messages[0]["content"]
     assert "PRIVATE DRAFT MARKER" not in json.dumps(second_payload)
+    assert second_payload["options"]["num_predict"] == 256
 
 
 def test_chat_rejects_internal_drafting_instead_of_exposing_it() -> None:
