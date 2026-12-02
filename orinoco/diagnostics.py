@@ -411,14 +411,19 @@ def _format_redacted_console_log(events: str) -> str:
         if isinstance(http_status, int) and not isinstance(http_status, bool) and 100 <= http_status <= 599:
             detail += f" http_status={http_status}"
         lines.append(f"[{timestamp}] {level} {logger} ({event_code}) request_id={request_id}{detail}")
-    return "\\n".join(lines[:505]) + "\\n"
+    return "\n".join(lines[:line_limit + 5]) + "\n"
 
 
-async def build_support_bundle() -> bytes:
-    """Build a bounded in-memory ZIP with diagnostics and a redacted app-console mirror."""
+async def build_support_bundle(snapshot_lines: int = 500) -> bytes:
+    """Build a bounded in-memory ZIP with a selectable redacted app-console snapshot."""
+    if snapshot_lines not in {500, 2000}:
+        raise ValueError("Unsupported support bundle snapshot size.")
     report = await run_diagnostics()
     log_path = get_database_path().parent / "logs" / "orinoco.log"
-    events, truncated = _safe_recent_log_events(log_path)
+    log_limit_bytes = 256 * 1024 if snapshot_lines == 500 else 1024 * 1024
+    events, truncated = _safe_recent_log_events(
+        log_path, limit_bytes=log_limit_bytes, line_limit=snapshot_lines
+    )
     console_log = _format_redacted_console_log(events)
     created = datetime.now(timezone.utc).isoformat()
     manifest = {
@@ -448,6 +453,6 @@ async def build_support_bundle() -> bytes:
         archive.writestr("logs/recent-console.log", console_log)
         archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=True, indent=2))
     bundle = output.getvalue()
-    if len(bundle) > 512 * 1024:
+    if len(bundle) > 1536 * 1024:
         raise RuntimeError("The generated support bundle exceeded its size limit.")
     return bundle
