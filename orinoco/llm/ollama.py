@@ -20,6 +20,29 @@ from orinoco.resources import get_resource_profile
 logger = logging.getLogger(__name__)
 
 
+def _record_inference_failure(
+    error_code: str,
+    failure_stage: str,
+    model: str,
+    *,
+    http_status: int | None = None,
+    response_shape: str | None = None,
+) -> None:
+    """Record allowlisted inference failure metadata without request or response text."""
+    safe_model = model[:100] if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}", model) else "unknown"
+    extra: dict[str, Any] = {
+        "event_code": "llm.request_failed",
+        "error_code": error_code,
+        "failure_stage": failure_stage,
+        "model": safe_model,
+    }
+    if http_status is not None and 100 <= http_status <= 599:
+        extra["http_status"] = http_status
+    if response_shape and re.fullmatch(r"[a-z0-9_.-]{1,64}", response_shape):
+        extra["response_shape"] = response_shape
+    logger.error("Local model request failed", extra=extra)
+
+
 class OllamaError(RuntimeError):
     """Raised when the local Ollama service cannot complete a chat request."""
 
