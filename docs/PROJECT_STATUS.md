@@ -76,7 +76,7 @@ Latest `main` is `a015b1c68f64009ba1fc07871121d39b38bffc4d`; its post-merge Pyth
 - Remote bucket lifecycle retention and restore-from-remote convenience; automated image switching and a live update/rollback drill (a manual operator runbook and backup-gated migration CLI are implemented).
 - Conversation editing, pagination and streaming responses.
 - Advanced semantic/vector document search and OCR for scanned PDFs.
-- Discord live gateway connection and staging acceptance; processing acknowledgements (tracked in issue #56); voice recognition/output and Discord voice transport.
+- Discord live gateway connection and staging acceptance; voice recognition/output and Discord voice transport. Processing acknowledgements are implemented in main but still need live gateway verification.
 - Anonymous GHCR pull verification, live Pterodactyl server startup and node deployment.
 - Host-level Caddy/Nginx configuration, firewall rules, certificate issuance/renewal and Tailscale Serve are documented but not applied or tested on the Leaseweb VPS.
 - Production security review, MFA, live trusted-proxy configuration, chat retention and multi-worker quota coordination. Panel-triggered password recovery is implemented in `main` but still needs live Panel and browser verification.
