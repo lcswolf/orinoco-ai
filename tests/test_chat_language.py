@@ -1,6 +1,7 @@
 """Tests for deterministic Welsh/English turn-language selection."""
 
 from orinoco.chat.context import (
+    SYSTEM_PROMPT,
     build_identity_guidance,
     detect_explicit_language_request,
     detect_message_language,
@@ -108,3 +109,12 @@ def test_explicit_language_request_handles_long_whitespace_without_regex_backtra
 def test_explicit_request_not_triggered_by_negative_instruction() -> None:
     assert detect_explicit_language_request("Please do not answer in Welsh.") is None
 
+
+
+
+def test_base_system_prompt_is_direct_and_keeps_language_and_identity_rules() -> None:
+    assert "Welsh and English" in SYSTEM_PROMPT
+    assert "active administrator identity settings" in SYSTEM_PROMPT
+    assert "finished, user-facing answer" in SYSTEM_PROMPT
+    assert "let me craft" not in SYSTEM_PROMPT.casefold()
+    assert "current turn language requirement" not in SYSTEM_PROMPT.casefold()
