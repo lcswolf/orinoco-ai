@@ -372,7 +372,7 @@ def build_error_log() -> str:
     return result
 
 
-def _format_redacted_console_log(events: str) -> str:
+def _format_redacted_console_log(events: str, line_limit: int = 500) -> str:
     """Render a readable, privacy-filtered mirror of Orinoco's structured stdout."""
     lines = [
         "Orinoco application console log (redacted)",
@@ -428,7 +428,7 @@ async def build_support_bundle(snapshot_lines: int = 500) -> bytes:
     events, truncated = _safe_recent_log_events(
         log_path, limit_bytes=log_limit_bytes, line_limit=snapshot_lines
     )
-    console_log = _format_redacted_console_log(events)
+    console_log = _format_redacted_console_log(events, line_limit=snapshot_lines)
     created = datetime.now(timezone.utc).isoformat()
     manifest = {
         "created_at": created,
