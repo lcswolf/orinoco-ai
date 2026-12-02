@@ -5,7 +5,7 @@ from __future__ import annotations
 import hmac
 import os
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import Response
 
 from orinoco.auth.sessions import get_session_user
@@ -336,14 +336,14 @@ async def download_error_log(request: Request) -> Response:
 
 
 @router.post("/diagnostics/support-bundle")
-async def download_support_bundle(request: Request) -> Response:
+async def download_support_bundle(\n    request: Request,\n    snapshot_lines: int = Query(default=500, alias="snapshot_lines", ge=500, le=2000),\n) -> Response:
     """Generate a bounded, privacy-filtered support ZIP for administrators."""
     _require_csrf(request)
     _require_admin(request)
     from orinoco.diagnostics import build_support_bundle
 
     try:
-        bundle = await build_support_bundle()
+        bundle = await build_support_bundle(snapshot_lines=snapshot_lines)
     except (OSError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail="The support bundle could not be generated safely.") from exc
     return Response(
