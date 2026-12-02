@@ -212,7 +212,7 @@ Before provisioning a test host, confirm the target region, hourly rate and maxi
 - [ ] Unlink a user and disable a channel while a response is queued; verify no reply is emitted after revocation.
 - [ ] Verify Welsh and English replies follow each linked user's Orinoco language preference; record output quality rather than assuming it.
 - [ ] Confirm no token, linking code, message content, prompt or response is written to logs.
-- [ ] Mark processing acknowledgements Not implemented / Not tested until issue #56 is completed.
+- [ ] Verify processing acknowledgements appear promptly for longer requests, remain private to the requesting user and recover cleanly after worker restart.
 - [ ] Mark voice Not implemented / Not tested.
 
 Follow [Discord Staging Runbook](DISCORD_STAGING.md) for the ordered operator procedure, teardown and result-recording template.
