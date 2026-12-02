@@ -368,26 +368,84 @@ def build_error_log() -> str:
     return result
 
 
+def _format_redacted_console_log(events: str) -> str:
+    """Render a readable, privacy-filtered mirror of Orinoco's structured stdout."""
+    lines = [
+        "Orinoco application console log (redacted)",
+        "This is the application's structured stdout mirror, not the full Pterodactyl supervisor console.",
+        "Free-form messages, prompts, replies, response bodies and tracebacks are deliberately omitted.",
+        "",
+    ]
+    for line in events.splitlines():
+        try:
+            record = json.loads(line)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(record, dict):
+            continue
+        timestamp = record.get("timestamp", "unknown time")
+        level = record.get("level", "INFO")
+        logger = record.get("logger", "unknown")
+        event_code = record.get("event_code", "event")
+        request_id = record.get("request_id", "-")
+        if not isinstance(timestamp, str) or not re.fullmatch(r"[0-9T:+.Z-]{1,40}", timestamp):
+            timestamp = "unknown time"
+        if level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+            level = "INFO"
+        if not isinstance(logger, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", logger):
+            logger = "unknown"
+        if not isinstance(event_code, str) or not re.fullmatch(r"[a-z0-9_.-]{1,80}", event_code):
+            event_code = "event"
+        if not isinstance(request_id, str) or not re.fullmatch(r"[a-f0-9]{32}|-", request_id):
+            request_id = "-"
+        detail = ""
+        for key, output_key, pattern in (
+            ("error_code", "error", r"[a-z0-9_.-]{1,64}"),
+            ("failure_stage", "stage", r"[a-z0-9_.-]{1,64}"),
+            ("model", "model", r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}"),
+        ):
+            value = record.get(key)
+            if isinstance(value, str) and re.fullmatch(pattern, value):
+                detail += f" {output_key}={value}"
+        http_status = record.get("http_status")
+        if isinstance(http_status, int) and not isinstance(http_status, bool) and 100 <= http_status <= 599:
+            detail += f" http_status={http_status}"
+        lines.append(f"[{timestamp}] {level} {logger} ({event_code}) request_id={request_id}{detail}")
+    return "\\n".join(lines[:505]) + "\\n"
+
+
 async def build_support_bundle() -> bytes:
-    """Build a bounded in-memory ZIP containing diagnostics and safe event metadata."""
+    """Build a bounded in-memory ZIP with diagnostics and a redacted app-console mirror."""
     report = await run_diagnostics()
     log_path = get_database_path().parent / "logs" / "orinoco.log"
     events, truncated = _safe_recent_log_events(log_path)
+    console_log = _format_redacted_console_log(events)
     created = datetime.now(timezone.utc).isoformat()
     manifest = {
         "created_at": created,
-        "format_version": 1,
-        "files": ["diagnostics.json", "logs/recent-events.jsonl", "manifest.json"],
+        "format_version": 2,
+        "files": [
+            "diagnostics.json",
+            "logs/recent-events.jsonl",
+            "logs/recent-console.log",
+            "manifest.json",
+        ],
         "log_window_truncated": truncated,
+        "console_log_scope": (
+            "Redacted mirror of Orinoco application structured stdout. "
+            "It does not include independent Pterodactyl supervisor, Ollama or llama-server output."
+        ),
         "privacy": (
             "No conversations, prompts, replies, memories, documents, database files, "
-            "environment values, credentials, free-form log messages or exception text are included."
+            "environment values, credentials, free-form log messages or exception text are included. "
+            "Only allowlisted operational fields and inference failure metadata are exported."
         ),
     }
     output = io.BytesIO()
     with zipfile.ZipFile(output, mode="w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         archive.writestr("diagnostics.json", json.dumps(report, ensure_ascii=True, indent=2))
         archive.writestr("logs/recent-events.jsonl", events)
+        archive.writestr("logs/recent-console.log", console_log)
         archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=True, indent=2))
     bundle = output.getvalue()
     if len(bundle) > 512 * 1024:
