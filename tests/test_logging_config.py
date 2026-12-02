@@ -158,25 +158,34 @@ def test_private_rotating_handler_restricts_existing_file_mode(tmp_path) -> None
         handler.close()
 
 
-def test_preconfigured_non_propagating_logger_handlers_redact_secrets() -> None:
+def test_preconfigured_orinoco_logger_is_routed_to_root_handlers() -> None:
     logger = logging.getLogger("orinoco.test.preconfigured.nonprop")
     stream = io.StringIO()
     handler = logging.StreamHandler(stream)
+    handler.setFormatter(JsonFormatter())
+    root = logging.getLogger()
+    old_handlers = root.handlers[:]
+    old_level = root.level
     logger.handlers.clear()
     logger.propagate = False
     logger.setLevel(logging.INFO)
-    logger.addHandler(handler)
+    root.handlers = [handler]
+    root.setLevel(logging.INFO)
     try:
         _attach_redaction_filter_to_existing_handlers()
-        logger.error("request failed token=%s", "named-handler-secret")
-        output = stream.getvalue()
-        assert "named-handler-secret" not in output
-        assert "[REDACTED]" in output
-        # Re-running setup must not stack duplicate filters.
-        _attach_redaction_filter_to_existing_handlers()
-        assert sum(isinstance(item, RedactingFilter) for item in handler.filters) == 1
+        logger.error(
+            "request failed",
+            extra={"event_code": "llm.request_failed", "error_code": "empty_answer"},
+        )
+        payload = json.loads(stream.getvalue())
+        assert payload["event_code"] == "llm.request_failed"
+        assert payload["error_code"] == "empty_answer"
+        assert logger.propagate is True
+        assert logger.handlers == []
     finally:
-        logger.removeHandler(handler)
+        logger.handlers.clear()
+        root.handlers = old_handlers
+        root.setLevel(old_level)
         handler.close()
         logger.propagate = True
 

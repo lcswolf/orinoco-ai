@@ -95,6 +95,18 @@ class JsonFormatter(logging.Formatter):
             value = getattr(record, key, None)
             if isinstance(value, str) and re.fullmatch(pattern, value):
                 payload[key] = value
+        draft_signals = getattr(record, "draft_signals", None)
+        allowed_draft_signals = {
+            "reasoning_tag", "analysis_prefix", "instruction_narration",
+            "planning_language", "draft_heading",
+        }
+        if isinstance(draft_signals, (list, tuple, set)):
+            safe_signals = sorted(
+                item for item in draft_signals
+                if isinstance(item, str) and item in allowed_draft_signals
+            )
+            if safe_signals:
+                payload["draft_signals"] = safe_signals
         if record.exc_text:
             payload["exception"] = record.exc_text[-8000:]
         return json.dumps(payload, ensure_ascii=True, separators=(",", ":"))
@@ -146,6 +158,13 @@ def _attach_redaction_filter_to_existing_handlers() -> None:
     redactor = RedactingFilter()
     for candidate in logging.root.manager.loggerDict.values():
         if not isinstance(candidate, logging.Logger):
+            continue
+        # Application loggers must use the root JSON console/file handlers.
+        # A preconfigured named handler can otherwise emit plain text and
+        # bypass the persistent structured log entirely.
+        if candidate.name == "orinoco" or candidate.name.startswith("orinoco."):
+            candidate.handlers.clear()
+            candidate.propagate = True
             continue
         for handler in candidate.handlers:
             if not any(isinstance(item, RedactingFilter) for item in handler.filters):
