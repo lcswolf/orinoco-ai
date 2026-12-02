@@ -14,7 +14,8 @@ No diagnostic data is sent automatically. There is no external telemetry service
 2. The Orinoco administrator opens **Administration → Diagnostics**.
 3. The page shows database, model-service, storage and disk-space checks with pass/warning/fail explanations, plus an administrator-only recent model-performance panel. That panel reports prompt/reply token counts, generation tokens per second and model-call timing for at most 20 process-local samples; it does not measure end-to-end wait time and resets on process restart.
 4. **Run checks** performs bounded, read-only checks and reports pass/warning/fail with a short explanation.
-5. **Download support bundle** sends a CSRF-protected POST request and creates a bounded ZIP in memory containing diagnostics, a manifest and allowlisted event metadata. The administrator downloads it and can review it before sharing.
+5. **Download support bundle** sends a CSRF-protected POST request and creates a bounded ZIP in memory containing diagnostics, a manifest, allowlisted event metadata and a readable redacted mirror of Orinoco's structured application stdout.
+6. The administrator downloads it and can review it before sharing.
 6. The page explains what the bundle contains and reminds the administrator to review it before sharing.
 
 A Panel-only fallback should also be documented for cases where the web interface is unavailable: the operator can retrieve bounded, redacted logs through the Pterodactyl Console/File Manager. Do not require Docker exec or SSH for routine diagnosis.
@@ -87,6 +88,12 @@ The local Ollama client disables Qwen3's separate thinking output for chat reque
 When the browser displays a generic **Load failed** message, an Ollama GIN access-log entry with HTTP 200 only confirms that Ollama answered its local HTTP request. It does not prove that Orinoco validated and returned the final chat response. Capture the surrounding Orinoco application logs and request/correlation ID, then inspect the matching diagnostic event. Do not infer the cause from the Ollama access line alone.
 
 The metadata-only downloadable error-log export is available in the repository and includes allowlisted warning/error event metadata. Sustained high CPU warnings add validated numeric CPU details; prompts, replies, free-form messages and exception text remain excluded. Live Panel acceptance is still outstanding.
+
+## Support bundle console log
+
+The support ZIP includes `logs/recent-console.log`, a readable, privacy-filtered mirror of Orinoco's own structured stdout, alongside `logs/recent-events.jsonl`. Both are built from the same bounded persistent application log, so request IDs and timestamps can be correlated with inference failure classifications. The console mirror includes safe operational identifiers and allowlisted model failure metadata, but deliberately omits free-form messages, prompts, replies, response bodies and tracebacks.
+
+This is not a byte-for-byte export of the Pterodactyl Console. The application cannot read the Panel's console history from inside its own container, and independent supervisor, Ollama or llama-server output may not be present in Orinoco's persistent application log. For those cases, use the Panel Console/File Manager as a separate diagnostic source. The ZIP manifest documents this scope so the exported file is not mistaken for a complete supervisor log.
 
 ## Tests and acceptance criteria
 
