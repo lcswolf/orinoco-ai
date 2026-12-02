@@ -245,6 +245,51 @@ def test_chat_rejects_internal_drafting_instead_of_exposing_it() -> None:
     asyncio.run(run())
 
 
+
+def test_internal_draft_diagnostics_expose_only_allowlisted_signal_names() -> None:
+    from orinoco.llm.ollama import _internal_draft_signals, _looks_like_internal_draft
+
+    draft = (
+        "We are in English language mode. I must be friendly and professional. "
+        "Let me craft a response. Example response: Hello!"
+    )
+    signals = _internal_draft_signals(draft)
+
+    assert _looks_like_internal_draft(draft)
+    assert "planning_language" in signals
+    assert "instruction_narration" in signals
+    assert all(signal in {
+        "reasoning_tag", "analysis_prefix", "instruction_narration",
+        "planning_language", "draft_heading",
+    } for signal in signals)
+    assert _internal_draft_signals("Hello! Let me know how I can help.") == ()
+
+
+def test_internal_draft_log_records_signal_names_without_generated_text(caplog) -> None:
+    import logging
+
+    draft = "I should respond carefully. Let me craft a response. Example response: Hello!"
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": draft}})
+
+    async def run() -> None:
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            with pytest.raises(OllamaError):
+                await client.chat([{"role": "user", "content": "PRIVATE USER TEXT"}])
+        finally:
+            await client.aclose()
+
+    with caplog.at_level(logging.ERROR, logger="orinoco.llm.ollama"):
+        asyncio.run(run())
+
+    record = next(item for item in caplog.records if item.name == "orinoco.llm.ollama")
+    assert record.error_code == "internal_draft"
+    assert "draft_signals" in record.__dict__
+    assert "I should respond carefully" not in record.getMessage()
+    assert "PRIVATE USER TEXT" not in record.getMessage()
+
 def test_chat_allows_a_normal_first_person_greeting() -> None:
     answer = "Hello! I'm Orinoco, your friendly Cymru Hosting assistant. How can I help?"
 

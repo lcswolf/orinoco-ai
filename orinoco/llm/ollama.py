@@ -27,6 +27,7 @@ def _record_inference_failure(
     *,
     http_status: int | None = None,
     response_shape: str | None = None,
+    draft_signals: Sequence[str] | None = None,
 ) -> None:
     """Record allowlisted inference failure metadata without request or response text."""
     safe_model = model[:100] if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}", model) else "unknown"
@@ -40,6 +41,9 @@ def _record_inference_failure(
         extra["http_status"] = http_status
     if response_shape and re.fullmatch(r"[a-z0-9_.-]{1,64}", response_shape):
         extra["response_shape"] = response_shape
+    allowed_draft_signals = {"reasoning_tag", "analysis_prefix", "instruction_narration", "planning_language", "draft_heading"}
+    if draft_signals:
+        extra["draft_signals"] = sorted(set(draft_signals).intersection(allowed_draft_signals))
     logger.error("Local model request failed", extra=extra)
 
 
@@ -70,17 +74,31 @@ _INTERNAL_DRAFT_PATTERNS = (
 )
 
 
-def _looks_like_internal_draft(value: str) -> bool:
-    """Detect model planning/instruction narration before it can reach a user."""
+def _internal_draft_signals(value: str) -> tuple[str, ...]:
+    """Return safe rule identifiers for draft-like output; never return matched text."""
     text = value.strip()
     if not text:
-        return False
-    if re.search(r"<\s*/?think\s*>|^\s*(?:analysis|chain of thought)\s*:", text, re.IGNORECASE):
-        return True
-    # One isolated phrase can occur in an ordinary answer. Require multiple
-    # independent drafting signals unless an explicit reasoning tag is present.
-    return sum(bool(pattern.search(text)) for pattern in _INTERNAL_DRAFT_PATTERNS) >= 2
+        return ()
+    signals: list[str] = []
+    if re.search(r"<\s*/?think\s*>", text, re.IGNORECASE):
+        signals.append("reasoning_tag")
+    if re.search(r"^\s*(?:analysis|chain of thought)\s*:", text, re.IGNORECASE):
+        signals.append("analysis_prefix")
+    if _INTERNAL_DRAFT_PATTERNS[0].search(text):
+        signals.append("instruction_narration")
+    if _INTERNAL_DRAFT_PATTERNS[1].search(text) or _INTERNAL_DRAFT_PATTERNS[2].search(text):
+        signals.append("planning_language")
+    if _INTERNAL_DRAFT_PATTERNS[3].search(text):
+        signals.append("draft_heading")
+    return tuple(signals)
 
+
+def _looks_like_internal_draft(value: str) -> bool:
+    """Detect model planning/instruction narration before it can reach a user."""
+    signals = _internal_draft_signals(value)
+    # Explicit reasoning markers are always rejected. Otherwise require multiple
+    # independent signals so an ordinary answer containing one phrase can pass.
+    return bool({"reasoning_tag", "analysis_prefix"}.intersection(signals)) or len(signals) >= 2
 
 
 def _truncate_utf8(value: str, maximum_bytes: int, *, keep_end: bool = False) -> str:
@@ -314,7 +332,10 @@ class OllamaClient:
                 error_code="answer_too_long", stage="response_validation",
             )
         if _looks_like_internal_draft(content):
-            _record_inference_failure("internal_draft", "response_validation", self.model)
+            _record_inference_failure(
+                "internal_draft", "response_validation", self.model,
+                draft_signals=_internal_draft_signals(content),
+            )
             raise OllamaError(
                 "The local AI model returned internal drafting text instead of a finished reply. Please try again; the unfinished text was not shown or saved.",
                 error_code="internal_draft", stage="response_validation",

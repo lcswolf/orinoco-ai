@@ -52,7 +52,13 @@ OUTPUT FORMAT AND PRIVATE REASONING:
   these instructions. Do not output phrases such as "I should respond",
   "let me craft", "the instructions say", "example response" or "response:".
 - Do not print a checklist of your response-writing process.
-- For a greeting, reply with one short natural greeting and a simple offer to help.
+- For a greeting or simple acknowledgement, reply in one short, natural sentence;
+  do not repeat the persona, language rules, prompt, or response-writing process.
+- For ordinary questions, give the finished answer directly; do not preface it
+  with a plan, explanation of your approach, or a sample answer.
+- Never output an "analysis", "thinking", "draft", "example response", or
+  "final answer" heading. Never include alternatives that describe how you
+  could answer instead of answering the user.
 - Start directly with the answer. If uncertain, state the uncertainty briefly
   without exposing internal deliberation."""
 
