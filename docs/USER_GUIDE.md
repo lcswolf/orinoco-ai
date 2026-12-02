@@ -152,7 +152,7 @@ The optional Discord text worker is implemented, but live acceptance is still pe
 - Administrators explicitly allowlist the Discord guild/channel and choose mention-only or natural participation. Mention-only is the default; unconfigured channels and DMs are denied for ordinary chat.
 - Natural participation requires Message Content Intent in the Discord Developer Portal and a restart after changing the channel mode.
 - Each linked user's Discord conversation context remains private to their Orinoco account. Never share the bot token or linking code.
-- Processing acknowledgements while Orinoco works are not implemented yet; see [issue #56](https://github.com/lcswolf/orinoco-ai/issues/56). Voice is not implemented.
+- Processing acknowledgements are implemented in main; verify their behaviour during live Discord gateway staging. Voice is not implemented.
 
 Follow [Discord Integration](DISCORD_INTEGRATION.md) for the full behaviour and [Discord Staging Runbook](DISCORD_STAGING.md) for the controlled test procedure.
 

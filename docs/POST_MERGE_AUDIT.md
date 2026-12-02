@@ -110,3 +110,21 @@ The final merge of #77 is commit `eb80873820a90a0e71386dde9597a6d498425e4f`.
 - No VPS provisioning, image publication, production deployment, secret changes or game-server operations are included in this audit.
 - A green GitHub workflow proves only the checks that workflow actually runs. It does not prove live Pterodactyl/Wings compatibility, public registry access, real browser behaviour, model quality or resource fit on the intended VPS.
 - The current documented target of approximately 4 vCPU / 6 GiB RAM remains a planning assumption until measured on a disposable host.
+
+
+## Latest repository snapshot (2 December 2026)
+
+**Current `main`:** `a015b1c68f64009ba1fc07871121d39b38bffc4d` (PR #118 merged).
+
+- Main Python tests: **passed**, [run 46780425857](https://github.com/lcswolf/orinoco-ai/actions/runs/46780425857).
+- Main container build: **passed**, [run 46780425980](https://github.com/lcswolf/orinoco-ai/actions/runs/46780425980).
+- Latest published beta: PR #116 source commit `3e4ad82ea97d06181d4fa68c120c4da368300440`, digest `sha256:3a011fbdd3506735214e7d9d562f8b6a31db66425268ab923b54ad611206d290`. This image predates PR #118.
+- PR #119 Pastebin diagnostics sharing: open; Python tests and container build passed on head `0483fe999664524996c537e029c78ed6a8782b3b`. Not merged or published.
+- PR #117 Welsh language detection: open; container build passed, but one Python test fails for the explicit request “Cymraeg, os gwelwch yn dda!”. Not merged.
+- Repository inventory: 110 branches across two API pages; 8 open pull requests (PRs #119, #117 and six Dependabot updates). This is a point-in-time inventory, not a claim that every remaining branch is obsolete.
+
+### Housekeeping decisions
+
+The branch inventory contains multiple historical documentation, feature, fix and performance branches, including several similarly named or rebased variants. Preserve them until each is compared with `main` and its associated PR/issue. Do not delete a branch merely because it has no open PR. The branch `feat/pastebin-diagnostic-sharing` currently points to the exact same commit as `main` and has no open PR; it is an empty duplicate, not the Pastebin implementation. The implementation is on `feat/pastebin-diagnostics-publishing` in PR #119.
+
+Use [Repository Housekeeping](REPOSITORY_HOUSEKEEPING.md) for the branch inventory, classification rules and cleanup sequence. The remaining deployment status is unchanged: no production-readiness claim until disposable Pterodactyl/Wings, Discord gateway, security and recovery acceptance are recorded.

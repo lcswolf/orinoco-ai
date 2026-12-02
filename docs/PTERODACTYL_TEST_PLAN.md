@@ -4,7 +4,7 @@
 
 This runbook is for live validation of the Orinoco PTDL_v1 Egg, using Panel 1.13.0 as the current project test baseline. It is not the latest upstream 1.x release; see the version note in [Pterodactyl Egg](PTERODACTYL_EGG.md) and repeat compatibility checks on the latest stable 1.x before production. It is deliberately separate from the automated container smoke test: CI can validate the image and scripts, but it cannot prove that a real Panel, Wings daemon, allocation, server volume, proxy or host behaves correctly.
 
-> **Latest published beta candidate (2026-12-01):** source commit `688212da27732228dff8b0aac4794c51fe1a7cbf`; immutable image `ghcr.io/lcswolf/orinoco-ai:sha-688212da27732228dff8b0aac4794c51fe1a7cbf`; mutable aliases `:latest-beta` and `:beta`; OCI digest `sha256:61d363551d64e5cac6b7df503bde43d504eba2e28337aa85182e7a6f628068e9` ([publication workflow 46699767870](https://github.com/lcswolf/orinoco-ai/actions/runs/46699767870)). This image includes the merged Qwen3 response safeguards and diagnostics privacy changes. It predates later documentation-only commits on the active branch. Verify anonymous pull access before use; publication is not live Panel acceptance.
+> **Latest published beta candidate (2026-12-02):** source commit `3e4ad82ea97d06181d4fa68c120c4da368300440`; immutable image `ghcr.io/lcswolf/orinoco-ai:sha-3e4ad82ea97d06181d4fa68c120c4da368300440`; mutable aliases `:latest-beta` and `:beta`; OCI digest `sha256:3a011fbdd3506735214e7d9d562f8b6a31db66425268ab923b54ad611206d290` ([publication workflow 46775454649](https://github.com/lcswolf/orinoco-ai/actions/runs/46775454649)). This image includes PR #116 adaptive CPU management but predates PR #118 diagnostics improvements and open PR #119 Pastebin sharing. Verify anonymous pull access before use; publication is not live Panel acceptance.
 
 Do not use a production server or real personal data for this rehearsal. Do not publish an image or deploy to a public VPS as part of repository preparation.
 
@@ -212,7 +212,7 @@ Before provisioning a test host, confirm the target region, hourly rate and maxi
 - [ ] Unlink a user and disable a channel while a response is queued; verify no reply is emitted after revocation.
 - [ ] Verify Welsh and English replies follow each linked user's Orinoco language preference; record output quality rather than assuming it.
 - [ ] Confirm no token, linking code, message content, prompt or response is written to logs.
-- [ ] Mark processing acknowledgements Not implemented / Not tested until issue #56 is completed.
+- [ ] Verify processing acknowledgements appear promptly for longer requests, remain private to the requesting user and recover cleanly after worker restart.
 - [ ] Mark voice Not implemented / Not tested.
 
 Follow [Discord Staging Runbook](DISCORD_STAGING.md) for the ordered operator procedure, teardown and result-recording template.

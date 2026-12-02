@@ -48,11 +48,16 @@ Start with the [Documentation Index](docs/README.md).
 
 ## Current build and image status
 
-The latest `main` source commit is `3db3e507bd2ae2fac68347c928f9d4c27f724800`. Its Python tests passed in [workflow 46618110653](https://github.com/lcswolf/orinoco-ai/actions/runs/46618110653), and its container build passed in [workflow 46618110649](https://github.com/lcswolf/orinoco-ai/actions/runs/46618110649). The active integration branch `feat/separate-memory-and-settings-pages` is at `cb86ef4a4a855aadc0fc1125dd3fe8e35f926bdc`; its tests and container build also passed ([tests 46700280582](https://github.com/lcswolf/orinoco-ai/actions/runs/46700280582), [build 46700280667](https://github.com/lcswolf/orinoco-ai/actions/runs/46700280667)).
+The current `main` commit is `a015b1c68f64009ba1fc07871121d39b38bffc4d` (2 December 2026), which includes PR #118, privacy-safe inference failure diagnostics. The post-merge Python test workflow passed ([run 46780425857](https://github.com/lcswolf/orinoco-ai/actions/runs/46780425857)) and the container build passed ([run 46780425980](https://github.com/lcswolf/orinoco-ai/actions/runs/46780425980)).
 
-The latest published beta candidate was built from feature-branch source commit `688212da27732228dff8b0aac4794c51fe1a7cbf`: `ghcr.io/lcswolf/orinoco-ai:latest-beta`, `ghcr.io/lcswolf/orinoco-ai:beta` and immutable tag `ghcr.io/lcswolf/orinoco-ai:sha-688212da27732228dff8b0aac4794c51fe1a7cbf`, OCI digest `sha256:61d363551d64e5cac6b7df503bde43d504eba2e28337aa85182e7a6f628068e9` ([publication workflow 46699767870](https://github.com/lcswolf/orinoco-ai/actions/runs/46699767870)). Publication succeeded, but anonymous GHCR pull access and live Pterodactyl/Wings acceptance have not yet been verified. The image includes the code at that commit, but not later documentation-only commits. Do not treat publication as deployment or production acceptance. The feature-branch image is the current candidate for the next disposable Pterodactyl test. Verify that the node can pull it before creating the test server.
+The latest published beta image remains based on PR #116's earlier source commit `3e4ad82ea97d06181d4fa68c120c4da368300440`, digest `sha256:3a011fbdd3506735214e7d9d562f8b6a31db66425268ab923b54ad611206d290`. It does **not** include PR #118 or the open Pastebin work. A successful main-branch build does not automatically publish or deploy a new beta image.
 
-Before live acceptance, verify anonymous GHCR pull access and deploy only to a separate disposable staging server. Keep Discord disabled for the first web/Panel acceptance pass. See [Post-merge audit](docs/POST_MERGE_AUDIT.md) and [Discord Staging Runbook](docs/DISCORD_STAGING.md).
+Current follow-up work:
+- PR #119 adds optional, preview-first, privacy-filtered Pastebin sharing. Its Python tests and container build passed on PR head `0483fe999664524996c537e029c78ed6a8782b3b`; it is **not merged**.
+- PR #117 improves conservative Welsh language detection. Its container build passed, but one Python test currently fails; it is **not merged**.
+- Live disposable Pterodactyl/Wings and Discord gateway acceptance remain outstanding. Orinoco is not production-ready.
+
+Before live acceptance, deploy only to a separate disposable staging server, verify the immutable image digest and keep Discord disabled during the first web/Panel acceptance pass. See [Project Status](docs/PROJECT_STATUS.md), [Post-merge audit](docs/POST_MERGE_AUDIT.md) and [Discord Staging Runbook](docs/DISCORD_STAGING.md).
 
 ## Repository map
 
