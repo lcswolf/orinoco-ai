@@ -224,6 +224,42 @@ def test_chat_rejects_oversized_final_answer_before_persistence() -> None:
 
     asyncio.run(run())
 
+def test_chat_retries_draft_like_output_once_without_replaying_rejected_text() -> None:
+    draft = (
+        "The system prompt says we are in English language mode. "
+        "I should respond carefully. Let me craft a response. "
+        "PRIVATE DRAFT MARKER"
+    )
+    calls = 0
+    second_payload: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        payload = json.loads(request.content)
+        if calls == 1:
+            return httpx.Response(200, json={"message": {"role": "assistant", "content": draft}})
+        second_payload.update(payload)
+        return httpx.Response(
+            200,
+            json={"message": {"role": "assistant", "content": "Hello! I can help with that."}},
+        )
+
+    async def run() -> str:
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            return await client.chat([{"role": "user", "content": "Hello"}])
+        finally:
+            await client.aclose()
+
+    assert asyncio.run(run()) == "Hello! I can help with that."
+    assert calls == 2
+    retry_messages = second_payload["messages"]
+    assert isinstance(retry_messages, list)
+    assert "RESPONSE REPAIR REQUIREMENT" in retry_messages[0]["content"]
+    assert "PRIVATE DRAFT MARKER" not in json.dumps(second_payload)
+
+
 def test_chat_rejects_internal_drafting_instead_of_exposing_it() -> None:
     draft = (
         'The system prompt says we are in English language mode (user said "Hello" in English). '
