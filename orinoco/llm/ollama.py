@@ -44,7 +44,14 @@ def _record_inference_failure(
     allowed_draft_signals = {"reasoning_tag", "analysis_prefix", "instruction_narration", "planning_language", "draft_heading"}
     if draft_signals:
         extra["draft_signals"] = sorted(set(draft_signals).intersection(allowed_draft_signals))
-    logger.error("Local model request failed", extra=extra)
+    # Include safe classification in the message too: some supervisors display
+    # only the human-readable message and discard structured fields.
+    signal_text = ",".join(extra.get("draft_signals", [])) or "none"
+    logger.error(
+        "Local model request failed (error_code=%s stage=%s model=%s draft_signals=%s)",
+        error_code, failure_stage, safe_model, signal_text,
+        extra=extra,
+    )
 
 
 class OllamaError(RuntimeError):
@@ -67,8 +74,8 @@ _REFERENCE_CONTEXT_SHARE = 0.35
 _MIN_PARTIAL_HISTORY_BYTES = 256
 
 _INTERNAL_DRAFT_PATTERNS = (
-    re.compile(r"\b(?:the instructions say|the system prompt|current turn language requirement|example response|response:|let's go with)\b", re.IGNORECASE),
-    re.compile(r"\b(?:i must|i should|i need to|let me)\b.{0,100}\b(?:respond|reply|answer|craft|write|say|ensure|check|keep)\b", re.IGNORECASE),
+    re.compile(r"\b(?:the instructions say|the system prompt|current turn language requirement)\b", re.IGNORECASE),
+    re.compile(r"\b(?:i must|i should|i need to)\b.{0,100}\b(?:respond|reply|answer|craft|write|say|ensure|check|keep)\b", re.IGNORECASE),
     re.compile(r"\b(?:we are in .{0,30} language mode|user said .{0,40} in .{0,20} english|i don't have to switch)\b", re.IGNORECASE),
     re.compile(r"^\s*(?:[-*]\s*)?(?:important:|note:|let me check|i'll write|i will write)", re.IGNORECASE | re.MULTILINE),
 )
@@ -96,9 +103,12 @@ def _internal_draft_signals(value: str) -> tuple[str, ...]:
 def _looks_like_internal_draft(value: str) -> bool:
     """Detect model planning/instruction narration before it can reach a user."""
     signals = _internal_draft_signals(value)
-    # Explicit reasoning markers are always rejected. Otherwise require multiple
-    # independent signals so an ordinary answer containing one phrase can pass.
-    return bool({"reasoning_tag", "analysis_prefix"}.intersection(signals)) or len(signals) >= 2
+    # Explicit reasoning markers are always rejected. For inferred drafts, require
+    # both instruction narration and planning language. Generic headings or phrases
+    # such as "example response" can occur in normal help answers.
+    return bool({"reasoning_tag", "analysis_prefix"}.intersection(signals)) or {
+        "instruction_narration", "planning_language"
+    }.issubset(signals)
 
 
 def _truncate_utf8(value: str, maximum_bytes: int, *, keep_end: bool = False) -> str:
