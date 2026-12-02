@@ -38,6 +38,7 @@ class PastebinPublishRequest(BaseModel):
     """Exact preview text confirmed by an administrator before publishing."""
     content: str = Field(min_length=1, max_length=100000)
     snapshot_lines: int = Field(default=500, ge=500, le=2000)
+    preview_token: str = Field(min_length=1, max_length=512)
 
 
 class CreateUserRequest(BaseModel):
@@ -375,16 +376,19 @@ async def preview_pastebin_report(
 ) -> dict[str, str]:
     """Return the exact redacted text an administrator can review before sharing."""
     _require_csrf(request)
-    _require_admin(request)
+    admin = _require_admin(request)
     if snapshot_lines not in {500, 2000}:
         raise HTTPException(status_code=422, detail="Choose either 500 or 2,000 console lines.")
-    from orinoco.pastebin import PastebinError, build_pastebin_preview
+    from orinoco.pastebin import PastebinError, build_pastebin_preview, create_preview_token
 
     try:
         content = await build_pastebin_preview(snapshot_lines=snapshot_lines)
+        preview_token = create_preview_token(
+            content, admin_user_id=admin.id, snapshot_lines=snapshot_lines
+        )
     except (OSError, RuntimeError, ValueError, PastebinError) as exc:
         raise HTTPException(status_code=503, detail="The redacted Pastebin preview could not be generated.") from exc
-    return {"content": content}
+    return {"content": content, "preview_token": preview_token}
 
 
 @router.post("/diagnostics/pastebin/publish")
@@ -394,16 +398,25 @@ async def publish_pastebin_report(
 ) -> dict[str, str]:
     """Publish only a fresh, server-reconstructed report identical to the preview."""
     _require_csrf(request)
-    _require_admin(request)
+    admin = _require_admin(request)
     if payload.snapshot_lines not in {500, 2000}:
         raise HTTPException(status_code=422, detail="Choose either 500 or 2,000 console lines.")
-    from orinoco.pastebin import PastebinError, build_pastebin_preview, publish_pastebin_report as publish
+    from orinoco.pastebin import (
+        PastebinError,
+        publish_pastebin_report as publish,
+        validate_preview_token,
+    )
 
     try:
-        current = await build_pastebin_preview(snapshot_lines=payload.snapshot_lines)
-        if not hmac.compare_digest(current.encode("utf-8"), payload.content.encode("utf-8")):
-            raise HTTPException(status_code=409, detail="Diagnostics changed since the preview. Please preview the report again.")
-        url = await publish(current)
+        valid_preview = validate_preview_token(
+            payload.preview_token,
+            payload.content,
+            admin_user_id=admin.id,
+            snapshot_lines=payload.snapshot_lines,
+        )
+        if not valid_preview:
+            raise HTTPException(status_code=409, detail="The preview expired or was changed. Please preview the report again.")
+        url = await publish(payload.content)
     except PastebinError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except (OSError, RuntimeError, ValueError) as exc:
