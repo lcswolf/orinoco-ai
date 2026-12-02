@@ -2012,10 +2012,10 @@ if (diagnosticsDownloadButton) {
     diagnosticsDownloadButton.disabled = true;
     feedback.hidden = false;
     feedback.className = "settings-feedback";
-    feedback.textContent = "Preparing a privacy-filtered support bundle…";
+    feedback.textContent = "Preparing a privacy-filtered support bundle with the selected console snapshot…";
     try {
       const csrf = await getCsrfToken();
-      const response = await fetch("/api/admin/diagnostics/support-bundle", {
+      const snapshotSize = document.getElementById("diagnostics-snapshot-size")?.value === "2000" ? 2000 : 500;\n      const response = await fetch(`/api/admin/diagnostics/support-bundle?snapshot_lines=${snapshotSize}`, {
         method: "POST",
         headers: { Accept: "application/zip", "X-CSRF-Token": csrf },
         credentials: "same-origin",
