@@ -60,8 +60,8 @@
       "description": "Maximum CPU threads used for local model inference. Zero automatically detects the container CPU quota and affinity; a positive value can lower the detected count but cannot exceed it.",
       "env_variable": "AI_THREADS",
       "default_value": "0",
-      "user_viewable": false,
-      "user_editable": false,
+      "user_viewable": true,
+      "user_editable": true,
       "rules": "required|integer|min:0|max:64"
     },
     {
@@ -69,8 +69,8 @@
       "description": "Administrator-only inference CPU policy. Auto adjusts threads between requests using recent container CPU pressure; conservative always leaves one detected CPU free; performance may use all detected CPUs. AI_THREADS above zero overrides automatic selection.",
       "env_variable": "ORINOCO_CPU_MODE",
       "default_value": "auto",
-      "user_viewable": false,
-      "user_editable": false,
+      "user_viewable": true,
+      "user_editable": true,
       "rules": "required|string|in:auto,conservative,performance"
     },
     {
