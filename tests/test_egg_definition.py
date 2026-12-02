@@ -210,8 +210,8 @@ def test_trusted_proxy_allowlist_is_visible_and_editable() -> None:
     variable = next(v for v in egg["variables"] if v["env_variable"] == "ORINOCO_TRUSTED_PROXY_IPS")
 
     assert variable["default_value"] == ""
-    assert variable["user_viewable"] is False
-    assert variable["user_editable"] is False
+    assert variable["user_viewable"] is True
+    assert variable["user_editable"] is True
 
 
 def test_model_choices_match_confirmed_stable_auto_download_configuration() -> None:
