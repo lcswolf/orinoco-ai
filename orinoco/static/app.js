@@ -2051,6 +2051,7 @@ const pastebinContent = document.getElementById("diagnostics-pastebin-content");
 const pastebinFeedback = document.getElementById("diagnostics-pastebin-feedback");
 const pastebinLink = document.getElementById("diagnostics-pastebin-link");
 let pastebinPublishedUrl = "";
+let pastebinPreviewToken = "";
 let pastebinPreviewSnapshotSize = 500;
 
 function setPastebinFeedback(message, isError = false) {
@@ -2068,6 +2069,7 @@ if (pastebinPreviewButton && pastebinPublishButton && pastebinContent) {
     if (pastebinCopyButton) pastebinCopyButton.hidden = true;
     if (pastebinLink) pastebinLink.hidden = true;
     pastebinPublishedUrl = "";
+    pastebinPreviewToken = "";
     pastebinContent.value = "";
     setPastebinFeedback("Preparing the redacted report for review…");
     try {
@@ -2080,10 +2082,11 @@ if (pastebinPreviewButton && pastebinPublishButton && pastebinContent) {
         credentials: "same-origin",
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok || typeof result.content !== "string") {
+      if (!response.ok || typeof result.content !== "string" || typeof result.preview_token !== "string") {
         throw new Error(result.detail || "The Pastebin preview could not be generated.");
       }
       pastebinContent.value = result.content;
+      pastebinPreviewToken = result.preview_token;
       pastebinPublishButton.hidden = false;
       pastebinPublishButton.disabled = false;
       setPastebinFeedback("Preview ready. Review the complete report before publishing.");
@@ -2095,7 +2098,7 @@ if (pastebinPreviewButton && pastebinPublishButton && pastebinContent) {
   });
 
   pastebinPublishButton.addEventListener("click", async () => {
-    if (!pastebinContent.value || !window.confirm("Publish this redacted report as an unlisted Pastebin link? Anyone with the link can view it. It will expire after 24 hours.")) return;
+    if (!pastebinContent.value || !pastebinPreviewToken || !window.confirm("Publish this redacted report as an unlisted Pastebin link? Anyone with the link can view it. It will expire after 24 hours.")) return;
     pastebinPublishButton.disabled = true;
     pastebinPreviewButton.disabled = true;
     setPastebinFeedback("Publishing the reviewed report…");
@@ -2106,13 +2109,15 @@ if (pastebinPreviewButton && pastebinPublishButton && pastebinContent) {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": csrf },
         credentials: "same-origin",
-        body: JSON.stringify({ content: pastebinContent.value, snapshot_lines: snapshotSize }),
+        body: JSON.stringify({ content: pastebinContent.value, snapshot_lines: snapshotSize, preview_token: pastebinPreviewToken }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || typeof result.url !== "string") {
         throw new Error(result.detail || "The report could not be published.");
       }
       pastebinPublishedUrl = result.url;
+      pastebinPreviewToken = "";
+      pastebinPublishButton.hidden = true;
       if (pastebinLink) {
         pastebinLink.replaceChildren();
         const anchor = document.createElement("a");
