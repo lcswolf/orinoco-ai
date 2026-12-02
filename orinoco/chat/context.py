@@ -74,36 +74,58 @@ _WELSH_MARKERS = frozenset({
 
 
 def detect_explicit_language_request(message: str) -> str | None:
-    """Return a one-turn language request when the user clearly states one."""
+    """Return a one-turn language request using bounded, linear token checks."""
     import re
 
-    lowered = message.casefold()
-    welsh_request = re.search(
-        r"\b(?:answer|reply|respond|speak|write|use)\b.{0,60}\b(?:welsh|cymraeg)\b"
-        r"|\b(?:in|yn)\s+(?:welsh|cymraeg)\b"
-        r"|\b(?:cymraeg|welsh)\s*(?:please|os gwelwch yn dda)?\s*[.!?]?$"
-        r"|\byn gymraeg\b",
-        lowered,
-    )
-    if welsh_request and not re.search(
-        r"\b(?:do not|don't|never|not)\b.{0,32}\b(?:welsh|cymraeg)\b",
-        lowered,
-    ):
-        return "cy"
+    # Limit work on unusually large user messages. Token matching avoids broad
+    # wildcard expressions over uncontrolled text (CodeQL polynomial regex).
+    normalized = message.casefold()[:2048].replace("don't", "dont")
+    tokens = re.findall(r"[a-z]+", normalized)
+    if not tokens:
+        return None
 
-    english_request = re.search(
-        r"\b(?:answer|reply|respond|speak|write|use)\b.{0,60}\benglish\b"
-        r"|\bin english\b|\byn saesneg\b"
-        r"|\benglish\s*(?:please|if you can)?\s*[.!?]?$",
-        lowered,
-    )
-    if english_request and not re.search(
-        r"\b(?:do not|don't|never|not)\b.{0,32}\benglish\b",
-        lowered,
-    ):
+    def has_sequence(sequence: tuple[str, ...]) -> bool:
+        width = len(sequence)
+        return any(
+            tuple(tokens[index:index + width]) == sequence
+            for index in range(max(0, len(tokens) - width + 1))
+        )
+
+    negative_tokens = {"not", "dont", "never"}
+    verbs = {"answer", "reply", "respond", "speak", "write", "use"}
+    for index, token in enumerate(tokens):
+        language = None
+        if token in {"welsh", "cymraeg", "gymraeg"}:
+            language = "cy"
+        elif token in {"english", "saesneg"}:
+            language = "en"
+        if language is None:
+            continue
+
+        preceding = tokens[max(0, index - 10):index]
+        if negative_tokens.intersection(preceding):
+            continue
+
+        if any(verb in preceding for verb in verbs):
+            return language
+        if index > 0 and (
+            (tokens[index - 1] == "in" and language in {"cy", "en"})
+            or (tokens[index - 1] == "yn" and language == "cy")
+        ):
+            return language
+
+        # Short direct requests: "Welsh please", "Cymraeg", or
+        # "Cymraeg, os gwelwch yn dda".
+        if index == 0:
+            tail = tokens[index + 1:]
+            if not tail or tail == ["please"] or tail == ["os", "gwelwch", "yn", "dda"]:
+                return language
+
+    if has_sequence(("yn", "gymraeg")):
+        return "cy"
+    if has_sequence(("yn", "saesneg")):
         return "en"
     return None
-
 
 _WELSH_MARKERS = frozenset({
     "ac", "alla", "allwch", "angen", "beth", "ble", "bore", "chi", "croeso",
