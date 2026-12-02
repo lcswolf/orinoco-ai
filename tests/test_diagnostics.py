@@ -436,7 +436,7 @@ def test_inference_failure_metadata_is_exported_but_free_form_fields_are_not(tmp
         "http_status": 503,
         "message": "PRIVATE_PROMPT_AND_REPLY",
         "exception": "private traceback",
-    }) + "\\n", encoding="utf-8")
+    }) + "\n", encoding="utf-8")
 
     records, _ = diagnostics._safe_recent_log_events(log_file)
     assert '"error_code":"empty_answer"' in records
