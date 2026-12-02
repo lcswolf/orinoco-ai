@@ -256,7 +256,7 @@ def test_chat_retries_draft_like_output_once_without_replaying_rejected_text() -
     assert calls == 2
     retry_messages = second_payload["messages"]
     assert isinstance(retry_messages, list)
-    assert "RESPONSE REPAIR REQUIREMENT" in retry_messages[0]["content"]
+    assert "directly" in retry_messages[0]["content"]
     assert "PRIVATE DRAFT MARKER" not in json.dumps(second_payload)
 
 
@@ -416,3 +416,95 @@ def test_chat_allows_normal_explanatory_language_that_mentions_examples() -> Non
             await client.aclose()
 
     asyncio.run(run())
+
+def test_draft_retry_drops_old_history_and_reference_context() -> None:
+    """The repair attempt keeps system instructions and the latest user request only."""
+    calls = 0
+    retry_payload: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        payload = json.loads(request.content)
+        if calls == 1:
+            return httpx.Response(
+                200,
+                json={
+                    "message": {
+                        "role": "assistant",
+                        "content": (
+                            "The system prompt says use English. "
+                            "I should respond carefully. Let me craft a response."
+                        ),
+                    }
+                },
+            )
+        retry_payload.update(payload)
+        return httpx.Response(
+            200,
+            json={"message": {"role": "assistant", "content": "Here is the answer."}},
+        )
+
+    async def run() -> str:
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            return await client.chat([
+                {"role": "system", "content": "Essential system instructions."},
+                {"role": "user", "content": "OLD HISTORY MARKER " + "H" * 300},
+                {"role": "assistant", "content": "OLD ASSISTANT MARKER " + "A" * 300},
+                {"role": "user", "content": "LATEST USER REQUEST"},
+            ])
+        finally:
+            await client.aclose()
+
+    assert asyncio.run(run()) == "Here is the answer."
+    assert calls == 2
+    retry_messages = retry_payload["messages"]
+    assert isinstance(retry_messages, list)
+    assert len(retry_messages) == 2
+    assert retry_messages[0]["role"] == "system"
+    assert retry_messages[1] == {"role": "user", "content": "LATEST USER REQUEST"}
+    assert "OLD HISTORY MARKER" not in json.dumps(retry_payload)
+    assert "OLD ASSISTANT MARKER" not in json.dumps(retry_payload)
+
+
+def test_draft_retry_context_overflow_has_specific_safe_error(caplog) -> None:
+    """If even the compact retry cannot fit, report that exact failure stage."""
+    calls = 0
+    system_text = "S" * 1400
+    user_text = "U" * 100
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "message": {
+                    "role": "assistant",
+                    "content": (
+                        "The system prompt says use English. "
+                        "I should respond carefully. Let me craft a response."
+                    ),
+                }
+            },
+        )
+
+    async def run() -> None:
+        client = OllamaClient(
+            context_length=1024,
+            transport=httpx.MockTransport(handler),
+        )
+        try:
+            with pytest.raises(OllamaError) as raised:
+                await client.chat([
+                    {"role": "system", "content": system_text},
+                    {"role": "user", "content": user_text},
+                ])
+            assert raised.value.error_code == "retry_context_limit"
+            assert raised.value.stage == "response_validation"
+        finally:
+            await client.aclose()
+
+    asyncio.run(run())
+    assert calls == 1
