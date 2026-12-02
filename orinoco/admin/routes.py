@@ -343,6 +343,8 @@ async def download_support_bundle(
     """Generate a bounded, privacy-filtered support ZIP for administrators."""
     _require_csrf(request)
     _require_admin(request)
+    if snapshot_lines not in {500, 2000}:
+        raise HTTPException(status_code=422, detail="Choose either 500 or 2,000 console lines.")
     from orinoco.diagnostics import build_support_bundle
 
     try:
