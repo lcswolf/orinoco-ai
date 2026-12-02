@@ -399,7 +399,7 @@ async def publish_pastebin_report(
 
     try:
         current = await build_pastebin_preview(snapshot_lines=payload.snapshot_lines)
-        if not hmac.compare_digest(current, payload.content):
+        if not hmac.compare_digest(current.encode("utf-8"), payload.content.encode("utf-8")):
             raise HTTPException(status_code=409, detail="Diagnostics changed since the preview. Please preview the report again.")
         url = await publish(current)
     except PastebinError as exc:
