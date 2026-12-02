@@ -236,7 +236,7 @@ def test_pastebin_preview_and_publish_are_admin_only_csrf_protected_and_match_pr
         standard_user = client.post(
             "/api/admin/diagnostics/pastebin/publish",
             headers={"X-CSRF-Token": csrf(client)},
-            json={"content": safe_report, "snapshot_lines": 500},
+            json={"content": safe_report, "snapshot_lines": 500, "preview_token": "signed-preview"},
         )
 
     assert no_csrf.status_code == 403
