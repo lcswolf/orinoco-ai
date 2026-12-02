@@ -108,8 +108,8 @@ These two branches were compared directly against `main` and returned **0 commit
 
 | Branch | Tip SHA | Comparison |
 |---|---|---|
-| `feat/pastebin-diagnostic-sharing` | `a015b1c68f64009ba1fc07871121d39b38bffc4d` | 0 ahead, 2 behind |
-| `feat/minecraft-chat-and-manual-ping` | `aeeede6cb79754b11532ed19a6876e2e4a005347` | 0 ahead, 93 behind; same tip as `feat/connect-minecraft-ping-to-chat` |
+| `feat/pastebin-diagnostic-sharing` | `a015b1c68f64009ba1fc07871121d39b38bffc4d` | 0 ahead, 3 behind |
+| `feat/minecraft-chat-and-manual-ping` | `aeeede6cb79754b11532ed19a6876e2e4a005347` | 0 ahead, 94 behind; same tip as `feat/connect-minecraft-ping-to-chat` |
 
 ## Keep
 
