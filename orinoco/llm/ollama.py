@@ -352,27 +352,50 @@ class OllamaClient:
                 # Never feed the rejected model output back into context: it may
                 # contain private reasoning. Retry the original conversation
                 # once with a strengthened system instruction instead.
-                retry_messages = [dict(item) for item in fitted_messages]
-                repair_instruction = (
-                    "RESPONSE REPAIR REQUIREMENT: The previous generated output "
-                    "did not meet the required user-facing format. Try again from "
-                    "the original conversation and return only a direct, complete "
-                    "answer to the latest user request. Do not include planning, "
-                    "analysis, hidden reasoning or drafting notes."
+                # Retry with only the essential system instructions and the
+                # latest user request. Replaying the fitted history/reference
+                # context leaves no room for the repair instruction on small
+                # contexts (notably the default 2048-token configuration).
+                latest_message = fitted_messages[-1]
+                system_message = next(
+                    (dict(item) for item in fitted_messages if item["role"] == "system"),
+                    {"role": "system", "content": ""},
                 )
-                if retry_messages and retry_messages[0]["role"] == "system":
-                    retry_messages[0]["content"] += "\n\n" + repair_instruction
-                else:
-                    retry_messages.insert(
-                        0, {"role": "system", "content": repair_instruction}
-                    )
+                repair_instruction = (
+                    "Answer the latest user request directly. Do not include "
+                    "analysis, planning, hidden reasoning or drafting notes."
+                )
+                system_message["content"] = (
+                    system_message["content"] + "\n\n" + repair_instruction
+                ).strip()
+                retry_messages = [system_message]
+                if latest_message["role"] != "system":
+                    retry_messages.append(dict(latest_message))
                 logger.warning(
                     "Retrying local model response after draft validation "
                     "(event_code=llm.response_retry model=%s)",
                     self.model[:100],
                     extra={"event_code": "llm.response_retry"},
                 )
-                return await self.chat(retry_messages, _draft_retry=True)
+                try:
+                    return await self.chat(retry_messages, _draft_retry=True)
+                except OllamaContextError as exc:
+                    logger.error(
+                        "Local model repair retry could not fit its compact prompt "
+                        "(event_code=llm.response_retry_failed error_code=retry_context_limit model=%s)",
+                        self.model[:100],
+                        extra={
+                            "event_code": "llm.response_retry_failed",
+                            "error_code": "retry_context_limit",
+                            "failure_stage": "retry_context_fit",
+                            "model": self.model[:100],
+                        },
+                    )
+                    raise OllamaError(
+                        "The local model produced an unusable draft and its repair request could not fit the configured context. Shorten the request or increase MODEL_CONTEXT.",
+                        error_code="retry_context_limit",
+                        stage="response_validation",
+                    ) from exc
             _record_inference_failure(
                 "internal_draft", "response_validation", self.model,
                 draft_signals=signals,
