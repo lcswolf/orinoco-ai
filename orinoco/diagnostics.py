@@ -246,10 +246,25 @@ def _safe_recent_log_events(path: Path, limit_bytes: int = 256 * 1024) -> tuple[
         ):
             safe["cpu_percent"] = cpu_percent
 
-        for key, maximum in (("cpu_count", 256), ("inference_threads", 64)):
+        for key, maximum in (("cpu_count", 256), ("inference_threads", 64), ("http_status", 599)):
             value = record.get(key)
-            if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= maximum:
+            minimum = 100 if key == "http_status" else 1
+            if isinstance(value, int) and not isinstance(value, bool) and minimum <= value <= maximum:
                 safe[key] = value
+
+        for key, pattern in (
+            ("error_code", r"[a-z0-9_.-]{1,64}"),
+            ("failure_stage", r"[a-z0-9_.-]{1,64}"),
+            ("response_shape", r"[a-z0-9_.-]{1,64}"),
+            ("model", r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}"),
+        ):
+            value = record.get(key)
+            if isinstance(value, str) and re.fullmatch(pattern, value):
+                safe[key] = value
+
+        latency_ms = record.get("latency_ms")
+        if isinstance(latency_ms, (int, float)) and not isinstance(latency_ms, bool) and 0 <= latency_ms <= 3_600_000:
+            safe["latency_ms"] = latency_ms
 
         safe_records.append(json.dumps(safe, ensure_ascii=True, separators=(",", ":")))
     return "\n".join(safe_records) + ("\n" if safe_records else ""), truncated
@@ -303,7 +318,18 @@ def build_error_log() -> str:
             event_code = record.get("event_code", "unknown")
             request_id = record.get("request_id", "-")
             detail = ""
-            if event_code == "performance.high_cpu":
+            if event_code == "llm.request_failed":
+                error_code = record.get("error_code", "unknown")
+                failure_stage = record.get("failure_stage", "unknown")
+                model = record.get("model", "unknown")
+                detail = f" Failure: {error_code} at {failure_stage}; model: {model}."
+                http_status = record.get("http_status")
+                if isinstance(http_status, int):
+                    detail += f" HTTP status: {http_status}."
+                latency_ms = record.get("latency_ms")
+                if isinstance(latency_ms, (int, float)):
+                    detail += f" Elapsed: {latency_ms} ms."
+            elif event_code == "performance.high_cpu":
                 cpu_percent = record.get("cpu_percent")
                 cpu_count = record.get("cpu_count")
                 inference_threads = record.get("inference_threads")
