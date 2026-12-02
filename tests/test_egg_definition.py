@@ -119,7 +119,7 @@ def test_inactive_discord_and_voice_features_cannot_be_enabled_from_server_setti
     variables = {item["env_variable"]: item for item in egg["variables"]}
 
     assert variables["ENABLE_DISCORD"]["default_value"] == "false"
-    assert variables["ENABLE_DISCORD"]["user_editable"] is False
+    assert variables["ENABLE_DISCORD"]["user_editable"] is True
     assert variables["ENABLE_VOICE"]["default_value"] == "false"
     assert variables["ENABLE_VOICE"]["user_editable"] is False
 
@@ -169,7 +169,8 @@ def test_resource_limit_egg_defaults_are_conservative_and_admin_only() -> None:
     }
     for name, default in expected.items():
         assert variables[name]["default_value"] == default
-        assert variables[name]["user_editable"] is False
+        assert variables[name]["user_viewable"] is True
+        assert variables[name]["user_editable"] is True
 
     # The request-body middleware rejects limits below 1 KiB as misconfigured.
     assert variables["ORINOCO_MAX_REQUEST_BODY_BYTES"]["rules"] == "required|integer|min:1024"
@@ -195,16 +196,16 @@ def test_reverse_proxy_templates_keep_private_backends_and_edge_limits() -> None
     assert "limit_req_zone $binary_remote_addr zone=orinoco_login" in nginx
     assert "limit_req_zone $binary_remote_addr zone=orinoco_chat" in nginx
 
-def test_searxng_endpoint_is_admin_only_and_hidden() -> None:
-    """The outbound search service endpoint must not be user-editable."""
+def test_searxng_endpoint_is_visible_and_editable_in_server_settings() -> None:
+    """The server owner can configure the research endpoint from Startup."""
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     endpoint = next(v for v in egg["variables"] if v["env_variable"] == "SEARXNG_URL")
 
-    assert endpoint["user_viewable"] is False
-    assert endpoint["user_editable"] is False
+    assert endpoint["user_viewable"] is True
+    assert endpoint["user_editable"] is True
 
-def test_trusted_proxy_allowlist_is_hidden_and_admin_only() -> None:
-    """Client-IP trust can only be configured by the Panel administrator."""
+def test_trusted_proxy_allowlist_is_visible_and_editable() -> None:
+    """The server owner can configure the trusted proxy allowlist."""
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     variable = next(v for v in egg["variables"] if v["env_variable"] == "ORINOCO_TRUSTED_PROXY_IPS")
 
@@ -312,12 +313,12 @@ def test_model_init_stops_after_three_failed_pulls(tmp_path: Path) -> None:
     assert "readyz will remain HTTP 503" in result.stderr
 
 
-def test_ai_threads_default_to_auto_and_are_admin_only() -> None:
+def test_ai_threads_default_to_auto_and_are_editable() -> None:
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     variable = next(v for v in egg["variables"] if v["env_variable"] == "AI_THREADS")
     assert variable["default_value"] == "0"
-    assert variable["user_viewable"] is False
-    assert variable["user_editable"] is False
+    assert variable["user_viewable"] is True
+    assert variable["user_editable"] is True
     assert variable["rules"] == "required|integer|min:0|max:64"
 
 
@@ -327,11 +328,11 @@ def test_session_cookie_security_is_enabled_by_default_and_admin_only() -> None:
 
     assert variable["default_value"] == "true"
     assert variable["user_viewable"] is True
-    assert variable["user_editable"] is False
+    assert variable["user_editable"] is True
     assert variable["rules"] == "required|string|in:true,false"
 
 
-def test_model_keep_alive_is_configurable_and_admin_only() -> None:
+def test_model_keep_alive_is_configurable_from_server_settings() -> None:
     """Keep the model warm by default while allowing administrators to trade RAM for latency."""
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     variable = next(v for v in egg["variables"] if v["env_variable"] == "OLLAMA_KEEP_ALIVE")
@@ -339,18 +340,18 @@ def test_model_keep_alive_is_configurable_and_admin_only() -> None:
     dockerfile = (ROOT / "docker" / "Dockerfile").read_text(encoding="utf-8")
 
     assert variable["default_value"] == "15m"
-    assert variable["user_viewable"] is False
-    assert variable["user_editable"] is False
+    assert variable["user_viewable"] is True
+    assert variable["user_editable"] is True
     assert 'export OLLAMA_KEEP_ALIVE="${OLLAMA_KEEP_ALIVE:-15m}"' in script
     assert "OLLAMA_KEEP_ALIVE=15m" in dockerfile
 
 
-def test_cpu_management_mode_is_hidden_and_defaults_to_adaptive() -> None:
+def test_cpu_management_mode_is_visible_and_defaults_to_adaptive() -> None:
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     variable = next(v for v in egg["variables"] if v["env_variable"] == "ORINOCO_CPU_MODE")
     assert variable["default_value"] == "auto"
-    assert variable["user_viewable"] is False
-    assert variable["user_editable"] is False
+    assert variable["user_viewable"] is True
+    assert variable["user_editable"] is True
     assert variable["rules"] == "required|string|in:auto,conservative,performance"
 
 
@@ -361,3 +362,14 @@ def test_pastebin_api_key_is_optional_and_hidden() -> None:
     assert variable["default_value"] == ""
     assert variable["user_viewable"] is False
     assert variable["user_editable"] is False
+
+
+def test_safe_runtime_controls_are_editable_but_credentials_remain_hidden() -> None:
+    egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
+    variables = {v["env_variable"]: v for v in egg["variables"]}
+    for name in ("AI_MODEL", "AI_THREADS", "ORINOCO_CPU_MODE", "OLLAMA_KEEP_ALIVE", "ENABLE_DISCORD", "ENABLE_HOSTING_SUPPORT", "ENABLE_GAME_SERVER_STATUS", "ORINOCO_BACKUP_ENABLED"):
+        assert variables[name]["user_viewable"] is True
+        assert variables[name]["user_editable"] is True
+    for name in ("DISCORD_TOKEN", "ORINOCO_HOSTING_ENCRYPTION_KEY", "ORINOCO_BOOTSTRAP_TOKEN", "ORINOCO_ADMIN_RECOVERY_TOKEN", "ORINOCO_BACKUP_KEY", "ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "PASTEBIN_API_KEY"):
+        assert variables[name]["user_viewable"] is False
+        assert variables[name]["user_editable"] is False
