@@ -16,7 +16,8 @@ No diagnostic data is sent automatically. Optional Pastebin sharing is an explic
 4. **Run checks** performs bounded, read-only checks and reports pass/warning/fail with a short explanation.
 5. **Download support bundle** sends a CSRF-protected POST request and creates a bounded ZIP in memory containing diagnostics, a manifest, allowlisted event metadata and a readable redacted mirror of Orinoco's structured application stdout.
 6. The administrator downloads it and can review it before sharing.
-7. The administrator can optionally choose **Preview Pastebin report**, inspect the exact redacted text, and explicitly confirm **Publish unlisted paste**. Orinoco verifies the report has not changed since preview before sending it.\n8. The page displays the resulting link and offers a copy action. The ZIP download remains available.
+7. The administrator can optionally choose **Preview Pastebin report**, inspect the exact redacted text, and explicitly confirm **Publish unlisted paste**. Orinoco verifies the report has not changed since preview before sending it.
+8. The page displays the resulting link and offers a copy action. The ZIP download remains available.
 
 A Panel-only fallback should also be documented for cases where the web interface is unavailable: the operator can retrieve bounded, redacted logs through the Pterodactyl Console/File Manager. Do not require Docker exec or SSH for routine diagnosis.
 
