@@ -353,15 +353,20 @@ class OllamaClient:
                 # contain private reasoning. Retry the original conversation
                 # once with a strengthened system instruction instead.
                 retry_messages = [dict(item) for item in fitted_messages]
+                repair_instruction = (
+                    "RESPONSE REPAIR REQUIREMENT: The previous generated output "
+                    "did not meet the required user-facing format. Try again from "
+                    "the original conversation and return only a direct, complete "
+                    "answer to the latest user request. Do not include planning, "
+                    "analysis, hidden reasoning or drafting notes."
+                )
                 if retry_messages and retry_messages[0]["role"] == "system":
-                    retry_messages[0]["content"] += (
-                        "\n\nRESPONSE REPAIR REQUIREMENT: The previous generated output "
-                        "did not meet the required user-facing format. Try again from "
-                        "the original conversation and return only a direct, complete "
-                        "answer to the latest user request. Do not include planning, "
-                        "analysis, hidden reasoning or drafting notes."
+                    retry_messages[0]["content"] += "\n\n" + repair_instruction
+                else:
+                    retry_messages.insert(
+                        0, {"role": "system", "content": repair_instruction}
                     )
-                    logger.warning(
+                logger.warning(
                         "Retrying local model response after draft validation "
                         "(event_code=llm.response_retry model=%s)",
                         self.model[:100],
@@ -373,7 +378,7 @@ class OllamaClient:
                 draft_signals=signals,
             )
             raise OllamaError(
-                "The local AI model could not produce a finished reply after one retry. Please try again; unfinished text was not shown or saved.",
+                "The local AI model returned internal drafting text even after one retry. Please try again; unfinished text was not shown or saved.",
                 error_code="internal_draft", stage="response_validation",
             )
 
