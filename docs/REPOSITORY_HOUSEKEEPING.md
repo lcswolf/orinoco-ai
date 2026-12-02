@@ -33,6 +33,21 @@ The pre-cleanup GitHub inventory, captured before creating this documentation br
 
 This duplicate is a cleanup candidate. Do not delete it until its current SHA and lack of an associated open PR are rechecked immediately before deletion.
 
+### Expanded branch-to-PR classification
+
+A second inventory pass matched the branch listing against all available pull-request records (including closed PRs):
+
+| Classification | Branch refs | Interpretation |
+| --- | ---: | --- |
+| Branches associated with merged PRs | 85 | Likely cleanup candidates, but verify the branch tip has no unique post-merge commits before deletion |
+| Branches associated with closed, unmerged PRs | 10 | Preserve until each is checked for superseding work and unique commits |
+| Branches associated with open PRs | 9 | Keep; includes this documentation PR #120 |
+| Branches with no PR record | 7 | Includes `main`; investigate the other six individually |
+
+The initial inventory table above records the 110-branch / 8-open-PR state before this documentation branch and PR #120 were created. The current count after opening PR #120 is 111 branches and 9 open PRs. These numbers are snapshots and should be refreshed before any deletion.
+
+The 85 merged-PR branches are not automatically safe to delete: squash/rebase merges and later branch commits can mean the branch tip differs from the integrated source. The connector used for this audit does not expose a branch-delete action, so no branch was deleted. Use GitHub's branch page after reviewing the exact branch and comparison with `main`.
+
 ## Safe branch classification
 
 Every non-main branch must be placed into one of these groups before removal:
