@@ -1,0 +1,90 @@
+"""Explicit, privacy-filtered Pastebin publishing for administrator diagnostics."""
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import zipfile
+
+import httpx
+
+from orinoco.diagnostics import build_support_bundle
+
+PASTEBIN_API_URL = "https://pastebin.com/api/api_post.php"
+_PASTE_URL = re.compile(r"https://pastebin\.com/[A-Za-z0-9]{8}\Z")
+_MAX_PASTE_CHARS = 100_000
+
+
+class PastebinError(RuntimeError):
+    """Safe, user-facing Pastebin publishing failure."""
+
+
+async def build_pastebin_preview(snapshot_lines: int = 500) -> str:
+    """Build a readable report from the exact allowlisted support-bundle files."""
+    bundle = await build_support_bundle(snapshot_lines=snapshot_lines)
+    try:
+        with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
+            diagnostics = json.loads(archive.read("diagnostics.json").decode("utf-8"))
+            console = archive.read("logs/recent-console.log").decode("utf-8")
+    except (KeyError, ValueError, UnicodeDecodeError, zipfile.BadZipFile) as exc:
+        raise PastebinError("The redacted diagnostics report could not be prepared.") from exc
+
+    report = (
+        "ORINOCO AI — REDACTED SUPPORT REPORT\n"
+        "====================================\n"
+        "Privacy: allowlisted operational metadata only. No conversations, prompts, replies, "
+        "memories, documents, credentials or free-form exception text are included.\n"
+        "Console scope: Orinoco application log mirror only; not the Pterodactyl, Ollama "
+        "or llama-server supervisor output.\n\n"
+        "DIAGNOSTICS (JSON)\n"
+        "------------------\n"
+        "```json\n"
+        f"{json.dumps(diagnostics, ensure_ascii=False, indent=2)}\n"
+        "```\n\n"
+        "RECENT APPLICATION CONSOLE (REDACTED)\n"
+        "--------------------------------------\n"
+        "```text\n"
+        f"{console.rstrip()}\n"
+        "```\n"
+    )
+    if len(report) > _MAX_PASTE_CHARS:
+        # Preserve the beginning of the report and a complete closing fence.
+        marker = "\n[Report shortened to fit the Pastebin size limit.]\n"
+        report = report[: _MAX_PASTE_CHARS - len(marker) - 8].rsplit("\n", 1)[0]
+        report = report.rstrip() + marker + "```\n"
+    return report
+
+
+async def publish_pastebin_report(content: str) -> str:
+    """Publish a bounded report as an unlisted, one-day Pastebin paste."""
+    api_key = os.environ.get("PASTEBIN_API_KEY", "").strip()
+    if not api_key:
+        raise PastebinError("Pastebin is not configured. An administrator must add the API key in Pterodactyl.")
+
+    if not isinstance(content, str) or not content.startswith("ORINOCO AI — REDACTED SUPPORT REPORT\n"):
+        raise PastebinError("The report format is invalid. Preview the report again.")
+    if len(content) > _MAX_PASTE_CHARS:
+        raise PastebinError("The report is too large to publish. Choose a smaller console snapshot.")
+
+    payload = {
+        "api_dev_key": api_key,
+        "api_option": "paste",
+        "api_paste_code": content,
+        "api_paste_private": "1",  # unlisted; never public
+        "api_paste_expire_date": "1D",
+        "api_paste_name": "Orinoco redacted support report",
+        "api_paste_format": "text",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=12.0, trust_env=False, follow_redirects=False) as client:
+            response = await client.post(PASTEBIN_API_URL, data=payload)
+            response.raise_for_status()
+            returned = response.text.strip()
+    except (httpx.HTTPError, OSError) as exc:
+        raise PastebinError("Pastebin could not be reached. Your diagnostics have not been shared.") from exc
+
+    if not _PASTE_URL.fullmatch(returned):
+        # Do not expose arbitrary API response text: it can contain implementation details.
+        raise PastebinError("Pastebin rejected the report. Check the API key and try again.")
+    return returned
