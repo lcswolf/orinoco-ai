@@ -226,7 +226,7 @@ def test_chat_rejects_oversized_final_answer_before_persistence() -> None:
 
 def test_chat_rejects_internal_drafting_instead_of_exposing_it() -> None:
     draft = (
-        'We are in English language mode (user said "Hello" in English). '
+        'The system prompt says we are in English language mode (user said "Hello" in English). '
         'I must be friendly and professional. Let me craft a response. '
         'Example response: "Hello! How can I help?"'
     )
@@ -250,7 +250,7 @@ def test_internal_draft_diagnostics_expose_only_allowlisted_signal_names() -> No
     from orinoco.llm.ollama import _internal_draft_signals, _looks_like_internal_draft
 
     draft = (
-        "We are in English language mode. I must be friendly and professional. "
+        "The system prompt says we are in English language mode. I must be friendly and professional. "
         "Let me craft a response. Example response: Hello!"
     )
     signals = _internal_draft_signals(draft)
@@ -268,7 +268,7 @@ def test_internal_draft_diagnostics_expose_only_allowlisted_signal_names() -> No
 def test_internal_draft_log_records_signal_names_without_generated_text(caplog) -> None:
     import logging
 
-    draft = "I should respond carefully. Let me craft a response. Example response: Hello!"
+    draft = "The system prompt says to use English. I should respond carefully. Let me craft a response. Example response: Hello!"
 
     def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"message": {"role": "assistant", "content": draft}})
@@ -289,6 +289,9 @@ def test_internal_draft_log_records_signal_names_without_generated_text(caplog) 
     assert "draft_signals" in record.__dict__
     assert "I should respond carefully" not in record.getMessage()
     assert "PRIVATE USER TEXT" not in record.getMessage()
+    assert "error_code=internal_draft" in record.getMessage()
+    assert "stage=response_validation" in record.getMessage()
+    assert "draft_signals=instruction_narration,planning_language" in record.getMessage()
 
 def test_chat_allows_a_normal_first_person_greeting() -> None:
     answer = "Hello! I'm Orinoco, your friendly Cymru Hosting assistant. How can I help?"
@@ -361,3 +364,19 @@ def test_http_failure_records_status_without_response_body(caplog) -> None:
     assert record.http_status == 503
     assert record.failure_stage == "transport"
     assert "private upstream diagnostic body" not in record.getMessage()
+
+
+def test_chat_allows_normal_explanatory_language_that_mentions_examples() -> None:
+    answer = "I should answer clearly. For example, here is an example response: use the server address and port."
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": answer}})
+
+    async def run() -> None:
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            assert await client.chat([{"role": "user", "content": "How should I explain this?"}]) == answer
+        finally:
+            await client.aclose()
+
+    asyncio.run(run())
