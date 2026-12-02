@@ -114,17 +114,14 @@ The final merge of #77 is commit `eb80873820a90a0e71386dde9597a6d498425e4f`.
 
 ## Latest repository snapshot (2 December 2026)
 
-**Current `main`:** `a015b1c68f64009ba1fc07871121d39b38bffc4d` (PR #118 merged).
+**Current `main`:** `ddf28e902069342ed0ae8f5bbf89a15fdc2c5de8` (PR #119 merged after PR #117 and #118).
 
-- Main Python tests: **passed**, [run 46780425857](https://github.com/lcswolf/orinoco-ai/actions/runs/46780425857).
-- Main container build: **passed**, [run 46780425980](https://github.com/lcswolf/orinoco-ai/actions/runs/46780425980).
-- Latest published beta: PR #116 source commit `3e4ad82ea97d06181d4fa68c120c4da368300440`, digest `sha256:3a011fbdd3506735214e7d9d562f8b6a31db66425268ab923b54ad611206d290`. This image predates PR #118.
-- PR #119 Pastebin diagnostics sharing: open; Python tests and container build passed on head `0483fe999664524996c537e029c78ed6a8782b3b`. Not merged or published.
-- PR #117 Welsh language detection: open; container build passed, but one Python test fails for the explicit request “Cymraeg, os gwelwch yn dda!”. Not merged.
-- Repository inventory: 110 branches across two API pages; 8 open pull requests (PRs #119, #117 and six Dependabot updates). This is a point-in-time inventory, not a claim that every remaining branch is obsolete.
-
-### Housekeeping decisions
-
-The branch inventory contains multiple historical documentation, feature, fix and performance branches, including several similarly named or rebased variants. Preserve them until each is compared with `main` and its associated PR/issue. Do not delete a branch merely because it has no open PR. The branch `feat/pastebin-diagnostic-sharing` currently points to the exact same commit as `main` and has no open PR; it is an empty duplicate, not the Pastebin implementation. The implementation is on `feat/pastebin-diagnostics-publishing` in PR #119.
-
-Use [Repository Housekeeping](REPOSITORY_HOUSEKEEPING.md) for the branch inventory, classification rules and cleanup sequence. The remaining deployment status is unchanged: no production-readiness claim until disposable Pterodactyl/Wings, Discord gateway, security and recovery acceptance are recorded.
+- Main Python tests passed: [run 46840064432](https://github.com/lcswolf/orinoco-ai/actions/runs/46840064432).
+- Main CodeQL analysis passed: [run 46840063580](https://github.com/lcswolf/orinoco-ai/actions/runs/46840063580).
+- Main container build passed: [run 46840064290](https://github.com/lcswolf/orinoco-ai/actions/runs/46840064290). All main Python tests, CodeQL analyses and the container build passed.
+- PR #117 Welsh language detection is merged. Its PR tests, CodeQL and container build passed; main post-merge tests/build passed ([tests 46839472309](https://github.com/lcswolf/orinoco-ai/actions/runs/46839472309), [build 46839472027](https://github.com/lcswolf/orinoco-ai/actions/runs/46839472027)).
+- PR #119 Pastebin diagnostics sharing is merged. Its reviewed head passed 681 Python tests ([run 46839613473](https://github.com/lcswolf/orinoco-ai/actions/runs/46839613473)), CodeQL and container build/smoke test ([run 46839613722](https://github.com/lcswolf/orinoco-ai/actions/runs/46839613722)). The exact preview is signed for the admin and snapshot, with a 10-minute expiry; publish does not regenerate volatile diagnostics.
+- The latest published beta remains based on PR #116 source commit `3e4ad82ea97d06181d4fa68c120c4da368300440`, digest `sha256:3a011fbdd3506735214e7d9d562f8b6a31db66425268ab923b54ad611206d290`. It predates PR #118, #117 and #119; merging source does not automatically publish a beta.
+- Repository inventory: **111 branches** in the audit baseline; **112 currently** including the branch for PR #121. There are **7 open PRs** (PR #121 plus Dependabot #81–#86) and 103 closed PR records in the retrieved pages. 88 branch refs in the baseline exactly match merged PR head SHAs and are documented as safe cleanup candidates; two additional no-open-PR branches were verified to be ancestors of main.
+- See [Repository Housekeeping](REPOSITORY_HOUSEKEEPING.md) and the [exact branch cleanup candidate list](BRANCH_CLEANUP_CANDIDATES_2026-12-02.md). No branch refs were deleted by this audit. PR #121 contains the exact candidate inventory and remains open pending documentation checks.
+- Live disposable Pterodactyl/Wings, Discord gateway, public GHCR pull, recovery and production security acceptance remain outstanding. Orinoco is not production-ready.

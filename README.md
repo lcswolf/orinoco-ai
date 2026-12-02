@@ -48,13 +48,14 @@ Start with the [Documentation Index](docs/README.md).
 
 ## Current build and image status
 
-The current `main` commit is `a015b1c68f64009ba1fc07871121d39b38bffc4d` (2 December 2026), which includes PR #118, privacy-safe inference failure diagnostics. The post-merge Python test workflow passed ([run 46780425857](https://github.com/lcswolf/orinoco-ai/actions/runs/46780425857)) and the container build passed ([run 46780425980](https://github.com/lcswolf/orinoco-ai/actions/runs/46780425980)).
+The current `main` commit is `ddf28e902069342ed0ae8f5bbf89a15fdc2c5de8` (2 December 2026), including PR #117 Welsh language detection and PR #119 privacy-filtered Pastebin diagnostics, as well as PR #118 privacy-safe inference failure diagnostics. Main Python tests passed ([run 46840064432](https://github.com/lcswolf/orinoco-ai/actions/runs/46840064432)) and CodeQL passed ([run 46840063580](https://github.com/lcswolf/orinoco-ai/actions/runs/46840063580)); the main container build also passed ([run 46840064290](https://github.com/lcswolf/orinoco-ai/actions/runs/46840064290)).
 
-The latest published beta image remains based on PR #116's earlier source commit `3e4ad82ea97d06181d4fa68c120c4da368300440`, digest `sha256:3a011fbdd3506735214e7d9d562f8b6a31db66425268ab923b54ad611206d290`. It does **not** include PR #118 or the open Pastebin work. A successful main-branch build does not automatically publish or deploy a new beta image.
+The latest published beta image remains based on PR #116 source commit `3e4ad82ea97d06181d4fa68c120c4da368300440`, digest `sha256:3a011fbdd3506735214e7d9d562f8b6a31db66425268ab923b54ad611206d290`. It does **not** include PR #118, #117 or #119. A successful main-branch merge/build does not automatically publish or deploy a new beta image; beta publication is a separate manual workflow.
 
 Current follow-up work:
-- PR #119 adds optional, preview-first, privacy-filtered Pastebin sharing. Its Python tests and container build passed on PR head `0483fe999664524996c537e029c78ed6a8782b3b`; it is **not merged**.
-- PR #117 improves conservative Welsh language detection. Its container build passed, but one Python test currently fails; it is **not merged**.
+- PR #119 optional preview-first Pastebin diagnostics sharing is **merged**. Its latest reviewed head passed 681 Python tests, CodeQL and the container build/smoke test. The report is explicitly previewed and signed for the administrator before publishing; the feature is in source, not the published beta.
+- PR #117 conservative Welsh language detection is **merged**. The explicit Cymraeg request, Welsh-name/diacritic regression cases and long-whitespace regex-safety test pass; CodeQL and container checks passed.
+- PR #121 is the current documentation housekeeping PR, including the exact branch cleanup candidate list. Six Dependabot PRs remain open.
 - Live disposable Pterodactyl/Wings and Discord gateway acceptance remain outstanding. Orinoco is not production-ready.
 
 Before live acceptance, deploy only to a separate disposable staging server, verify the immutable image digest and keep Discord disabled during the first web/Panel acceptance pass. See [Project Status](docs/PROJECT_STATUS.md), [Post-merge audit](docs/POST_MERGE_AUDIT.md) and [Discord Staging Runbook](docs/DISCORD_STAGING.md).

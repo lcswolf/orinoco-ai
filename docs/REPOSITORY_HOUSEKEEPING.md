@@ -6,59 +6,42 @@
 
 ## Current source of truth
 
-- `main`: `a015b1c68f64009ba1fc07871121d39b38bffc4d`.
-- The latest merged feature is PR #118, privacy-safe inference failure diagnostics.
-- Main-branch Python tests passed: [workflow 46780425857](https://github.com/lcswolf/orinoco-ai/actions/runs/46780425857).
-- Main-branch container build passed: [workflow 46780425980](https://github.com/lcswolf/orinoco-ai/actions/runs/46780425980).
-- The published beta image is older than current main; see [Project Status](PROJECT_STATUS.md). A source merge is not an image publication or deployment.
+- `main`: `ddf28e902069342ed0ae8f5bbf89a15fdc2c5de8`.
+- PR #118 privacy-safe inference diagnostics, PR #117 Welsh language detection and PR #119 Pastebin diagnostics sharing are merged.
+- Main Python tests passed: [run 46840064432](https://github.com/lcswolf/orinoco-ai/actions/runs/46840064432).
+- Main CodeQL analysis passed: [run 46840063580](https://github.com/lcswolf/orinoco-ai/actions/runs/46840063580).
+- Main container build passed: [run 46840064290](https://github.com/lcswolf/orinoco-ai/actions/runs/46840064290). All main Python tests, CodeQL analyses and the container build passed.
+- PR #119 validation: 681 Python tests passed ([run 46839613473](https://github.com/lcswolf/orinoco-ai/actions/runs/46839613473)); container build and smoke test passed ([run 46839613722](https://github.com/lcswolf/orinoco-ai/actions/runs/46839613722)); CodeQL passed on reviewed head `5fa834bbdb9d2e5cfca9c968f421687c611340a7`.
+- PR #117 validation: Python tests, container build and CodeQL passed on head `a93be9ff576596a74eab34f707e2f1262f076a6e`; main post-merge tests/build passed in [46839472309](https://github.com/lcswolf/orinoco-ai/actions/runs/46839472309) and [46839472027](https://github.com/lcswolf/orinoco-ai/actions/runs/46839472027).
+- The published beta is still based on PR #116 source commit `3e4ad82ea97d06181d4fa68c120c4da368300440`; merges do not automatically publish a new beta.
 
-## Inventory snapshot
+## Current branch and PR inventory
 
-The pre-cleanup GitHub inventory, captured before creating this documentation branch and PR #120, returned 110 branches across two pages and 8 open pull requests. The documentation branch and its PR are not included in those baseline counts:
+- **111 branch refs** were present in the audit baseline before this documentation branch was created. The current count is **112** including this PR #121 branch.
+- **7 open pull requests** after opening PR #121: this documentation PR plus six Dependabot updates (#81–#86); no feature/fix PR remains open.
+- 103 closed PR records were reviewed; 91 were merged.
+- **88 branch refs** currently have a tip SHA exactly matching a merged PR head SHA, with no open PR using that branch as its head. These are safe merged-PR deletion candidates after a final UI check.
+- Two additional no-open-PR branches were compared directly with main and have zero commits ahead: `feat/pastebin-diagnostic-sharing` (2 behind) and `feat/minecraft-chat-and-manual-ping` (93 behind; same tip as `feat/connect-minecraft-ping-to-chat`).
 
-| PR | Branch | Current state |
-| --- | --- | --- |
-| [#119](https://github.com/lcswolf/orinoco-ai/pull/119) | `feat/pastebin-diagnostics-publishing` | Pastebin diagnostics sharing; tests and container build passed; not merged |
-| [#117](https://github.com/lcswolf/orinoco-ai/pull/117) | `fix/welsh-language-detection` | Container build passed; one Python test currently fails |
-| [#86](https://github.com/lcswolf/orinoco-ai/pull/86) | Dependabot aiohttp | Open; review CI and lockfile compatibility |
-| [#85](https://github.com/lcswolf/orinoco-ai/pull/85) | Dependabot uvicorn | Open; review CI and lockfile compatibility |
-| [#84](https://github.com/lcswolf/orinoco-ai/pull/84) | Dependabot httpx | Open; review CI and lockfile compatibility |
-| [#83](https://github.com/lcswolf/orinoco-ai/pull/83) | Dependabot pip-audit | Open; review CI and lockfile compatibility |
-| [#82](https://github.com/lcswolf/orinoco-ai/pull/82) | Dependabot pypdf | Open; review CI and lockfile compatibility |
-| [#81](https://github.com/lcswolf/orinoco-ai/pull/81) | Dependabot docker/login-action | Open; review CI and lockfile compatibility |
+See [the exact branch cleanup candidate list](BRANCH_CLEANUP_CANDIDATES_2026-12-02.md) for branch names, PR numbers and SHAs. The cleanup report's 111-branch baseline excludes the documentation branch for this report; do not delete the active PR #121 branch.
 
-### Duplicate / empty branch identified
+## Keep
 
-`feat/pastebin-diagnostic-sharing` points to the same commit as `main` (`a015b1c68f64009ba1fc07871121d39b38bffc4d`) and has no open PR. It contains no distinct changes at this snapshot. The actual Pastebin implementation is on `feat/pastebin-diagnostics-publishing` in PR #119.
-
-This duplicate is a cleanup candidate. Do not delete it until its current SHA and lack of an associated open PR are rechecked immediately before deletion.
-
-### Expanded branch-to-PR classification
-
-A second inventory pass matched the branch listing against all available pull-request records (including closed PRs):
-
-| Classification | Branch refs | Interpretation |
-| --- | ---: | --- |
-| Branches associated with merged PRs | 85 | Likely cleanup candidates, but verify the branch tip has no unique post-merge commits before deletion |
-| Branches associated with closed, unmerged PRs | 10 | Preserve until each is checked for superseding work and unique commits |
-| Branches associated with open PRs | 9 | Keep; includes this documentation PR #120 |
-| Branches with no PR record | 7 | Includes `main`; investigate the other six individually |
-
-The initial inventory table above records the 110-branch / 8-open-PR state before this documentation branch and PR #120 were created. The current count after opening PR #120 is 111 branches and 9 open PRs. These numbers are snapshots and should be refreshed before any deletion.
-
-The 85 merged-PR branches are not automatically safe to delete: squash/rebase merges and later branch commits can mean the branch tip differs from the integrated source. The connector used for this audit does not expose a branch-delete action, so no branch was deleted. Use GitHub's branch page after reviewing the exact branch and comparison with `main`.
+- `main`.
+- All six open Dependabot PR branches until their individual updates are reviewed and merged or closed.
+- Any branch not included in the exact candidate list. Preserve closed-but-unmerged work, branches with unique commits, and unknown branches until their history is understood.
 
 ## Safe branch classification
 
 Every non-main branch must be placed into one of these groups before removal:
 
 1. **Open PR** — keep until the PR is merged or explicitly closed as superseded.
-2. **Merged into main** — compare the branch tip with main; delete only after confirming no unique commits or unmerged follow-up work.
-3. **Superseded duplicate** — identify the replacement PR/branch and confirm the old branch has no unique commits.
+2. **Merged PR head** — exact head SHA matches a merged PR; safe deletion candidate after confirming no open PR references it.
+3. **Ancestor/duplicate** — compare reports zero commits ahead of main; safe candidate only after confirming no open PR or unique work.
 4. **Unmerged useful work** — retain and either reopen/rebase into a focused PR or document why it is parked.
 5. **Stale/unknown** — preserve until commit comparison and issue/PR history establish that it is safe to remove.
 
-A branch name, age or lack of an open PR is not sufficient evidence for deletion. Several branches have similarly named `docs/`, `feature/`, `feat/`, `fix/` and rebased variants; compare commit ancestry and changed files before classifying them.
+A branch name, age or lack of an open PR is not sufficient evidence for deletion. Several branches have similarly named or rebased variants; compare commit ancestry and changed files before classifying them.
 
 ## Pull request workflow
 
@@ -88,12 +71,11 @@ When a feature is only in an open PR, label it as pending and do not describe it
 
 ## Cleanup sequence
 
-1. Keep `main` as the only integration baseline.
-2. Finish/review PR #119 and fix PR #117's failing test.
-3. Review Dependabot PRs one at a time, including regenerated hash-locked dependency files and full CI.
-4. Build a complete branch-to-PR/issue/commit inventory; compare every remaining branch with `main`.
-5. Close only genuinely superseded PRs with a clear replacement reference.
-6. Delete only branches classified as merged or superseded after rechecking the exact SHA.
-7. Re-run repository tests/audits and update this inventory after cleanup.
+1. Review [the exact merged branch candidates](BRANCH_CLEANUP_CANDIDATES_2026-12-02.md).
+2. Recheck each PR is still merged and no open PR references the branch as head or base.
+3. Delete only the branch refs listed as safe candidates; preserve all other branches.
+4. Review Dependabot PRs one at a time, including regenerated hash-locked dependency files and full CI.
+5. Enable **Settings → General → Pull Requests → Automatically delete head branches** to prevent future merged PR branches accumulating.
+6. Re-run the branch/PR inventory after cleanup and refresh this document.
 
-**No branch deletion is recorded by this audit.** The inventory is deliberately non-destructive; branches whose purpose is not yet established remain available.
+**No branch deletion is recorded by this audit.** The available GitHub connector does not expose a branch-delete action; the exact candidates are documented for a manual GitHub cleanup pass. Branch state can change after this snapshot.
