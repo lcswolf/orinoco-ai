@@ -6,22 +6,20 @@
 
 ## Current source of truth
 
-- `main`: `ddf28e902069342ed0ae8f5bbf89a15fdc2c5de8`.
+- `main`: `182925ba531dd74ffe7a73d59bc0c4df9e0a351e` (PR #121 documentation audit merged).
 - PR #118 privacy-safe inference diagnostics, PR #117 Welsh language detection and PR #119 Pastebin diagnostics sharing are merged.
-- Main Python tests passed: [run 46840064432](https://github.com/lcswolf/orinoco-ai/actions/runs/46840064432).
-- Main CodeQL analysis passed: [run 46840063580](https://github.com/lcswolf/orinoco-ai/actions/runs/46840063580).
-- Main container build passed: [run 46840064290](https://github.com/lcswolf/orinoco-ai/actions/runs/46840064290). All main Python tests, CodeQL analyses and the container build passed.
+- Main Python tests and CodeQL were running on the post-PR #121 documentation-only commit when this snapshot was written ([tests 46840916938](https://github.com/lcswolf/orinoco-ai/actions/runs/46840916938), [CodeQL 46840915572](https://github.com/lcswolf/orinoco-ai/actions/runs/46840915572)). The container build passed on the immediately preceding code commit [run 46840064290](https://github.com/lcswolf/orinoco-ai/actions/runs/46840064290); PR #121 changed documentation only.
 - PR #119 validation: 681 Python tests passed ([run 46839613473](https://github.com/lcswolf/orinoco-ai/actions/runs/46839613473)); container build and smoke test passed ([run 46839613722](https://github.com/lcswolf/orinoco-ai/actions/runs/46839613722)); CodeQL passed on reviewed head `5fa834bbdb9d2e5cfca9c968f421687c611340a7`.
 - PR #117 validation: Python tests, container build and CodeQL passed on head `a93be9ff576596a74eab34f707e2f1262f076a6e`; main post-merge tests/build passed in [46839472309](https://github.com/lcswolf/orinoco-ai/actions/runs/46839472309) and [46839472027](https://github.com/lcswolf/orinoco-ai/actions/runs/46839472027).
 - The published beta is still based on PR #116 source commit `3e4ad82ea97d06181d4fa68c120c4da368300440`; merges do not automatically publish a new beta.
 
 ## Current branch and PR inventory
 
-- **111 branch refs** were present in the audit baseline before this documentation branch was created. The current count is **112** including this PR #121 branch.
-- **7 open pull requests** after opening PR #121: this documentation PR plus six Dependabot updates (#81–#86); no feature/fix PR remains open.
+- **112 branch refs** after PR #121 merged.
+- **6 open pull requests**, all Dependabot updates (#81–#86); no feature/fix PR remains open.
 - 103 closed PR records were reviewed; 91 were merged.
-- **88 branch refs** currently have a tip SHA exactly matching a merged PR head SHA, with no open PR using that branch as its head. These are safe merged-PR deletion candidates after a final UI check.
-- Two additional no-open-PR branches were compared directly with main and have zero commits ahead: `feat/pastebin-diagnostic-sharing` (2 behind) and `feat/minecraft-chat-and-manual-ping` (93 behind; same tip as `feat/connect-minecraft-ping-to-chat`).
+- **89 branch refs** currently have a tip SHA exactly matching a merged PR head SHA, with no open PR using that branch as its head. These are safe merged-PR deletion candidates after a final UI check.
+- Two additional no-open-PR branches were compared directly with main and have zero commits ahead: `feat/pastebin-diagnostic-sharing` (4 behind) and `feat/minecraft-chat-and-manual-ping` (95 behind; same tip as `feat/connect-minecraft-ping-to-chat`).
 
 See [the exact branch cleanup candidate list](BRANCH_CLEANUP_CANDIDATES_2026-12-02.md) for branch names, PR numbers and SHAs. The cleanup report's 111-branch baseline excludes the documentation branch for this report; do not delete the active PR #121 branch.
 
