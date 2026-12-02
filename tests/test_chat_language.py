@@ -100,6 +100,11 @@ def test_explicit_language_request_can_be_a_short_language_label() -> None:
     assert detect_explicit_language_request("English please.") == "en"
 
 
+def test_explicit_language_request_handles_long_whitespace_without_regex_backtracking() -> None:
+    message = "Please answer" + (" " * 500) + "in Welsh."
+    assert detect_explicit_language_request(message) == "cy"
+
+
 def test_explicit_request_not_triggered_by_negative_instruction() -> None:
     assert detect_explicit_language_request("Please do not answer in Welsh.") is None
 
