@@ -427,7 +427,12 @@
           </section>
           <p class="settings-description">Download the recent redacted warning/error log for troubleshooting. It can include operational messages and tracebacks, so review it before sharing. The support bundle is the safer, more limited report for sharing.</p>
           <button class="dialog-cancel" id="diagnostics-error-log" type="button">Download error log</button>
-          <label class="settings-description" for="diagnostics-snapshot-size">Console snapshot size</label>\n          <select id="diagnostics-snapshot-size" aria-label="Console snapshot size">\n            <option value="500" selected>Standard — last 500 lines</option>\n            <option value="2000">Extended — last 2,000 lines</option>\n          </select>\n          <button class="dialog-cancel" id="diagnostics-download" type="button">Download support bundle</button>
+          <label class="settings-description" for="diagnostics-snapshot-size">Console snapshot size</label>
+          <select id="diagnostics-snapshot-size" aria-label="Console snapshot size">
+            <option value="500" selected>Standard — last 500 lines</option>
+            <option value="2000">Extended — last 2,000 lines</option>
+          </select>
+          <button class="dialog-cancel" id="diagnostics-download" type="button">Download support bundle</button>
           <p class="settings-feedback" id="diagnostics-download-feedback" role="status" hidden></p>
         </section>
         <div class="settings-section" aria-labelledby="backup-key-heading">
