@@ -2089,7 +2089,7 @@ if (pastebinPreviewButton && pastebinPublishButton && pastebinContent) {
       pastebinPreviewToken = result.preview_token;
       pastebinPublishButton.hidden = false;
       pastebinPublishButton.disabled = false;
-      setPastebinFeedback("Preview ready. Review the complete report before publishing.");
+      setPastebinFeedback("Preview ready. Review and publish within 10 minutes.");
     } catch (error) {
       setPastebinFeedback(error.message || "The Pastebin preview could not be generated.", true);
     } finally {
