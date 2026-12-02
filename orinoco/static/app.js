@@ -2051,6 +2051,7 @@ const pastebinContent = document.getElementById("diagnostics-pastebin-content");
 const pastebinFeedback = document.getElementById("diagnostics-pastebin-feedback");
 const pastebinLink = document.getElementById("diagnostics-pastebin-link");
 let pastebinPublishedUrl = "";
+let pastebinPreviewSnapshotSize = 500;
 
 function setPastebinFeedback(message, isError = false) {
   if (!pastebinFeedback) return;
@@ -2072,6 +2073,7 @@ if (pastebinPreviewButton && pastebinPublishButton && pastebinContent) {
     try {
       const csrf = await getCsrfToken();
       const snapshotSize = document.getElementById("diagnostics-snapshot-size")?.value === "2000" ? 2000 : 500;
+      pastebinPreviewSnapshotSize = snapshotSize;
       const response = await fetch(`/api/admin/diagnostics/pastebin/preview?snapshot_lines=${snapshotSize}`, {
         method: "POST",
         headers: { Accept: "application/json", "X-CSRF-Token": csrf },
@@ -2099,7 +2101,7 @@ if (pastebinPreviewButton && pastebinPublishButton && pastebinContent) {
     setPastebinFeedback("Publishing the reviewed report…");
     try {
       const csrf = await getCsrfToken();
-      const snapshotSize = document.getElementById("diagnostics-snapshot-size")?.value === "2000" ? 2000 : 500;
+      const snapshotSize = pastebinPreviewSnapshotSize;
       const response = await fetch("/api/admin/diagnostics/pastebin/publish", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": csrf },
