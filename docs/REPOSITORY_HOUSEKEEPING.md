@@ -14,7 +14,7 @@
 
 ## Inventory snapshot
 
-The GitHub branch listing returned 110 branches across two pages. There are 8 open pull requests:
+The pre-cleanup GitHub inventory, captured before creating this documentation branch and PR #120, returned 110 branches across two pages and 8 open pull requests. The documentation branch and its PR are not included in those baseline counts:
 
 | PR | Branch | Current state |
 | --- | --- | --- |
