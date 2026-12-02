@@ -125,3 +125,13 @@ def test_publish_rejects_untrusted_or_oversized_content(monkeypatch):
             pastebin.publish_pastebin_report,
             "ORINOCO AI — REDACTED SUPPORT REPORT\n" + ("x" * 100001),
         )
+
+
+
+def test_pastebin_api_key_is_not_in_diagnostic_configuration(monkeypatch):
+    from orinoco import diagnostics
+
+    monkeypatch.setenv("PASTEBIN_API_KEY", "pastebin-secret-must-not-export")
+    exported = __import__("json").dumps(diagnostics._safe_configuration_summary())
+    assert "pastebin-secret-must-not-export" not in exported
+    assert "PASTEBIN_API_KEY" not in exported
