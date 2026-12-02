@@ -138,10 +138,14 @@ def test_support_bundle_excludes_free_form_log_messages_and_is_a_valid_zip(tmp_p
     archive_path.write_bytes(bundle)
     with zipfile.ZipFile(archive_path) as archive:
         assert set(archive.namelist()) == {
-            "diagnostics.json", "logs/recent-events.jsonl", "manifest.json"
+            "diagnostics.json", "logs/recent-events.jsonl", "logs/recent-console.log", "manifest.json"
         }
         exported = "\n".join(archive.read(name).decode("utf-8") for name in archive.namelist())
         assert "test.failure" in exported
+        console_log = archive.read("logs/recent-console.log").decode("utf-8")
+        assert "Orinoco application console log (redacted)" in console_log
+        assert "test.failure" in console_log
+        assert "PRIVATE_CHAT_MESSAGE_DO_NOT_EXPORT" not in console_log
         assert "PRIVATE_CHAT_MESSAGE_DO_NOT_EXPORT" not in exported
         assert "super-secret" not in exported
         assert "exception" not in archive.read("logs/recent-events.jsonl").decode("utf-8")
@@ -444,3 +448,28 @@ def test_inference_failure_metadata_is_exported_but_free_form_fields_are_not(tmp
     assert '"model":"qwen3:4b"' in records
     assert "PRIVATE_PROMPT_AND_REPLY" not in records
     assert "private traceback" not in records
+
+
+def test_redacted_console_log_contains_safe_event_context_only():
+    events = json.dumps({
+        "timestamp": "2026-12-02T00:20:00+00:00",
+        "level": "ERROR",
+        "logger": "orinoco.llm.ollama",
+        "event_code": "llm.request_failed",
+        "request_id": "0123456789abcdef0123456789abcdef",
+        "error_code": "empty_answer",
+        "failure_stage": "response_validation",
+        "model": "qwen3:4b",
+        "message": "PRIVATE_PROMPT_AND_REPLY",
+        "exception": "private traceback",
+    })
+    exported = diagnostics._format_redacted_console_log(events)
+
+    assert "llm.request_failed" in exported
+    assert "error=empty_answer" in exported
+    assert "stage=response_validation" in exported
+    assert "model=qwen3:4b" in exported
+    assert "0123456789abcdef0123456789abcdef" in exported
+    assert "PRIVATE_PROMPT_AND_REPLY" not in exported
+    assert "private traceback" not in exported
+    assert "Pterodactyl supervisor console" in exported
