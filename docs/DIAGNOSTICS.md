@@ -16,7 +16,7 @@ No diagnostic data is sent automatically. There is no external telemetry service
 4. **Run checks** performs bounded, read-only checks and reports pass/warning/fail with a short explanation.
 5. **Download support bundle** sends a CSRF-protected POST request and creates a bounded ZIP in memory containing diagnostics, a manifest, allowlisted event metadata and a readable redacted mirror of Orinoco's structured application stdout.
 6. The administrator downloads it and can review it before sharing.
-6. The page explains what the bundle contains and reminds the administrator to review it before sharing.
+7. The page explains what the bundle contains and reminds the administrator to review it before sharing.
 
 A Panel-only fallback should also be documented for cases where the web interface is unavailable: the operator can retrieve bounded, redacted logs through the Pterodactyl Console/File Manager. Do not require Docker exec or SSH for routine diagnosis.
 
@@ -92,7 +92,6 @@ The metadata-only downloadable error-log export is available in the repository a
 ## Support bundle console log
 
 The support-bundle download offers two bounded snapshot sizes: **Standard (last 500 lines)** and **Extended (last 2,000 lines)**. The extended snapshot reads a larger bounded window (up to 1 MiB before filtering); the standard snapshot uses a smaller window (up to 256 KiB). The ZIP remains size-limited, and the manifest records the requested snapshot size.
-
 
 The support ZIP includes `logs/recent-console.log`, a readable, privacy-filtered mirror of Orinoco's own structured stdout, alongside `logs/recent-events.jsonl`. Both are built from the same bounded persistent application log, so request IDs and timestamps can be correlated with inference failure classifications. The console mirror includes safe operational identifiers and allowlisted model failure metadata, but deliberately omits free-form messages, prompts, replies, response bodies and tracebacks.
 
