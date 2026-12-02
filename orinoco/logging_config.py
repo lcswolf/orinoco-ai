@@ -74,6 +74,8 @@ class JsonFormatter(logging.Formatter):
             ("cpu_percent", 0, 100, False),
             ("cpu_count", 1, 256, True),
             ("inference_threads", 1, 64, True),
+            ("http_status", 100, 599, True),
+            ("latency_ms", 0, 3_600_000, False),
         ):
             value = getattr(record, key, None)
             if (
@@ -82,6 +84,16 @@ class JsonFormatter(logging.Formatter):
                 and minimum <= value <= maximum
                 and (not integer_only or isinstance(value, int))
             ):
+                payload[key] = value
+        # Explicitly allowlisted classifications only; never serialize arbitrary extras.
+        for key, pattern in (
+            ("error_code", r"[a-z0-9_.-]{1,64}"),
+            ("failure_stage", r"[a-z0-9_.-]{1,64}"),
+            ("response_shape", r"[a-z0-9_.-]{1,64}"),
+            ("model", r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}"),
+        ):
+            value = getattr(record, key, None)
+            if isinstance(value, str) and re.fullmatch(pattern, value):
                 payload[key] = value
         if record.exc_text:
             payload["exception"] = record.exc_text[-8000:]
