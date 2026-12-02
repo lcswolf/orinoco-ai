@@ -312,12 +312,12 @@ def test_model_init_stops_after_three_failed_pulls(tmp_path: Path) -> None:
     assert "readyz will remain HTTP 503" in result.stderr
 
 
-def test_ai_threads_default_to_auto_and_are_admin_only() -> None:
+def test_ai_threads_default_to_auto_and_are_editable_in_pterodactyl() -> None:
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     variable = next(v for v in egg["variables"] if v["env_variable"] == "AI_THREADS")
     assert variable["default_value"] == "0"
-    assert variable["user_viewable"] is False
-    assert variable["user_editable"] is False
+    assert variable["user_viewable"] is True
+    assert variable["user_editable"] is True
     assert variable["rules"] == "required|integer|min:0|max:64"
 
 
@@ -345,12 +345,12 @@ def test_model_keep_alive_is_configurable_and_admin_only() -> None:
     assert "OLLAMA_KEEP_ALIVE=15m" in dockerfile
 
 
-def test_cpu_management_mode_is_hidden_and_defaults_to_adaptive() -> None:
+def test_cpu_management_mode_is_visible_and_editable_in_pterodactyl() -> None:
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     variable = next(v for v in egg["variables"] if v["env_variable"] == "ORINOCO_CPU_MODE")
     assert variable["default_value"] == "auto"
-    assert variable["user_viewable"] is False
-    assert variable["user_editable"] is False
+    assert variable["user_viewable"] is True
+    assert variable["user_editable"] is True
     assert variable["rules"] == "required|string|in:auto,conservative,performance"
 
 
