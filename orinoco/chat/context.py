@@ -116,8 +116,8 @@ _WELSH_MARKERS = frozenset({
 # Welsh names (e.g. Llŷr or Siân) can appear in English turns. A diacritic
 # alone must not switch the reply language.
 _WELSH_DISTINCTIVE_WORDS = frozenset({
-    "bwrw", "bwyd", "cymru", "dŵr", "gŵyl", "môr", "pŵer", "tŷ",
-    "cŵn", "llŷr",
+    "bwrw", "bwyd", "dŵr", "gŵyl", "môr", "pŵer", "tŷ",
+    "cŵn",
 })
 
 
@@ -127,7 +127,7 @@ def detect_message_language(message: str) -> str:
 
     words = set(re.findall(r"[a-zà-ÿŵŷ]+", message.casefold()))
     if (
-        words.intersection(_WELSH_DISTINCTIVE_WORDS)
+        (words.intersection(_WELSH_DISTINCTIVE_WORDS) and len(words) <= 2)
         or words in ({"shwmae"}, {"helo"}, {"diolch"}, {"hwyl"}, {"croeso"})
         or {"bore", "da"} <= words
         or {"nos", "da"} <= words
