@@ -161,7 +161,8 @@ def test_supervisor_and_egg_enable_configured_daily_scheduler() -> None:
     assert "startsecs=0" in supervisor
     assert "startretries=5" in supervisor
     assert variables["ORINOCO_BACKUP_ENABLED"]["default_value"] == "false"
-    assert variables["ORINOCO_BACKUP_ENABLED"]["user_editable"] is False
+    assert variables["ORINOCO_BACKUP_ENABLED"]["user_viewable"] is True
+    assert variables["ORINOCO_BACKUP_ENABLED"]["user_editable"] is True
     assert variables["ORINOCO_BACKUP_TIME"]["default_value"] == "03:00"
     assert variables["ORINOCO_BACKUP_RETENTION_DAYS"]["default_value"] == "14"
     assert variables["ORINOCO_BACKUP_TIME"]["user_editable"] is True
