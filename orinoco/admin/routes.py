@@ -395,6 +395,8 @@ async def publish_pastebin_report(
     """Publish only a fresh, server-reconstructed report identical to the preview."""
     _require_csrf(request)
     _require_admin(request)
+    if payload.snapshot_lines not in {500, 2000}:
+        raise HTTPException(status_code=422, detail="Choose either 500 or 2,000 console lines.")
     from orinoco.pastebin import PastebinError, build_pastebin_preview, publish_pastebin_report as publish
 
     try:
