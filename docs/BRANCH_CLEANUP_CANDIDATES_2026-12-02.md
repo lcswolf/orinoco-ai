@@ -3,13 +3,13 @@
 **Audited against main:** `ddf28e902069342ed0ae8f5bbf89a15fdc2c5de8`  
 **Snapshot:** 111 branches; 6 open pull requests; 92 merged pull requests in the fetched closed-PR inventory.
 
-The 111-branch / 6-open-PR count is the baseline captured before this documentation branch was created. The current repository has 112 branches including this audit branch; after PR #121 is opened there are 7 open PRs (this documentation PR plus six Dependabot PRs). This branch is intentionally not included in the candidate list and must be preserved until merged.
+This audit was refreshed after PR #121 merged into main. At this snapshot there were 112 branch refs and 6 open PRs (Dependabot #81–#86). The follow-up documentation branch for this refresh is created after the snapshot and intentionally excluded; preserve it until merged.
 
 This is a reviewed deletion candidate list, not an automated deletion. Each branch below currently has an exact tip SHA matching the head SHA of a merged pull request, and no open pull request currently uses that branch as its head. The merged PR's changes have already been integrated. Deleting these branch refs does not delete `main` or remove the merged code.
 
 ## Exact merged-PR branch heads
 
-These 88 branches are safe candidates to delete after a final GitHub UI check that the PR is still merged and no open PR references the branch.
+These 89 branches are safe candidates to delete after a final GitHub UI check that the PR is still merged and no open PR references the branch.
 
 | Branch | Merged PR | Branch tip SHA |
 |---|---:|---|
@@ -101,6 +101,7 @@ These 88 branches are safe candidates to delete after a final GitHub UI check th
 | `feat/diagnostic-inference-errors` | [#118](https://github.com/lcswolf/orinoco-ai/pull/118) | `9c46e2d70a162f6281f65511b4bae36aed1baf77` |
 | `feat/pastebin-diagnostics-publishing` | [#119](https://github.com/lcswolf/orinoco-ai/pull/119) | `5fa834bbdb9d2e5cfca9c968f421687c611340a7` |
 | `docs/repository-housekeeping-2026-12-02` | [#120](https://github.com/lcswolf/orinoco-ai/pull/120) | `5b93ffeec368fef4db26dc82e61892e1d647e7d9` |
+| `docs/branch-cleanup-candidates-2026-12-02` | [#121](https://github.com/lcswolf/orinoco-ai/pull/121) | `411767e56fff171f82a1a976fccef9fa3bfbb9c7` |
 
 ## Additional ancestor/duplicate candidates
 
@@ -108,8 +109,8 @@ These two branches were compared directly against `main` and returned **0 commit
 
 | Branch | Tip SHA | Comparison |
 |---|---|---|
-| `feat/pastebin-diagnostic-sharing` | `a015b1c68f64009ba1fc07871121d39b38bffc4d` | 0 ahead, 3 behind |
-| `feat/minecraft-chat-and-manual-ping` | `aeeede6cb79754b11532ed19a6876e2e4a005347` | 0 ahead, 94 behind; same tip as `feat/connect-minecraft-ping-to-chat` |
+| `feat/pastebin-diagnostic-sharing` | `a015b1c68f64009ba1fc07871121d39b38bffc4d` | 0 ahead, 4 behind |
+| `feat/minecraft-chat-and-manual-ping` | `aeeede6cb79754b11532ed19a6876e2e4a005347` | 0 ahead, 95 behind; same tip as `feat/connect-minecraft-ping-to-chat` |
 
 ## Keep
 

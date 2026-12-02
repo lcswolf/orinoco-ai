@@ -114,14 +114,14 @@ The final merge of #77 is commit `eb80873820a90a0e71386dde9597a6d498425e4f`.
 
 ## Latest repository snapshot (2 December 2026)
 
-**Current `main`:** `ddf28e902069342ed0ae8f5bbf89a15fdc2c5de8` (PR #119 merged after PR #117 and #118).
+**Current `main`:** `182925ba531dd74ffe7a73d59bc0c4df9e0a351e` (PR #121 branch-audit documentation merged; PR #117 and #119 also merged).
 
-- Main Python tests passed: [run 46840064432](https://github.com/lcswolf/orinoco-ai/actions/runs/46840064432).
-- Main CodeQL analysis passed: [run 46840063580](https://github.com/lcswolf/orinoco-ai/actions/runs/46840063580).
-- Main container build passed: [run 46840064290](https://github.com/lcswolf/orinoco-ai/actions/runs/46840064290). All main Python tests, CodeQL analyses and the container build passed.
-- PR #117 Welsh language detection is merged. Its PR tests, CodeQL and container build passed; main post-merge tests/build passed ([tests 46839472309](https://github.com/lcswolf/orinoco-ai/actions/runs/46839472309), [build 46839472027](https://github.com/lcswolf/orinoco-ai/actions/runs/46839472027)).
+- Main CodeQL passed on the post-PR #121 documentation-only commit: [run 46840915572](https://github.com/lcswolf/orinoco-ai/actions/runs/46840915572).
+- Main Python tests passed: [run 46840916938](https://github.com/lcswolf/orinoco-ai/actions/runs/46840916938).
+- The container build passed on the immediately preceding code commit `ddf28e902069342ed0ae8f5bbf89a15fdc2c5de8`: [run 46840064290](https://github.com/lcswolf/orinoco-ai/actions/runs/46840064290). PR #121 changed documentation only.
+- PR #117 Welsh language detection is merged; its PR tests, CodeQL and container build passed, and main post-merge tests/build passed ([tests 46839472309](https://github.com/lcswolf/orinoco-ai/actions/runs/46839472309), [build 46839472027](https://github.com/lcswolf/orinoco-ai/actions/runs/46839472027)).
 - PR #119 Pastebin diagnostics sharing is merged. Its reviewed head passed 681 Python tests ([run 46839613473](https://github.com/lcswolf/orinoco-ai/actions/runs/46839613473)), CodeQL and container build/smoke test ([run 46839613722](https://github.com/lcswolf/orinoco-ai/actions/runs/46839613722)). The exact preview is signed for the admin and snapshot, with a 10-minute expiry; publish does not regenerate volatile diagnostics.
 - The latest published beta remains based on PR #116 source commit `3e4ad82ea97d06181d4fa68c120c4da368300440`, digest `sha256:3a011fbdd3506735214e7d9d562f8b6a31db66425268ab923b54ad611206d290`. It predates PR #118, #117 and #119; merging source does not automatically publish a beta.
-- Repository inventory: **111 branches** in the audit baseline; **112 currently** including the branch for PR #121. There are **7 open PRs** (PR #121 plus Dependabot #81–#86) and 103 closed PR records in the retrieved pages. 88 branch refs in the baseline exactly match merged PR head SHAs and are documented as safe cleanup candidates; two additional no-open-PR branches were verified to be ancestors of main.
-- See [Repository Housekeeping](REPOSITORY_HOUSEKEEPING.md) and the [exact branch cleanup candidate list](BRANCH_CLEANUP_CANDIDATES_2026-12-02.md). No branch refs were deleted by this audit. PR #121 contains the exact candidate inventory and remains open pending documentation checks.
+- Repository inventory after PR #121: **112 branches**, **6 open PRs** (Dependabot #81–#86), and 105 closed PR records in the retrieved pages. **89 branch refs** exactly match merged PR head SHAs and are documented as safe cleanup candidates; two additional no-open-PR branches were verified to be ancestors of main (4 and 95 commits behind).
+- See [Repository Housekeeping](REPOSITORY_HOUSEKEEPING.md) and the [exact branch cleanup candidate list](BRANCH_CLEANUP_CANDIDATES_2026-12-02.md). No branch refs were deleted by this audit.
 - Live disposable Pterodactyl/Wings, Discord gateway, public GHCR pull, recovery and production security acceptance remain outstanding. Orinoco is not production-ready.
