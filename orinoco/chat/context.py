@@ -78,35 +78,69 @@ def detect_explicit_language_request(message: str) -> str | None:
     import re
 
     lowered = message.casefold()
-    if re.search(r"\b(?:answer|reply|respond|speak|write|use)\b.{0,40}\bwelsh\b|\bin welsh\b", lowered):
-        if not re.search(r"\b(?:do not|don't|never|not)\b.{0,24}\bwelsh\b", lowered):
-            return "cy"
-    if re.search(r"\b(?:answer|reply|respond|speak|write|use)\b.{0,40}\benglish\b|\bin english\b", lowered):
-        if not re.search(r"\b(?:do not|don't|never|not)\b.{0,24}\benglish\b", lowered):
-            return "en"
-    if re.search(r"\byn gymraeg\b", lowered):
+    welsh_request = re.search(
+        r"\b(?:answer|reply|respond|speak|write|use)\b.{0,60}\b(?:welsh|cymraeg)\b"
+        r"|\b(?:in|yn)\s+(?:welsh|cymraeg)\b"
+        r"|\b(?:cymraeg|welsh)\s*(?:please|os gwelwch yn dda)?\s*[.!?]?$"
+        r"|\byn gymraeg\b",
+        lowered,
+    )
+    if welsh_request and not re.search(
+        r"\b(?:do not|don't|never|not)\b.{0,32}\b(?:welsh|cymraeg)\b",
+        lowered,
+    ):
         return "cy"
-    if re.search(r"\byn saesneg\b", lowered):
+
+    english_request = re.search(
+        r"\b(?:answer|reply|respond|speak|write|use)\b.{0,60}\benglish\b"
+        r"|\bin english\b|\byn saesneg\b"
+        r"|\benglish\s*(?:please|if you can)?\s*[.!?]?$",
+        lowered,
+    )
+    if english_request and not re.search(
+        r"\b(?:do not|don't|never|not)\b.{0,32}\benglish\b",
+        lowered,
+    ):
         return "en"
     return None
 
 
+_WELSH_MARKERS = frozenset({
+    "ac", "alla", "allwch", "angen", "beth", "ble", "bore", "chi", "croeso",
+    "cymraeg", "di", "diolch", "dwi", "dw", "dy", "eich", "eisiau", "fi",
+    "fawr", "fy", "gan", "gyda", "hei", "helo", "hoffi", "iawn", "mae",
+    "na", "neu", "ni", "ond", "os", "rwy", "rydw", "shwmae", "siarad",
+    "sut", "ti", "wyt", "yn", "yr", "yw", "da",
+})
+
+# Welsh names (e.g. Llŷr or Siân) can appear in English turns. A diacritic
+# alone must not switch the reply language.
+_WELSH_DISTINCTIVE_WORDS = frozenset({
+    "bwrw", "bwyd", "cymru", "dŵr", "gŵyl", "môr", "pŵer", "tŷ",
+    "cŵn", "llŷr",
+})
+
+
 def detect_message_language(message: str) -> str:
-    """Conservatively identify clear Welsh messages without an external service."""
+    """Conservatively identify Welsh turns without mistaking Welsh names for language."""
     import re
 
-    words = set(re.findall(r"[a-zà-ÿ]+", message.casefold()))
-    if any(character in message.casefold() for character in "ŵŷâêîôû"):
-        return "cy"
-    marker_count = len(words.intersection(_WELSH_MARKERS))
+    words = set(re.findall(r"[a-zà-ÿŵŷ]+", message.casefold()))
     if (
-        words in ({"shwmae"}, {"helo"}, {"diolch"}, {"hwyl"}, {"croeso"})
+        words.intersection(_WELSH_DISTINCTIVE_WORDS)
+        or words in ({"shwmae"}, {"helo"}, {"diolch"}, {"hwyl"}, {"croeso"})
         or {"bore", "da"} <= words
         or {"nos", "da"} <= words
         or {"diolch", "yn", "fawr"} <= words
-        or marker_count >= 2
+        or {"sut", "mae"} <= words
+        or {"wyt", "ti"} <= words
     ):
         return "cy"
+
+    marker_count = len(words.intersection(_WELSH_MARKERS))
+    if marker_count >= 2:
+        return "cy"
+
     # A single Welsh word mentioned inside an English sentence is not enough
     # to change the reply language.
     return "en"
