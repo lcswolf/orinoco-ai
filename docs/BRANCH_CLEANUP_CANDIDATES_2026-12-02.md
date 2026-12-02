@@ -3,6 +3,8 @@
 **Audited against main:** `ddf28e902069342ed0ae8f5bbf89a15fdc2c5de8`  
 **Snapshot:** 111 branches; 6 open pull requests; 92 merged pull requests in the fetched closed-PR inventory.
 
+The 111-branch / 6-open-PR count is the baseline captured before this documentation branch was created. The current repository has 112 branches including this audit branch; after PR #121 is opened there are 7 open PRs (this documentation PR plus six Dependabot PRs). This branch is intentionally not included in the candidate list and must be preserved until merged.
+
 This is a reviewed deletion candidate list, not an automated deletion. Each branch below currently has an exact tip SHA matching the head SHA of a merged pull request, and no open pull request currently uses that branch as its head. The merged PR's changes have already been integrated. Deleting these branch refs does not delete `main` or remove the merged code.
 
 ## Exact merged-PR branch heads
