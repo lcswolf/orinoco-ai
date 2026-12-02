@@ -350,7 +350,7 @@ class OllamaClient:
                 retry_messages = [dict(item) for item in fitted_messages]
                 if retry_messages and retry_messages[0]["role"] == "system":
                     retry_messages[0]["content"] += (
-                        "\\n\\nRESPONSE REPAIR REQUIREMENT: The previous generated output "
+                        "\n\nRESPONSE REPAIR REQUIREMENT: The previous generated output "
                         "did not meet the required user-facing format. Try again from "
                         "the original conversation and return only a direct, complete "
                         "answer to the latest user request. Do not include planning, "
