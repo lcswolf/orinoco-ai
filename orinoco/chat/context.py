@@ -128,12 +128,15 @@ def detect_message_language(message: str) -> str:
     words = set(re.findall(r"[a-zà-ÿŵŷ]+", message.casefold()))
     if (
         (words.intersection(_WELSH_DISTINCTIVE_WORDS) and len(words) <= 2)
-        or words in ({"shwmae"}, {"helo"}, {"diolch"}, {"hwyl"}, {"croeso"})
+        or words in ({"shwmae"}, {"helo"}, {"diolch"}, {"hwyl"}, {"croeso"}, {"cymraeg"})
         or {"bore", "da"} <= words
         or {"nos", "da"} <= words
         or {"diolch", "yn", "fawr"} <= words
         or {"sut", "mae"} <= words
         or {"wyt", "ti"} <= words
+        or {"dw", "i"} <= words
+        or {"rwy", "i"} <= words
+        or {"rydw", "i"} <= words
     ):
         return "cy"
 
