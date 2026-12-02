@@ -135,3 +135,31 @@ def test_pastebin_api_key_is_not_in_diagnostic_configuration(monkeypatch):
     exported = __import__("json").dumps(diagnostics._safe_configuration_summary())
     assert "pastebin-secret-must-not-export" not in exported
     assert "PASTEBIN_API_KEY" not in exported
+
+
+def test_preview_token_binds_report_admin_snapshot_and_expiry(monkeypatch):
+    monkeypatch.setattr(pastebin, "get_session_secret", lambda: "test-session-secret-that-is-long-enough")
+    monkeypatch.setattr(pastebin.time, "time", lambda: 1000)
+
+    report = "ORINOCO AI — REDACTED SUPPORT REPORT\\nReviewed report"
+    token = pastebin.create_preview_token(
+        report, admin_user_id=42, snapshot_lines=500
+    )
+
+    assert pastebin.validate_preview_token(
+        token, report, admin_user_id=42, snapshot_lines=500
+    )
+    assert not pastebin.validate_preview_token(
+        token, report, admin_user_id=43, snapshot_lines=500
+    )
+    assert not pastebin.validate_preview_token(
+        token, report, admin_user_id=42, snapshot_lines=2000
+    )
+    assert not pastebin.validate_preview_token(
+        token, report + " edited", admin_user_id=42, snapshot_lines=500
+    )
+
+    monkeypatch.setattr(pastebin.time, "time", lambda: 1601)
+    assert not pastebin.validate_preview_token(
+        token, report, admin_user_id=42, snapshot_lines=500
+    )
