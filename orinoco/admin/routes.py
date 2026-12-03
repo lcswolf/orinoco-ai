@@ -266,7 +266,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
             "Web research",
             "SearXNG search and safe public webpage summaries.",
             bool(get_runtime_setting("modules.web_research")),
-            bool(os.environ.get("SEARXNG_URL", "").strip()),
+            bool(str(get_runtime_setting("research.searxng_url")).strip()),
         ),
         _module_status(
             "Discord text",
@@ -285,8 +285,8 @@ async def read_module_status(request: Request) -> dict[str, object]:
             "Minecraft Java status checks",
             "Read-only Minecraft Java Server List Ping through customer-owned Pterodactyl allocations and separate administrator approval.",
             bool(get_runtime_setting("modules.game_server_status")),
-            _environment_enabled("ENABLE_HOSTING_SUPPORT")
-            and bool(os.environ.get("ORINOCO_PTERODACTYL_URL", "").strip())
+            bool(get_runtime_setting("modules.hosting_support"))
+            and bool(str(get_runtime_setting("hosting.panel_url")).strip())
             and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
         ),
         _module_status(
@@ -298,7 +298,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
         _module_status(
             "Automatic memory saving",
             "Extract useful non-sensitive facts after chat; users can opt out in their preferences.",
-            _environment_enabled("AUTO_SAVE_MEMORIES", True),
+            bool(get_runtime_setting("privacy.auto_save_memories")),
         ),
         _module_status(
             "Voice",
@@ -307,7 +307,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
             implemented=False,
         ),
     ]
-    return {"modules": modules, "controls": "Pterodactyl Egg variables", "restart_required": True}
+    return {"modules": modules, "controls": "Orinoco admin settings", "restart_required": True}
 
 
 @router.get("/health")
