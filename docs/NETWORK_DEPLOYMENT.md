@@ -233,7 +233,7 @@ Do not use `*`, broad private ranges or a client-editable allowlist. Test both a
 - [ ] Install Caddy 2.11+ and Nginx on the host; preserve their config and certificate state.
 - [ ] Run `nginx -t` and Caddy's configuration validation before reloading either service.
 - [ ] Verify subdomain HTTPS and public IP HTTPS from outside the VPS, including automatic certificate renewal behaviour.
-- [ ] Verify Nginx sees the real public client IP, measure the Nginx peer from inside Orinoco, and set `ORINOCO_TRUSTED_PROXY_IPS` to that exact peer only after measurement.
+- [ ] Verify Nginx sees the real public client IP, measure the Nginx peer from inside Orinoco, and add that exact peer to Orinoco Settings → Privacy & security only after measurement.
 - [ ] Verify Orinoco accepts forwarded client IPs only from the allowlisted peer and ignores spoofed headers from untrusted sources; confirm login/chat/API edge limits return 429 when exceeded.
 - [ ] Verify an oversized/chunked upload is rejected by Nginx before FastAPI multipart parsing.
 - [ ] Verify the Pterodactyl allocation, Nginx 8081 and Ollama 11434 are not reachable directly from the public internet.
