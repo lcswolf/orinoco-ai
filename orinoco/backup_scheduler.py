@@ -17,7 +17,7 @@ from datetime import UTC, datetime, time as clock_time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from orinoco.backups import BackupError, create_backup, upload_backup
+from orinoco.backups import BackupError, create_backup, upload_backup, _backup_key, _s3_settings
 from orinoco.heartbeats import write_heartbeat
 from orinoco.runtime_settings import get_runtime_setting
 
@@ -215,6 +215,13 @@ def main() -> int:
     try:
         timezone, scheduled_time, retention_days, backup_root = _settings()
     except ValueError as exc:
+        print(f"Orinoco backup scheduler configuration error: {exc}", file=sys.stderr, flush=True)
+        return 2
+    try:
+        _backup_key()
+        if str(get_runtime_setting("backups.s3_endpoint")).strip():
+            _s3_settings()
+    except BackupError as exc:
         print(f"Orinoco backup scheduler configuration error: {exc}", file=sys.stderr, flush=True)
         return 2
 
