@@ -278,7 +278,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
             "Pterodactyl hosting support",
             "Customer-linked, read-only server support integration.",
             bool(get_runtime_setting("modules.hosting_support")),
-            bool(os.environ.get("ORINOCO_PTERODACTYL_URL", "").strip())
+            bool(str(get_runtime_setting("hosting.panel_url")).strip())
             and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
         ),
         _module_status(
