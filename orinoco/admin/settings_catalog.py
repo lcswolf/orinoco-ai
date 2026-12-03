@@ -105,10 +105,9 @@ def describe_settings() -> dict[str, object]:
             "current_value": effective,
             "pending_value": pending,
             "has_pending_change": setting.key in stored and pending != effective,
-            "environment_name": setting.environment_name,
             "activation": "staged_not_applied",
         })
-    return {"settings": result, "effective_source": "environment", "runtime_migration_complete": False}
+    return {"settings": result, "effective_source": "deployment_defaults_until_migration", "runtime_migration_complete": False}
 
 
 def validate_settings_payload(values: object) -> dict[str, object]:
