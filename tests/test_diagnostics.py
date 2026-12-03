@@ -8,6 +8,7 @@ import anyio
 import pytest
 
 from orinoco import diagnostics
+from orinoco.runtime_settings import reset_runtime_settings
 
 
 def test_database_check_uses_read_only_connection_and_reports_schema(tmp_path, monkeypatch):
@@ -213,6 +214,7 @@ def test_support_log_export_rejects_unbounded_limits(tmp_path):
 
 
 def test_diagnostics_exports_only_validated_runtime_and_configuration(monkeypatch):
+    reset_runtime_settings()
     monkeypatch.setenv("ORINOCO_COMMIT", "deadbeef1234567")
     monkeypatch.setenv("AI_MODEL", "qwen2.5:0.5b")
     monkeypatch.setenv("MODEL_CONTEXT", "1024")
@@ -236,11 +238,16 @@ def test_diagnostics_exports_only_validated_runtime_and_configuration(monkeypatc
         "auto_download_model": False,
         "auto_save_memories": False,
         "web_search_enabled": True,
+        "discord_enabled": False,
+        "hosting_support_enabled": False,
+        "game_server_status_enabled": False,
+        "cpu_mode": "auto",
         "automatic_backups_enabled": False,
     }
 
 
 def test_diagnostics_omits_malformed_or_secret_like_environment_values(monkeypatch):
+    reset_runtime_settings()
     monkeypatch.setenv("ORINOCO_COMMIT", "token=super-secret")
     monkeypatch.setenv("AI_MODEL", "password=super-secret")
     monkeypatch.setenv("MODEL_CONTEXT", "999999999")
@@ -257,8 +264,8 @@ def test_diagnostics_omits_malformed_or_secret_like_environment_values(monkeypat
     exported = json.dumps(report)
 
     assert report["runtime"]["commit"] is None
-    assert report["configuration"]["selected_model"] is None
-    assert report["configuration"]["model_context"] is None
+    assert report["configuration"]["selected_model"] == "qwen3:4b"
+    assert report["configuration"]["model_context"] == 2048
     assert report["configuration"]["timezone"] is None
     assert report["configuration"]["auto_download_model"] is None
     assert "super-secret" not in exported
@@ -267,6 +274,7 @@ def test_diagnostics_omits_malformed_or_secret_like_environment_values(monkeypat
 
 
 def test_diagnostics_context_parser_bounds_oversized_values(monkeypatch):
+    reset_runtime_settings()
     monkeypatch.setenv("MODEL_CONTEXT", "9" * 5000)
 
     summary = diagnostics._safe_configuration_summary()
