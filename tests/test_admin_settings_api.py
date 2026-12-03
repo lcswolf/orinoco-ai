@@ -19,7 +19,7 @@ def _sign_in(client: TestClient, username: str, password: str) -> None:
     assert response.status_code == 200
 
 
-def test_admin_can_read_and_stage_typed_settings_without_claiming_activation(tmp_path, monkeypatch):
+def test_admin_can_read_and_save_typed_settings_for_restart(tmp_path, monkeypatch):
     database = tmp_path / "settings.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     monkeypatch.setenv("AI_MODEL", "qwen3:4b")
@@ -31,10 +31,10 @@ def test_admin_can_read_and_stage_typed_settings_without_claiming_activation(tmp
         catalogue = client.get("/api/admin/settings")
         assert catalogue.status_code == 200
         body = catalogue.json()
-        assert body["runtime_migration_complete"] is False
+        assert body["runtime_migration_complete"] is True
         model = next(item for item in body["settings"] if item["key"] == "ai.model")
         assert model["current_value"] == "qwen3:4b"
-        assert model["activation"] == "staged_not_applied"
+        assert model["activation"] == "active"
 
         response = client.put(
             "/api/admin/settings",
@@ -43,8 +43,8 @@ def test_admin_can_read_and_stage_typed_settings_without_claiming_activation(tmp
         )
 
     assert response.status_code == 200
-    assert response.json()["activation"] == "staged_not_applied"
-    assert "not active" in response.json()["message"]
+    assert response.json()["activation"] == "restart_required"
+    assert "Restart Orinoco" in response.json()["message"]
     assert get_application_settings(database_path=database) == {
         "ai.context": 4096,
         "modules.discord": True,
