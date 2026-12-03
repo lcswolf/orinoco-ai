@@ -143,6 +143,8 @@ async def activate_identity_profile() -> None:
         initialise_database(get_database_path())
         reset_runtime_settings()
         active_settings = load_runtime_settings()
+        from orinoco.llm.runtime import configure_generation_capacity
+        configure_generation_capacity(int(get_runtime_setting("limits.max_pending_generations")))
         timezone_name = str(get_runtime_setting("system.timezone"))
         os.environ["TZ"] = timezone_name
         if hasattr(time, "tzset"):
