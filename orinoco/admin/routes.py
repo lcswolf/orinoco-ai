@@ -25,7 +25,6 @@ from orinoco.db import (
     get_assistant_persona,
     get_database_path,
     get_user_by_id,
-    get_application_settings,
     update_application_settings,
     initialise_database,
     list_users,
