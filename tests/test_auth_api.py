@@ -747,7 +747,7 @@ def test_production_recovery_failures_without_trusted_proxy_do_not_share_bucket(
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     monkeypatch.setenv("ORINOCO_ENV", "production")
     monkeypatch.setenv("ORINOCO_ADMIN_RECOVERY_TOKEN", "a-valid-panel-recovery-token-with-strong-entropy")
-    monkeypatch.delenv("ORINOCO_TRUSTED_PROXY_IPS", raising=False)
+    _set_trusted_proxy_setting(monkeypatch, "")
     monkeypatch.setattr(auth_routes, "_admin_recovery_failures", OrderedDict())
     monkeypatch.setattr(auth_routes, "_resolve_client_ip", lambda request: None)
     initialise_database(database)
