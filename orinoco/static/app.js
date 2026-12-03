@@ -1336,8 +1336,8 @@ async function saveApplicationSettings() {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not save settings.");
-    showFeedback(feedback, result.message || "Settings saved. Restart Orinoco from Pterodactyl to apply them.");
     await loadApplicationSettings();
+    showFeedback(feedback, result.message || "Settings saved. Restart Orinoco from Pterodactyl to apply them.");
   } catch (error) {
     showFeedback(feedback, error.message || "Could not save settings.", true);
   } finally {
