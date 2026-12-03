@@ -247,3 +247,38 @@ def test_discord_acknowledgement_delay_preserves_fractional_legacy_range(tmp_pat
     assert valid.status_code == 200
     assert invalid_low.status_code == 422
     assert invalid_high.status_code == 422
+
+
+
+def test_admin_rate_limits_are_bounded(tmp_path, monkeypatch):
+    database = tmp_path / "rate-limit-settings.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("ratelimitsettingsadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "ratelimitsettingsadmin", "a-long-admin-password-123")
+        headers = {"X-CSRF-Token": _csrf(client)}
+        saved = client.put(
+            "/api/admin/settings",
+            headers=headers,
+            json={"settings": {
+                "limits.chat_requests_per_minute": 25,
+                "discord.user_rate_limit": 20,
+                "discord.channel_rate_limit": 60,
+            }},
+        )
+        invalid_chat = client.put(
+            "/api/admin/settings",
+            headers=headers,
+            json={"settings": {"limits.chat_requests_per_minute": 0}},
+        )
+        invalid_channel = client.put(
+            "/api/admin/settings",
+            headers=headers,
+            json={"settings": {"discord.channel_rate_limit": 1000}},
+        )
+
+    assert saved.status_code == 200
+    assert invalid_chat.status_code == 422
+    assert invalid_channel.status_code == 422
