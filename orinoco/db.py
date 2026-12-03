@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import sqlite3
@@ -26,7 +27,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 13
+CURRENT_SCHEMA_VERSION = 14
 
 
 class MemoryLimitExceeded(ValueError):
@@ -425,6 +426,21 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_approval_events_request "
             "ON approval_events(approval_id, event_id)"
+        )
+        # v14 adds persistent, non-secret administrator-owned application settings.
+        # The application validates setting names and values before calling the
+        # storage helpers; this table deliberately contains no credential fields.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS application_settings (
+                setting_key TEXT PRIMARY KEY,
+                value_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                updated_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                CHECK (length(setting_key) BETWEEN 1 AND 120),
+                CHECK (length(value_json) <= 8192)
+            )
+            """
         )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
@@ -1922,3 +1938,65 @@ def delete_hosting_client_credential(
         if cursor.rowcount:
             _invalidate_account_approvals(connection, user_id, "credential_revoked")
     return cursor.rowcount == 1
+
+
+def get_application_settings(
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object]:
+    """Read persisted application settings without exposing database internals."""
+    with _database(database_path) as connection:
+        rows = connection.execute(
+            "SELECT setting_key, value_json FROM application_settings ORDER BY setting_key"
+        ).fetchall()
+    values: dict[str, object] = {}
+    for row in rows:
+        try:
+            values[str(row["setting_key"])] = json.loads(str(row["value_json"]))
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError("A stored application setting is not valid JSON.") from exc
+    return values
+
+
+def update_application_settings(
+    values: dict[str, object],
+    *,
+    updated_by_user_id: int | None = None,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object]:
+    """Persist a validated batch of non-secret application settings atomically."""
+    if not isinstance(values, dict) or not values:
+        raise ValueError("At least one application setting is required.")
+    encoded: list[tuple[str, str]] = []
+    for key, value in values.items():
+        if not isinstance(key, str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{0,119}", key):
+            raise ValueError("An application setting name is invalid.")
+        try:
+            serialized = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Application setting '{key}' is not a valid JSON value.") from exc
+        if len(serialized.encode("utf-8")) > 8192:
+            raise ValueError(f"Application setting '{key}' is too large.")
+        encoded.append((key, serialized))
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        if updated_by_user_id is not None:
+            owner = connection.execute(
+                "SELECT id FROM users WHERE id = ? AND role = 'admin' AND active = 1",
+                (updated_by_user_id,),
+            ).fetchone()
+            if owner is None:
+                raise ValueError("The settings editor must be an active administrator.")
+        connection.executemany(
+            """
+            INSERT INTO application_settings
+                (setting_key, value_json, updated_at, updated_by_user_id)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(setting_key) DO UPDATE SET
+                value_json = excluded.value_json,
+                updated_at = excluded.updated_at,
+                updated_by_user_id = excluded.updated_by_user_id
+            """,
+            [(key, value, now, updated_by_user_id) for key, value in encoded],
+        )
+    return {key: json.loads(value) for key, value in encoded}

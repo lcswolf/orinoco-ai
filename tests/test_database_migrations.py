@@ -41,7 +41,7 @@ def test_legacy_v1_database_is_upgraded_additively(tmp_path) -> None:
     assert "session_version" in user_columns
     preference_columns = {row[1] for row in connection.execute("PRAGMA table_info(user_preferences)")}
     assert "language" in preference_columns
-    assert {"users", "conversations", "messages", "memories", "documents", "documents_fts", "user_preferences", "assistant_persona", "used_admin_recovery_tokens", "discord_link_codes", "discord_account_links", "discord_channel_policies", "discord_conversations", "approval_requests", "approval_events"} <= tables
+    assert {"users", "conversations", "messages", "memories", "documents", "documents_fts", "user_preferences", "assistant_persona", "used_admin_recovery_tokens", "discord_link_codes", "discord_account_links", "discord_channel_policies", "discord_conversations", "approval_requests", "approval_events", "application_settings"} <= tables
 
 
 def test_newer_database_schema_is_never_downgraded_or_modified(tmp_path) -> None:
