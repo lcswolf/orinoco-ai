@@ -1225,6 +1225,7 @@ function createApplicationSettingControl(setting) {
   const id = "application-setting-" + setting.key.replace(/[^a-z0-9-]/gi, "-");
   label.htmlFor = id;
   label.textContent = setting.title;
+  const shownValue = setting.has_pending_change ? setting.pending_value : setting.current_value;
   const description = document.createElement("p");
   description.className = "settings-description";
   description.textContent = setting.description;
@@ -1232,7 +1233,7 @@ function createApplicationSettingControl(setting) {
   if (setting.type === "boolean") {
     control = document.createElement("input");
     control.type = "checkbox";
-    control.checked = Boolean(setting.current_value);
+    control.checked = Boolean(shownValue);
   } else if (Array.isArray(setting.choices) && setting.choices.length > 0) {
     control = document.createElement("select");
     for (const choice of setting.choices) {
@@ -1241,7 +1242,7 @@ function createApplicationSettingControl(setting) {
       option.textContent = choice;
       control.append(option);
     }
-    control.value = String(setting.current_value);
+    control.value = String(shownValue);
   } else {
     control = document.createElement("input");
     control.type = setting.type === "integer" ? "number" : "text";
@@ -1250,7 +1251,7 @@ function createApplicationSettingControl(setting) {
       if (Number.isInteger(setting.maximum)) control.max = String(setting.maximum);
       control.step = "1";
     }
-    control.value = String(setting.current_value ?? "");
+    control.value = String(shownValue ?? "");
   }
   control.id = id;
   control.dataset.settingKey = setting.key;
@@ -1258,7 +1259,7 @@ function createApplicationSettingControl(setting) {
   control.classList.add("application-setting-control");
   const status = document.createElement("small");
   status.className = "application-setting-status";
-  status.textContent = setting.has_pending_change ? "A different value is saved and awaiting restart." : "Active";
+  status.textContent = setting.has_pending_change ? "Saved value selected · restart required to apply" : "Active";
   wrapper.append(label, control, description, status);
   return wrapper;
 }
@@ -1274,7 +1275,7 @@ async function loadApplicationSettings() {
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not load application settings.");
     applicationSettings = Array.isArray(result.settings) ? result.settings : [];
-    applicationSettingsOriginal = new Map(applicationSettings.map(item => [item.key, item.current_value]));
+    applicationSettingsOriginal = new Map(applicationSettings.map(item => [item.key, item.has_pending_change ? item.pending_value : item.current_value]));
     const grouped = new Map();
     for (const setting of applicationSettings) {
       if (!grouped.has(setting.group)) grouped.set(setting.group, []);
