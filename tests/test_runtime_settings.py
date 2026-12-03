@@ -132,7 +132,7 @@ def test_discord_and_queue_settings_override_legacy_environment(tmp_path, monkey
         {
             "limits.max_pending_generations": 12,
             "discord.queue_size": 16,
-            "discord.ack_delay_seconds": 3,
+            "discord.ack_delay_seconds": "3.5",
             "discord.ack_processing_message": "Still working on it…",
             "discord.ack_queued_message": "You're in the queue.",
             "discord.ack_error_message": "Please try again.",
@@ -145,7 +145,7 @@ def test_discord_and_queue_settings_override_legacy_environment(tmp_path, monkey
         active = load_runtime_settings(database_path=database)
         assert active["limits.max_pending_generations"] == 12
         assert active["discord.queue_size"] == 16
-        assert active["discord.ack_delay_seconds"] == 3
+        assert active["discord.ack_delay_seconds"] == "3.5"
         assert active["discord.ack_processing_message"] == "Still working on it…"
         assert active["discord.ack_queued_message"] == "You're in the queue."
         assert active["discord.ack_error_message"] == "Please try again."
