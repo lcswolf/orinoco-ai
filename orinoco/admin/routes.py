@@ -293,9 +293,16 @@ async def read_module_status(request: Request) -> dict[str, object]:
         _module_status(
             "Automatic encrypted backups",
             "Optional local encrypted backup scheduler.",
-            _environment_enabled("ORINOCO_BACKUP_ENABLED"),
-            bool(os.environ.get("ORINOCO_BACKUP_KEY", "").strip()),
-            control_plane="Pterodactyl deployment settings (migration pending)",
+            bool(get_runtime_setting("backups.enabled")),
+            bool(os.environ.get("ORINOCO_BACKUP_KEY", "").strip())
+            and (
+                not str(get_runtime_setting("backups.s3_endpoint")).strip()
+                or (
+                    bool(str(get_runtime_setting("backups.s3_bucket")).strip())
+                    and bool(os.environ.get("ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "").strip())
+                    and bool(os.environ.get("ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "").strip())
+                )
+            ),
         ),
         _module_status(
             "Automatic memory saving",
@@ -309,7 +316,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
             implemented=False,
         ),
     ]
-    return {"modules": modules, "controls": "Orinoco admin settings; backup scheduler migration pending", "restart_required": True}
+    return {"modules": modules, "controls": "Orinoco admin settings", "restart_required": True}
 
 
 @router.get("/health")
