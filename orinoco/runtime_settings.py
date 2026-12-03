@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from orinoco.admin.settings_catalog import SETTINGS, validate_setting_value
-from orinoco.db import get_application_settings, get_database_path, initialise_database
+from orinoco.db import get_application_settings, get_database_path
 
 _active_settings: dict[str, object] | None = None
 
@@ -34,8 +34,6 @@ def load_runtime_settings(*, database_path=None) -> dict[str, object]:
     global _active_settings
     selected_database_path = Path(database_path) if database_path is not None else get_database_path()
     if selected_database_path.exists():
-        # Upgrade older database schemas before reading the v14 settings table.
-        initialise_database(selected_database_path)
         stored = get_application_settings(database_path=selected_database_path)
     else:
         stored = {}
