@@ -4,7 +4,7 @@ set -eu
 # Validate resource-sensitive settings before starting the local inference service.
 
 RUNTIME_SETTINGS="$(python -m orinoco.runtime_settings)"
-IFS="$(printf '\\t')" read -r AI_MODEL MODEL_CONTEXT AI_THREADS ORINOCO_CPU_MODE OLLAMA_KEEP_ALIVE AUTO_DOWNLOAD_MODEL TIMEZONE <<EOF
+IFS="$(printf '\t')" read -r AI_MODEL MODEL_CONTEXT AI_THREADS ORINOCO_CPU_MODE OLLAMA_KEEP_ALIVE AUTO_DOWNLOAD_MODEL TIMEZONE <<EOF
 $RUNTIME_SETTINGS
 EOF
 AI_CONCURRENCY="${AI_CONCURRENCY:-1}"
