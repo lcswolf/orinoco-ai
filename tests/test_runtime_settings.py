@@ -167,3 +167,53 @@ def test_discord_and_queue_settings_keep_legacy_environment_fallback(tmp_path, m
         assert active["discord.ack_delay_seconds"] == "2.0"
     finally:
         reset_runtime_settings()
+
+
+
+def test_chat_and_discord_rate_limits_override_legacy_environment(tmp_path, monkeypatch):
+    database = tmp_path / "runtime-rate-limits.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ORINOCO_CHAT_REQUESTS_PER_MINUTE", "5")
+    monkeypatch.setenv("ORINOCO_DISCORD_USER_RATE_LIMIT", "7")
+    monkeypatch.setenv("ORINOCO_DISCORD_CHANNEL_RATE_LIMIT", "21")
+    initialise_database(database)
+    admin = create_user(
+        "ratelimitadmin",
+        "a-long-runtime-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+    update_application_settings(
+        {
+            "limits.chat_requests_per_minute": 25,
+            "discord.user_rate_limit": 20,
+            "discord.channel_rate_limit": 60,
+        },
+        updated_by_user_id=admin.id,
+        database_path=database,
+    )
+    reset_runtime_settings()
+    try:
+        active = load_runtime_settings(database_path=database)
+        assert active["limits.chat_requests_per_minute"] == 25
+        assert active["discord.user_rate_limit"] == 20
+        assert active["discord.channel_rate_limit"] == 60
+    finally:
+        reset_runtime_settings()
+
+
+def test_chat_and_discord_rate_limits_use_legacy_environment_fallback(tmp_path, monkeypatch):
+    database = tmp_path / "runtime-rate-limit-fallback.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ORINOCO_CHAT_REQUESTS_PER_MINUTE", "5")
+    monkeypatch.setenv("ORINOCO_DISCORD_USER_RATE_LIMIT", "7")
+    monkeypatch.setenv("ORINOCO_DISCORD_CHANNEL_RATE_LIMIT", "21")
+    initialise_database(database)
+    reset_runtime_settings()
+    try:
+        active = load_runtime_settings(database_path=database)
+        assert active["limits.chat_requests_per_minute"] == 5
+        assert active["discord.user_rate_limit"] == 7
+        assert active["discord.channel_rate_limit"] == 21
+    finally:
+        reset_runtime_settings()
