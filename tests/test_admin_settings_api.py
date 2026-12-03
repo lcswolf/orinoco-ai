@@ -36,6 +36,13 @@ def test_admin_can_read_and_save_typed_settings_for_restart(tmp_path, monkeypatc
         assert model["current_value"] == "qwen3:4b"
         assert model["activation"] == "active"
         assert model["choices"] == ["qwen2.5:0.5b", "qwen2.5:1.5b", "qwen2.5:3b", "qwen3:4b"]
+        catalogue_by_key = {item["key"]: item for item in body["settings"]}
+        assert catalogue_by_key["limits.memories_per_user"]["group"] == "Capacity & storage"
+        assert catalogue_by_key["limits.memories_per_user"]["minimum"] == 1
+        assert catalogue_by_key["limits.memories_per_user"]["maximum"] == 1000
+        assert catalogue_by_key["limits.request_body_bytes"]["minimum"] == 1024
+        assert catalogue_by_key["documents.user_quota_files"]["type"] == "integer"
+        assert catalogue_by_key["documents.shared_quota_bytes"]["group"] == "Documents"
 
         response = client.put(
             "/api/admin/settings",

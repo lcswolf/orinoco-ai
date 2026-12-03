@@ -35,14 +35,10 @@ class MemoryLimitExceeded(ValueError):
 
 
 def _max_memories_per_user() -> int:
-    """Read the administrator-configured memory count limit for one account."""
-    try:
-        maximum = int(os.environ.get("ORINOCO_MAX_MEMORIES_PER_USER", "100"))
-    except ValueError as exc:
-        raise RuntimeError("ORINOCO_MAX_MEMORIES_PER_USER must be an integer.") from exc
-    if not 1 <= maximum <= 1000:
-        raise RuntimeError("ORINOCO_MAX_MEMORIES_PER_USER must be between 1 and 1000.")
-    return maximum
+    """Read the active administrator-configured memory count limit."""
+    from orinoco.runtime_settings import get_runtime_setting
+
+    return int(get_runtime_setting("limits.memories_per_user"))
 
 
 @dataclass(frozen=True)

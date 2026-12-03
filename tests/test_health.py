@@ -109,7 +109,10 @@ def test_browser_security_headers_are_applied_to_app_and_static_assets() -> None
 
 def test_oversized_declared_request_body_is_rejected_before_parsing(monkeypatch) -> None:
     """The app rejects an oversized request before a route attempts to parse it."""
-    monkeypatch.setenv("ORINOCO_MAX_REQUEST_BODY_BYTES", str(1024 * 1024))
+    monkeypatch.setattr(
+        "orinoco.runtime_settings._active_settings",
+        {"limits.request_body_bytes": 1024 * 1024},
+    )
     response = client.post(
         "/api/auth/logout",
         headers={"Content-Length": str(2 * 1024 * 1024)},
@@ -121,7 +124,10 @@ def test_oversized_declared_request_body_is_rejected_before_parsing(monkeypatch)
 
 def test_oversized_chunked_request_body_is_rejected(monkeypatch) -> None:
     """The app also enforces the body cap when a request omits Content-Length."""
-    monkeypatch.setenv("ORINOCO_MAX_REQUEST_BODY_BYTES", "1024")
+    monkeypatch.setattr(
+        "orinoco.runtime_settings._active_settings",
+        {"limits.request_body_bytes": 1024},
+    )
 
     # A generator makes httpx stream the request rather than precomputing its
     # Content-Length, exercising the chunked/no-length middleware path.

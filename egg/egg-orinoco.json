@@ -345,47 +345,47 @@
     },
     {
       "name": "ORINOCO_USER_DOCUMENT_QUOTA_BYTES",
-      "description": "Maximum combined size of private documents per user (default 50 MiB). Each individual upload remains limited to 10 MiB.",
+      "description": "Legacy deployment fallback only. Configure this limit in Orinoco Admin Settings.",
       "env_variable": "ORINOCO_USER_DOCUMENT_QUOTA_BYTES",
       "default_value": "52428800",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "required|integer|min:1"
     },
     {
       "name": "ORINOCO_USER_DOCUMENT_QUOTA_FILES",
-      "description": "Maximum number of private documents per user.",
+      "description": "Legacy deployment fallback only. Configure this limit in Orinoco Admin Settings.",
       "env_variable": "ORINOCO_USER_DOCUMENT_QUOTA_FILES",
       "default_value": "20",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "required|integer|min:1"
     },
     {
       "name": "ORINOCO_SHARED_DOCUMENT_QUOTA_BYTES",
-      "description": "Maximum combined size of the administrator-managed shared document library (default 200 MiB).",
+      "description": "Legacy deployment fallback only. Configure this limit in Orinoco Admin Settings.",
       "env_variable": "ORINOCO_SHARED_DOCUMENT_QUOTA_BYTES",
       "default_value": "209715200",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "required|integer|min:1"
     },
     {
       "name": "ORINOCO_SHARED_DOCUMENT_QUOTA_FILES",
-      "description": "Maximum number of documents in the administrator-managed shared library.",
+      "description": "Legacy deployment fallback only. Configure this limit in Orinoco Admin Settings.",
       "env_variable": "ORINOCO_SHARED_DOCUMENT_QUOTA_FILES",
       "default_value": "50",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "required|integer|min:1"
     },
     {
       "name": "ORINOCO_MAX_REQUEST_BODY_BYTES",
-      "description": "Maximum HTTP request body size (default 12 MiB), including streamed requests without Content-Length. Configure the reverse proxy to enforce limits too.",
+      "description": "Legacy deployment fallback only. Configure this limit in Orinoco Admin Settings.",
       "env_variable": "ORINOCO_MAX_REQUEST_BODY_BYTES",
       "default_value": "12582912",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "required|integer|min:1024"
     },
     {
@@ -417,11 +417,11 @@
     },
     {
       "name": "Maximum Personal Memories Per User",
-      "description": "Maximum personal memories retained for each account. Defaults to 100. Users can review and delete memories to make room.",
+      "description": "Legacy deployment fallback only. Configure this limit in Orinoco Admin Settings.",
       "env_variable": "ORINOCO_MAX_MEMORIES_PER_USER",
       "default_value": "100",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "required|integer|min:1|max:1000"
     },
     {
