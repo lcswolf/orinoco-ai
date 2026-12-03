@@ -7,6 +7,8 @@ from dataclasses import asdict, dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from orinoco.app_settings import get_application_setting
+
 
 @dataclass(frozen=True)
 class ResourceProfile:
@@ -152,7 +154,7 @@ def resolve_ai_threads(
     configured: str | None = None,
 ) -> int:
     """Resolve AI_THREADS, reserving one detected CPU for app/background work by default."""
-    selected = os.environ.get("AI_THREADS", "0") if configured is None else configured
+    selected = str(get_application_setting("ai.threads")) if configured is None else configured
     if not selected.isdigit() or int(selected) > 64:
         raise ValueError("AI_THREADS must be an integer between 0 and 64.")
     requested = int(selected)
