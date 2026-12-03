@@ -7,6 +7,11 @@ import hmac
 import os
 
 from orinoco.runtime_settings import get_runtime_setting
+from orinoco.discord.credentials import (
+    discord_bot_token_configured,
+    remove_discord_bot_token,
+    save_discord_bot_token,
+)
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -34,8 +39,7 @@ LINK_CODE_LIFETIME_SECONDS = 600
 def discord_integration_enabled() -> bool:
     """The text module is available only when explicitly enabled with a token."""
     enabled = bool(get_runtime_setting("modules.discord"))
-    token = os.environ.get("DISCORD_TOKEN", "").strip()
-    return enabled and bool(token)
+    return enabled and discord_bot_token_configured()
 
 
 def _require_csrf(request: Request) -> None:
@@ -52,6 +56,12 @@ def _require_csrf(request: Request) -> None:
 
 def _require_admin(request: Request):
     return get_session_user(request, require_admin=True)
+
+
+class DiscordBotCredentialRequest(BaseModel):
+    """Write-only operator Discord bot token payload."""
+
+    bot_token: SecretStr = Field(min_length=20, max_length=512)
 
 
 class DiscordChannelPolicyRequest(BaseModel):
@@ -121,6 +131,37 @@ async def unlink_discord(request: Request) -> dict[str, bool]:
             database_path=get_database_path(),
         )
     }
+
+
+@router.get("/admin/credential")
+async def admin_discord_credential_status(request: Request) -> dict[str, bool]:
+    """Expose token presence only; never return the stored secret."""
+    _require_admin(request)
+    return {"configured": discord_bot_token_configured()}
+
+
+@router.put("/admin/credential")
+async def admin_save_discord_credential(
+    payload: DiscordBotCredentialRequest,
+    request: Request,
+) -> dict[str, bool]:
+    """Encrypt and save the operator bot token after admin and CSRF checks."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    try:
+        save_discord_bot_token(payload.bot_token.get_secret_value(), updated_by_user_id=admin.id)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"configured": True, "restart_required": True}
+
+
+@router.delete("/admin/credential")
+async def admin_remove_discord_credential(request: Request) -> dict[str, bool]:
+    """Remove the stored bot token; any legacy deployment fallback remains in place."""
+    _require_csrf(request)
+    _require_admin(request)
+    removed = remove_discord_bot_token()
+    return {"removed": removed, "configured": discord_bot_token_configured(), "restart_required": True}
 
 
 @router.get("/admin/channels")
