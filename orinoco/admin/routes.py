@@ -18,6 +18,7 @@ from orinoco.approvals.store import (
 from pydantic import BaseModel, Field
 
 from orinoco.identity import get_identity, save_pending_identity
+from orinoco.app_settings import describe_application_settings
 from orinoco.db import (
     AccountError,
     User,
@@ -29,6 +30,7 @@ from orinoco.db import (
     list_users,
     set_user_active,
     update_assistant_persona,
+    update_application_settings,
 )
 
 router = APIRouter(prefix="/api/admin", tags=["administration"])
@@ -85,6 +87,11 @@ class AssistantPersonaRequest(BaseModel):
     """Administrator-managed core persona and humour level."""
     core_persona: str = Field(min_length=1, max_length=2000)
     humour_level: int = Field(ge=0, le=100, strict=True)
+
+
+class ApplicationSettingsRequest(BaseModel):
+    """Batch of typed, non-secret administrator application settings."""
+    settings: dict[str, object] = Field(min_length=1, max_length=20)
 
 
 def _require_csrf(request: Request) -> None:
@@ -246,6 +253,27 @@ def _module_status(
         "control_plane": "Pterodactyl Egg",
         "requires_restart": True,
     }
+
+
+@router.get("/settings")
+async def read_application_settings(request: Request) -> dict[str, object]:
+    """Return typed, secret-free application settings to administrators."""
+    _require_admin(request)
+    return {"settings": describe_application_settings(), "control_plane": "Orinoco", "applies": "next_request"}
+
+
+@router.put("/settings")
+async def save_application_settings(payload: ApplicationSettingsRequest, request: Request) -> dict[str, object]:
+    """Validate and persist administrator-owned application settings."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    from orinoco.app_settings import validate_application_settings
+    try:
+        values = validate_application_settings(payload.settings)
+        saved = update_application_settings(values, updated_by_user_id=admin.id, database_path=get_database_path())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"saved": saved, "settings": describe_application_settings(), "applies": "next_request"}
 
 
 @router.get("/modules")
