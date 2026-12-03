@@ -60,7 +60,7 @@ SETTINGS: tuple[SettingDefinition, ...] = (
     SettingDefinition("limits.memories_per_user", "Memories per user", "Maximum personal memories retained for each account.", "Capacity & storage", "integer", "ORINOCO_MAX_MEMORIES_PER_USER", 100, 1, 1000),
     SettingDefinition("limits.max_pending_generations", "Maximum waiting chat requests", "Additional chat requests admitted while the single local model generation slot is occupied. Set to zero to allow only one active request.", "Capacity & storage", "integer", "ORINOCO_MAX_PENDING_GENERATIONS", 8, 0, 32),
     SettingDefinition("discord.queue_size", "Discord incoming queue size", "Maximum Discord messages held for processing at once. Keep this modest on smaller VPS plans.", "Discord", "integer", "ORINOCO_DISCORD_QUEUE_SIZE", 8, 1, 64),
-    SettingDefinition("discord.ack_delay_seconds", "Processing acknowledgement delay (seconds)", "Delay before Orinoco posts a processing notice. Quick replies remain uncluttered.", "Discord", "integer", "ORINOCO_DISCORD_ACK_DELAY_SECONDS", 2, 1, 10),
+    SettingDefinition("discord.ack_delay_seconds", "Processing acknowledgement delay (seconds)", "Delay before Orinoco posts a processing notice. Quick replies remain uncluttered.", "Discord", "string", "ORINOCO_DISCORD_ACK_DELAY_SECONDS", "2.0", max_length=8),
     SettingDefinition("discord.ack_processing_message", "Processing acknowledgement", "Message posted when a Discord reply takes longer than the configured delay.", "Discord", "string", "ORINOCO_DISCORD_ACK_MESSAGE", "👋 Got it! I'm working on your question now. Just a moment!", max_length=1800),
     SettingDefinition("discord.ack_queued_message", "Queued acknowledgement", "Message posted when a Discord request is accepted behind other work.", "Discord", "string", "ORINOCO_DISCORD_QUEUED_MESSAGE", "👋 Got it! Your question is queued and Orinoco will work on it as soon as the current request finishes.", max_length=1800),
     SettingDefinition("discord.ack_error_message", "Processing error message", "Friendly notice posted if a queued Discord request cannot be completed.", "Discord", "string", "ORINOCO_DISCORD_ERROR_MESSAGE", "Sorry, I couldn't complete that request. Please try again in a little while.", max_length=1800),
@@ -129,6 +129,13 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
         return ""
     if not value or len(value) > setting.max_length:
         raise ValueError(f"{setting.title} must contain between 1 and {setting.max_length} characters.")
+    if setting.key == "discord.ack_delay_seconds":
+        try:
+            delay_seconds = float(value)
+        except ValueError as exc:
+            raise ValueError("Discord acknowledgement delay must be a number from 0.5 to 10 seconds.") from exc
+        if not 0.5 <= delay_seconds <= 10.0:
+            raise ValueError("Discord acknowledgement delay must be from 0.5 to 10 seconds.")
     if setting.key == "research.searxng_url":
         parsed = urlsplit(value)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
