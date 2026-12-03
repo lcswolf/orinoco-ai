@@ -104,6 +104,11 @@ def test_settings_api_rejects_unknown_keys_and_invalid_types_atomically(tmp_path
 def test_keep_alive_duration_parser_is_linear_and_accepts_valid_segments():
     from orinoco.admin.settings_catalog import SETTINGS, validate_setting_value
 
+    model = next(item for item in SETTINGS if item.key == "ai.model")
+    assert len(model.choices) > 1
+    assert validate_setting_value(model, "custom-local-model:latest") == "custom-local-model:latest"
+    from orinoco.admin.settings_catalog import SETTINGS, validate_setting_value
+
     keep_alive = next(item for item in SETTINGS if item.key == "ai.keep_alive")
     for value in ("15m", "1h30m", "250ms", "1µs", "2s500ms", "-1"):
         assert validate_setting_value(keep_alive, value) == value
