@@ -1252,6 +1252,7 @@ function createApplicationSettingControl(setting) {
       if (Number.isInteger(setting.maximum)) control.max = String(setting.maximum);
       control.step = "1";
     }
+    if (setting.type === "string" && Number.isInteger(setting.max_length)) control.maxLength = setting.max_length;
     control.value = String(shownValue ?? "");
   }
   control.id = id;

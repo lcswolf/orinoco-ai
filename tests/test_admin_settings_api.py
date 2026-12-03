@@ -193,3 +193,57 @@ def test_admin_backup_settings_reject_invalid_schedule_and_timezone(tmp_path, mo
     assert invalid_timezone.status_code == 422
     assert invalid_endpoint.status_code == 422
     assert get_application_settings(database_path=database) == {}
+
+
+
+def test_discord_acknowledgement_settings_are_bounded_and_editable(tmp_path, monkeypatch):
+    database = tmp_path / "discord-settings.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("discordsettingsadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "discordsettingsadmin", "a-long-admin-password-123")
+        saved = client.put(
+            "/api/admin/settings",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={"settings": {
+                "limits.max_pending_generations": 0,
+                "discord.queue_size": 24,
+                "discord.ack_delay_seconds": "4.5",
+                "discord.ack_processing_message": "A" * 1800,
+            }},
+        )
+        too_long = client.put(
+            "/api/admin/settings",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={"settings": {"discord.ack_processing_message": "A" * 1801}},
+        )
+        invalid_queue = client.put(
+            "/api/admin/settings",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={"settings": {"discord.queue_size": 1000}},
+        )
+
+    assert saved.status_code == 200
+    assert too_long.status_code == 422
+    assert invalid_queue.status_code == 422
+
+
+
+def test_discord_acknowledgement_delay_preserves_fractional_legacy_range(tmp_path, monkeypatch):
+    database = tmp_path / "discord-delay-settings.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("discorddelayadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "discorddelayadmin", "a-long-admin-password-123")
+        headers = {"X-CSRF-Token": _csrf(client)}
+        valid = client.put("/api/admin/settings", headers=headers, json={"settings": {"discord.ack_delay_seconds": "0.5"}})
+        invalid_low = client.put("/api/admin/settings", headers=headers, json={"settings": {"discord.ack_delay_seconds": "0.4"}})
+        invalid_high = client.put("/api/admin/settings", headers=headers, json={"settings": {"discord.ack_delay_seconds": "10.1"}})
+
+    assert valid.status_code == 200
+    assert invalid_low.status_code == 422
+    assert invalid_high.status_code == 422

@@ -31,16 +31,17 @@ from orinoco.db import (
     set_discord_conversation_id,
     unlink_discord_account,
 )
-from orinoco.discord.ack import get_ack_settings, DiscordAckQueueState
+from orinoco.discord.ack import DiscordAckSettings, DiscordAckQueueState
 from orinoco.discord.policy import DiscordRateLimiter, should_handle_message, split_discord_message
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.heartbeats import discord_queue_status, write_heartbeat
+from orinoco.runtime_settings import get_runtime_setting
 
 logger = logging.getLogger("orinoco.discord")
 MAX_MESSAGE_CHARS = 1800
 MAX_SEEN_MESSAGES = 10_000
 MAX_UNLINKED_NOTICES = 10_000
-QUEUE_SIZE = 8
+QUEUE_SIZE = int(get_runtime_setting("discord.queue_size"))
 
 
 class OrinocoDiscordClient(discord.Client):
@@ -61,7 +62,12 @@ class OrinocoDiscordClient(discord.Client):
         self.unlinked_notices: OrderedDict[str, float] = OrderedDict()
         self.worker_task: asyncio.Task[None] | None = None
         self.message_content_intent = intents.message_content
-        self.ack_settings = get_ack_settings()
+        self.ack_settings = DiscordAckSettings(
+            delay_seconds=float(get_runtime_setting("discord.ack_delay_seconds")),
+            processing_message=str(get_runtime_setting("discord.ack_processing_message")),
+            queued_message=str(get_runtime_setting("discord.ack_queued_message")),
+            error_message=str(get_runtime_setting("discord.ack_error_message")),
+        )
         self.queue_state = DiscordAckQueueState()
         self.ack_tasks: dict[str, asyncio.Task[None]] = {}
         self.heartbeat_task: asyncio.Task[None] | None = None
