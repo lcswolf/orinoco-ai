@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import ipaddress
 import os
+
+from orinoco.runtime_settings import get_runtime_setting
 import re
 from dataclasses import dataclass
 
@@ -66,9 +68,7 @@ _CLIENT = MinecraftJavaStatusClient(
 
 
 def _enabled() -> bool:
-    return os.environ.get("ENABLE_GAME_SERVER_STATUS", "false").strip().lower() in {
-        "1", "true", "yes", "on",
-    }
+    return bool(get_runtime_setting("modules.game_server_status"))
 
 
 async def build_manual_minecraft_reference(

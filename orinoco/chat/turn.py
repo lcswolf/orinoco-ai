@@ -17,6 +17,7 @@ from orinoco.db import create_conversation, save_exchange
 from orinoco.llm.ollama import OllamaClient
 from orinoco.llm.runtime import generation_lock
 from orinoco.research.searxng import SearXNGClient
+from orinoco.runtime_settings import get_runtime_setting
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,7 @@ async def run_chat_turn(
         auto_save_memories=(
             bool(context.preferences["auto_save_memories"])
             and allow_auto_save_memories
+            and bool(get_runtime_setting("privacy.auto_save_memories"))
         ),
         memory_saver=memory_saver,
         client_factory=client_factory,

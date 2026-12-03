@@ -1,7 +1,7 @@
 """Typed, non-secret application settings catalogue.
 
-Persisted values are staged until the runtime consumer migration is complete.
-This module deliberately does not expose credentials or deployment-only values.
+Persisted values override legacy environment fallbacks after process restart.
+Credentials and deployment-only values are deliberately excluded.
 """
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import os
 import re
 from dataclasses import dataclass
 from typing import Literal
+from urllib.parse import urlsplit
 
 from orinoco.db import get_application_settings, get_database_path
 
@@ -27,18 +28,22 @@ class SettingDefinition:
     minimum: int | None = None
     maximum: int | None = None
     choices: tuple[str, ...] = ()
+    allow_empty: bool = False
 
 
 SETTINGS: tuple[SettingDefinition, ...] = (
     SettingDefinition("ai.model", "AI model", "Local Ollama model used for replies.", "AI & performance", "string", "AI_MODEL", "qwen3:4b"),
     SettingDefinition("ai.context", "Context length", "Maximum model context tokens.", "AI & performance", "integer", "MODEL_CONTEXT", 2048, 1024, 8192),
     SettingDefinition("ai.threads", "Inference threads", "Zero selects automatic resource-aware detection.", "AI & performance", "integer", "AI_THREADS", 0, 0, 64),
+    SettingDefinition("ai.cpu_mode", "CPU performance mode", "Choose automatic adaptation, conservative CPU use or maximum performance.", "AI & performance", "string", "ORINOCO_CPU_MODE", "auto", choices=("auto", "conservative", "performance")),
     SettingDefinition("ai.keep_alive", "Model keep-alive", "How long Ollama keeps the model loaded.", "AI & performance", "string", "OLLAMA_KEEP_ALIVE", "15m0s"),
+    SettingDefinition("research.searxng_url", "SearXNG service URL", "Address of the local SearXNG service used for web research.", "Web research", "string", "SEARXNG_URL", "", allow_empty=True),
     SettingDefinition("modules.web_research", "Web research", "Allow local SearXNG-backed web research.", "Modules", "boolean", "ENABLE_WEB_SEARCH", False),
     SettingDefinition("modules.discord", "Discord text", "Enable the Discord text assistant.", "Modules", "boolean", "ENABLE_DISCORD", False),
+    SettingDefinition("hosting.panel_url", "Pterodactyl Panel URL", "Operator-owned HTTPS address for the Pterodactyl Panel.", "Hosting support", "string", "ORINOCO_PTERODACTYL_URL", "", allow_empty=True),
     SettingDefinition("modules.hosting_support", "Hosting support", "Enable customer-authorised Pterodactyl support.", "Modules", "boolean", "ENABLE_HOSTING_SUPPORT", False),
     SettingDefinition("modules.game_server_status", "Game server status", "Enable approved Minecraft Java status checks.", "Modules", "boolean", "ENABLE_GAME_SERVER_STATUS", False),
-    SettingDefinition("privacy.auto_save_memories", "Automatic memory saving", "Save useful, non-sensitive memories from chats.", "Privacy & memory", "boolean", "AUTO_SAVE_MEMORIES", False),
+    SettingDefinition("privacy.auto_save_memories", "Automatic memory saving", "Save useful, non-sensitive memories from chats when each user allows it.", "Privacy & memory", "boolean", "AUTO_SAVE_MEMORIES", True),
 )
 
 _BY_KEY = {setting.key: setting for setting in SETTINGS}
@@ -95,8 +100,18 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
     if not isinstance(value, str):
         raise ValueError(f"{setting.title} must be text.")
     value = value.strip()
+    if not value and setting.allow_empty:
+        return ""
     if not value or len(value) > 120:
         raise ValueError(f"{setting.title} must contain between 1 and 120 characters.")
+    if setting.key == "research.searxng_url":
+        parsed = urlsplit(value)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("SearXNG URL must be a valid HTTP or HTTPS service address without credentials or query parameters.")
+    if setting.key == "hosting.panel_url" and value:
+        parsed = urlsplit(value)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("Pterodactyl Panel URL must be a valid HTTPS address without credentials or query parameters.")
     if setting.key == "ai.model" and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,119}", value):
         raise ValueError("AI model name contains unsupported characters.")
     if setting.key == "ai.keep_alive" and not _is_valid_keep_alive(value):
@@ -107,12 +122,15 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
 
 
 def describe_settings() -> dict[str, object]:
-    """Return safe setting metadata and staged values; never expose environment secrets."""
+    """Return active and pending safe metadata without exposing credentials."""
+    from orinoco.runtime_settings import get_runtime_setting
+
     stored = get_application_settings(database_path=get_database_path())
     result = []
     for setting in SETTINGS:
-        effective = _environment_value(setting)
+        active = get_runtime_setting(setting.key)
         pending = stored.get(setting.key)
+        has_pending = setting.key in stored and pending != active
         result.append({
             "key": setting.key,
             "title": setting.title,
@@ -122,13 +140,17 @@ def describe_settings() -> dict[str, object]:
             "minimum": setting.minimum,
             "maximum": setting.maximum,
             "choices": list(setting.choices),
-            "current_value": effective,
+            "current_value": active,
             "pending_value": pending,
-            "has_pending_change": setting.key in stored and pending != effective,
-            "activation": "staged_not_applied",
+            "has_pending_change": has_pending,
+            "activation": "restart_required" if has_pending else "active",
         })
-    return {"settings": result, "effective_source": "deployment_defaults_until_migration", "runtime_migration_complete": False}
-
+    return {
+        "settings": result,
+        "effective_source": "saved_settings_with_environment_fallback",
+        "runtime_migration_complete": True,
+        "restart_required": any(item["has_pending_change"] for item in result),
+    }
 
 def validate_settings_payload(values: object) -> dict[str, object]:
     """Validate a batch against the allowlisted catalogue."""

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import math
 import os
+
+from orinoco.runtime_settings import get_runtime_setting
 import re
 from pathlib import Path
 from typing import Any
@@ -64,9 +66,7 @@ _DETAILED_RESOURCE_INTENT = re.compile(
 
 
 def _enabled() -> bool:
-    return os.environ.get("ENABLE_HOSTING_SUPPORT", "false").strip().lower() in {
-        "1", "true", "yes", "on",
-    }
+    return bool(get_runtime_setting("modules.hosting_support"))
 
 
 def _safe_server_name(value: Any) -> str:

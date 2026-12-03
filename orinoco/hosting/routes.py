@@ -18,6 +18,7 @@ from orinoco.db import (
     save_hosting_client_credential,
 )
 from orinoco.hosting.credentials import decrypt_client_token, encrypt_client_token
+from orinoco.runtime_settings import get_runtime_setting
 from orinoco.hosting.pterodactyl import (
     PterodactylError,
     configured_panel_origin,
@@ -30,7 +31,7 @@ router = APIRouter(prefix="/api/hosting", tags=["hosting-support"])
 
 
 def hosting_support_enabled() -> bool:
-    return os.environ.get("ENABLE_HOSTING_SUPPORT", "false").strip().lower() in {"1", "true", "yes", "on"}
+    return bool(get_runtime_setting("modules.hosting_support"))
 
 
 def _require_csrf(request: Request) -> None:
@@ -143,7 +144,7 @@ async def request_minecraft_java_endpoint_approval(
     user = get_session_user(request)
     if not hosting_support_enabled():
         raise HTTPException(status_code=503, detail="Hosting Support is not enabled by the operator.")
-    if os.environ.get("ENABLE_GAME_SERVER_STATUS", "false").strip().lower() not in {"1", "true", "yes", "on"}:
+    if not bool(get_runtime_setting("modules.game_server_status")):
         raise HTTPException(status_code=503, detail="Minecraft Java status checks are not enabled by the operator.")
     try:
         database_path = get_database_path()

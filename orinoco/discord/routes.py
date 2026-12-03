@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+
+from orinoco.runtime_settings import get_runtime_setting
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -31,7 +33,7 @@ LINK_CODE_LIFETIME_SECONDS = 600
 
 def discord_integration_enabled() -> bool:
     """The text module is available only when explicitly enabled with a token."""
-    enabled = os.environ.get("ENABLE_DISCORD", "false").strip().lower() in {"1", "true", "yes", "on"}
+    enabled = bool(get_runtime_setting("modules.discord"))
     token = os.environ.get("DISCORD_TOKEN", "").strip()
     return enabled and bool(token)
 

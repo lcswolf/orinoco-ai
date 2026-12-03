@@ -14,6 +14,7 @@ from orinoco.research.searxng import SearchUnavailable, SearXNGClient
 from orinoco.research.webpage import SafeFetchError, fetch_public_page
 from orinoco.llm.ollama import OllamaClient, OllamaError
 from orinoco.llm.runtime import generation_lock
+from orinoco.runtime_settings import get_runtime_setting
 
 router = APIRouter(prefix="/api/research", tags=["research"])
 
@@ -30,6 +31,8 @@ async def search_web(
 ) -> dict[str, object]:
     """Run an explicit user-requested search against the configured SearXNG service."""
     _current_user(request)
+    if not bool(get_runtime_setting("modules.web_research")):
+        raise HTTPException(status_code=503, detail="Web research is disabled by the administrator.")
     client: SearXNGClient | None = None
     try:
         client = SearXNGClient()
@@ -78,7 +81,7 @@ async def summarise_website(
     """Fetch a public webpage safely and summarise it using the local model."""
     _require_csrf(request)
     _current_user(request)
-    if os.environ.get("ENABLE_WEB_SEARCH", "false").lower() in {"0", "false", "no", "off"}:
+    if not bool(get_runtime_setting("modules.web_research")):
         raise HTTPException(status_code=503, detail="Web research is disabled by the administrator.")
     try:
         page = await fetch_public_page(payload.url)

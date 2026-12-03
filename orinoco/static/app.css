@@ -502,3 +502,22 @@ h1 em { color: #8bd9bd; font-style: normal; }
   .memories-view { width: calc(100% - 36px); }
   .memories-view > .settings-section { padding: 15px; }
 }
+
+
+/* Searchable administrator application settings */
+.application-settings-groups { display: grid; gap: 1rem; margin: 1rem 0; }
+.application-settings-group { border: 1px solid var(--border, #d7dfe4); border-radius: 12px; padding: 1rem; }
+.application-settings-group h4 { margin: 0 0 .75rem; }
+.application-setting { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; padding: .8rem 0; border-top: 1px solid var(--border, #d7dfe4); }
+.application-setting:first-of-type { border-top: 0; }
+.application-setting > label { font-weight: 650; }
+.application-setting-control { width: 100%; max-width: 34rem; }
+.application-setting input[type="checkbox"] { width: 1.15rem; height: 1.15rem; }
+.application-setting .settings-description { margin: 0; }
+.application-setting-status { color: var(--muted, #687780); }
+#application-settings-search { width: 100%; margin: .4rem 0 .8rem; }
+@media (min-width: 760px) {
+  .application-settings-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem 1.25rem; }
+  .application-settings-group h4 { grid-column: 1 / -1; }
+  .application-setting { align-content: start; }
+}

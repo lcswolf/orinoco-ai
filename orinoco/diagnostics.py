@@ -43,8 +43,10 @@ def _safe_runtime_metadata() -> dict[str, str | None]:
 
 def _safe_configuration_summary() -> dict[str, str | int | bool | None]:
     """Expose only validated, non-secret operational settings from an explicit allowlist."""
-    model = os.environ.get("AI_MODEL", "").strip()
-    context = os.environ.get("MODEL_CONTEXT", "").strip()
+    from orinoco.runtime_settings import get_runtime_setting
+
+    model = str(get_runtime_setting("ai.model")).strip()
+    context = str(get_runtime_setting("ai.context")).strip()
     timezone_name = os.environ.get("TIMEZONE", "").strip()
     safe_model = model if _MODEL_NAME.fullmatch(model) else None
     safe_context: int | None = None
@@ -57,10 +59,14 @@ def _safe_configuration_summary() -> dict[str, str | int | bool | None]:
         "model_context": safe_context,
         "timezone": safe_timezone,
     }
+    summary["auto_save_memories"] = bool(get_runtime_setting("privacy.auto_save_memories"))
+    summary["web_search_enabled"] = bool(get_runtime_setting("modules.web_research"))
+    summary["discord_enabled"] = bool(get_runtime_setting("modules.discord"))
+    summary["hosting_support_enabled"] = bool(get_runtime_setting("modules.hosting_support"))
+    summary["game_server_status_enabled"] = bool(get_runtime_setting("modules.game_server_status"))
+    summary["cpu_mode"] = str(get_runtime_setting("ai.cpu_mode"))
     for key, output_name in (
         ("AUTO_DOWNLOAD_MODEL", "auto_download_model"),
-        ("AUTO_SAVE_MEMORIES", "auto_save_memories"),
-        ("ENABLE_WEB_SEARCH", "web_search_enabled"),
         ("ORINOCO_BACKUP_ENABLED", "automatic_backups_enabled"),
     ):
         value = os.environ.get(key, "").strip().lower()
@@ -119,7 +125,11 @@ def check_storage() -> list[dict[str, Any]]:
 
 async def check_ollama(model: str | None = None) -> dict[str, Any]:
     """Check only the local Ollama API; never trigger model downloads or inference."""
-    selected = model or os.environ.get("AI_MODEL", "qwen3:4b")
+    if model is None:
+        from orinoco.runtime_settings import get_runtime_setting
+        selected = str(get_runtime_setting("ai.model"))
+    else:
+        selected = model
     try:
         async with httpx.AsyncClient(timeout=2.0, trust_env=False) as client:
             response = await client.get(f"{OLLAMA_API_BASE}/api/tags")
@@ -149,6 +159,7 @@ async def run_diagnostics() -> dict[str, Any]:
     # cached at application startup in the web process.
     profile = detect_resources()
     from orinoco.performance import recent_performance
+    from orinoco.runtime_settings import get_runtime_setting
 
     return {
         "status": overall,
@@ -158,7 +169,7 @@ async def run_diagnostics() -> dict[str, Any]:
         "configuration": _safe_configuration_summary(),
         "resources": {
             **profile.as_dict(),
-            "ai_threads": resolve_ai_threads(profile),
+            "ai_threads": resolve_ai_threads(profile, configured=str(get_runtime_setting("ai.threads"))),
         },
         "checks": checks,
     }

@@ -95,3 +95,15 @@ Do not remove existing Egg variables or change their semantics until the corresp
 - Invalid changes are rejected without corrupting the last known-good configuration.
 - Existing installations migrate without losing their current effective configuration.
 - Standard users cannot read or modify administrator settings.
+
+
+## Runtime settings delivery status
+
+The first runtime integration uses a process-startup snapshot: persisted, typed settings override their legacy environment fallback after restart. The web process loads the snapshot during startup; isolated workers load it lazily. Settings remain non-secret and allowlisted. The admin interface groups settings by category, supports search, uses switches for booleans and dropdowns for declared finite choices, and labels saved changes that still need a restart.
+
+Currently integrated in the initial catalogue:
+- AI model, context length, inference thread count, CPU performance mode and Ollama keep-alive
+- Web research, Discord text, hosting support and game-server status module switches
+- Global permission for automatic memory saving, still subject to each user's own preference
+
+The catalogue is intentionally being expanded in stages. Existing identity/personality, Discord channel policy, user preferences, account integrations, diagnostics and backup controls remain in their existing administrator/workspace panels until each is migrated into the unified settings hub and covered by tests. Do not remove legacy Egg variables until their replacements are available, validated and exercised on an upgrade path.

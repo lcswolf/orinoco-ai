@@ -15,6 +15,7 @@ import httpx
 
 from orinoco.adaptive_cpu import AdaptiveCpuController
 from orinoco.resources import get_resource_profile
+from orinoco.runtime_settings import get_runtime_setting
 
 
 logger = logging.getLogger(__name__)
@@ -220,11 +221,11 @@ class OllamaClient:
         timeout: float = 600.0,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        resolved_model = model or os.environ.get("AI_MODEL", "qwen3:4b")
+        resolved_model = model or str(get_runtime_setting("ai.model"))
         resolved_context = (
             context_length
             if context_length is not None
-            else int(os.environ.get("MODEL_CONTEXT", "2048"))
+            else int(get_runtime_setting("ai.context"))
         )
         # Production inference is intentionally local-only. Tests may inject an
         # explicit mock base_url, but environment variables cannot redirect user
@@ -250,7 +251,11 @@ class OllamaClient:
 
         self.model = resolved_model
         self.context_length = resolved_context
-        self.cpu_controller = AdaptiveCpuController(get_resource_profile().cpu_count)
+        self.keep_alive = str(get_runtime_setting("ai.keep_alive"))
+        self.cpu_controller = AdaptiveCpuController(
+            get_resource_profile().cpu_count,
+            configured_threads=str(get_runtime_setting("ai.threads")),
+        )
         self.num_threads = self.cpu_controller.threads
         self.last_metrics: dict[str, int | float | str | None] | None = None
         self._client = httpx.AsyncClient(
@@ -295,6 +300,7 @@ class OllamaClient:
                     "model": self.model,
                     "messages": fitted_messages,
                     "stream": False,
+                    "keep_alive": self.keep_alive,
                     # Qwen3 is configured for direct answers. Keep the normal
                     # response budget generous, but bound the single repair attempt
                     # so a second draft cannot consume another full generation window.

@@ -27,6 +27,8 @@ from orinoco.auth.sessions import get_session_secret, secure_cookie_enabled
 from orinoco.logging_config import configure_logging, current_request_id, reset_request_id, set_request_id
 from orinoco.resources import get_resource_profile, resolve_ai_threads
 from orinoco.identity import activate_pending_identity
+from orinoco.runtime_settings import get_runtime_setting, load_runtime_settings, reset_runtime_settings
+from orinoco.db import get_database_path, initialise_database
 
 configure_logging()
 logger = logging.getLogger("orinoco.http")
@@ -44,7 +46,6 @@ logger.info(
 )
 
 OLLAMA_API_BASE = "http://127.0.0.1:11434"
-DEFAULT_MODEL = os.environ.get("AI_MODEL", "qwen3:4b")
 STATIC_DIR = Path(__file__).parent / "static"
 
 app = FastAPI(
@@ -138,6 +139,14 @@ async def security_headers(request, call_next):
 async def activate_identity_profile() -> None:
     """Promote a validated pending identity profile, retaining safe defaults on failure."""
     try:
+        initialise_database(get_database_path())
+        reset_runtime_settings()
+        active_settings = load_runtime_settings()
+        logger.info("Administrator application settings loaded (%s settings)", len(active_settings), extra={"event_code": "settings.loaded"})
+    except Exception as exc:
+        logger.error("Application settings could not be loaded safely (%s)", type(exc).__name__, extra={"event_code": "settings.load_failed"})
+        raise
+    try:
         profile = activate_pending_identity()
         logger.info(
             "Assistant identity loaded (version %s, name %s)",
@@ -172,6 +181,7 @@ async def healthz() -> dict[str, str]:
 
 async def get_ollama_readiness() -> dict[str, str]:
     """Check whether Ollama is reachable and the configured model is present."""
+    model_name = str(get_runtime_setting("ai.model"))
     async with httpx.AsyncClient(timeout=3.0, trust_env=False) as client:
         response = await client.get(f"{OLLAMA_API_BASE}/api/tags")
         response.raise_for_status()
@@ -184,17 +194,17 @@ async def get_ollama_readiness() -> dict[str, str]:
         for item in payload.get("models", [])
         if isinstance(item, dict)
     }
-    if DEFAULT_MODEL not in available_models:
+    if model_name not in available_models and not any(name.startswith(model_name + ":") for name in available_models):
         return {
             "status": "model_missing",
             "service": "orinoco",
-            "model": DEFAULT_MODEL,
+            "model": model_name,
         }
 
     return {
         "status": "ready",
         "service": "orinoco",
-        "model": DEFAULT_MODEL,
+        "model": model_name,
     }
 
 

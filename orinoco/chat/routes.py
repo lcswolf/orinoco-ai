@@ -30,6 +30,7 @@ from orinoco.llm.runtime import generation_capacity, generation_lock
 from orinoco.research.searxng import SearXNGClient
 from orinoco.chat.memory import extract_memory_candidates, save_automatic_memories as _save_automatic_memories
 from orinoco.chat.turn import run_chat_turn
+from orinoco.runtime_settings import get_runtime_setting
 from orinoco.chat.context import ConversationNotFound, WebSearchUnavailable
 from orinoco.hosting.context import (
     HOSTING_CHAT_GUIDANCE,
@@ -240,7 +241,7 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
             ),
             # Live hosting/status data is reference-only, never a memory source.
             allow_auto_save_memories=(
-                hosting_reference is None and manual_minecraft_reference is None
+                hosting_reference is None and manual_minecraft_reference is None and bool(get_runtime_setting("privacy.auto_save_memories"))
             ),
         )
     except ConversationNotFound as exc:

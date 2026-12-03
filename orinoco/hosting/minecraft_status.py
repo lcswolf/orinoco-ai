@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import os
 
+from orinoco.runtime_settings import get_runtime_setting
+
 from orinoco.game_servers.contracts import ServerReference
 from orinoco.game_servers.investigation import game_server_status_check
 from orinoco.game_servers.minecraft_adapter import MinecraftJavaAdapter
@@ -24,8 +26,7 @@ class MinecraftJavaStatusService:
             raise TypeError("A trusted Minecraft Java adapter is required.")
         self._adapter = adapter
         self._enabled = (
-            os.environ.get("ENABLE_GAME_SERVER_STATUS", "false").strip().lower()
-            in {"1", "true", "yes", "on"}
+            bool(get_runtime_setting("modules.game_server_status"))
             if enabled is None else enabled
         )
         if not isinstance(self._enabled, bool):

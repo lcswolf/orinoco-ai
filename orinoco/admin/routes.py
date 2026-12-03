@@ -33,6 +33,7 @@ from orinoco.db import (
 )
 
 from orinoco.admin.settings_catalog import describe_settings, validate_settings_payload
+from orinoco.runtime_settings import get_runtime_setting
 
 router = APIRouter(prefix="/api/admin", tags=["administration"])
 
@@ -237,6 +238,7 @@ def _module_status(
     enabled: bool,
     configured: bool = True,
     implemented: bool = True,
+    control_plane: str = "Orinoco admin settings",
 ) -> dict[str, object]:
     """Build a safe module summary; never return environment values or credentials."""
     if not implemented:
@@ -251,7 +253,7 @@ def _module_status(
         "name": name,
         "description": description,
         "state": state,
-        "control_plane": "Pterodactyl Egg",
+        "control_plane": control_plane,
         "requires_restart": True,
     }
 
@@ -264,28 +266,28 @@ async def read_module_status(request: Request) -> dict[str, object]:
         _module_status(
             "Web research",
             "SearXNG search and safe public webpage summaries.",
-            _environment_enabled("ENABLE_WEB_SEARCH", True),
-            bool(os.environ.get("SEARXNG_URL", "").strip()),
+            bool(get_runtime_setting("modules.web_research")),
+            bool(str(get_runtime_setting("research.searxng_url")).strip()),
         ),
         _module_status(
             "Discord text",
             "Optional Discord text assistant and channel participation.",
-            _environment_enabled("ENABLE_DISCORD"),
+            bool(get_runtime_setting("modules.discord")),
             bool(os.environ.get("DISCORD_TOKEN", "").strip()),
         ),
         _module_status(
             "Pterodactyl hosting support",
             "Customer-linked, read-only server support integration.",
-            _environment_enabled("ENABLE_HOSTING_SUPPORT"),
-            bool(os.environ.get("ORINOCO_PTERODACTYL_URL", "").strip())
+            bool(get_runtime_setting("modules.hosting_support")),
+            bool(str(get_runtime_setting("hosting.panel_url")).strip())
             and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
         ),
         _module_status(
             "Minecraft Java status checks",
             "Read-only Minecraft Java Server List Ping through customer-owned Pterodactyl allocations and separate administrator approval.",
-            _environment_enabled("ENABLE_GAME_SERVER_STATUS"),
-            _environment_enabled("ENABLE_HOSTING_SUPPORT")
-            and bool(os.environ.get("ORINOCO_PTERODACTYL_URL", "").strip())
+            bool(get_runtime_setting("modules.game_server_status")),
+            bool(get_runtime_setting("modules.hosting_support"))
+            and bool(str(get_runtime_setting("hosting.panel_url")).strip())
             and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
         ),
         _module_status(
@@ -293,11 +295,12 @@ async def read_module_status(request: Request) -> dict[str, object]:
             "Optional local encrypted backup scheduler.",
             _environment_enabled("ORINOCO_BACKUP_ENABLED"),
             bool(os.environ.get("ORINOCO_BACKUP_KEY", "").strip()),
+            control_plane="Pterodactyl deployment settings (migration pending)",
         ),
         _module_status(
             "Automatic memory saving",
             "Extract useful non-sensitive facts after chat; users can opt out in their preferences.",
-            _environment_enabled("AUTO_SAVE_MEMORIES", True),
+            bool(get_runtime_setting("privacy.auto_save_memories")),
         ),
         _module_status(
             "Voice",
@@ -306,7 +309,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
             implemented=False,
         ),
     ]
-    return {"modules": modules, "controls": "Pterodactyl Egg variables", "restart_required": True}
+    return {"modules": modules, "controls": "Orinoco admin settings; backup scheduler migration pending", "restart_required": True}
 
 
 @router.get("/health")
@@ -525,7 +528,7 @@ async def save_application_settings(
     payload: ApplicationSettingsRequest,
     request: Request,
 ) -> dict[str, object]:
-    """Validate and persist non-secret settings without claiming they are active."""
+    """Validate and persist non-secret settings for the next process restart."""
     _require_csrf(request)
     admin = _require_admin(request)
     try:
@@ -539,6 +542,6 @@ async def save_application_settings(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
         "saved": saved,
-        "activation": "staged_not_applied",
-        "message": "Saved safely. These settings are not active until runtime integration is completed.",
+        "activation": "restart_required",
+        "message": "Settings saved. Restart Orinoco from Pterodactyl to apply them.",
     }
