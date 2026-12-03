@@ -8,6 +8,8 @@ import re
 import time
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
+
+from orinoco.app_settings import get_application_setting
 from collections.abc import Sequence
 from typing import Any
 
@@ -224,7 +226,7 @@ class OllamaClient:
         resolved_context = (
             context_length
             if context_length is not None
-            else int(os.environ.get("MODEL_CONTEXT", "2048"))
+            else int(get_application_setting("ai.context"))
         )
         # Production inference is intentionally local-only. Tests may inject an
         # explicit mock base_url, but environment variables cannot redirect user
