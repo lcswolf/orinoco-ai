@@ -3,7 +3,10 @@ set -eu
 
 # Validate resource-sensitive settings before starting the local inference service.
 
-MODEL_CONTEXT="${MODEL_CONTEXT:-2048}"
+RUNTIME_SETTINGS="$(python -m orinoco.runtime_settings)"
+IFS="$(printf '\\t')" read -r AI_MODEL MODEL_CONTEXT AI_THREADS ORINOCO_CPU_MODE OLLAMA_KEEP_ALIVE AUTO_DOWNLOAD_MODEL TIMEZONE <<EOF
+$RUNTIME_SETTINGS
+EOF
 AI_CONCURRENCY="${AI_CONCURRENCY:-1}"
 
 case "$MODEL_CONTEXT" in
@@ -23,10 +26,11 @@ esac
 export OLLAMA_HOST="127.0.0.1:11434"
 export OLLAMA_MODELS="${OLLAMA_MODELS:-/home/container/data/models}"
 export OLLAMA_CONTEXT_LENGTH="$MODEL_CONTEXT"
+export TZ="$TIMEZONE"
 export OLLAMA_NUM_PARALLEL="$AI_CONCURRENCY"
 export OLLAMA_MAX_LOADED_MODELS=1
 export OLLAMA_MAX_QUEUE=8
-export OLLAMA_KEEP_ALIVE="${OLLAMA_KEEP_ALIVE:-15m}"
+export OLLAMA_KEEP_ALIVE
 export OLLAMA_NO_CLOUD=1
 
 mkdir -p "$OLLAMA_MODELS"
