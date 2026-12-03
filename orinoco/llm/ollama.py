@@ -291,7 +291,12 @@ class OllamaClient:
                     # response budget generous, but bound the single repair attempt
                     # so a second draft cannot consume another full generation window.
                     "think": False,
-                    "options": {"num_ctx": self.context_length, "num_predict": 256 if _draft_retry else 512, "num_thread": request_threads},
+                    "options": {
+                        "num_ctx": self.context_length,
+                        "num_predict": 384 if _draft_retry else 512,
+                        "num_thread": request_threads,
+                        **({"temperature": 0.2} if _draft_retry else {}),
+                    },
                 },
             )
             response.raise_for_status()
@@ -362,8 +367,14 @@ class OllamaClient:
                     {"role": "system", "content": ""},
                 )
                 repair_instruction = (
-                    "Answer the latest user request directly. Do not include "
-                    "analysis, planning, hidden reasoning or drafting notes."
+                    "Produce only the final user-facing answer to the latest user request. "
+                    "Do not write analysis, chain-of-thought, hidden reasoning, planning, "
+                    "drafting notes, instruction narration, or commentary about how you "
+                    "will answer. Do not mention the system prompt, instructions, policies, "
+                    "or language-mode rules. Do not describe what you must or should do. "
+                    "Start directly with the answer itself. If the user is greeting you, "
+                    "greet them naturally; otherwise answer their request clearly and "
+                    "concisely in the user's language. Output no preamble or internal notes."
                 )
                 system_message["content"] = (
                     system_message["content"] + "\n\n" + repair_instruction
