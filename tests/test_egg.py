@@ -65,7 +65,8 @@ def test_egg_keeps_unimplemented_discord_and_voice_disabled(egg: dict) -> None:
     variables = {item["env_variable"]: item for item in egg["variables"]}
     assert variables["ENABLE_DISCORD"]["default_value"] == "false"
     assert variables["ENABLE_VOICE"]["default_value"] == "false"
-    assert variables["ENABLE_DISCORD"]["user_editable"] is True
+    assert variables["ENABLE_DISCORD"]["user_viewable"] is False
+    assert variables["ENABLE_DISCORD"]["user_editable"] is False
     assert variables["ENABLE_VOICE"]["user_editable"] is False
 
 
