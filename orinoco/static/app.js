@@ -1215,6 +1215,139 @@ async function loadDiscordChannelPolicies() {
   }
 }
 
+let applicationSettings = [];
+let applicationSettingsOriginal = new Map();
+
+function createApplicationSettingControl(setting) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "application-setting";
+  const label = document.createElement("label");
+  const id = "application-setting-" + setting.key.replace(/[^a-z0-9-]/gi, "-");
+  label.htmlFor = id;
+  label.textContent = setting.title;
+  const description = document.createElement("p");
+  description.className = "settings-description";
+  description.textContent = setting.description;
+  let control;
+  if (setting.type === "boolean") {
+    control = document.createElement("input");
+    control.type = "checkbox";
+    control.checked = Boolean(setting.current_value);
+  } else if (Array.isArray(setting.choices) && setting.choices.length > 0) {
+    control = document.createElement("select");
+    for (const choice of setting.choices) {
+      const option = document.createElement("option");
+      option.value = choice;
+      option.textContent = choice;
+      control.append(option);
+    }
+    control.value = String(setting.current_value);
+  } else {
+    control = document.createElement("input");
+    control.type = setting.type === "integer" ? "number" : "text";
+    if (setting.type === "integer") {
+      if (Number.isInteger(setting.minimum)) control.min = String(setting.minimum);
+      if (Number.isInteger(setting.maximum)) control.max = String(setting.maximum);
+      control.step = "1";
+    }
+    control.value = String(setting.current_value ?? "");
+  }
+  control.id = id;
+  control.dataset.settingKey = setting.key;
+  control.dataset.settingType = setting.type;
+  control.classList.add("application-setting-control");
+  const status = document.createElement("small");
+  status.className = "application-setting-status";
+  status.textContent = setting.has_pending_change ? "A different value is saved and awaiting restart." : "Active";
+  wrapper.append(label, control, description, status);
+  return wrapper;
+}
+
+async function loadApplicationSettings() {
+  const status = document.getElementById("application-settings-status");
+  const groups = document.getElementById("application-settings-groups");
+  const feedback = document.getElementById("application-settings-feedback");
+  status.textContent = "Loading settings…";
+  groups.replaceChildren();
+  try {
+    const response = await fetch("/api/admin/settings", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load application settings.");
+    applicationSettings = Array.isArray(result.settings) ? result.settings : [];
+    applicationSettingsOriginal = new Map(applicationSettings.map(item => [item.key, item.current_value]));
+    const grouped = new Map();
+    for (const setting of applicationSettings) {
+      if (!grouped.has(setting.group)) grouped.set(setting.group, []);
+      grouped.get(setting.group).push(setting);
+    }
+    for (const [groupName, settings] of grouped) {
+      const section = document.createElement("section");
+      section.className = "application-settings-group";
+      const heading = document.createElement("h4");
+      heading.textContent = groupName;
+      section.append(heading);
+      for (const setting of settings) section.append(createApplicationSettingControl(setting));
+      groups.append(section);
+    }
+    status.textContent = result.restart_required ? "Some saved settings are waiting for a restart." : "Settings loaded. Changes apply after an Orinoco restart.";
+    feedback.hidden = true;
+    filterApplicationSettings();
+  } catch (error) {
+    status.textContent = error.message || "Could not load application settings.";
+  }
+}
+
+function filterApplicationSettings() {
+  const query = document.getElementById("application-settings-search").value.trim().toLocaleLowerCase();
+  document.querySelectorAll(".application-settings-group").forEach(group => {
+    let visible = 0;
+    group.querySelectorAll(".application-setting").forEach(item => {
+      const match = !query || item.textContent.toLocaleLowerCase().includes(query);
+      item.hidden = !match;
+      if (match) visible += 1;
+    });
+    group.hidden = visible === 0;
+  });
+}
+
+async function saveApplicationSettings() {
+  const button = document.getElementById("application-settings-save");
+  const feedback = document.getElementById("application-settings-feedback");
+  const values = {};
+  for (const control of document.querySelectorAll(".application-setting-control")) {
+    let value;
+    if (control.dataset.settingType === "boolean") value = control.checked;
+    else if (control.dataset.settingType === "integer") {
+      if (control.value.trim() === "") { showFeedback(feedback, "Enter a whole number for " + control.labels[0].textContent + ".", true); return; }
+      value = Number(control.value);
+      if (!Number.isSafeInteger(value)) { showFeedback(feedback, "Enter a valid whole number.", true); return; }
+    } else value = control.value;
+    if (value !== applicationSettingsOriginal.get(control.dataset.settingKey)) values[control.dataset.settingKey] = value;
+  }
+  if (!Object.keys(values).length) { showFeedback(feedback, "There are no changes to save."); return; }
+  button.disabled = true;
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/admin/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
+      body: JSON.stringify({ settings: values }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not save settings.");
+    showFeedback(feedback, result.message || "Settings saved. Restart Orinoco from Pterodactyl to apply them.");
+    await loadApplicationSettings();
+  } catch (error) {
+    showFeedback(feedback, error.message || "Could not save settings.", true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+document.getElementById("application-settings-search").addEventListener("input", filterApplicationSettings);
+document.getElementById("application-settings-save").addEventListener("click", saveApplicationSettings);
+document.getElementById("application-settings-refresh").addEventListener("click", loadApplicationSettings);
+
 function showSettingsHub() {
   document.getElementById("settings-hub").hidden = false;
   document.querySelectorAll("[data-settings-panel]").forEach(panel => { panel.hidden = true; });
@@ -1243,6 +1376,7 @@ document.querySelectorAll("[data-settings-open]").forEach(button => {
     if (panelId === "discord-settings") await loadDiscordStatus();
     if (panelId === "hosting-settings") await loadHostingStatus();
     if (panelId === "admin-tools") { await loadDiscordChannelPolicies(); await loadAdminUsers(); await loadAdminModules(); }
+    if (panelId === "admin-app-settings") await loadApplicationSettings();
     if (panelId === "admin-identity-tools") await loadAdminIdentity();
     if (panelId === "admin-persona-tools") await loadAdminPersona();
   });
@@ -1262,7 +1396,7 @@ settingsButton.addEventListener("click", async () => {
   await loadPreferences();
   await loadDiscordStatus();
   await loadHostingStatus();
-  if (currentUser.role === "admin") { await loadAdminPersona(); await loadAdminIdentity(); await loadDiscordChannelPolicies(); }
+  if (currentUser.role === "admin") { await loadAdminPersona(); await loadAdminIdentity(); await loadDiscordChannelPolicies(); await loadApplicationSettings(); }
   if (currentUser.role === "admin") {
     await loadAdminUsers();
   }
