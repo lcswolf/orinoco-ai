@@ -403,6 +403,18 @@
       </section>
       <section class="settings-section" id="admin-discord-tools" data-settings-panel="admin-discord-tools" hidden aria-labelledby="discord-channels-heading">
           <h3 id="discord-channels-heading">Discord channel access</h3>
+          <section class="discord-credential-panel" aria-labelledby="discord-credential-heading">
+            <h4 id="discord-credential-heading">Bot connection</h4>
+            <p class="settings-description">Save the Discord bot token securely in Orinoco. The token is encrypted at rest and can never be viewed again here. The deployment encryption key must be configured separately.</p>
+            <p id="discord-credential-status" class="settings-feedback" role="status" aria-live="polite">Checking credential status…</p>
+            <form class="settings-form" id="discord-credential-form">
+              <label for="discord-bot-token">Discord bot token</label>
+              <input id="discord-bot-token" type="password" autocomplete="new-password" minlength="20" maxlength="512" placeholder="Paste a new bot token to replace the current one" required>
+              <button class="login-submit" id="discord-credential-save" type="submit">Save bot token</button>
+              <button class="dialog-cancel" id="discord-credential-remove" type="button">Remove saved token</button>
+              <p id="discord-credential-feedback" class="settings-feedback" role="status" aria-live="polite" hidden></p>
+            </form>
+          </section>
           <p class="settings-description">Discord is default-deny. Add a guild and channel ID to allow the bot there. Mention-only is the default; natural participation requires Message Content Intent enabled in Discord’s Developer Portal.</p>
           <form class="settings-form" id="discord-channel-form">
             <label for="discord-guild-id">Guild ID</label>
