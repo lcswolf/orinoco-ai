@@ -398,3 +398,19 @@ def test_runtime_controls_are_managed_in_orinoco_and_credentials_remain_hidden()
     for name in ("DISCORD_TOKEN", "ORINOCO_HOSTING_ENCRYPTION_KEY", "ORINOCO_BOOTSTRAP_TOKEN", "ORINOCO_ADMIN_RECOVERY_TOKEN", "ORINOCO_BACKUP_KEY", "ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "PASTEBIN_API_KEY"):
         assert variables[name]["user_viewable"] is False
         assert variables[name]["user_editable"] is False
+
+
+
+def test_pterodactyl_egg_exposes_no_editable_application_settings() -> None:
+    """Routine configuration belongs in Orinoco; only reserved read-only flags may remain visible."""
+    egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
+    visible = {
+        variable["env_variable"]
+        for variable in egg["variables"]
+        if variable["user_viewable"] or variable["user_editable"]
+    }
+
+    assert visible == {"ENABLE_VOICE"}
+    voice = next(v for v in egg["variables"] if v["env_variable"] == "ENABLE_VOICE")
+    assert voice["user_viewable"] is True
+    assert voice["user_editable"] is False
