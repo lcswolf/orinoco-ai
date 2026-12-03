@@ -720,6 +720,92 @@ function showResearchView() {
   setActiveNavigation(researchLink);
 }
 
+let adminApplicationSettings = [];
+
+async function loadAdminSettings() {
+  const fields = document.getElementById("admin-app-settings-fields");
+  const feedback = document.getElementById("admin-app-settings-feedback");
+  if (!fields) return;
+  fields.replaceChildren();
+  feedback.hidden = true;
+  try {
+    const response = await fetch("/api/admin/settings", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load AI settings.");
+    adminApplicationSettings = result.settings || [];
+    for (const setting of adminApplicationSettings) {
+      const item = document.createElement("div");
+      item.className = "admin-setting-item";
+      item.dataset.settingSearch = (setting.label + " " + setting.description + " " + setting.key).toLowerCase();
+      const label = document.createElement("label");
+      label.textContent = setting.label;
+      label.htmlFor = "admin-setting-" + setting.key.replace(/[^a-z0-9-]/g, "-");
+      const description = document.createElement("p");
+      description.className = "settings-description";
+      description.textContent = setting.description;
+      let control;
+      if (setting.kind === "choice") {
+        control = document.createElement("select");
+        for (const choice of setting.choices || []) {
+          const option = document.createElement("option");
+          option.value = choice;
+          option.textContent = choice.charAt(0).toUpperCase() + choice.slice(1);
+          control.append(option);
+        }
+      } else {
+        control = document.createElement("input");
+        control.type = "number";
+        control.min = String(setting.minimum);
+        control.max = String(setting.maximum);
+        control.step = String(setting.step || 1);
+      }
+      control.id = label.htmlFor;
+      control.dataset.settingKey = setting.key;
+      control.value = String(setting.value);
+      item.append(label, description, control);
+      fields.append(item);
+    }
+  } catch (error) {
+    showFeedback(feedback, error.message || "Could not load AI settings.", true);
+  }
+}
+
+const adminSettingsSearch = document.getElementById("admin-settings-search");
+if (adminSettingsSearch) adminSettingsSearch.addEventListener("input", () => {
+  const query = adminSettingsSearch.value.trim().toLowerCase();
+  document.querySelectorAll("#admin-app-settings-fields .admin-setting-item").forEach(item => {
+    item.hidden = !item.dataset.settingSearch.includes(query);
+  });
+});
+
+const adminSettingsForm = document.getElementById("admin-app-settings-form");
+if (adminSettingsForm) adminSettingsForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const submit = document.getElementById("admin-app-settings-submit");
+  const feedback = document.getElementById("admin-app-settings-feedback");
+  const settings = {};
+  document.querySelectorAll("#admin-app-settings-fields [data-setting-key]").forEach(control => {
+    settings[control.dataset.settingKey] = control.type === "number" ? Number(control.value) : control.value;
+  });
+  submit.disabled = true;
+  feedback.hidden = true;
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/admin/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      body: JSON.stringify({ settings }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not save AI settings.");
+    showFeedback(feedback, "AI settings saved. Changes apply to the next inference request.");
+    await loadAdminSettings();
+  } catch (error) {
+    showFeedback(feedback, error.message || "Could not save AI settings.", true);
+  } finally {
+    submit.disabled = false;
+  }
+});
 async function loadAdminModules() {
   const list = document.getElementById("admin-module-list");
   const feedback = document.getElementById("admin-module-feedback");
@@ -926,6 +1012,7 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     await loadDiscordChannelPolicies();
     await loadAdminUsers();
     if (panelId === "admin-tools") await loadAdminUsers();
+    if (panelId === "admin-app-settings") await loadAdminSettings();
     if (target.id === "admin-diagnostics") target.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 });
@@ -1245,6 +1332,7 @@ document.querySelectorAll("[data-settings-open]").forEach(button => {
     if (panelId === "admin-tools") { await loadDiscordChannelPolicies(); await loadAdminUsers(); await loadAdminModules(); }
     if (panelId === "admin-identity-tools") await loadAdminIdentity();
     if (panelId === "admin-persona-tools") await loadAdminPersona();
+    if (panelId === "admin-app-settings") await loadAdminSettings();
   });
 });
 document.getElementById("settings-back").addEventListener("click", showSettingsHub);
