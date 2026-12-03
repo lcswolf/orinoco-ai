@@ -12,6 +12,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import sqlite3
@@ -525,18 +526,22 @@ def _s3_settings() -> dict[str, str]:
     """Validate the S3-compatible destination without exposing its credentials."""
     from urllib.parse import urlsplit
 
-    endpoint = os.environ.get("ORINOCO_BACKUP_S3_ENDPOINT", "").strip()
-    bucket = os.environ.get("ORINOCO_BACKUP_S3_BUCKET", "").strip()
+    from orinoco.runtime_settings import get_runtime_setting
+
+    endpoint = str(get_runtime_setting("backups.s3_endpoint")).strip()
+    bucket = str(get_runtime_setting("backups.s3_bucket")).strip()
     access_key = os.environ.get("ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "").strip()
     secret_key = os.environ.get("ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "").strip()
-    region = os.environ.get("ORINOCO_BACKUP_S3_REGION", "us-east-1").strip()
-    prefix = os.environ.get("ORINOCO_BACKUP_S3_PREFIX", "orinoco").strip().strip("/")
+    region = str(get_runtime_setting("backups.s3_region")).strip()
+    prefix = str(get_runtime_setting("backups.s3_prefix")).strip().strip("/")
 
     parsed = urlsplit(endpoint)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise BackupError("The S3 endpoint must be a valid HTTPS URL without embedded credentials or query parameters.")
-    if not bucket or not access_key or not secret_key:
-        raise BackupError("S3 bucket, access key ID and secret access key must all be configured.")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", bucket):
+        raise BackupError("S3 bucket name must use 3–63 lowercase letters, numbers, dots or hyphens.")
+    if not access_key or not secret_key:
+        raise BackupError("S3 access key ID and secret access key must both be configured.")
     if any(part in {".", ".."} for part in PurePosixPath(prefix).parts):
         raise BackupError("The S3 object prefix contains an unsafe path component.")
     if not region:

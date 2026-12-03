@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 import logging
 from pathlib import Path
 
@@ -142,6 +143,10 @@ async def activate_identity_profile() -> None:
         initialise_database(get_database_path())
         reset_runtime_settings()
         active_settings = load_runtime_settings()
+        timezone_name = str(get_runtime_setting("system.timezone"))
+        os.environ["TZ"] = timezone_name
+        if hasattr(time, "tzset"):
+            time.tzset()
         logger.info("Administrator application settings loaded (%s settings)", len(active_settings), extra={"event_code": "settings.loaded"})
     except Exception as exc:
         logger.error("Application settings could not be loaded safely (%s)", type(exc).__name__, extra={"event_code": "settings.load_failed"})
@@ -161,6 +166,12 @@ async def activate_identity_profile() -> None:
             type(exc).__name__,
             extra={"event_code": "identity.activation_failed"},
         )
+
+
+@app.on_event("shutdown")
+async def reset_runtime_settings_on_shutdown() -> None:
+    """Clear the process settings snapshot when an application test or worker shuts down."""
+    reset_runtime_settings()
 
 
 @app.get("/", include_in_schema=False)

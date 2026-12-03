@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from orinoco.admin.settings_catalog import SETTINGS, validate_setting_value
-from orinoco.db import get_application_settings, get_database_path
+from orinoco.db import get_application_settings, get_database_path, initialise_database
 
 _active_settings: dict[str, object] | None = None
 
@@ -39,16 +39,26 @@ def load_runtime_settings(*, database_path=None) -> dict[str, object]:
         stored = {}
     active: dict[str, object] = {}
     for setting in SETTINGS:
+        raw_environment = _environment_value(setting)
         try:
-            fallback = validate_setting_value(setting, _environment_value(setting))
+            fallback = validate_setting_value(setting, raw_environment)
         except ValueError:
-            fallback = setting.default
+            fallback = (
+                raw_environment.strip()
+                if setting.key.startswith("backups.s3_") and isinstance(raw_environment, str)
+                else setting.default
+            )
         selected = stored.get(setting.key, fallback)
         try:
             active[setting.key] = validate_setting_value(setting, selected)
         except ValueError:
-            # A damaged or obsolete stored value must never prevent Orinoco starting.
-            active[setting.key] = fallback
+            # Preserve malformed legacy S3 destination strings so backup upload
+            # fails visibly instead of silently skipping an intended off-site copy.
+            if setting.key.startswith("backups.s3_") and isinstance(selected, str):
+                active[setting.key] = selected.strip()
+            else:
+                # A damaged or obsolete stored value must never prevent Orinoco starting.
+                active[setting.key] = fallback
     _active_settings = active
     return dict(active)
 
@@ -72,3 +82,24 @@ def reset_runtime_settings() -> None:
     """Reset the in-process snapshot for isolated tests."""
     global _active_settings
     _active_settings = None
+
+
+def main() -> int:
+    """Print validated bootstrap settings for the trusted container startup scripts."""
+    initialise_database(get_database_path())
+    settings = load_runtime_settings()
+    values = (
+        settings["ai.model"],
+        settings["ai.context"],
+        settings["ai.threads"],
+        settings["ai.cpu_mode"],
+        settings["ai.keep_alive"],
+        settings["ai.auto_download_model"],
+        settings["system.timezone"],
+    )
+    print("\t".join("true" if value is True else "false" if value is False else str(value) for value in values))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

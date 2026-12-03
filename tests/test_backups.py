@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from orinoco import backups
+from orinoco.runtime_settings import reset_runtime_settings
 from orinoco.db import create_user, initialise_database
 
 
@@ -29,6 +30,13 @@ def configure_backup_paths(monkeypatch, tmp_path: Path) -> tuple[Path, Path, Pat
     (documents / "private" / "note.txt").write_text("private backup content", encoding="utf-8")
     (data / ".session_secret").write_text("test-session-secret-value-which-is-long-enough", encoding="utf-8")
     return database, documents, backup_root
+
+
+@pytest.fixture(autouse=True)
+def _reset_runtime_settings_between_tests():
+    reset_runtime_settings()
+    yield
+    reset_runtime_settings()
 
 
 def test_backup_is_encrypted_and_verifiable(tmp_path, monkeypatch) -> None:
@@ -121,6 +129,7 @@ def test_encrypted_backup_uploads_and_verifies_remote_checksum(tmp_path, monkeyp
     monkeypatch.setenv("ORINOCO_BACKUP_S3_BUCKET", "private-orinoco")
     monkeypatch.setenv("ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "test-access")
     monkeypatch.setenv("ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "test-secret")
+    reset_runtime_settings()
 
     class FakeS3:
         """Small in-memory S3 client double; no network access is performed."""
@@ -166,6 +175,7 @@ def test_remote_backup_upload_requires_https_endpoint(tmp_path, monkeypatch) -> 
     monkeypatch.setenv("ORINOCO_BACKUP_S3_BUCKET", "private-orinoco")
     monkeypatch.setenv("ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "test-access")
     monkeypatch.setenv("ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "test-secret")
+    reset_runtime_settings()
     monkeypatch.setitem(sys.modules, "boto3", SimpleNamespace(client=lambda *args, **kwargs: None))
     with pytest.raises(backups.BackupError, match="HTTPS"):
         backups.upload_backup(backup)
@@ -181,6 +191,7 @@ def test_remote_backup_upload_rejects_checksum_mismatch(tmp_path, monkeypatch) -
     monkeypatch.setenv("ORINOCO_BACKUP_S3_BUCKET", "private-orinoco")
     monkeypatch.setenv("ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "test-access")
     monkeypatch.setenv("ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "test-secret")
+    reset_runtime_settings()
 
     class MismatchedS3:
         """Simulate a remote object whose checksum metadata is incorrect."""
@@ -209,6 +220,7 @@ def test_remote_backup_upload_hashes_downloaded_object_bytes(tmp_path, monkeypat
     monkeypatch.setenv("ORINOCO_BACKUP_S3_BUCKET", "private-orinoco")
     monkeypatch.setenv("ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "test-access")
     monkeypatch.setenv("ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "test-secret")
+    reset_runtime_settings()
 
     class AlteredRemoteS3:
         """Return modified object bytes while retaining the original metadata."""
@@ -241,6 +253,7 @@ def test_remote_backup_upload_rejects_symlink_source(tmp_path, monkeypatch) -> N
     monkeypatch.setenv("ORINOCO_BACKUP_S3_BUCKET", "private-orinoco")
     monkeypatch.setenv("ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "test-access")
     monkeypatch.setenv("ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "test-secret")
+    reset_runtime_settings()
     with pytest.raises(backups.BackupError, match="symbolic link"):
         backups.upload_backup(link)
 
@@ -296,6 +309,7 @@ def test_s3_sdk_failure_is_reported_as_backup_error(tmp_path, monkeypatch) -> No
     monkeypatch.setenv("ORINOCO_BACKUP_S3_BUCKET", "private-orinoco")
     monkeypatch.setenv("ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "test-access")
     monkeypatch.setenv("ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "test-secret")
+    reset_runtime_settings()
 
     class BrokenS3:
         """Simulate a provider/network error without contacting a real service."""

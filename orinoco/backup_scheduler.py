@@ -17,8 +17,9 @@ from datetime import UTC, datetime, time as clock_time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from orinoco.backups import BackupError, create_backup, upload_backup
+from orinoco.backups import BackupError, create_backup, upload_backup, _backup_key, _s3_settings
 from orinoco.heartbeats import write_heartbeat
+from orinoco.runtime_settings import get_runtime_setting
 
 DEFAULT_BACKUP_ROOT = Path("/home/container/data/backups")
 STATE_FILENAME = ".scheduler-status.json"
@@ -27,13 +28,13 @@ RETRY_INTERVAL_SECONDS = 15 * 60
 
 def _settings() -> tuple[ZoneInfo, clock_time, int, Path]:
     """Read and validate the scheduler timezone, local run time and retention."""
-    timezone_name = os.environ.get("TIMEZONE", "Europe/London").strip() or "Europe/London"
+    timezone_name = str(get_runtime_setting("system.timezone"))
     try:
         timezone = ZoneInfo(timezone_name)
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise ValueError(f"Unknown backup scheduler timezone: {timezone_name}") from exc
 
-    raw_time = os.environ.get("ORINOCO_BACKUP_TIME", "03:00").strip()
+    raw_time = str(get_runtime_setting("backups.time")).strip()
     try:
         hour_text, minute_text = raw_time.split(":", maxsplit=1)
         scheduled_time = clock_time(int(hour_text), int(minute_text))
@@ -42,13 +43,7 @@ def _settings() -> tuple[ZoneInfo, clock_time, int, Path]:
     if len(hour_text) != 2 or len(minute_text) != 2:
         raise ValueError("ORINOCO_BACKUP_TIME must use 24-hour HH:MM format.")
 
-    raw_retention = os.environ.get("ORINOCO_BACKUP_RETENTION_DAYS", "14").strip()
-    try:
-        retention_days = int(raw_retention)
-    except ValueError as exc:
-        raise ValueError("ORINOCO_BACKUP_RETENTION_DAYS must be a whole number.") from exc
-    if not 1 <= retention_days <= 365:
-        raise ValueError("ORINOCO_BACKUP_RETENTION_DAYS must be between 1 and 365.")
+    retention_days = int(get_runtime_setting("backups.retention_days"))
 
     backup_root = Path(
         os.environ.get("ORINOCO_BACKUP_PATH", str(DEFAULT_BACKUP_ROOT))
@@ -171,7 +166,7 @@ def run_backup_cycle(
 
         # An empty endpoint means local-only backups. A partially configured
         # endpoint is passed to the upload validator and reported as a failure.
-        if os.environ.get("ORINOCO_BACKUP_S3_ENDPOINT", "").strip():
+        if str(get_runtime_setting("backups.s3_endpoint")).strip():
             upload_result = upload_backup(backup_path)
             state["last_upload"] = {
                 "bucket": upload_result["bucket"],
@@ -214,16 +209,19 @@ def _heartbeat_loop(stop_event: Event) -> None:
 
 def main() -> int:
     """Run the daily scheduler until Supervisor stops the process."""
-    enabled = os.environ.get("ORINOCO_BACKUP_ENABLED", "false").strip().lower()
-    if enabled not in {"true", "false"}:
-        print("ORINOCO_BACKUP_ENABLED must be true or false.", file=sys.stderr, flush=True)
-        return 2
-    if enabled != "true":
-        print("Orinoco automatic backups are disabled; use the Pterodactyl backup system or an explicit manual backup when needed.", flush=True)
+    if not bool(get_runtime_setting("backups.enabled")):
+        print("Orinoco automatic backups are disabled; enable them in Orinoco admin settings or use Pterodactyl backups.", flush=True)
         return 0
     try:
         timezone, scheduled_time, retention_days, backup_root = _settings()
     except ValueError as exc:
+        print(f"Orinoco backup scheduler configuration error: {exc}", file=sys.stderr, flush=True)
+        return 2
+    try:
+        _backup_key()
+        if str(get_runtime_setting("backups.s3_endpoint")).strip():
+            _s3_settings()
+    except BackupError as exc:
         print(f"Orinoco backup scheduler configuration error: {exc}", file=sys.stderr, flush=True)
         return 2
 

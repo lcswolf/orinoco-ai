@@ -47,7 +47,7 @@ def _safe_configuration_summary() -> dict[str, str | int | bool | None]:
 
     model = str(get_runtime_setting("ai.model")).strip()
     context = str(get_runtime_setting("ai.context")).strip()
-    timezone_name = os.environ.get("TIMEZONE", "").strip()
+    timezone_name = str(get_runtime_setting("system.timezone")).strip()
     safe_model = model if _MODEL_NAME.fullmatch(model) else None
     safe_context: int | None = None
     if context.isdigit() and len(context) <= 6 and 1 <= int(context) <= 131072:
@@ -65,9 +65,9 @@ def _safe_configuration_summary() -> dict[str, str | int | bool | None]:
     summary["hosting_support_enabled"] = bool(get_runtime_setting("modules.hosting_support"))
     summary["game_server_status_enabled"] = bool(get_runtime_setting("modules.game_server_status"))
     summary["cpu_mode"] = str(get_runtime_setting("ai.cpu_mode"))
+    summary["automatic_backups_enabled"] = bool(get_runtime_setting("backups.enabled"))
     for key, output_name in (
         ("AUTO_DOWNLOAD_MODEL", "auto_download_model"),
-        ("ORINOCO_BACKUP_ENABLED", "automatic_backups_enabled"),
     ):
         value = os.environ.get(key, "").strip().lower()
         summary[output_name] = value == "true" if value in {"true", "false"} else None

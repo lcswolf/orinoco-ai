@@ -1235,7 +1235,7 @@ function createApplicationSettingControl(setting) {
     control = document.createElement("input");
     control.type = "checkbox";
     control.checked = Boolean(shownValue);
-  } else if (Array.isArray(setting.choices) && setting.choices.length > 0) {
+  } else if (Array.isArray(setting.choices) && setting.choices.length > 0 && setting.choices.includes(String(shownValue))) {
     control = document.createElement("select");
     for (const choice of setting.choices) {
       const option = document.createElement("option");
@@ -1246,7 +1246,7 @@ function createApplicationSettingControl(setting) {
     control.value = String(shownValue);
   } else {
     control = document.createElement("input");
-    control.type = setting.type === "integer" ? "number" : "text";
+    control.type = setting.key === "backups.time" ? "time" : (setting.type === "integer" ? "number" : "text");
     if (setting.type === "integer") {
       if (Number.isInteger(setting.minimum)) control.min = String(setting.minimum);
       if (Number.isInteger(setting.maximum)) control.max = String(setting.maximum);

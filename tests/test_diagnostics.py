@@ -266,7 +266,7 @@ def test_diagnostics_omits_malformed_or_secret_like_environment_values(monkeypat
     assert report["runtime"]["commit"] is None
     assert report["configuration"]["selected_model"] == "qwen3:4b"
     assert report["configuration"]["model_context"] == 2048
-    assert report["configuration"]["timezone"] is None
+    assert report["configuration"]["timezone"] == "Europe/London"
     assert report["configuration"]["auto_download_model"] is None
     assert "super-secret" not in exported
     assert "password=" not in exported

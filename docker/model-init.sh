@@ -7,20 +7,15 @@ set -eu
 export OLLAMA_HOST="127.0.0.1:11434"
 export OLLAMA_MODELS="${OLLAMA_MODELS:-/home/container/data/models}"
 
-if [ "${AUTO_DOWNLOAD_MODEL:-true}" != "true" ]; then
+RUNTIME_SETTINGS="$(python -m orinoco.runtime_settings)"
+IFS="$(printf '\t')" read -r MODEL MODEL_CONTEXT AI_THREADS ORINOCO_CPU_MODE OLLAMA_KEEP_ALIVE AUTO_DOWNLOAD_MODEL TIMEZONE <<EOF
+$RUNTIME_SETTINGS
+EOF
+
+if [ "$AUTO_DOWNLOAD_MODEL" != "true" ]; then
     echo "Automatic model download is disabled; skipping first-run download."
     exit 0
 fi
-
-MODEL="${AI_MODEL:-qwen3:4b}"
-# Only curated model tags are accepted; arbitrary tags are not pulled at startup.
-case "$MODEL" in
-    qwen2.5:0.5b|qwen2.5:1.5b|qwen2.5:3b|qwen3:4b) ;;
-    *)
-        echo "ERROR: Unsupported AI_MODEL '$MODEL'." >&2
-        exit 2
-        ;;
-esac
 
 echo "Waiting for the local Ollama API..."
 attempt=0
@@ -36,6 +31,12 @@ done
 if /usr/local/bin/ollama show "$MODEL" >/dev/null 2>&1; then
     echo "Model $MODEL is already present; no download needed."
 else
+    # Custom model tags may be used when already installed, but startup downloads
+    # remain restricted to the curated, tested model list.
+    case "$MODEL" in
+        qwen2.5:0.5b|qwen2.5:1.5b|qwen2.5:3b|qwen3:4b) ;;
+        *) echo "ERROR: Unsupported selected model '$MODEL'; only curated models can be downloaded automatically." >&2; exit 2 ;;
+    esac
     echo "Downloading model $MODEL into persistent storage. This may take a while."
     # A transient network or registry failure should not require an operator
     # to restart the Pterodactyl server immediately. Ollama can resume a

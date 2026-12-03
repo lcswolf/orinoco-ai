@@ -10,6 +10,8 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from pathlib import PurePosixPath
 
 from orinoco.db import get_application_settings, get_database_path
 
@@ -29,10 +31,12 @@ class SettingDefinition:
     maximum: int | None = None
     choices: tuple[str, ...] = ()
     allow_empty: bool = False
+    allow_custom_choices: bool = False
 
 
 SETTINGS: tuple[SettingDefinition, ...] = (
-    SettingDefinition("ai.model", "AI model", "Local Ollama model used for replies.", "AI & performance", "string", "AI_MODEL", "qwen3:4b"),
+    SettingDefinition("ai.model", "AI model", "Local Ollama model used for replies.", "AI & performance", "string", "AI_MODEL", "qwen3:4b", choices=("qwen2.5:0.5b", "qwen2.5:1.5b", "qwen2.5:3b", "qwen3:4b"), allow_custom_choices=True),
+    SettingDefinition("ai.auto_download_model", "Download selected model automatically", "Download the selected supported model on restart when it is not already installed.", "AI & performance", "boolean", "AUTO_DOWNLOAD_MODEL", True),
     SettingDefinition("ai.context", "Context length", "Maximum model context tokens.", "AI & performance", "integer", "MODEL_CONTEXT", 2048, 1024, 8192),
     SettingDefinition("ai.threads", "Inference threads", "Zero selects automatic resource-aware detection.", "AI & performance", "integer", "AI_THREADS", 0, 0, 64),
     SettingDefinition("ai.cpu_mode", "CPU performance mode", "Choose automatic adaptation, conservative CPU use or maximum performance.", "AI & performance", "string", "ORINOCO_CPU_MODE", "auto", choices=("auto", "conservative", "performance")),
@@ -43,6 +47,14 @@ SETTINGS: tuple[SettingDefinition, ...] = (
     SettingDefinition("hosting.panel_url", "Pterodactyl Panel URL", "Operator-owned HTTPS address for the Pterodactyl Panel.", "Hosting support", "string", "ORINOCO_PTERODACTYL_URL", "", allow_empty=True),
     SettingDefinition("modules.hosting_support", "Hosting support", "Enable customer-authorised Pterodactyl support.", "Modules", "boolean", "ENABLE_HOSTING_SUPPORT", False),
     SettingDefinition("modules.game_server_status", "Game server status", "Enable approved Minecraft Java status checks.", "Modules", "boolean", "ENABLE_GAME_SERVER_STATUS", False),
+    SettingDefinition("system.timezone", "Server timezone", "Timezone used for scheduled tasks and local-time display.", "General", "string", "TIMEZONE", "Europe/London", choices=("Europe/London", "Europe/Dublin", "Europe/Paris", "Europe/Berlin", "UTC", "America/New_York", "America/Los_Angeles", "Asia/Tokyo", "Australia/Sydney"), allow_custom_choices=True),
+    SettingDefinition("backups.enabled", "Automatic encrypted backups", "Enable Orinoco daily encrypted backup scheduler.", "Backups", "boolean", "ORINOCO_BACKUP_ENABLED", False),
+    SettingDefinition("backups.time", "Daily backup time", "Local time for daily backup in 24-hour HH:MM format.", "Backups", "string", "ORINOCO_BACKUP_TIME", "03:00"),
+    SettingDefinition("backups.retention_days", "Local backup retention", "Number of days to keep completed local backups.", "Backups", "integer", "ORINOCO_BACKUP_RETENTION_DAYS", 14, 1, 365),
+    SettingDefinition("backups.s3_endpoint", "S3-compatible endpoint", "Optional HTTPS endpoint for encrypted off-site backups.", "Backups", "string", "ORINOCO_BACKUP_S3_ENDPOINT", "", allow_empty=True),
+    SettingDefinition("backups.s3_bucket", "S3 bucket", "Private object-storage bucket for encrypted backups.", "Backups", "string", "ORINOCO_BACKUP_S3_BUCKET", "", allow_empty=True),
+    SettingDefinition("backups.s3_region", "S3 region", "Object-storage region name.", "Backups", "string", "ORINOCO_BACKUP_S3_REGION", "us-east-1", choices=("us-east-1", "us-west-2", "eu-west-1", "eu-west-2", "eu-central-1", "ap-southeast-1", "ap-northeast-1", "auto"), allow_custom_choices=True),
+    SettingDefinition("backups.s3_prefix", "S3 object prefix", "Folder-like prefix used for encrypted backup objects.", "Backups", "string", "ORINOCO_BACKUP_S3_PREFIX", "orinoco"),
     SettingDefinition("privacy.auto_save_memories", "Automatic memory saving", "Save useful, non-sensitive memories from chats when each user allows it.", "Privacy & memory", "boolean", "AUTO_SAVE_MEMORIES", True),
 )
 
@@ -112,11 +124,26 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
         parsed = urlsplit(value)
         if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError("Pterodactyl Panel URL must be a valid HTTPS address without credentials or query parameters.")
+    if setting.key == "backups.s3_endpoint" and value:
+        parsed = urlsplit(value)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("S3 endpoint must be a valid HTTPS address without embedded credentials or query parameters.")
+    if setting.key == "backups.s3_bucket" and value and not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", value):
+        raise ValueError("S3 bucket name must use 3–63 lowercase letters, numbers, dots or hyphens.");
+    if setting.key == "backups.time" and not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
+        raise ValueError("Daily backup time must use 24-hour HH:MM format.")
+    if setting.key == "system.timezone":
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("Choose a valid IANA timezone, such as Europe/London.") from exc
+    if setting.key == "backups.s3_prefix" and any(part in {".", ".."} for part in PurePosixPath(value).parts):
+        raise ValueError("S3 object prefix contains an unsafe path component.")
     if setting.key == "ai.model" and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,119}", value):
         raise ValueError("AI model name contains unsupported characters.")
     if setting.key == "ai.keep_alive" and not _is_valid_keep_alive(value):
         raise ValueError("Model keep-alive must be a duration such as 15m or -1.")
-    if setting.choices and value not in setting.choices:
+    if setting.choices and value not in setting.choices and not setting.allow_custom_choices:
         raise ValueError(f"{setting.title} is not an available option.")
     return value
 
