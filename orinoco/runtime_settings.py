@@ -97,7 +97,7 @@ def main() -> int:
         settings["ai.auto_download_model"],
         settings["system.timezone"],
     )
-    print("\\t".join("true" if value is True else "false" if value is False else str(value) for value in values))
+    print("\t".join("true" if value is True else "false" if value is False else str(value) for value in values))
     return 0
 
 
