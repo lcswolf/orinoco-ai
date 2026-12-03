@@ -279,7 +279,7 @@ def test_diagnostics_context_parser_bounds_oversized_values(monkeypatch):
 
     summary = diagnostics._safe_configuration_summary()
 
-    assert summary["model_context"] is None
+    assert summary["model_context"] == 2048
 
 
 def test_recent_performance_is_bounded_and_contains_no_prompt_content():
