@@ -231,7 +231,7 @@ def _build_archive(staging: Path, archive: Path) -> dict[str, object]:
         "document_file_count": document_count,
         "session_secret_included": (staging / "session_secret").exists(),
         "external_session_secret_configured": bool(os.environ.get("ORINOCO_SECRET_KEY")),
-        "selected_model": os.environ.get("AI_MODEL", "qwen3:4b"),
+        "selected_model": str(__import__("orinoco.runtime_settings", fromlist=["get_runtime_setting"]).get_runtime_setting("ai.model")),
         "model_weights_included": False,
         "note": "Restore the same application secrets separately if configured through environment variables.",
     }
