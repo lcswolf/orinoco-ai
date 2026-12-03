@@ -49,7 +49,7 @@ If an account password is lost, an operator can reset it locally with `python -m
 
 ## Personal memories
 
-Each account is limited to 100 personal memories by default; set `ORINOCO_MAX_MEMORIES_PER_USER` from 1 to 1000 in the Egg to change the cap. Manual and automatic memories share the same allowance. When full, manual creation returns HTTP 409 and automatic extraction quietly skips new entries without failing the chat. Orinoco can extract durable, non-sensitive personal facts after a chat turn. The extraction prompt excludes sensitive categories and instructions; a second filter rejects common sensitive financial/identity terms and prompt-injection patterns that try to override system rules or expose secrets. This is defence in depth, not a guarantee that every sensitive fact can be recognised. Users can review, edit and delete their own memories. Automatic extraction uses an additional local model request. It can be disabled globally with `AUTO_SAVE_MEMORIES=false` or independently by each user in Settings; the per-user choice takes precedence by skipping extraction for that account. Per-user response preferences (bright/calm/professional voice, friendly/direct/playful tone and concise/balanced/detailed answers) and the automatic-memory choice are stored in SQLite and applied only to that account. Administrators can edit the shared core persona and humour level; safety and privacy guardrails are appended after custom style guidance.
+Each account is limited to 100 personal memories by default. Administrators can change the per-user allowance in Orinoco Settings → Application settings → Capacity & storage; saved values take effect after restarting Orinoco. Manual and automatic memories share the same allowance. When full, manual creation returns HTTP 409 and automatic extraction quietly skips new entries without failing the chat. Orinoco can extract durable, non-sensitive personal facts after a chat turn. The extraction prompt excludes sensitive categories and instructions; a second filter rejects common sensitive financial/identity terms and prompt-injection patterns that try to override system rules or expose secrets. This is defence in depth, not a guarantee that every sensitive fact can be recognised. Users can review, edit and delete their own memories. Automatic extraction uses an additional local model request. It can be disabled globally with `AUTO_SAVE_MEMORIES=false` or independently by each user in Settings; the per-user choice takes precedence by skipping extraction for that account. Per-user response preferences (bright/calm/professional voice, friendly/direct/playful tone and concise/balanced/detailed answers) and the automatic-memory choice are stored in SQLite and applied only to that account. Administrators can edit the shared core persona and humour level; safety and privacy guardrails are appended after custom style guidance.
 
 ## Document libraries
 
@@ -68,8 +68,7 @@ Search queries are sent to that SearXNG instance and any upstream search provide
 
 ## Request and document storage limits
 
-The application rejects HTTP request bodies larger than
-`ORINOCO_MAX_REQUEST_BODY_BYTES` (12 MiB by default) before route parsing.
+The application rejects HTTP request bodies larger than the configured application limit (12 MiB by default) before route parsing. Administrators can change it in Orinoco Settings → Application settings → Capacity & storage; restart Orinoco to apply the new value.
 Declared `Content-Length` values are checked immediately; streamed requests
 without that header are buffered only up to the configured cap and rejected
 when they exceed it. Configure the reverse proxy as well: use an approximately
@@ -89,11 +88,7 @@ shared limiter if multiple web workers or replicas are introduced.
 
 Individual document uploads are limited to 10 MiB. PDF extraction is limited to 100 pages, at most four content streams and 32 MiB of decoded content per page, with an 8 MiB per-stream decompression ceiling and a 200,000-character output cap. Private libraries default
 to 20 files and 50 MiB combined per account. The administrator-managed shared
-library defaults to 50 files and 200 MiB combined. The Egg exposes these
-settings as `ORINOCO_USER_DOCUMENT_QUOTA_FILES`,
-`ORINOCO_USER_DOCUMENT_QUOTA_BYTES`,
-`ORINOCO_SHARED_DOCUMENT_QUOTA_FILES`, and
-`ORINOCO_SHARED_DOCUMENT_QUOTA_BYTES`. Byte values are integers. Keep
+library defaults to 50 files and 200 MiB combined. These quotas are configured in Orinoco Settings → Application settings → Documents and take effect after an Orinoco restart. Byte values are integers. Keep
 individual upload size and total library quotas aligned with the VPS's actual
 persistent-storage allowance; increasing a quota does not increase disk space.
 
