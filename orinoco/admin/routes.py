@@ -25,11 +25,14 @@ from orinoco.db import (
     get_assistant_persona,
     get_database_path,
     get_user_by_id,
+    update_application_settings,
     initialise_database,
     list_users,
     set_user_active,
     update_assistant_persona,
 )
+
+from orinoco.admin.settings_catalog import describe_settings, validate_settings_payload
 
 router = APIRouter(prefix="/api/admin", tags=["administration"])
 
@@ -79,6 +82,11 @@ class EndpointApprovalDecisionRequest(BaseModel):
 class EndpointApprovalOwnerRequest(BaseModel):
     """Owner scope for revoking one customer endpoint approval."""
     owner_user_id: int = Field(gt=0, strict=True)
+
+
+class ApplicationSettingsRequest(BaseModel):
+    """Batch of non-secret administrator settings to stage for a future restart."""
+    settings: dict[str, object]
 
 
 class AssistantPersonaRequest(BaseModel):
@@ -503,3 +511,34 @@ async def revoke_game_server_endpoint_approval(
         raise HTTPException(status_code=404, detail="Active approval request not found.")
     return {"revoked": True}
 
+
+
+@router.get("/settings")
+async def read_application_settings_catalogue(request: Request) -> dict[str, object]:
+    """Return the typed, secret-free settings catalogue to administrators."""
+    _require_admin(request)
+    return describe_settings()
+
+
+@router.put("/settings")
+async def save_application_settings(
+    payload: ApplicationSettingsRequest,
+    request: Request,
+) -> dict[str, object]:
+    """Validate and persist non-secret settings without claiming they are active."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    try:
+        validated = validate_settings_payload(payload.settings)
+        saved = update_application_settings(
+            validated,
+            updated_by_user_id=admin.id,
+            database_path=get_database_path(),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "saved": saved,
+        "activation": "staged_not_applied",
+        "message": "Saved safely. These settings are not active until runtime integration is completed.",
+    }
