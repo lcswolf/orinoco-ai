@@ -1,0 +1,46 @@
+"""Tests for the process-startup administrator settings snapshot."""
+
+from orinoco.db import create_user, initialise_database, update_application_settings
+from orinoco.runtime_settings import load_runtime_settings, reset_runtime_settings
+
+
+def test_saved_settings_override_environment_after_runtime_reload(tmp_path, monkeypatch):
+    database = tmp_path / "runtime-settings.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("AI_MODEL", "qwen3:4b")
+    initialise_database(database)
+    admin = create_user(
+        "runtimeadmin",
+        "a-long-runtime-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+    update_application_settings(
+        {"ai.model": "qwen2.5:1.5b", "ai.context": 4096, "ai.cpu_mode": "performance"},
+        updated_by_user_id=admin.id,
+        database_path=database,
+    )
+    reset_runtime_settings()
+    try:
+        active = load_runtime_settings(database_path=database)
+        assert active["ai.model"] == "qwen2.5:1.5b"
+        assert active["ai.context"] == 4096
+        assert active["ai.cpu_mode"] == "performance"
+        assert active["modules.discord"] is False
+    finally:
+        reset_runtime_settings()
+
+
+def test_runtime_settings_keep_legacy_environment_as_fallback(tmp_path, monkeypatch):
+    database = tmp_path / "runtime-settings-fallback.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("AI_MODEL", "qwen3:4b")
+    monkeypatch.setenv("MODEL_CONTEXT", "3072")
+    initialise_database(database)
+    reset_runtime_settings()
+    try:
+        active = load_runtime_settings(database_path=database)
+        assert active["ai.model"] == "qwen3:4b"
+        assert active["ai.context"] == 3072
+    finally:
+        reset_runtime_settings()
