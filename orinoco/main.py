@@ -28,6 +28,7 @@ from orinoco.logging_config import configure_logging, current_request_id, reset_
 from orinoco.resources import get_resource_profile, resolve_ai_threads
 from orinoco.identity import activate_pending_identity
 from orinoco.runtime_settings import get_runtime_setting, load_runtime_settings, reset_runtime_settings
+from orinoco.db import get_database_path, initialise_database
 
 configure_logging()
 logger = logging.getLogger("orinoco.http")
@@ -138,6 +139,7 @@ async def security_headers(request, call_next):
 async def activate_identity_profile() -> None:
     """Promote a validated pending identity profile, retaining safe defaults on failure."""
     try:
+        initialise_database(get_database_path())
         reset_runtime_settings()
         active_settings = load_runtime_settings()
         logger.info("Administrator application settings loaded (%s settings)", len(active_settings), extra={"event_code": "settings.loaded"})
