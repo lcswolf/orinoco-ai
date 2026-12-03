@@ -120,38 +120,38 @@
     },
     {
       "name": "Discord Processing Acknowledgement",
-      "description": "Administrator-configurable message sent when a request takes longer than the acknowledgement delay.",
+      "description": "Managed in Orinoco administrator settings; retained here only as a compatibility fallback.",
       "env_variable": "ORINOCO_DISCORD_ACK_MESSAGE",
       "default_value": "👋 Got it! I'm working on your question now. Just a moment!",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "nullable|string|max:1800"
     },
     {
       "name": "Discord Queued Acknowledgement",
-      "description": "Administrator-configurable message sent when a request is accepted behind other work.",
+      "description": "Managed in Orinoco administrator settings; retained here only as a compatibility fallback.",
       "env_variable": "ORINOCO_DISCORD_QUEUED_MESSAGE",
       "default_value": "👋 Got it! Your question is queued and Orinoco will work on it as soon as the current request finishes.",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "nullable|string|max:1800"
     },
     {
       "name": "Discord Processing Error Message",
-      "description": "Administrator-configurable friendly notice sent when a queued Discord request fails.",
+      "description": "Managed in Orinoco administrator settings; retained here only as a compatibility fallback.",
       "env_variable": "ORINOCO_DISCORD_ERROR_MESSAGE",
       "default_value": "Sorry, I couldn't complete that request. Please try again in a little while.",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "nullable|string|max:1800"
     },
     {
       "name": "Discord Acknowledgement Delay",
-      "description": "Seconds before sending the processing acknowledgement. Valid range is 0.5 to 10 seconds.",
+      "description": "Managed in Orinoco administrator settings; retained here only as a compatibility fallback.",
       "env_variable": "ORINOCO_DISCORD_ACK_DELAY_SECONDS",
       "default_value": "2.0",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "required|numeric|min:0.5|max:10"
     },
     {
@@ -408,12 +408,21 @@
     },
     {
       "name": "Maximum Pending Chat Requests",
-      "description": "Maximum additional chat requests admitted while the single local model generation slot is occupied or a request is preparing context. Defaults to 8; set 0 to allow only one in-flight chat request.",
+      "description": "Managed in Orinoco administrator settings; retained here only as a compatibility fallback.",
       "env_variable": "ORINOCO_MAX_PENDING_GENERATIONS",
       "default_value": "8",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "required|integer|min:0|max:32"
+    },
+    {
+      "name": "Discord Incoming Queue Size",
+      "description": "Maximum Discord messages held for processing at once. Managed in Orinoco administrator settings; retained as a compatibility fallback.",
+      "env_variable": "ORINOCO_DISCORD_QUEUE_SIZE",
+      "default_value": "8",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "required|integer|min:1|max:64"
     },
     {
       "name": "Maximum Personal Memories Per User",
