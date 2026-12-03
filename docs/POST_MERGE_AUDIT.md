@@ -68,10 +68,10 @@ The final merge of #77 is commit `eb80873820a90a0e71386dde9597a6d498425e4f`.
 
 ### Session-cookie security
 
-- The Egg exposes `ORINOCO_COOKIE_SECURE`, defaulting to `true`.
-- Keep it enabled for HTTPS deployments.
-- Disabling it is only a local/disposable plain-HTTP staging exception; never disable it on a public production endpoint.
-- Changing the Panel variable requires a separate restart of the disposable Orinoco server.
+- Secure session cookies default to enabled and are managed in Orinoco Settings → Privacy & security.
+- Keep them enabled for HTTPS deployments.
+- Disabling them is only a local/disposable plain-HTTP staging exception; never disable them on a public production endpoint.
+- Changes require restarting Orinoco through Pterodactyl.
 
 ### Health aggregation
 

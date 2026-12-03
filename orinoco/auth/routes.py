@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 
 from orinoco.auth.sessions import get_session_user
 
+from orinoco.runtime_settings import get_runtime_setting
+
 from orinoco.db import (
     AccountError,
     User,
@@ -143,7 +145,7 @@ def _resolve_client_ip(request: Request) -> str | None:
         # their transport identifier; production network peers are IP literals.
         return peer
 
-    raw_trusted = os.environ.get("ORINOCO_TRUSTED_PROXY_IPS", "").strip()
+    raw_trusted = str(get_runtime_setting("security.trusted_proxy_ips")).strip()
     trusted_networks = []
     for item in raw_trusted.split(","):
         if not item.strip():

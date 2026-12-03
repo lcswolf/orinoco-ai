@@ -5,6 +5,7 @@ Credentials and deployment-only values are deliberately excluded.
 """
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 from dataclasses import dataclass
@@ -57,6 +58,8 @@ SETTINGS: tuple[SettingDefinition, ...] = (
     SettingDefinition("backups.s3_region", "S3 region", "Object-storage region name.", "Backups", "string", "ORINOCO_BACKUP_S3_REGION", "us-east-1", choices=("us-east-1", "us-west-2", "eu-west-1", "eu-west-2", "eu-central-1", "ap-southeast-1", "ap-northeast-1", "auto"), allow_custom_choices=True),
     SettingDefinition("backups.s3_prefix", "S3 object prefix", "Folder-like prefix used for encrypted backup objects.", "Backups", "string", "ORINOCO_BACKUP_S3_PREFIX", "orinoco"),
     SettingDefinition("privacy.auto_save_memories", "Automatic memory saving", "Save useful, non-sensitive memories from chats when each user allows it.", "Privacy & memory", "boolean", "AUTO_SAVE_MEMORIES", True),
+    SettingDefinition("security.cookie_secure", "Secure session cookies", "Keep enabled for HTTPS deployments. Disable only on an isolated staging server accessed directly over plain HTTP; never disable on a public production service.", "Privacy & security", "boolean", "ORINOCO_COOKIE_SECURE", True),
+    SettingDefinition("security.trusted_proxy_ips", "Trusted reverse-proxy IPs", "Comma-separated measured proxy peer IPs or narrow CIDR ranges. Never use wildcard or broad networks; configure only after verifying the actual proxy peer.", "Privacy & security", "string", "ORINOCO_TRUSTED_PROXY_IPS", "", allow_empty=True, max_length=512),
     SettingDefinition("limits.memories_per_user", "Memories per user", "Maximum personal memories retained for each account.", "Capacity & storage", "integer", "ORINOCO_MAX_MEMORIES_PER_USER", 100, 1, 1000),
     SettingDefinition("limits.chat_requests_per_minute", "Chat requests per user per minute", "Maximum web chat submissions accepted from one account in a rolling minute.", "Capacity & storage", "integer", "ORINOCO_CHAT_REQUESTS_PER_MINUTE", 10, 1, 120),
     SettingDefinition("limits.max_pending_generations", "Maximum waiting chat requests", "Additional chat requests admitted while the single local model generation slot is occupied. Set to zero to allow only one active request.", "Capacity & storage", "integer", "ORINOCO_MAX_PENDING_GENERATIONS", 8, 0, 32),
@@ -139,6 +142,18 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
             raise ValueError("Discord acknowledgement delay must be a number from 0.5 to 10 seconds.") from exc
         if not 0.5 <= delay_seconds <= 10.0:
             raise ValueError("Discord acknowledgement delay must be from 0.5 to 10 seconds.")
+    if setting.key == "security.trusted_proxy_ips" and value:
+        entries = [item.strip() for item in value.split(",")]
+        if len(entries) > 32 or any(not item for item in entries):
+            raise ValueError("Trusted proxy allowlist must contain 1–32 comma-separated IP addresses or narrow CIDR ranges.")
+        for item in entries:
+            try:
+                network = ipaddress.ip_network(item, strict=False)
+            except ValueError as exc:
+                raise ValueError("Trusted proxy entries must be valid IP addresses or CIDR ranges.") from exc
+            minimum_prefix = 24 if network.version == 4 else 64
+            if network.prefixlen < minimum_prefix or network.network_address.is_unspecified or network.network_address.is_multicast:
+                raise ValueError("Trusted proxy networks must be narrow (IPv4 /24 or narrower, IPv6 /64 or narrower) and cannot be wildcard, unspecified or multicast ranges.")
     if setting.key == "research.searxng_url":
         parsed = urlsplit(value)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:

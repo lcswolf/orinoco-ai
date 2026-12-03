@@ -53,7 +53,8 @@ ORINOCO_PORT=8000
 # Generate a unique random token for first-administrator setup.
 ORINOCO_BOOTSTRAP_TOKEN=REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS
 
-# Leave blank until you have measured the reverse-proxy peer address.
+# Leave blank until the reverse-proxy peer address has been measured.
+# Configure the measured peer later in Orinoco Settings -> Privacy & security.
 ORINOCO_TRUSTED_PROXY_IPS=
 
 TIMEZONE=Europe/London

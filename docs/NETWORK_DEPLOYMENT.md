@@ -8,7 +8,7 @@ This design preserves three access paths without weakening Orinoco's secure sess
 2. Public IP and port: `https://PUBLIC_IPV4:8443/`.
 3. Private tailnet URL: the server's Tailscale DNS name on HTTPS port 8444.
 
-All three terminate TLS before reaching Orinoco. Keep `ORINOCO_COOKIE_SECURE=true` (the default). Do not make the production session cookie available over plain HTTP just to support a raw-IP URL.
+All three terminate TLS before reaching Orinoco. Keep **Secure session cookies** enabled in Orinoco Settings → Privacy & security (the default). Do not make the production session cookie available over plain HTTP just to support a raw-IP URL.
 
 ## Request path
 
@@ -219,9 +219,9 @@ Do not expose the Nginx listener, SQLite database, data directory, Ollama port, 
 
 ## 5. Uvicorn forwarded-header policy
 
-The container startup command explicitly uses `--no-proxy-headers`; do not enable Uvicorn's general forwarded-header processing. Login throttling has a separate, administrator-only `ORINOCO_TRUSTED_PROXY_IPS` allowlist. It is blank by default. In production, while it is blank, the application deliberately avoids creating username/IP failure buckets because every visitor may appear to come from the same reverse-proxy address; Nginx's per-client edge limits are the primary protection.
+The container startup command explicitly uses `--no-proxy-headers`; do not enable Uvicorn's general forwarded-header processing. Login throttling has a separate, administrator-only trusted-proxy allowlist in Orinoco Settings → Privacy & security. It is blank by default. In production, while it is blank, the application deliberately avoids creating username/IP failure buckets because every visitor may appear to come from the same reverse-proxy address; Nginx's per-client edge limits are the primary protection.
 
-After deployment, measure the exact Nginx peer address as seen inside the Orinoco container and set only that address (or a narrowly scoped CIDR no broader than IPv4 `/24` or IPv6 `/64`) in `ORINOCO_TRUSTED_PROXY_IPS`. Orinoco will then accept a single `X-Forwarded-For` client address only when the connecting peer matches that allowlist. It rejects comma-separated chains and non-global forwarded addresses rather than guessing. The Nginx template overwrites `X-Forwarded-For` with the address it resolved from the trusted Caddy connection. Keep Uvicorn's `--no-proxy-headers` setting unchanged.
+After deployment, measure the exact Nginx peer address as seen inside the Orinoco container and set only that address (or a narrowly scoped CIDR no broader than IPv4 `/24` or IPv6 `/64`) in that Orinoco setting. Orinoco will then accept a single `X-Forwarded-For` client address only when the connecting peer matches that allowlist. It rejects comma-separated chains and non-global forwarded addresses rather than guessing. The Nginx template overwrites `X-Forwarded-For` with the address it resolved from the trusted Caddy connection. Keep Uvicorn's `--no-proxy-headers` setting unchanged.
 
 Do not use `*`, broad private ranges or a client-editable allowlist. Test both a valid proxy request and spoofed `X-Forwarded-For` requests from an untrusted source. Tailscale Serve may present its local loopback peer rather than an individual tailnet address; tailnet ACLs remain the primary access control for that path.
 
@@ -233,7 +233,7 @@ Do not use `*`, broad private ranges or a client-editable allowlist. Test both a
 - [ ] Install Caddy 2.11+ and Nginx on the host; preserve their config and certificate state.
 - [ ] Run `nginx -t` and Caddy's configuration validation before reloading either service.
 - [ ] Verify subdomain HTTPS and public IP HTTPS from outside the VPS, including automatic certificate renewal behaviour.
-- [ ] Verify Nginx sees the real public client IP, measure the Nginx peer from inside Orinoco, and set `ORINOCO_TRUSTED_PROXY_IPS` to that exact peer only after measurement.
+- [ ] Verify Nginx sees the real public client IP, measure the Nginx peer from inside Orinoco, and add that exact peer to Orinoco Settings → Privacy & security only after measurement.
 - [ ] Verify Orinoco accepts forwarded client IPs only from the allowlisted peer and ignores spoofed headers from untrusted sources; confirm login/chat/API edge limits return 429 when exceeded.
 - [ ] Verify an oversized/chunked upload is rejected by Nginx before FastAPI multipart parsing.
 - [ ] Verify the Pterodactyl allocation, Nginx 8081 and Ollama 11434 are not reachable directly from the public internet.

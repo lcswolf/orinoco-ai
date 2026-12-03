@@ -83,9 +83,9 @@ Run this section only after the relevant pull requests have been reviewed, merge
 ### Egg and session security
 
 - [ ] Import the revised Egg into the disposable test Panel; do not overwrite the existing game-server Egg or server.
-- [ ] Confirm `ORINOCO_COOKIE_SECURE` is present and defaults to `true`.
-- [ ] For an isolated staging server accessed directly over plain HTTP only, set the variable to `false` in the disposable server's Panel configuration. Never use this exception on a public or production endpoint.
-- [ ] If the variable changes, restart only the disposable Orinoco server after confirming its backup and test window.
+- [ ] Confirm Secure session cookies are enabled by default in Orinoco Settings → Privacy & security.
+- [ ] For an isolated staging server accessed directly over plain HTTP only, an Orinoco administrator may temporarily disable this setting. Never use this exception on a public or production endpoint.
+- [ ] If the setting changes, restart only the disposable Orinoco server after confirming its backup and test window.
 - [ ] Verify login, session persistence, CSRF-protected settings changes and logout/session revocation.
 
 ### Welsh, English and memory
