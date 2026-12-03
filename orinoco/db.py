@@ -1944,7 +1944,9 @@ def get_application_settings(
     *,
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> dict[str, object]:
-    """Read persisted application settings without exposing database internals."""
+    """Read persisted application settings without creating a database during inference."""
+    if not database_path.exists():
+        return {}
     initialise_database(database_path)
     with _database(database_path) as connection:
         rows = connection.execute(
