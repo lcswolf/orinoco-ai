@@ -28,7 +28,7 @@ def test_module_status_never_returns_environment_values_or_credentials() -> None
         "name": "Discord",
         "description": "Text worker",
         "state": "enabled",
-        "control_plane": "Pterodactyl Egg",
+        "control_plane": "Orinoco admin settings",
         "requires_restart": True,
     }
     assert "token" not in status
