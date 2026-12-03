@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import ipaddress
 import os
+
+from orinoco.runtime_settings import get_runtime_setting
 from urllib.parse import urlparse
 
 import httpx
@@ -23,7 +25,7 @@ class SearXNGClient:
     ) -> None:
         """Validate the configured endpoint and create a bounded async HTTP client."""
         self.base_url = (base_url or os.environ.get("SEARXNG_URL", "")).strip().rstrip("/")
-        if os.environ.get("ENABLE_WEB_SEARCH", "false").lower() in {"0", "false", "no", "off"}:
+        if not bool(get_runtime_setting("modules.web_research")):
             raise SearchUnavailable("Web search is disabled by the administrator.")
         parsed = urlparse(self.base_url)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
