@@ -91,7 +91,7 @@ Processing acknowledgements are implemented in the Discord text worker (issue #5
 - The final answer remains a reply to the original message; longer answers continue in channel messages without allowing mentions.
 - Processing failures produce a friendly notice only after the worker rechecks the user's account link and current channel policy.
 - A failed acknowledgement does not remove, retry or duplicate the queued request. Duplicate Discord events remain suppressed.
-- Administrators can configure the processing, queued and error text plus the delay in Orinoco's searchable **Discord** settings group. The delay is bounded to 1–10 whole seconds; each message is bounded to 1,800 characters. The incoming Discord queue size is also configurable there (1–64 messages).
+- Administrators can configure the processing, queued and error text plus the delay in Orinoco's searchable **Discord** settings group. The delay is bounded to 0.5–10 seconds; each message is bounded to 1,800 characters. The incoming Discord queue size is also configurable there (1–64 messages).
 
 Automated checks are pending. Live gateway behaviour still requires isolated staging acceptance.
 
