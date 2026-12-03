@@ -176,6 +176,7 @@ def test_resource_limit_egg_defaults_are_conservative_and_admin_only() -> None:
         "ORINOCO_SHARED_DOCUMENT_QUOTA_FILES",
         "ORINOCO_MAX_REQUEST_BODY_BYTES",
         "ORINOCO_MAX_MEMORIES_PER_USER",
+        "ORINOCO_MAX_PENDING_GENERATIONS",
     }
     for name, default in expected.items():
         assert variables[name]["default_value"] == default
