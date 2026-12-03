@@ -106,5 +106,11 @@ def test_saved_capacity_and_document_quotas_override_legacy_environment(tmp_path
         assert active["documents.user_quota_files"] == 30
         assert active["documents.shared_quota_bytes"] == 524288000
         assert active["documents.shared_quota_files"] == 75
+        from orinoco.db import _max_memories_per_user
+        from orinoco.documents.routes import _document_quota
+
+        assert _max_memories_per_user() == 250
+        assert _document_quota("private") == (20971520, 30)
+        assert _document_quota("shared") == (524288000, 75)
     finally:
         reset_runtime_settings()
