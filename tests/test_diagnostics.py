@@ -238,7 +238,6 @@ def test_diagnostics_exports_only_validated_runtime_and_configuration(monkeypatc
         "auto_download_model": False,
         "auto_save_memories": False,
         "web_search_enabled": True,
-        "automatic_backups_enabled": False,
         "discord_enabled": False,
         "hosting_support_enabled": False,
         "game_server_status_enabled": False,
