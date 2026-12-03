@@ -397,7 +397,7 @@ def test_login_rejects_forwarded_header_chains_from_trusted_proxy(monkeypatch) -
     from orinoco.auth import routes as auth_routes
 
     monkeypatch.setenv("ORINOCO_ENV", "production")
-    monkeypatch.setenv("ORINOCO_TRUSTED_PROXY_IPS", "127.0.0.1")
+    _set_trusted_proxy_setting(monkeypatch, "127.0.0.1")
     request = _request_with_peer("127.0.0.1", "8.8.8.8, 1.1.1.1")
 
     assert auth_routes._resolve_client_ip(request) is None
@@ -714,7 +714,7 @@ def test_production_bootstrap_failures_without_trusted_proxy_do_not_share_bucket
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     monkeypatch.setenv("ORINOCO_ENV", "production")
     monkeypatch.setenv("ORINOCO_BOOTSTRAP_TOKEN", "a-valid-panel-bootstrap-token-with-strong-entropy")
-    monkeypatch.delenv("ORINOCO_TRUSTED_PROXY_IPS", raising=False)
+    _set_trusted_proxy_setting(monkeypatch, "")
     monkeypatch.setattr(auth_routes, "_bootstrap_failures", OrderedDict())
     monkeypatch.setattr(auth_routes, "_resolve_client_ip", lambda request: None)
     initialise_database(database)
