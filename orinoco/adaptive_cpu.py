@@ -47,7 +47,10 @@ class AdaptiveCpuController:
     ) -> None:
         self.cpu_count = max(1, int(cpu_count))
         self.cgroup_root = cgroup_root
-        self.mode = (os.environ.get("ORINOCO_CPU_MODE", "auto") if mode is None else mode).strip().lower()
+        if mode is None:
+            from orinoco.runtime_settings import get_runtime_setting
+            mode = str(get_runtime_setting("ai.cpu_mode"))
+        self.mode = mode.strip().lower()
         if self.mode not in {"auto", "conservative", "performance"}:
             self.mode = "conservative"
         selected = os.environ.get("AI_THREADS", "0") if configured_threads is None else configured_threads
