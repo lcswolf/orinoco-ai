@@ -69,3 +69,42 @@ def test_startup_settings_cli_emits_tab_delimited_bootstrap_values(tmp_path, mon
     output = capsys.readouterr().out.strip()
     reset_runtime_settings()
     assert output == "qwen2.5:1.5b\t4096\t2\tperformance\t30m\tfalse\tEurope/Paris"
+
+
+def test_saved_capacity_and_document_quotas_override_legacy_environment(tmp_path, monkeypatch):
+    database = tmp_path / "runtime-quota-settings.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ORINOCO_MAX_MEMORIES_PER_USER", "25")
+    monkeypatch.setenv("ORINOCO_MAX_REQUEST_BODY_BYTES", "2097152")
+    monkeypatch.setenv("ORINOCO_USER_DOCUMENT_QUOTA_BYTES", "10485760")
+    monkeypatch.setenv("ORINOCO_USER_DOCUMENT_QUOTA_FILES", "12")
+    initialise_database(database)
+    admin = create_user(
+        "quotaruntimeadmin",
+        "a-long-runtime-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+    update_application_settings(
+        {
+            "limits.memories_per_user": 250,
+            "limits.request_body_bytes": 4194304,
+            "documents.user_quota_bytes": 20971520,
+            "documents.user_quota_files": 30,
+            "documents.shared_quota_bytes": 524288000,
+            "documents.shared_quota_files": 75,
+        },
+        updated_by_user_id=admin.id,
+        database_path=database,
+    )
+    reset_runtime_settings()
+    try:
+        active = load_runtime_settings(database_path=database)
+        assert active["limits.memories_per_user"] == 250
+        assert active["limits.request_body_bytes"] == 4194304
+        assert active["documents.user_quota_bytes"] == 20971520
+        assert active["documents.user_quota_files"] == 30
+        assert active["documents.shared_quota_bytes"] == 524288000
+        assert active["documents.shared_quota_files"] == 75
+    finally:
+        reset_runtime_settings()
