@@ -1,0 +1,124 @@
+"""Typed, non-secret application settings catalogue.
+
+Persisted values are staged until the runtime consumer migration is complete.
+This module deliberately does not expose credentials or deployment-only values.
+"""
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass
+from typing import Literal
+
+from orinoco.db import get_application_settings
+
+SettingType = Literal["boolean", "integer", "string"]
+
+
+@dataclass(frozen=True)
+class SettingDefinition:
+    key: str
+    title: str
+    description: str
+    group: str
+    kind: SettingType
+    environment_name: str
+    default: object
+    minimum: int | None = None
+    maximum: int | None = None
+    choices: tuple[str, ...] = ()
+
+
+SETTINGS: tuple[SettingDefinition, ...] = (
+    SettingDefinition("ai.model", "AI model", "Local Ollama model used for replies.", "AI & performance", "string", "AI_MODEL", "qwen3:4b"),
+    SettingDefinition("ai.context", "Context length", "Maximum model context tokens.", "AI & performance", "integer", "MODEL_CONTEXT", 2048, 512, 32768),
+    SettingDefinition("ai.threads", "Inference threads", "Zero selects automatic resource-aware detection.", "AI & performance", "integer", "AI_THREADS", 0, 0, 64),
+    SettingDefinition("ai.keep_alive", "Model keep-alive", "How long Ollama keeps the model loaded.", "AI & performance", "string", "OLLAMA_KEEP_ALIVE", "15m0s"),
+    SettingDefinition("modules.web_research", "Web research", "Allow local SearXNG-backed web research.", "Modules", "boolean", "ENABLE_WEB_SEARCH", True),
+    SettingDefinition("modules.discord", "Discord text", "Enable the Discord text assistant.", "Modules", "boolean", "ENABLE_DISCORD", False),
+    SettingDefinition("modules.hosting_support", "Hosting support", "Enable customer-authorised Pterodactyl support.", "Modules", "boolean", "ENABLE_HOSTING_SUPPORT", False),
+    SettingDefinition("modules.game_server_status", "Game server status", "Enable approved Minecraft Java status checks.", "Modules", "boolean", "ENABLE_GAME_SERVER_STATUS", False),
+    SettingDefinition("privacy.auto_save_memories", "Automatic memory saving", "Save useful, non-sensitive memories from chats.", "Privacy & memory", "boolean", "AUTO_SAVE_MEMORIES", True),
+)
+
+_BY_KEY = {setting.key: setting for setting in SETTINGS}
+
+
+def _environment_value(setting: SettingDefinition) -> object:
+    raw = os.environ.get(setting.environment_name)
+    if raw is None:
+        return setting.default
+    if setting.kind == "boolean":
+        return raw.strip().lower() in {"1", "true", "yes", "on"}
+    if setting.kind == "integer":
+        try:
+            return int(raw)
+        except ValueError:
+            return setting.default
+    return raw.strip()
+
+
+def validate_setting_value(setting: SettingDefinition, value: object) -> object:
+    """Validate one non-secret setting using its declared type and bounds."""
+    if setting.kind == "boolean":
+        if type(value) is not bool:
+            raise ValueError(f"{setting.title} must be true or false.")
+        return value
+    if setting.kind == "integer":
+        if type(value) is not int:
+            raise ValueError(f"{setting.title} must be a whole number.")
+        if setting.minimum is not None and value < setting.minimum:
+            raise ValueError(f"{setting.title} must be at least {setting.minimum}.")
+        if setting.maximum is not None and value > setting.maximum:
+            raise ValueError(f"{setting.title} must be no more than {setting.maximum}.")
+        return value
+    if not isinstance(value, str):
+        raise ValueError(f"{setting.title} must be text.")
+    value = value.strip()
+    if not value or len(value) > 120:
+        raise ValueError(f"{setting.title} must contain between 1 and 120 characters.")
+    if setting.key == "ai.model" and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,119}", value):
+        raise ValueError("AI model name contains unsupported characters.")
+    if setting.key == "ai.keep_alive" and not re.fullmatch(r"(?:[0-9]+(?:ns|us|µs|ms|s|m|h))|(?:-1)", value):
+        raise ValueError("Model keep-alive must be a duration such as 15m or -1.")
+    if setting.choices and value not in setting.choices:
+        raise ValueError(f"{setting.title} is not an available option.")
+    return value
+
+
+def describe_settings() -> dict[str, object]:
+    """Return safe setting metadata and staged values; never expose environment secrets."""
+    stored = get_application_settings()
+    result = []
+    for setting in SETTINGS:
+        effective = _environment_value(setting)
+        pending = stored.get(setting.key)
+        result.append({
+            "key": setting.key,
+            "title": setting.title,
+            "description": setting.description,
+            "group": setting.group,
+            "type": setting.kind,
+            "minimum": setting.minimum,
+            "maximum": setting.maximum,
+            "choices": list(setting.choices),
+            "current_value": effective,
+            "pending_value": pending,
+            "has_pending_change": setting.key in stored and pending != effective,
+            "environment_name": setting.environment_name,
+            "activation": "staged_not_applied",
+        })
+    return {"settings": result, "effective_source": "environment", "runtime_migration_complete": False}
+
+
+def validate_settings_payload(values: object) -> dict[str, object]:
+    """Validate a batch against the allowlisted catalogue."""
+    if not isinstance(values, dict) or not values:
+        raise ValueError("Choose at least one setting to save.")
+    validated: dict[str, object] = {}
+    for key, value in values.items():
+        setting = _BY_KEY.get(key) if isinstance(key, str) else None
+        if setting is None:
+            raise ValueError("One or more settings are not available for editing.")
+        validated[key] = validate_setting_value(setting, value)
+    return validated
