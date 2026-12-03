@@ -12,6 +12,15 @@ import pytest
 
 from orinoco import backup_scheduler
 from orinoco.backups import BackupError
+from orinoco.runtime_settings import reset_runtime_settings
+from orinoco.admin.settings_catalog import SETTINGS, validate_setting_value
+
+
+@pytest.fixture(autouse=True)
+def _reset_runtime_settings_between_tests():
+    reset_runtime_settings()
+    yield
+    reset_runtime_settings()
 
 
 def test_scheduler_defaults_to_uk_three_am_and_fourteen_day_retention(monkeypatch, tmp_path) -> None:
@@ -30,20 +39,19 @@ def test_scheduler_defaults_to_uk_three_am_and_fourteen_day_retention(monkeypatc
 
 
 @pytest.mark.parametrize(
-    ("variable", "value"),
+    ("key", "value"),
     [
-        ("ORINOCO_BACKUP_TIME", "3am"),
-        ("ORINOCO_BACKUP_TIME", "25:00"),
-        ("ORINOCO_BACKUP_RETENTION_DAYS", "0"),
-        ("ORINOCO_BACKUP_RETENTION_DAYS", "366"),
-        ("TIMEZONE", "Not/A_Timezone"),
+        ("backups.time", "3am"),
+        ("backups.time", "25:00"),
+        ("backups.retention_days", 0),
+        ("backups.retention_days", 366),
+        ("system.timezone", "Not/A_Timezone"),
     ],
 )
-def test_scheduler_rejects_invalid_configuration(monkeypatch, variable, value) -> None:
-    """Invalid schedules must fail clearly instead of silently changing retention."""
-    monkeypatch.setenv(variable, value)
+def test_scheduler_rejects_invalid_admin_configuration(key, value) -> None:
+    setting = next(item for item in SETTINGS if item.key == key)
     with pytest.raises(ValueError):
-        backup_scheduler._settings()
+        validate_setting_value(setting, value)
 
 
 def test_scheduler_creates_backup_and_records_success(tmp_path, monkeypatch) -> None:
@@ -161,11 +169,14 @@ def test_supervisor_and_egg_enable_configured_daily_scheduler() -> None:
     assert "startsecs=0" in supervisor
     assert "startretries=5" in supervisor
     assert variables["ORINOCO_BACKUP_ENABLED"]["default_value"] == "false"
-    assert variables["ORINOCO_BACKUP_ENABLED"]["user_viewable"] is True
-    assert variables["ORINOCO_BACKUP_ENABLED"]["user_editable"] is True
+    assert variables["ORINOCO_BACKUP_ENABLED"]["user_viewable"] is False
+    assert variables["ORINOCO_BACKUP_ENABLED"]["user_editable"] is False
     assert variables["ORINOCO_BACKUP_TIME"]["default_value"] == "03:00"
     assert variables["ORINOCO_BACKUP_RETENTION_DAYS"]["default_value"] == "14"
-    assert variables["ORINOCO_BACKUP_TIME"]["user_editable"] is True
+    assert variables["ORINOCO_BACKUP_TIME"]["user_viewable"] is False
+    assert variables["ORINOCO_BACKUP_TIME"]["user_editable"] is False
+    assert variables["ORINOCO_BACKUP_RETENTION_DAYS"]["user_viewable"] is False
+    assert variables["ORINOCO_BACKUP_RETENTION_DAYS"]["user_editable"] is False
 
 
 def test_scheduler_state_reader_rejects_symbolic_link(tmp_path) -> None:
@@ -206,8 +217,8 @@ def test_scheduler_exits_cleanly_when_disabled(monkeypatch, capsys) -> None:
     assert "automatic backups are disabled" in capsys.readouterr().out
 
 
-def test_scheduler_rejects_invalid_enabled_flag(monkeypatch, capsys) -> None:
-    """Reject ambiguous scheduler configuration rather than silently enabling it."""
+def test_scheduler_defaults_disabled_for_invalid_legacy_enabled_flag(monkeypatch, capsys) -> None:
+    """An invalid legacy flag must never enable automatic backups."""
     monkeypatch.setenv("ORINOCO_BACKUP_ENABLED", "sometimes")
-    assert backup_scheduler.main() == 2
-    assert "must be true or false" in capsys.readouterr().err
+    assert backup_scheduler.main() == 0
+    assert "automatic backups are disabled" in capsys.readouterr().out
