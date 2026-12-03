@@ -119,7 +119,8 @@ def test_inactive_discord_and_voice_features_cannot_be_enabled_from_server_setti
     variables = {item["env_variable"]: item for item in egg["variables"]}
 
     assert variables["ENABLE_DISCORD"]["default_value"] == "false"
-    assert variables["ENABLE_DISCORD"]["user_editable"] is True
+    assert variables["ENABLE_DISCORD"]["user_viewable"] is False
+    assert variables["ENABLE_DISCORD"]["user_editable"] is False
     assert variables["ENABLE_VOICE"]["default_value"] == "false"
     assert variables["ENABLE_VOICE"]["user_editable"] is False
 
@@ -146,7 +147,8 @@ def test_daily_backup_schedule_defaults_and_visibility() -> None:
     variables = {item["env_variable"]: item for item in egg["variables"]}
 
     assert variables["ORINOCO_BACKUP_TIME"]["default_value"] == "03:00"
-    assert variables["ORINOCO_BACKUP_TIME"]["user_editable"] is True
+    assert variables["ORINOCO_BACKUP_TIME"]["user_viewable"] is False
+    assert variables["ORINOCO_BACKUP_TIME"]["user_editable"] is False
     assert variables["ORINOCO_BACKUP_RETENTION_DAYS"]["default_value"] == "14"
     assert variables["ORINOCO_BACKUP_RETENTION_DAYS"]["rules"] == "required|integer|min:1|max:365"
 
@@ -196,13 +198,13 @@ def test_reverse_proxy_templates_keep_private_backends_and_edge_limits() -> None
     assert "limit_req_zone $binary_remote_addr zone=orinoco_login" in nginx
     assert "limit_req_zone $binary_remote_addr zone=orinoco_chat" in nginx
 
-def test_searxng_endpoint_is_visible_and_editable_in_server_settings() -> None:
-    """The server owner can configure the research endpoint from Startup."""
+def test_searxng_endpoint_is_managed_in_orinoco_settings() -> None:
+    """The research endpoint is no longer editable in Pterodactyl Startup."""
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     endpoint = next(v for v in egg["variables"] if v["env_variable"] == "SEARXNG_URL")
 
-    assert endpoint["user_viewable"] is True
-    assert endpoint["user_editable"] is True
+    assert endpoint["user_viewable"] is False
+    assert endpoint["user_editable"] is False
 
 def test_trusted_proxy_allowlist_is_visible_and_editable() -> None:
     """The server owner can configure the trusted proxy allowlist."""
@@ -280,6 +282,7 @@ def _run_model_init(tmp_path: Path, *, failures_before_success: int) -> subproce
         "AI_MODEL": "qwen2.5:1.5b",
         "OLLAMA_MODELS": str(tmp_path / "persistent-models"),
         "OLLAMA_TEST_LOG": str(log_file),
+        "ORINOCO_DATABASE_PATH": str(tmp_path / "data" / "orinoco.sqlite3"),
     }
     result = subprocess.run(
         ["/bin/sh", str(executable_script)],
@@ -313,12 +316,12 @@ def test_model_init_stops_after_three_failed_pulls(tmp_path: Path) -> None:
     assert "readyz will remain HTTP 503" in result.stderr
 
 
-def test_ai_threads_default_to_auto_and_are_editable() -> None:
+def test_ai_threads_default_to_auto_and_are_managed_in_orinoco() -> None:
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     variable = next(v for v in egg["variables"] if v["env_variable"] == "AI_THREADS")
     assert variable["default_value"] == "0"
-    assert variable["user_viewable"] is True
-    assert variable["user_editable"] is True
+    assert variable["user_viewable"] is False
+    assert variable["user_editable"] is False
     assert variable["rules"] == "required|integer|min:0|max:64"
 
 
@@ -340,13 +343,14 @@ def test_model_keep_alive_is_configurable_from_server_settings() -> None:
     dockerfile = (ROOT / "docker" / "Dockerfile").read_text(encoding="utf-8")
 
     assert variable["default_value"] == "15m"
-    assert variable["user_viewable"] is True
-    assert variable["user_editable"] is True
-    assert 'export OLLAMA_KEEP_ALIVE="${OLLAMA_KEEP_ALIVE:-15m}"' in script
+    assert variable["user_viewable"] is False
+    assert variable["user_editable"] is False
+    assert "python -m orinoco.runtime_settings" in script
+    assert "export OLLAMA_KEEP_ALIVE" in script
     assert "OLLAMA_KEEP_ALIVE=15m" in dockerfile
 
 
-def test_cpu_management_mode_is_visible_and_defaults_to_adaptive() -> None:
+def test_cpu_management_mode_is_managed_in_orinoco_and_defaults_to_adaptive() -> None:
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     variable = next(v for v in egg["variables"] if v["env_variable"] == "ORINOCO_CPU_MODE")
     assert variable["default_value"] == "auto"
