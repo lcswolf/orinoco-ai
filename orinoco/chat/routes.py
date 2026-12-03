@@ -43,10 +43,14 @@ logger = logging.getLogger(__name__)
 
 # Local inference is deliberately serial on the initial VPS. Bound how quickly
 # one account can add work to that queue; the reverse proxy adds an edge limit.
-MAX_CHAT_REQUESTS_PER_MINUTE = int(os.environ.get("ORINOCO_CHAT_REQUESTS_PER_MINUTE", "10"))
-if not 1 <= MAX_CHAT_REQUESTS_PER_MINUTE <= 120:
-    raise RuntimeError("ORINOCO_CHAT_REQUESTS_PER_MINUTE must be between 1 and 120.")
 CHAT_RATE_WINDOW_SECONDS = 60
+
+
+def _max_chat_requests_per_minute() -> int:
+    """Return the administrator-configured per-account chat request limit."""
+    from orinoco.runtime_settings import get_runtime_setting
+
+    return int(get_runtime_setting("limits.chat_requests_per_minute"))
 MAX_TRACKED_CHAT_USERS = 10_000
 _chat_request_failures: OrderedDict[tuple[str, int], deque[float]] = OrderedDict()
 
@@ -66,7 +70,7 @@ def _check_chat_rate(user_id: int, database_key: str | None = None) -> None:
 
     while failures and now - failures[0] >= CHAT_RATE_WINDOW_SECONDS:
         failures.popleft()
-    if len(failures) >= MAX_CHAT_REQUESTS_PER_MINUTE:
+    if len(failures) >= _max_chat_requests_per_minute():
         retry_after = max(1, int(CHAT_RATE_WINDOW_SECONDS - (now - failures[0])))
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
