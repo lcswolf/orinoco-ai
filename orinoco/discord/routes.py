@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import os
 
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.discord.credentials import (
