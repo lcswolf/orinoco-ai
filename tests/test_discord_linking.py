@@ -156,7 +156,7 @@ def test_discord_linking_is_disabled_without_explicit_enable_and_token(tmp_path,
     database = tmp_path / "discord-disabled.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     monkeypatch.setenv("ENABLE_DISCORD", "false")
-    monkeypatch.delenv("DISCORD_TOKEN", raising=False)
+    monkeypatch.setenv("DISCORD_TOKEN", "legacy-discord-token-value-123456789")
     initialise_database(database)
     create_user("discorddisabled", "a-long-test-password-123", database_path=database)
 
@@ -265,10 +265,11 @@ def test_discord_bot_token_is_encrypted_write_only_and_admin_managed(tmp_path, m
         assert removed.status_code == 200
         assert removed.json() == {
             "removed": True,
-            "configured": False,
+            "configured": True,
             "restart_required": True,
         }
         assert get_discord_bot_credential(database_path=database) is None
+        assert get_discord_bot_token(database_path=database) == "legacy-discord-token-value-123456789"
 
 
 def test_discord_bot_token_requires_configured_encryption_key(tmp_path, monkeypatch):
