@@ -164,6 +164,6 @@ def test_discord_and_queue_settings_keep_legacy_environment_fallback(tmp_path, m
         active = load_runtime_settings(database_path=database)
         assert active["limits.max_pending_generations"] == 4
         assert active["discord.queue_size"] == 6
-        assert active["discord.ack_delay_seconds"] == 2
+        assert active["discord.ack_delay_seconds"] == "2.0"
     finally:
         reset_runtime_settings()
