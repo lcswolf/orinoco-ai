@@ -46,37 +46,17 @@ DEFAULT_SHARED_DOCUMENT_QUOTA_FILES = 50
 
 def _document_quota(scope: str) -> tuple[int, int]:
     """Return configured byte and file limits for a private or shared library."""
-    import os
+    from orinoco.runtime_settings import get_runtime_setting
 
     if scope == "private":
-        byte_name, file_name = (
-            "ORINOCO_USER_DOCUMENT_QUOTA_BYTES",
-            "ORINOCO_USER_DOCUMENT_QUOTA_FILES",
+        return (
+            int(get_runtime_setting("limits.user_document_quota_bytes")),
+            int(get_runtime_setting("limits.user_document_quota_files")),
         )
-        default_bytes, default_files = (
-            DEFAULT_USER_DOCUMENT_QUOTA_BYTES,
-            DEFAULT_USER_DOCUMENT_QUOTA_FILES,
-        )
-    else:
-        byte_name, file_name = (
-            "ORINOCO_SHARED_DOCUMENT_QUOTA_BYTES",
-            "ORINOCO_SHARED_DOCUMENT_QUOTA_FILES",
-        )
-        default_bytes, default_files = (
-            DEFAULT_SHARED_DOCUMENT_QUOTA_BYTES,
-            DEFAULT_SHARED_DOCUMENT_QUOTA_FILES,
-        )
-    try:
-        max_bytes = int(os.environ.get(byte_name, str(default_bytes)))
-        max_files = int(os.environ.get(file_name, str(default_files)))
-    except ValueError as exc:
-        raise RuntimeError(f"{byte_name} and {file_name} must be positive integers.") from exc
-    if max_bytes < 1 or max_files < 1:
-        raise RuntimeError(
-            f"{byte_name} and {file_name} must be positive integers."
-        )
-    return max_bytes, max_files
-
+    return (
+        int(get_runtime_setting("limits.shared_document_quota_bytes")),
+        int(get_runtime_setting("limits.shared_document_quota_files")),
+    )
 
 def _require_csrf(request: Request) -> None:
     """Require a valid CSRF token before changing a user's document collection."""
