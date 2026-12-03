@@ -390,11 +390,11 @@
     },
     {
       "name": "Trusted Proxy IPs",
-      "description": "Comma-separated exact IP addresses or narrow CIDR ranges for the host reverse proxy. Leave blank unless you know the proxy peer address; forwarded client IPs are ignored unless the connecting peer matches this allowlist.",
+      "description": "Managed in Orinoco administrator settings; retained here only as a compatibility fallback. Changes apply after an Orinoco restart.",
       "env_variable": "ORINOCO_TRUSTED_PROXY_IPS",
       "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "nullable|string|max:512"
     },
     {
@@ -453,11 +453,11 @@
     },
     {
       "name": "Secure Session Cookies",
-      "description": "Secure session cookies for HTTPS deployments. Keep true on public/production deployments. Only set false on an isolated staging server accessed directly over plain HTTP.",
+      "description": "Managed in Orinoco administrator settings; retained here only as a compatibility fallback. Changes apply after an Orinoco restart.",
       "env_variable": "ORINOCO_COOKIE_SECURE",
       "default_value": "true",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "required|string|in:true,false"
     },
     {
