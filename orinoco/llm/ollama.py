@@ -81,7 +81,7 @@ _INTERNAL_DRAFT_PATTERNS = (
     # Catch narration that describes the conversation and plans a reply without
     # using explicit analysis labels or first-person action phrasing.
     re.compile(r"\b(?:the user|user)\s+(?:has\s+)?(?:greeted|asked|said|used|requested|wants|needs)\b", re.IGNORECASE),
-    re.compile(r"\b(?:let me recall|the response should be|the response would be|make sure not to|avoid any markdown|the user might be|need to be friendly|so i should respond)\b", re.IGNORECASE),
+    re.compile(r"\b(?:let me recall|i(?:'ll| will) recall|the response should be|the response would be|make sure not to|avoid any markdown|the user might be|need to be friendly|so i should respond|the user is asking|the user's message is|let me check the response preferences|check for british english|the user didn't use|i think that's)\b", re.IGNORECASE),
 )
 
 
