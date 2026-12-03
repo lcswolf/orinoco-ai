@@ -207,3 +207,87 @@ def test_discord_channel_policy_api_is_admin_only_and_csrf_protected(tmp_path, m
         listing = admin.get("/api/discord/admin/channels").json()["channels"]
         assert len(listing) == 1
         assert listing[0]["enabled"] is True
+
+
+def test_discord_bot_token_is_encrypted_write_only_and_admin_managed(tmp_path, monkeypatch):
+    from cryptography.fernet import Fernet
+
+    from orinoco.db import get_discord_bot_credential
+
+    database = tmp_path / "discord-bot-credential.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
+    monkeypatch.delenv("DISCORD_TOKEN", raising=False)
+    initialise_database(database)
+    create_user("discordcredentialuser", "a-long-test-password-123", database_path=database)
+    create_user(
+        "discordcredentialadmin",
+        "another-long-password-456",
+        role="admin",
+        database_path=database,
+    )
+
+    with TestClient(app, base_url="https://testserver") as regular:
+        sign_in(regular, "discordcredentialuser", "a-long-test-password-123")
+        denied = regular.get("/api/discord/admin/credential")
+        assert denied.status_code == 403
+
+    token = "test-discord-bot-token-value-123456789"
+    with TestClient(app, base_url="https://testserver") as admin:
+        sign_in(admin, "discordcredentialadmin", "another-long-password-456")
+        assert admin.get("/api/discord/admin/credential").json() == {"configured": False}
+
+        payload = {"bot_token": token}
+        missing_csrf = admin.put("/api/discord/admin/credential", json=payload)
+        assert missing_csrf.status_code == 403
+
+        saved = admin.put(
+            "/api/discord/admin/credential",
+            headers={"X-CSRF-Token": csrf(admin)},
+            json=payload,
+        )
+        assert saved.status_code == 200
+        assert saved.json() == {"configured": True, "restart_required": True}
+        assert token not in saved.text
+        assert token not in admin.get("/api/discord/admin/credential").text
+
+        record = get_discord_bot_credential(database_path=database)
+        assert record is not None
+        assert token not in record["encrypted_token"]
+        from orinoco.discord.credentials import get_discord_bot_token
+
+        assert get_discord_bot_token(database_path=database) == token
+
+        removed = admin.delete(
+            "/api/discord/admin/credential",
+            headers={"X-CSRF-Token": csrf(admin)},
+        )
+        assert removed.status_code == 200
+        assert removed.json() == {
+            "removed": True,
+            "configured": False,
+            "restart_required": True,
+        }
+        assert get_discord_bot_credential(database_path=database) is None
+
+
+def test_discord_bot_token_requires_configured_encryption_key(tmp_path, monkeypatch):
+    from orinoco.discord.credentials import save_discord_bot_token
+
+    database = tmp_path / "discord-bot-no-key.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.delenv("ORINOCO_HOSTING_ENCRYPTION_KEY", raising=False)
+    initialise_database(database)
+    admin = create_user(
+        "discordnokeyadmin",
+        "a-long-test-password-123",
+        role="admin",
+        database_path=database,
+    )
+
+    with pytest.raises(RuntimeError, match="encryption is not configured"):
+        save_discord_bot_token(
+            "test-discord-bot-token-value-123456789",
+            updated_by_user_id=admin.id,
+            database_path=database,
+        )
