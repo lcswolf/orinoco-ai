@@ -54,3 +54,15 @@ def test_secure_cookies_are_enabled_by_default(monkeypatch) -> None:
     monkeypatch.delenv("ORINOCO_COOKIE_SECURE", raising=False)
 
     assert secure_cookie_enabled() is True
+
+
+
+def test_secure_cookie_setting_uses_administrator_runtime_snapshot(monkeypatch) -> None:
+    from orinoco import runtime_settings
+
+    monkeypatch.setattr(
+        runtime_settings,
+        "_active_settings",
+        {"security.cookie_secure": False},
+    )
+    assert secure_cookie_enabled() is False
