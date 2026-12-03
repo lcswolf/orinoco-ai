@@ -222,8 +222,8 @@
       "description": "Timezone used by Orinoco services.",
       "env_variable": "TIMEZONE",
       "default_value": "Europe/London",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "required|string|max:64"
     },
     {
@@ -258,8 +258,8 @@
       "description": "Optional Orinoco-managed daily encrypted backups. Disabled by default when using Pterodactyl scheduled backups; manual encrypted backup and restore tools remain available.",
       "env_variable": "ORINOCO_BACKUP_ENABLED",
       "default_value": "false",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "required|string|in:true,false"
     },
     {
@@ -276,8 +276,8 @@
       "description": "HTTPS endpoint for a private S3-compatible object-storage service. Leave blank until remote backup storage is configured.",
       "env_variable": "ORINOCO_BACKUP_S3_ENDPOINT",
       "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "nullable|string|max:512"
     },
     {
@@ -285,8 +285,8 @@
       "description": "Private bucket name for encrypted Orinoco backup files.",
       "env_variable": "ORINOCO_BACKUP_S3_BUCKET",
       "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "nullable|string|max:255"
     },
     {
@@ -312,8 +312,8 @@
       "description": "Object-storage region or provider region identifier.",
       "env_variable": "ORINOCO_BACKUP_S3_REGION",
       "default_value": "us-east-1",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "required|string|max:128"
     },
     {
@@ -321,8 +321,8 @@
       "description": "Folder-like object key prefix used for Orinoco backups.",
       "env_variable": "ORINOCO_BACKUP_S3_PREFIX",
       "default_value": "orinoco",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "nullable|string|max:512"
     },
     {
@@ -330,8 +330,8 @@
       "description": "Local 24-hour time for automatic encrypted backups. Defaults to 03:00 in the configured TIMEZONE.",
       "env_variable": "ORINOCO_BACKUP_TIME",
       "default_value": "03:00",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "required|string|date_format:H:i"
     },
     {
@@ -339,8 +339,8 @@
       "description": "Number of days to retain local encrypted backup files. Old files are pruned only after a successful backup and, when configured, a verified off-site upload.",
       "env_variable": "ORINOCO_BACKUP_RETENTION_DAYS",
       "default_value": "14",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "required|integer|min:1|max:365"
     },
     {
