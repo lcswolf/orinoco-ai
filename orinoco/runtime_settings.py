@@ -39,10 +39,15 @@ def load_runtime_settings(*, database_path=None) -> dict[str, object]:
         stored = {}
     active: dict[str, object] = {}
     for setting in SETTINGS:
+        raw_environment = _environment_value(setting)
         try:
-            fallback = validate_setting_value(setting, _environment_value(setting))
+            fallback = validate_setting_value(setting, raw_environment)
         except ValueError:
-            fallback = setting.default
+            fallback = (
+                raw_environment.strip()
+                if setting.key.startswith("backups.s3_") and isinstance(raw_environment, str)
+                else setting.default
+            )
         selected = stored.get(setting.key, fallback)
         try:
             active[setting.key] = validate_setting_value(setting, selected)
