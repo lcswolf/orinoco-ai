@@ -282,3 +282,43 @@ def test_admin_rate_limits_are_bounded(tmp_path, monkeypatch):
     assert saved.status_code == 200
     assert invalid_chat.status_code == 422
     assert invalid_channel.status_code == 422
+
+
+
+def test_admin_security_settings_reject_broad_or_invalid_proxy_ranges(tmp_path, monkeypatch):
+    database = tmp_path / "security-settings.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("securitysettingsadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "securitysettingsadmin", "a-long-admin-password-123")
+        headers = {"X-CSRF-Token": _csrf(client)}
+        valid = client.put(
+            "/api/admin/settings",
+            headers=headers,
+            json={"settings": {
+                "security.cookie_secure": True,
+                "security.trusted_proxy_ips": "127.0.0.1,10.20.30.0/24",
+            }},
+        )
+        broad = client.put(
+            "/api/admin/settings",
+            headers=headers,
+            json={"settings": {"security.trusted_proxy_ips": "10.0.0.0/8"}},
+        )
+        invalid = client.put(
+            "/api/admin/settings",
+            headers=headers,
+            json={"settings": {"security.trusted_proxy_ips": "not-an-ip"}},
+        )
+        wildcard = client.put(
+            "/api/admin/settings",
+            headers=headers,
+            json={"settings": {"security.trusted_proxy_ips": "0.0.0.0/0"}},
+        )
+
+    assert valid.status_code == 200
+    assert broad.status_code == 422
+    assert invalid.status_code == 422
+    assert wildcard.status_code == 422
