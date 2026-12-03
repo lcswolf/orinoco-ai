@@ -47,8 +47,13 @@ def load_runtime_settings(*, database_path=None) -> dict[str, object]:
         try:
             active[setting.key] = validate_setting_value(setting, selected)
         except ValueError:
-            # A damaged or obsolete stored value must never prevent Orinoco starting.
-            active[setting.key] = fallback
+            # Preserve malformed legacy S3 destination strings so backup upload
+            # fails visibly instead of silently skipping an intended off-site copy.
+            if setting.key.startswith("backups.s3_") and isinstance(selected, str):
+                active[setting.key] = selected.strip()
+            else:
+                # A damaged or obsolete stored value must never prevent Orinoco starting.
+                active[setting.key] = fallback
     _active_settings = active
     return dict(active)
 
