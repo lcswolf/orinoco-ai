@@ -14,6 +14,7 @@ from orinoco.db import (
     save_hosting_client_credential,
 )
 from orinoco.main import app
+from orinoco.runtime_settings import load_runtime_settings, reset_runtime_settings
 from orinoco.approvals.policy import OperationClass, OperationIntent
 from orinoco.approvals.store import ApprovalStatus, create_approval_request, get_approval_request
 
@@ -123,6 +124,8 @@ def test_hosting_connection_requires_csrf_and_is_disabled_by_default(
         assert missing_csrf.status_code == 403
 
         monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "false")
+        reset_runtime_settings()
+        load_runtime_settings(database_path=hosting_environment)
         disabled = client.post(
             "/api/hosting/connect",
             headers={"X-CSRF-Token": csrf(client)},
