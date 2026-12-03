@@ -925,6 +925,7 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     await loadAdminIdentity();
     await loadDiscordChannelPolicies();
     await loadAdminUsers();
+    if (panelId === "admin-app-settings") await loadApplicationSettings();
     if (panelId === "admin-tools") await loadAdminUsers();
     if (target.id === "admin-diagnostics") target.scrollIntoView({ behavior: "smooth", block: "start" });
   });
