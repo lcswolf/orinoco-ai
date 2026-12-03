@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
-from orinoco.db import get_application_settings
+from orinoco.db import get_application_settings, get_database_path
 
 SettingType = Literal["boolean", "integer", "string"]
 
@@ -88,7 +88,7 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
 
 def describe_settings() -> dict[str, object]:
     """Return safe setting metadata and staged values; never expose environment secrets."""
-    stored = get_application_settings()
+    stored = get_application_settings(database_path=get_database_path())
     result = []
     for setting in SETTINGS:
         effective = _environment_value(setting)
