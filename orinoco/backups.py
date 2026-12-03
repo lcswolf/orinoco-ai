@@ -223,6 +223,8 @@ def _build_archive(staging: Path, archive: Path) -> dict[str, object]:
         # copied from the process; the encrypted backup records this dependency.
         pass
 
+    from orinoco.runtime_settings import get_runtime_setting
+
     manifest: dict[str, object] = {
         "format": "orinoco-backup-v1",
         "created_at": datetime.now(UTC).isoformat(),
@@ -231,7 +233,7 @@ def _build_archive(staging: Path, archive: Path) -> dict[str, object]:
         "document_file_count": document_count,
         "session_secret_included": (staging / "session_secret").exists(),
         "external_session_secret_configured": bool(os.environ.get("ORINOCO_SECRET_KEY")),
-        "selected_model": str(__import__("orinoco.runtime_settings", fromlist=["get_runtime_setting"]).get_runtime_setting("ai.model")),
+        "selected_model": str(get_runtime_setting("ai.model")),
         "model_weights_included": False,
         "note": "Restore the same application secrets separately if configured through environment variables.",
     }
