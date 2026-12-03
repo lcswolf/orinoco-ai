@@ -238,6 +238,7 @@ def test_diagnostics_exports_only_validated_runtime_and_configuration(monkeypatc
         "auto_download_model": False,
         "auto_save_memories": False,
         "web_search_enabled": True,
+        "automatic_backups_enabled": False,
         "discord_enabled": False,
         "hosting_support_enabled": False,
         "game_server_status_enabled": False,
@@ -266,7 +267,7 @@ def test_diagnostics_omits_malformed_or_secret_like_environment_values(monkeypat
     assert report["runtime"]["commit"] is None
     assert report["configuration"]["selected_model"] == "qwen3:4b"
     assert report["configuration"]["model_context"] == 2048
-    assert report["configuration"]["timezone"] is None
+    assert report["configuration"]["timezone"] == "Europe/London"
     assert report["configuration"]["auto_download_model"] is None
     assert "super-secret" not in exported
     assert "password=" not in exported
