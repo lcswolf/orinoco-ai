@@ -10,9 +10,11 @@ from orinoco.db import create_user, initialise_database
 from orinoco.main import app
 from orinoco.research import routes as research_routes
 from orinoco.research.searxng import SearchUnavailable, SearXNGClient
+from orinoco.runtime_settings import reset_runtime_settings
 
 
 def test_searxng_client_normalises_and_filters_results(monkeypatch) -> None:
+    reset_runtime_settings()
     monkeypatch.setenv("ENABLE_WEB_SEARCH", "true")
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -58,11 +60,14 @@ def test_searxng_client_normalises_and_filters_results(monkeypatch) -> None:
 
 
 def test_searxng_requires_configuration_and_admin_enablement(monkeypatch) -> None:
+    reset_runtime_settings()
     monkeypatch.setenv("ENABLE_WEB_SEARCH", "false")
     with pytest.raises(SearchUnavailable, match="disabled"):
         SearXNGClient(base_url="https://search.example")
 
+    reset_runtime_settings()
     monkeypatch.setenv("ENABLE_WEB_SEARCH", "true")
+    reset_runtime_settings()
     with pytest.raises(SearchUnavailable, match="not been configured"):
         SearXNGClient(base_url="")
 
