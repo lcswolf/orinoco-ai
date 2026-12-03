@@ -16,7 +16,7 @@ def test_saved_settings_override_environment_after_runtime_reload(tmp_path, monk
         database_path=database,
     )
     update_application_settings(
-        {"ai.model": "qwen2.5:1.5b", "ai.context": 4096, "ai.cpu_mode": "performance", "system.timezone": "Europe/Paris", "backups.enabled": True, "backups.time": "04:30", "backups.retention_days": 30},
+        {"ai.model": "qwen2.5:1.5b", "ai.context": 4096, "ai.cpu_mode": "performance", "system.timezone": "Europe/Paris", "backups.enabled": True, "backups.time": "04:30", "backups.retention_days": 30, "ai.auto_download_model": False},
         updated_by_user_id=admin.id,
         database_path=database,
     )
@@ -31,6 +31,7 @@ def test_saved_settings_override_environment_after_runtime_reload(tmp_path, monk
         assert active["backups.enabled"] is True
         assert active["backups.time"] == "04:30"
         assert active["backups.retention_days"] == 30
+        assert active["ai.auto_download_model"] is False
     finally:
         reset_runtime_settings()
 
@@ -46,5 +47,6 @@ def test_runtime_settings_keep_legacy_environment_as_fallback(tmp_path, monkeypa
         active = load_runtime_settings(database_path=database)
         assert active["ai.model"] == "qwen3:4b"
         assert active["ai.context"] == 3072
+        assert active["ai.auto_download_model"] is True
     finally:
         reset_runtime_settings()
