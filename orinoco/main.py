@@ -168,6 +168,12 @@ async def activate_identity_profile() -> None:
         )
 
 
+@app.on_event("shutdown")
+async def reset_runtime_settings_on_shutdown() -> None:
+    """Clear the process settings snapshot when an application test or worker shuts down."""
+    reset_runtime_settings()
+
+
 @app.get("/", include_in_schema=False)
 async def index() -> FileResponse:
     """Serve the custom Orinoco web interface."""
