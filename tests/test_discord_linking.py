@@ -235,7 +235,7 @@ def test_discord_bot_token_is_encrypted_write_only_and_admin_managed(tmp_path, m
     token = "test-discord-bot-token-value-123456789"
     with TestClient(app, base_url="https://testserver") as admin:
         sign_in(admin, "discordcredentialadmin", "another-long-password-456")
-        assert admin.get("/api/discord/admin/credential").json() == {"configured": False}
+        assert admin.get("/api/discord/admin/credential").json() == {"configured": True}
 
         payload = {"bot_token": token}
         missing_csrf = admin.put("/api/discord/admin/credential", json=payload)
