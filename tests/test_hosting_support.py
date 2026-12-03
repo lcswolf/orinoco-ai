@@ -153,6 +153,7 @@ def test_panel_url_must_be_operator_configured_https(monkeypatch):
     from orinoco.hosting.pterodactyl import configured_panel_origin
 
     monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "http://panel.example.test")
+    reset_runtime_settings()
     with pytest.raises(RuntimeError, match="HTTPS"):
         configured_panel_origin()
 
