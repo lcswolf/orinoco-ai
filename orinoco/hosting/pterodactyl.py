@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 import os
+
+from orinoco.runtime_settings import get_runtime_setting
 import re
 from urllib.parse import urlsplit
 
@@ -18,7 +20,7 @@ class PterodactylError(ValueError):
 
 def configured_panel_origin() -> str:
     """Return the operator-configured HTTPS Panel origin; customers cannot choose it."""
-    raw = os.environ.get("ORINOCO_PTERODACTYL_URL", "").strip().rstrip("/")
+    raw = str(get_runtime_setting("hosting.panel_url")).strip().rstrip("/")
     parsed = urlsplit(raw)
     if (
         parsed.scheme != "https"
