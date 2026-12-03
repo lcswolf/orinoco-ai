@@ -58,6 +58,26 @@ def _environment_value(setting: SettingDefinition) -> object:
     return raw.strip()
 
 
+
+def _is_valid_keep_alive(value: str) -> bool:
+    """Parse duration segments in linear time without a backtracking regex."""
+    if value == "-1":
+        return True
+    units = ("ns", "us", "µs", "ms", "s", "m", "h")
+    position = 0
+    length = len(value)
+    while position < length:
+        digit_start = position
+        while position < length and "0" <= value[position] <= "9":
+            position += 1
+        if position == digit_start:
+            return False
+        unit = next((candidate for candidate in units if value.startswith(candidate, position)), None)
+        if unit is None:
+            return False
+        position += len(unit)
+    return position > 0
+
 def validate_setting_value(setting: SettingDefinition, value: object) -> object:
     """Validate one non-secret setting using its declared type and bounds."""
     if setting.kind == "boolean":
@@ -79,7 +99,7 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
         raise ValueError(f"{setting.title} must contain between 1 and 120 characters.")
     if setting.key == "ai.model" and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,119}", value):
         raise ValueError("AI model name contains unsupported characters.")
-    if setting.key == "ai.keep_alive" and not re.fullmatch(r"(?:[0-9]+(?:ns|us|µs|ms|s|m|h))+|(?:-1)", value):
+    if setting.key == "ai.keep_alive" and not _is_valid_keep_alive(value):
         raise ValueError("Model keep-alive must be a duration such as 15m or -1.")
     if setting.choices and value not in setting.choices:
         raise ValueError(f"{setting.title} is not an available option.")
