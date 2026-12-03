@@ -43,6 +43,7 @@ logger = logging.getLogger(__name__)
 
 # Local inference is deliberately serial on the initial VPS. Bound how quickly
 # one account can add work to that queue; the reverse proxy adds an edge limit.
+MAX_CHAT_REQUESTS_PER_MINUTE = 10
 CHAT_RATE_WINDOW_SECONDS = 60
 
 
