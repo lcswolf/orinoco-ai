@@ -60,7 +60,7 @@ def _require_admin(request: Request):
 class DiscordBotCredentialRequest(BaseModel):
     """Write-only operator Discord bot token payload."""
 
-    bot_token: SecretStr = Field(min_length=20, max_length=512)
+    bot_token: SecretStr
 
 
 class DiscordChannelPolicyRequest(BaseModel):
@@ -147,8 +147,11 @@ async def admin_save_discord_credential(
     """Encrypt and save the operator bot token after admin and CSRF checks."""
     _require_csrf(request)
     admin = _require_admin(request)
+    token = payload.bot_token.get_secret_value()
+    if not token.strip() or len(token) > 512:
+        raise HTTPException(status_code=422, detail="Enter a valid Discord bot token.")
     try:
-        save_discord_bot_token(payload.bot_token.get_secret_value(), updated_by_user_id=admin.id)
+        save_discord_bot_token(token, updated_by_user_id=admin.id)
     except (RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return {"configured": True, "restart_required": True}
