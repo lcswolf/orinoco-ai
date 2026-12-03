@@ -12,6 +12,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import sqlite3
@@ -537,8 +538,10 @@ def _s3_settings() -> dict[str, str]:
     parsed = urlsplit(endpoint)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise BackupError("The S3 endpoint must be a valid HTTPS URL without embedded credentials or query parameters.")
-    if not bucket or not access_key or not secret_key:
-        raise BackupError("S3 bucket, access key ID and secret access key must all be configured.")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", bucket):
+        raise BackupError("S3 bucket name must use 3–63 lowercase letters, numbers, dots or hyphens.")
+    if not access_key or not secret_key:
+        raise BackupError("S3 access key ID and secret access key must both be configured.")
     if any(part in {".", ".."} for part in PurePosixPath(prefix).parts):
         raise BackupError("The S3 object prefix contains an unsafe path component.")
     if not region:
