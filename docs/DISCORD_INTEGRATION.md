@@ -17,6 +17,7 @@ Implemented text features:
 - Per-linked-user/per-guild/channel conversation continuity with ownership checks.
 - Optional supervised worker with a separately hash-locked discord.py 2.7.1 environment.
 - Bounded queue, duplicate-event suppression, per-user/channel rate limits and message-size limits.
+- Per-linked-user and per-channel rolling-minute rate limits are configurable in Orinoco's Discord settings group (defaults: 10 per user and 30 per channel).
 - Bot/webhook filtering and final account-link/channel-policy checks before sending a reply.
 - Discord web research is off by default; voice extras are not installed.
 
@@ -91,7 +92,7 @@ Processing acknowledgements are implemented in the Discord text worker (issue #5
 - The final answer remains a reply to the original message; longer answers continue in channel messages without allowing mentions.
 - Processing failures produce a friendly notice only after the worker rechecks the user's account link and current channel policy.
 - A failed acknowledgement does not remove, retry or duplicate the queued request. Duplicate Discord events remain suppressed.
-- Administrators can configure the processing, queued and error text plus the delay in Orinoco's searchable **Discord** settings group. The delay is bounded to 0.5–10 seconds; each message is bounded to 1,800 characters. The incoming Discord queue size is also configurable there (1–64 messages).
+- Administrators can configure the processing, queued and error text plus the delay in Orinoco's searchable **Discord** settings group. The delay is bounded to 0.5–10 seconds; each message is bounded to 1,800 characters. The incoming Discord queue size is also configurable there (1–64 messages). Per-user and per-channel rate limits are configurable there too (1–120 per user and 1–300 per channel per rolling minute).
 
 Automated checks are pending. Live gateway behaviour still requires isolated staging acceptance.
 
