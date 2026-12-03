@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from orinoco import backups
+from orinoco.runtime_settings import reset_runtime_settings
 from orinoco.db import create_user, initialise_database
 
 
@@ -29,6 +30,13 @@ def configure_backup_paths(monkeypatch, tmp_path: Path) -> tuple[Path, Path, Pat
     (documents / "private" / "note.txt").write_text("private backup content", encoding="utf-8")
     (data / ".session_secret").write_text("test-session-secret-value-which-is-long-enough", encoding="utf-8")
     return database, documents, backup_root
+
+
+@pytest.fixture(autouse=True)
+def _reset_runtime_settings_between_tests():
+    reset_runtime_settings()
+    yield
+    reset_runtime_settings()
 
 
 def test_backup_is_encrypted_and_verifiable(tmp_path, monkeypatch) -> None:
