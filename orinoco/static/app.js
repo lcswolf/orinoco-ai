@@ -1235,7 +1235,7 @@ function createApplicationSettingControl(setting) {
     control = document.createElement("input");
     control.type = "checkbox";
     control.checked = Boolean(shownValue);
-  } else if (Array.isArray(setting.choices) && setting.choices.length > 0) {
+  } else if (Array.isArray(setting.choices) && setting.choices.length > 0 && setting.choices.includes(String(shownValue))) {
     control = document.createElement("select");
     for (const choice of setting.choices) {
       const option = document.createElement("option");
