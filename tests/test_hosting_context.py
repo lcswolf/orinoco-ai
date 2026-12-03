@@ -12,6 +12,7 @@ from orinoco.db import (
 )
 from orinoco.hosting.credentials import encrypt_client_token
 from orinoco.hosting import context as hosting_context
+from orinoco.runtime_settings import load_runtime_settings, reset_runtime_settings
 
 
 def _connected_customer(tmp_path, monkeypatch, username):
@@ -39,6 +40,7 @@ def _connected_customer(tmp_path, monkeypatch, username):
 def test_unrelated_chat_does_not_query_pterodactyl(tmp_path, monkeypatch):
     database = tmp_path / "unrelated.sqlite3"
     monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+    reset_runtime_settings()
 
     async def unexpected(*_args, **_kwargs):
         raise AssertionError("Panel should not be queried for unrelated chat")
@@ -79,6 +81,8 @@ def test_hosting_question_without_link_explains_connection_needed(
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
     initialise_database(database)
+    reset_runtime_settings()
+    load_runtime_settings(database_path=database)
     user = create_user(
         "unlinkedpanel", "a-long-test-password-123", database_path=database
     )
