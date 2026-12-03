@@ -96,3 +96,18 @@ def test_settings_api_rejects_unknown_keys_and_invalid_types_atomically(tmp_path
     assert invalid.status_code == 422
     assert out_of_range.status_code == 422
     assert get_application_settings(database_path=database) == {}
+
+
+def test_keep_alive_duration_parser_is_linear_and_accepts_valid_segments():
+    from orinoco.admin.settings_catalog import SETTINGS, validate_setting_value
+
+    keep_alive = next(item for item in SETTINGS if item.key == "ai.keep_alive")
+    for value in ("15m", "1h30m", "250ms", "1µs", "2s500ms", "-1"):
+        assert validate_setting_value(keep_alive, value) == value
+    for value in ("", "m15", "15", "15mx", "1h-2m", "0" * 120):
+        try:
+            validate_setting_value(keep_alive, value)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"Invalid keep-alive duration accepted: {value!r}")
