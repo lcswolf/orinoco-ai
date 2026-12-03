@@ -56,6 +56,13 @@ SETTINGS: tuple[SettingDefinition, ...] = (
     SettingDefinition("backups.s3_region", "S3 region", "Object-storage region name.", "Backups", "string", "ORINOCO_BACKUP_S3_REGION", "us-east-1", choices=("us-east-1", "us-west-2", "eu-west-1", "eu-west-2", "eu-central-1", "ap-southeast-1", "ap-northeast-1", "auto"), allow_custom_choices=True),
     SettingDefinition("backups.s3_prefix", "S3 object prefix", "Folder-like prefix used for encrypted backup objects.", "Backups", "string", "ORINOCO_BACKUP_S3_PREFIX", "orinoco"),
     SettingDefinition("privacy.auto_save_memories", "Automatic memory saving", "Save useful, non-sensitive memories from chats when each user allows it.", "Privacy & memory", "boolean", "AUTO_SAVE_MEMORIES", True),
+    SettingDefinition("limits.pending_generations", "Waiting chat requests", "Maximum additional chat requests allowed to wait while the local model is busy. Zero allows only the active request.", "Capacity & storage", "integer", "ORINOCO_MAX_PENDING_GENERATIONS", 8, 0, 32),
+    SettingDefinition("limits.memories_per_user", "Memories per user", "Maximum personal memories retained for each account.", "Capacity & storage", "integer", "ORINOCO_MAX_MEMORIES_PER_USER", 100, 1, 1000),
+    SettingDefinition("limits.request_body_bytes", "Maximum request size (bytes)", "Application-level HTTP request body limit. Keep the reverse-proxy limit aligned.", "Capacity & storage", "integer", "ORINOCO_MAX_REQUEST_BODY_BYTES", 12582912, 1024, 67108864),
+    SettingDefinition("documents.user_quota_bytes", "Personal document storage (bytes)", "Combined storage allowance for each user's private document library.", "Documents", "integer", "ORINOCO_USER_DOCUMENT_QUOTA_BYTES", 52428800, 1048576, 10737418240),
+    SettingDefinition("documents.user_quota_files", "Personal document file count", "Maximum number of files in each user's private document library.", "Documents", "integer", "ORINOCO_USER_DOCUMENT_QUOTA_FILES", 20, 1, 1000),
+    SettingDefinition("documents.shared_quota_bytes", "Shared document storage (bytes)", "Combined storage allowance for the administrator-managed shared library.", "Documents", "integer", "ORINOCO_SHARED_DOCUMENT_QUOTA_BYTES", 209715200, 1048576, 10737418240),
+    SettingDefinition("documents.shared_quota_files", "Shared document file count", "Maximum number of files in the administrator-managed shared library.", "Documents", "integer", "ORINOCO_SHARED_DOCUMENT_QUOTA_FILES", 50, 1, 5000),
 )
 
 _BY_KEY = {setting.key: setting for setting in SETTINGS}
