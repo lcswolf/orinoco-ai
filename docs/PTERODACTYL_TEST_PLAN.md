@@ -123,7 +123,7 @@ Run these checks only after the direct allocation test passes:
 - [ ] Configure the documented reverse-proxy topology and verify the public domain over valid HTTPS.
 - [ ] Verify HTTPS access through the public IP on the documented alternate port, if that access path is enabled for the test.
 - [ ] Confirm proxy request-body limits, login/chat rate limits and model timeout behaviour.
-- [ ] Measure the actual connecting proxy peer address from inside the Orinoco container before setting `ORINOCO_TRUSTED_PROXY_IPS`.
+- [ ] Measure the actual connecting proxy peer address from inside the Orinoco container before adding it to Orinoco Settings → Privacy & security.
 - [ ] Confirm spoofed `X-Forwarded-For` values from an untrusted peer do not change the observed client address.
 - [ ] Verify Tailscale Serve access is tailnet-only and that Funnel/public exposure is not enabled.
 - [ ] Confirm the Ollama port and internal application port are not accidentally exposed by host firewall or proxy rules.
