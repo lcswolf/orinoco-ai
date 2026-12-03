@@ -47,7 +47,17 @@ def _message(env: Mapping[str, str], key: str, default: str) -> str:
 
 def get_ack_settings(env: Mapping[str, str] | None = None) -> DiscordAckSettings:
     """Read bounded acknowledgement settings; invalid values fall back safely."""
-    values = os.environ if env is None else env
+    if env is None:
+        from orinoco.runtime_settings import get_runtime_setting
+
+        values = {
+            "ORINOCO_DISCORD_ACK_DELAY_SECONDS": str(get_runtime_setting("discord.ack_delay_seconds")),
+            "ORINOCO_DISCORD_ACK_MESSAGE": str(get_runtime_setting("discord.ack_message")),
+            "ORINOCO_DISCORD_QUEUED_MESSAGE": str(get_runtime_setting("discord.queued_message")),
+            "ORINOCO_DISCORD_ERROR_MESSAGE": str(get_runtime_setting("discord.error_message")),
+        }
+    else:
+        values = env
     try:
         delay = float(values.get("ORINOCO_DISCORD_ACK_DELAY_SECONDS", "2.0"))
     except (TypeError, ValueError):
