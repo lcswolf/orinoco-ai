@@ -1253,6 +1253,7 @@ function createApplicationSettingControl(setting) {
       control.step = "1";
     }
     control.value = String(shownValue ?? "");
+  if (Number.isInteger(setting.max_length) && setting.max_length > 0) control.maxLength = setting.max_length;
   }
   control.id = id;
   control.dataset.settingKey = setting.key;
