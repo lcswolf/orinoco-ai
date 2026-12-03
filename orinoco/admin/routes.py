@@ -525,7 +525,7 @@ async def save_application_settings(
     payload: ApplicationSettingsRequest,
     request: Request,
 ) -> dict[str, object]:
-    """Validate and persist non-secret settings without claiming they are active."""
+    """Validate and persist non-secret settings for the next process restart."""
     _require_csrf(request)
     admin = _require_admin(request)
     try:
