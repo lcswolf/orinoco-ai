@@ -35,17 +35,20 @@ def test_admin_can_read_and_save_typed_settings_for_restart(tmp_path, monkeypatc
         model = next(item for item in body["settings"] if item["key"] == "ai.model")
         assert model["current_value"] == "qwen3:4b"
         assert model["activation"] == "active"
+        assert model["choices"] == ["qwen2.5:0.5b", "qwen2.5:1.5b", "qwen2.5:3b", "qwen3:4b"]
 
         response = client.put(
             "/api/admin/settings",
             headers={"X-CSRF-Token": _csrf(client)},
-            json={"settings": {"ai.context": 4096, "modules.discord": True}},
+            json={"settings": {"ai.model": "qwen2.5:1.5b", "ai.auto_download_model": False, "ai.context": 4096, "modules.discord": True}},
         )
 
     assert response.status_code == 200
     assert response.json()["activation"] == "restart_required"
     assert "Restart Orinoco" in response.json()["message"]
     assert get_application_settings(database_path=database) == {
+        "ai.model": "qwen2.5:1.5b",
+        "ai.auto_download_model": False,
         "ai.context": 4096,
         "modules.discord": True,
     }
