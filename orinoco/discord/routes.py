@@ -16,7 +16,7 @@ from orinoco.discord.credentials import (
 from orinoco.runtime_settings import get_runtime_setting
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator
 
 from orinoco.auth.sessions import get_session_user
 from orinoco.db import (
