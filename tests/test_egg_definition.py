@@ -227,7 +227,7 @@ def test_trusted_proxy_allowlist_is_hidden_and_managed_in_orinoco() -> None:
     assert variable["user_editable"] is False
 
 
-def test_model_choices_match_confirmed_stable_auto_download_configuration -> None:
+def test_model_choices_match_confirmed_stable_auto_download_configuration() -> None:
     """Keep the curated multi-model selector and automatic download default aligned."""
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     variables = {item["env_variable"]: item for item in egg["variables"]}
