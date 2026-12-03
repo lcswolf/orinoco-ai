@@ -336,13 +336,13 @@ def test_ai_threads_default_to_auto_and_are_managed_in_orinoco() -> None:
     assert variable["rules"] == "required|integer|min:0|max:64"
 
 
-def test_session_cookie_security_is_enabled_by_default_and_admin_only() -> None:
+def test_session_cookie_security_is_enabled_by_default_and_managed_in_orinoco() -> None:
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     variable = next(v for v in egg["variables"] if v["env_variable"] == "ORINOCO_COOKIE_SECURE")
 
     assert variable["default_value"] == "true"
-    assert variable["user_viewable"] is True
-    assert variable["user_editable"] is True
+    assert variable["user_viewable"] is False
+    assert variable["user_editable"] is False
     assert variable["rules"] == "required|string|in:true,false"
 
 
@@ -390,6 +390,9 @@ def test_runtime_controls_are_managed_in_orinoco_and_credentials_remain_hidden()
         assert variables[name]["user_viewable"] is False
         assert variables[name]["user_editable"] is False
     for name in ("ORINOCO_MAX_MEMORIES_PER_USER", "ORINOCO_MAX_REQUEST_BODY_BYTES", "ORINOCO_USER_DOCUMENT_QUOTA_BYTES", "ORINOCO_USER_DOCUMENT_QUOTA_FILES", "ORINOCO_SHARED_DOCUMENT_QUOTA_BYTES", "ORINOCO_SHARED_DOCUMENT_QUOTA_FILES", "ORINOCO_MAX_PENDING_GENERATIONS", "ORINOCO_DISCORD_QUEUE_SIZE", "ORINOCO_DISCORD_ACK_DELAY_SECONDS", "ORINOCO_DISCORD_ACK_MESSAGE", "ORINOCO_DISCORD_QUEUED_MESSAGE", "ORINOCO_DISCORD_ERROR_MESSAGE", "ORINOCO_DISCORD_USER_RATE_LIMIT", "ORINOCO_DISCORD_CHANNEL_RATE_LIMIT"):
+        assert variables[name]["user_viewable"] is False
+        assert variables[name]["user_editable"] is False
+    for name in ("ORINOCO_TRUSTED_PROXY_IPS", "ORINOCO_COOKIE_SECURE"):
         assert variables[name]["user_viewable"] is False
         assert variables[name]["user_editable"] is False
     for name in ("DISCORD_TOKEN", "ORINOCO_HOSTING_ENCRYPTION_KEY", "ORINOCO_BOOTSTRAP_TOKEN", "ORINOCO_ADMIN_RECOVERY_TOKEN", "ORINOCO_BACKUP_KEY", "ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "PASTEBIN_API_KEY"):
