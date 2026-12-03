@@ -386,7 +386,7 @@ def test_login_ignores_forwarded_header_from_untrusted_peer(monkeypatch) -> None
     from orinoco.auth import routes as auth_routes
 
     monkeypatch.setenv("ORINOCO_ENV", "production")
-    monkeypatch.setenv("ORINOCO_TRUSTED_PROXY_IPS", "127.0.0.1")
+    _set_trusted_proxy_setting(monkeypatch, "127.0.0.1")
     request = _request_with_peer("8.8.4.4", "1.1.1.1")
 
     assert auth_routes._resolve_client_ip(request) == "8.8.4.4"
