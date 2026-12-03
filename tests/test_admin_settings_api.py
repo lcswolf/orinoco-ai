@@ -24,7 +24,7 @@ def test_admin_can_read_and_stage_typed_settings_without_claiming_activation(tmp
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     monkeypatch.setenv("AI_MODEL", "qwen3:4b")
     initialise_database(database)
-    admin = create_user("settingsadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    create_user("settingsadmin", "a-long-admin-password-123", role="admin", database_path=database)
 
     with TestClient(app, base_url="https://testserver") as client:
         _sign_in(client, "settingsadmin", "a-long-admin-password-123")
