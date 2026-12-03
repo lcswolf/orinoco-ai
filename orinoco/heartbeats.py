@@ -138,7 +138,12 @@ def expected_worker_components(environ: dict[str, str] | None = None) -> tuple[s
     """Return only enabled optional workers; disabled integrations are not unhealthy."""
     values = environ if environ is not None else os.environ
     expected: list[str] = []
-    if values.get("ORINOCO_BACKUP_ENABLED", "false").strip().lower() == "true":
+    if environ is None:
+        from orinoco.runtime_settings import get_runtime_setting
+        backup_enabled = bool(get_runtime_setting("backups.enabled"))
+    else:
+        backup_enabled = values.get("ORINOCO_BACKUP_ENABLED", "false").strip().lower() == "true"
+    if backup_enabled:
         expected.append("backup_scheduler")
     if environ is None:
         from orinoco.runtime_settings import get_runtime_setting
