@@ -16,7 +16,7 @@ def test_saved_settings_override_environment_after_runtime_reload(tmp_path, monk
         database_path=database,
     )
     update_application_settings(
-        {"ai.model": "qwen2.5:1.5b", "ai.context": 4096, "ai.cpu_mode": "performance"},
+        {"ai.model": "qwen2.5:1.5b", "ai.context": 4096, "ai.cpu_mode": "performance", "system.timezone": "Europe/Paris", "backups.enabled": True, "backups.time": "04:30", "backups.retention_days": 30},
         updated_by_user_id=admin.id,
         database_path=database,
     )
@@ -27,6 +27,10 @@ def test_saved_settings_override_environment_after_runtime_reload(tmp_path, monk
         assert active["ai.context"] == 4096
         assert active["ai.cpu_mode"] == "performance"
         assert active["modules.discord"] is False
+        assert active["system.timezone"] == "Europe/Paris"
+        assert active["backups.enabled"] is True
+        assert active["backups.time"] == "04:30"
+        assert active["backups.retention_days"] == 30
     finally:
         reset_runtime_settings()
 
