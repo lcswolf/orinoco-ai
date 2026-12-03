@@ -525,12 +525,14 @@ def _s3_settings() -> dict[str, str]:
     """Validate the S3-compatible destination without exposing its credentials."""
     from urllib.parse import urlsplit
 
-    endpoint = os.environ.get("ORINOCO_BACKUP_S3_ENDPOINT", "").strip()
-    bucket = os.environ.get("ORINOCO_BACKUP_S3_BUCKET", "").strip()
+    from orinoco.runtime_settings import get_runtime_setting
+
+    endpoint = str(get_runtime_setting("backups.s3_endpoint")).strip()
+    bucket = str(get_runtime_setting("backups.s3_bucket")).strip()
     access_key = os.environ.get("ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "").strip()
     secret_key = os.environ.get("ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "").strip()
-    region = os.environ.get("ORINOCO_BACKUP_S3_REGION", "us-east-1").strip()
-    prefix = os.environ.get("ORINOCO_BACKUP_S3_PREFIX", "orinoco").strip().strip("/")
+    region = str(get_runtime_setting("backups.s3_region")).strip()
+    prefix = str(get_runtime_setting("backups.s3_prefix")).strip().strip("/")
 
     parsed = urlsplit(endpoint)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
