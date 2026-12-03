@@ -78,6 +78,10 @@ _INTERNAL_DRAFT_PATTERNS = (
     re.compile(r"\b(?:i must|i should|i need to)\b.{0,100}\b(?:respond|reply|answer|craft|write|say|ensure|check|keep)\b", re.IGNORECASE),
     re.compile(r"\b(?:we are in .{0,30} language mode|user said .{0,40} in .{0,20} english|i don't have to switch)\b", re.IGNORECASE),
     re.compile(r"^\s*(?:[-*]\s*)?(?:important:|note:|let me check|i'll write|i will write)", re.IGNORECASE | re.MULTILINE),
+    # Catch narration that describes the conversation and plans a reply without
+    # using explicit analysis labels or first-person action phrasing.
+    re.compile(r"\b(?:the user|user)\s+(?:has\s+)?(?:greeted|asked|said|used|requested|wants|needs)\b", re.IGNORECASE),
+    re.compile(r"\b(?:let me recall|i(?:'ll| will) recall|the response should be|the response would be|make sure not to|avoid any markdown|the user might be|need to be friendly|so i should respond|the user is asking|the user's message is|let me check the response preferences|check for british english|the user didn't use|i think that's)\b", re.IGNORECASE),
 )
 
 
@@ -97,7 +101,11 @@ def _internal_draft_signals(value: str) -> tuple[str, ...]:
         signals.append("planning_language")
     if _INTERNAL_DRAFT_PATTERNS[3].search(text):
         signals.append("draft_heading")
-    return tuple(signals)
+    if _INTERNAL_DRAFT_PATTERNS[4].search(text):
+        signals.append("instruction_narration")
+    if _INTERNAL_DRAFT_PATTERNS[5].search(text):
+        signals.append("planning_language")
+    return tuple(dict.fromkeys(signals))
 
 
 def _looks_like_internal_draft(value: str) -> bool:
