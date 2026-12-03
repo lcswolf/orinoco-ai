@@ -1376,7 +1376,8 @@ document.querySelectorAll("[data-settings-open]").forEach(button => {
     if (panelId === "preferences") await loadPreferences();
     if (panelId === "discord-settings") await loadDiscordStatus();
     if (panelId === "hosting-settings") await loadHostingStatus();
-    if (panelId === "admin-tools") { await loadDiscordChannelPolicies(); await loadAdminUsers(); await loadAdminModules(); }
+    if (panelId === "admin-tools") { await loadAdminUsers(); await loadAdminModules(); }
+    if (panelId === "admin-discord-tools") await loadDiscordChannelPolicies();
     if (panelId === "admin-app-settings") await loadApplicationSettings();
     if (panelId === "admin-identity-tools") await loadAdminIdentity();
     if (panelId === "admin-persona-tools") await loadAdminPersona();
