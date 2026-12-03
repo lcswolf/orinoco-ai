@@ -354,8 +354,8 @@ def test_cpu_management_mode_is_managed_in_orinoco_and_defaults_to_adaptive() ->
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     variable = next(v for v in egg["variables"] if v["env_variable"] == "ORINOCO_CPU_MODE")
     assert variable["default_value"] == "auto"
-    assert variable["user_viewable"] is True
-    assert variable["user_editable"] is True
+    assert variable["user_viewable"] is False
+    assert variable["user_editable"] is False
     assert variable["rules"] == "required|string|in:auto,conservative,performance"
 
 
