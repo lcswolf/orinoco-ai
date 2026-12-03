@@ -238,6 +238,7 @@ def _module_status(
     enabled: bool,
     configured: bool = True,
     implemented: bool = True,
+    control_plane: str = "Orinoco admin settings",
 ) -> dict[str, object]:
     """Build a safe module summary; never return environment values or credentials."""
     if not implemented:
@@ -252,7 +253,7 @@ def _module_status(
         "name": name,
         "description": description,
         "state": state,
-        "control_plane": "Orinoco admin settings",
+        "control_plane": control_plane,
         "requires_restart": True,
     }
 
@@ -294,6 +295,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
             "Optional local encrypted backup scheduler.",
             _environment_enabled("ORINOCO_BACKUP_ENABLED"),
             bool(os.environ.get("ORINOCO_BACKUP_KEY", "").strip()),
+            control_plane="Pterodactyl deployment settings (migration pending)",
         ),
         _module_status(
             "Automatic memory saving",
@@ -307,7 +309,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
             implemented=False,
         ),
     ]
-    return {"modules": modules, "controls": "Orinoco admin settings", "restart_required": True}
+    return {"modules": modules, "controls": "Orinoco admin settings; backup scheduler migration pending", "restart_required": True}
 
 
 @router.get("/health")
