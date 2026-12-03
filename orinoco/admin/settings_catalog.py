@@ -1,7 +1,7 @@
 """Typed, non-secret application settings catalogue.
 
-Persisted values are staged until the runtime consumer migration is complete.
-This module deliberately does not expose credentials or deployment-only values.
+Persisted values override legacy environment fallbacks after process restart.
+Credentials and deployment-only values are deliberately excluded.
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ SETTINGS: tuple[SettingDefinition, ...] = (
     SettingDefinition("modules.discord", "Discord text", "Enable the Discord text assistant.", "Modules", "boolean", "ENABLE_DISCORD", False),
     SettingDefinition("modules.hosting_support", "Hosting support", "Enable customer-authorised Pterodactyl support.", "Modules", "boolean", "ENABLE_HOSTING_SUPPORT", False),
     SettingDefinition("modules.game_server_status", "Game server status", "Enable approved Minecraft Java status checks.", "Modules", "boolean", "ENABLE_GAME_SERVER_STATUS", False),
-    SettingDefinition("privacy.auto_save_memories", "Automatic memory saving", "Save useful, non-sensitive memories from chats.", "Privacy & memory", "boolean", "AUTO_SAVE_MEMORIES", False),
+    SettingDefinition("privacy.auto_save_memories", "Automatic memory saving", "Save useful, non-sensitive memories from chats when each user allows it.", "Privacy & memory", "boolean", "AUTO_SAVE_MEMORIES", True),
 )
 
 _BY_KEY = {setting.key: setting for setting in SETTINGS}
@@ -107,12 +107,15 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
 
 
 def describe_settings() -> dict[str, object]:
-    """Return safe setting metadata and staged values; never expose environment secrets."""
+    """Return active and pending safe metadata without exposing credentials."""
+    from orinoco.runtime_settings import get_runtime_setting
+
     stored = get_application_settings(database_path=get_database_path())
     result = []
     for setting in SETTINGS:
-        effective = _environment_value(setting)
+        active = get_runtime_setting(setting.key)
         pending = stored.get(setting.key)
+        has_pending = setting.key in stored and pending != active
         result.append({
             "key": setting.key,
             "title": setting.title,
@@ -122,13 +125,17 @@ def describe_settings() -> dict[str, object]:
             "minimum": setting.minimum,
             "maximum": setting.maximum,
             "choices": list(setting.choices),
-            "current_value": effective,
+            "current_value": active,
             "pending_value": pending,
-            "has_pending_change": setting.key in stored and pending != effective,
-            "activation": "staged_not_applied",
+            "has_pending_change": has_pending,
+            "activation": "restart_required" if has_pending else "active",
         })
-    return {"settings": result, "effective_source": "deployment_defaults_until_migration", "runtime_migration_complete": False}
-
+    return {
+        "settings": result,
+        "effective_source": "saved_settings_with_environment_fallback",
+        "runtime_migration_complete": True,
+        "restart_required": any(item["has_pending_change"] for item in result),
+    }
 
 def validate_settings_payload(values: object) -> dict[str, object]:
     """Validate a batch against the allowlisted catalogue."""
