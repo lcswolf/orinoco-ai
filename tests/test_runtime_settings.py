@@ -66,4 +66,6 @@ def test_startup_settings_cli_emits_tab_delimited_bootstrap_values(tmp_path, mon
     monkeypatch.setenv("TIMEZONE", "Europe/Paris")
 
     assert main() == 0
-    assert capsys.readouterr().out.strip() == "qwen2.5:1.5b\t4096\t2\tperformance\t30m\tfalse\tEurope/Paris"
+    output = capsys.readouterr().out.strip()
+    reset_runtime_settings()
+    assert output == "qwen2.5:1.5b\t4096\t2\tperformance\t30m\tfalse\tEurope/Paris"
