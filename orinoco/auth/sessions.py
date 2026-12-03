@@ -91,8 +91,8 @@ def get_session_secret() -> str:
 
 def secure_cookie_enabled() -> bool:
     """Return whether session cookies must be marked Secure for HTTPS deployments."""
-    value = os.environ.get("ORINOCO_COOKIE_SECURE", "true").strip().lower()
-    return value not in {"0", "false", "no", "off"}
+    from orinoco.runtime_settings import get_runtime_setting
+    return bool(get_runtime_setting("security.cookie_secure"))
 
 
 
