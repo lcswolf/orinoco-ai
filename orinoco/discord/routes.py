@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import secrets
+from datetime import UTC, datetime, timedelta
+from typing import Literal
 
-from orinoco.runtime_settings import get_runtime_setting
 from orinoco.discord.credentials import (
     discord_bot_token_configured,
     remove_discord_bot_token,
     save_discord_bot_token,
 )
-import secrets
-from datetime import UTC, datetime, timedelta
-from typing import Literal
+from orinoco.runtime_settings import get_runtime_setting
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
