@@ -33,6 +33,7 @@ from orinoco.db import (
 )
 
 from orinoco.admin.settings_catalog import describe_settings, validate_settings_payload
+from orinoco.runtime_settings import get_runtime_setting
 
 router = APIRouter(prefix="/api/admin", tags=["administration"])
 
@@ -264,26 +265,26 @@ async def read_module_status(request: Request) -> dict[str, object]:
         _module_status(
             "Web research",
             "SearXNG search and safe public webpage summaries.",
-            bool(__import__("orinoco.runtime_settings", fromlist=["get_runtime_setting"]).get_runtime_setting("modules.web_research")),
+            bool(get_runtime_setting("modules.web_research")),
             bool(os.environ.get("SEARXNG_URL", "").strip()),
         ),
         _module_status(
             "Discord text",
             "Optional Discord text assistant and channel participation.",
-            bool(__import__("orinoco.runtime_settings", fromlist=["get_runtime_setting"]).get_runtime_setting("modules.discord")),
+            bool(get_runtime_setting("modules.discord")),
             bool(os.environ.get("DISCORD_TOKEN", "").strip()),
         ),
         _module_status(
             "Pterodactyl hosting support",
             "Customer-linked, read-only server support integration.",
-            bool(__import__("orinoco.runtime_settings", fromlist=["get_runtime_setting"]).get_runtime_setting("modules.hosting_support")),
+            bool(get_runtime_setting("modules.hosting_support")),
             bool(os.environ.get("ORINOCO_PTERODACTYL_URL", "").strip())
             and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
         ),
         _module_status(
             "Minecraft Java status checks",
             "Read-only Minecraft Java Server List Ping through customer-owned Pterodactyl allocations and separate administrator approval.",
-            bool(__import__("orinoco.runtime_settings", fromlist=["get_runtime_setting"]).get_runtime_setting("modules.game_server_status")),
+            bool(get_runtime_setting("modules.game_server_status")),
             _environment_enabled("ENABLE_HOSTING_SUPPORT")
             and bool(os.environ.get("ORINOCO_PTERODACTYL_URL", "").strip())
             and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
