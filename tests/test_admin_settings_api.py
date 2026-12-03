@@ -111,3 +111,71 @@ def test_keep_alive_duration_parser_is_linear_and_accepts_valid_segments():
             pass
         else:
             raise AssertionError(f"Invalid keep-alive duration accepted: {value!r}")
+
+
+
+def test_admin_can_configure_backup_schedule_timezone_and_s3_destination(tmp_path, monkeypatch):
+    database = tmp_path / "backup-settings.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("backupadmin", "a-long-admin-password-789", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "backupadmin", "a-long-admin-password-789")
+        response = client.put(
+            "/api/admin/settings",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={"settings": {
+                "system.timezone": "Europe/London",
+                "backups.enabled": True,
+                "backups.time": "04:30",
+                "backups.retention_days": 30,
+                "backups.s3_endpoint": "https://objects.example.test",
+                "backups.s3_bucket": "private-orinoco",
+                "backups.s3_region": "eu-west-2",
+                "backups.s3_prefix": "nightly/orinoco",
+            }},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["activation"] == "restart_required"
+    assert get_application_settings(database_path=database) == {
+        "system.timezone": "Europe/London",
+        "backups.enabled": True,
+        "backups.time": "04:30",
+        "backups.retention_days": 30,
+        "backups.s3_endpoint": "https://objects.example.test",
+        "backups.s3_bucket": "private-orinoco",
+        "backups.s3_region": "eu-west-2",
+        "backups.s3_prefix": "nightly/orinoco",
+    }
+
+
+def test_admin_backup_settings_reject_invalid_schedule_and_timezone(tmp_path, monkeypatch):
+    database = tmp_path / "backup-settings-invalid.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("backupadmin", "a-long-admin-password-789", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "backupadmin", "a-long-admin-password-789")
+        invalid_time = client.put(
+            "/api/admin/settings",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={"settings": {"backups.time": "3am"}},
+        )
+        invalid_timezone = client.put(
+            "/api/admin/settings",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={"settings": {"system.timezone": "Not/A_Timezone"}},
+        )
+        invalid_endpoint = client.put(
+            "/api/admin/settings",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={"settings": {"backups.s3_endpoint": "http://objects.example.test"}},
+        )
+
+    assert invalid_time.status_code == 422
+    assert invalid_timezone.status_code == 422
+    assert invalid_endpoint.status_code == 422
+    assert get_application_settings(database_path=database) == {}
