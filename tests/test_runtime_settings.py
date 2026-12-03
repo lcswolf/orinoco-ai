@@ -114,3 +114,56 @@ def test_saved_capacity_and_document_quotas_override_legacy_environment(tmp_path
         assert _document_quota("shared") == (524288000, 75)
     finally:
         reset_runtime_settings()
+
+
+def test_discord_and_queue_settings_override_legacy_environment(tmp_path, monkeypatch):
+    database = tmp_path / "runtime-discord-settings.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ORINOCO_MAX_PENDING_GENERATIONS", "4")
+    monkeypatch.setenv("ORINOCO_DISCORD_QUEUE_SIZE", "6")
+    initialise_database(database)
+    admin = create_user(
+        "discordruntimeadmin",
+        "a-long-runtime-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+    update_application_settings(
+        {
+            "limits.max_pending_generations": 12,
+            "discord.queue_size": 16,
+            "discord.ack_delay_seconds": 3,
+            "discord.ack_processing_message": "Still working on it…",
+            "discord.ack_queued_message": "You're in the queue.",
+            "discord.ack_error_message": "Please try again.",
+        },
+        updated_by_user_id=admin.id,
+        database_path=database,
+    )
+    reset_runtime_settings()
+    try:
+        active = load_runtime_settings(database_path=database)
+        assert active["limits.max_pending_generations"] == 12
+        assert active["discord.queue_size"] == 16
+        assert active["discord.ack_delay_seconds"] == 3
+        assert active["discord.ack_processing_message"] == "Still working on it…"
+        assert active["discord.ack_queued_message"] == "You're in the queue."
+        assert active["discord.ack_error_message"] == "Please try again."
+    finally:
+        reset_runtime_settings()
+
+
+def test_discord_and_queue_settings_keep_legacy_environment_fallback(tmp_path, monkeypatch):
+    database = tmp_path / "runtime-discord-fallback.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ORINOCO_MAX_PENDING_GENERATIONS", "4")
+    monkeypatch.setenv("ORINOCO_DISCORD_QUEUE_SIZE", "6")
+    initialise_database(database)
+    reset_runtime_settings()
+    try:
+        active = load_runtime_settings(database_path=database)
+        assert active["limits.max_pending_generations"] == 4
+        assert active["discord.queue_size"] == 6
+        assert active["discord.ack_delay_seconds"] == 2
+    finally:
+        reset_runtime_settings()
