@@ -140,9 +140,13 @@ def expected_worker_components(environ: dict[str, str] | None = None) -> tuple[s
     expected: list[str] = []
     if values.get("ORINOCO_BACKUP_ENABLED", "false").strip().lower() == "true":
         expected.append("backup_scheduler")
-    discord_enabled = values.get("ENABLE_DISCORD", "false").strip().lower() in {
-        "true", "1", "yes", "on"
-    }
+    if environ is None:
+        from orinoco.runtime_settings import get_runtime_setting
+        discord_enabled = bool(get_runtime_setting("modules.discord"))
+    else:
+        discord_enabled = values.get("ENABLE_DISCORD", "false").strip().lower() in {
+            "true", "1", "yes", "on"
+        }
     if discord_enabled and values.get("DISCORD_TOKEN", "").strip():
         expected.extend(("discord", "discord_queue"))
     return tuple(expected)
