@@ -125,7 +125,11 @@ def check_storage() -> list[dict[str, Any]]:
 
 async def check_ollama(model: str | None = None) -> dict[str, Any]:
     """Check only the local Ollama API; never trigger model downloads or inference."""
-    selected = model or os.environ.get("AI_MODEL", "qwen3:4b")
+    if model is None:
+        from orinoco.runtime_settings import get_runtime_setting
+        selected = str(get_runtime_setting("ai.model"))
+    else:
+        selected = model
     try:
         async with httpx.AsyncClient(timeout=2.0, trust_env=False) as client:
             response = await client.get(f"{OLLAMA_API_BASE}/api/tags")
@@ -155,6 +159,7 @@ async def run_diagnostics() -> dict[str, Any]:
     # cached at application startup in the web process.
     profile = detect_resources()
     from orinoco.performance import recent_performance
+    from orinoco.runtime_settings import get_runtime_setting
 
     return {
         "status": overall,
@@ -164,7 +169,7 @@ async def run_diagnostics() -> dict[str, Any]:
         "configuration": _safe_configuration_summary(),
         "resources": {
             **profile.as_dict(),
-            "ai_threads": resolve_ai_threads(profile),
+            "ai_threads": resolve_ai_threads(profile, configured=str(get_runtime_setting("ai.threads"))),
         },
         "checks": checks,
     }
