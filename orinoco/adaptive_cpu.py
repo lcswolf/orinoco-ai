@@ -7,6 +7,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from orinoco.app_settings import get_application_setting
+
 
 CGROUP_ROOT = Path("/sys/fs/cgroup")
 
@@ -47,10 +49,10 @@ class AdaptiveCpuController:
     ) -> None:
         self.cpu_count = max(1, int(cpu_count))
         self.cgroup_root = cgroup_root
-        self.mode = (os.environ.get("ORINOCO_CPU_MODE", "auto") if mode is None else mode).strip().lower()
+        self.mode = (str(get_application_setting("ai.cpu_mode")) if mode is None else mode).strip().lower()
         if self.mode not in {"auto", "conservative", "performance"}:
             self.mode = "conservative"
-        selected = os.environ.get("AI_THREADS", "0") if configured_threads is None else configured_threads
+        selected = str(get_application_setting("ai.threads")) if configured_threads is None else configured_threads
         if not selected.isdigit() or int(selected) > 64:
             raise ValueError("AI_THREADS must be an integer between 0 and 64.")
         self.manual_threads = min(int(selected), self.cpu_count) if int(selected) > 0 else None
