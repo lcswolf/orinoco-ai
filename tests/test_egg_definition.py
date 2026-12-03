@@ -367,9 +367,13 @@ def test_pastebin_api_key_is_optional_and_hidden() -> None:
 def test_safe_runtime_controls_are_editable_but_credentials_remain_hidden() -> None:
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     variables = {v["env_variable"]: v for v in egg["variables"]}
-    for name in ("AI_MODEL", "AI_THREADS", "ORINOCO_CPU_MODE", "OLLAMA_KEEP_ALIVE", "ENABLE_DISCORD", "ENABLE_HOSTING_SUPPORT", "ENABLE_GAME_SERVER_STATUS", "ORINOCO_BACKUP_ENABLED"):
+    for name in ("AI_MODEL", "AI_THREADS", "ORINOCO_CPU_MODE", "OLLAMA_KEEP_ALIVE", "ENABLE_DISCORD", "ENABLE_HOSTING_SUPPORT", "ENABLE_GAME_SERVER_STATUS"):
         assert variables[name]["user_viewable"] is True
         assert variables[name]["user_editable"] is True
+
+    for name in ("TIMEZONE", "ORINOCO_BACKUP_ENABLED", "ORINOCO_BACKUP_TIME", "ORINOCO_BACKUP_RETENTION_DAYS", "ORINOCO_BACKUP_S3_ENDPOINT", "ORINOCO_BACKUP_S3_BUCKET", "ORINOCO_BACKUP_S3_REGION", "ORINOCO_BACKUP_S3_PREFIX"):
+        assert variables[name]["user_viewable"] is False
+        assert variables[name]["user_editable"] is False
     for name in ("DISCORD_TOKEN", "ORINOCO_HOSTING_ENCRYPTION_KEY", "ORINOCO_BOOTSTRAP_TOKEN", "ORINOCO_ADMIN_RECOVERY_TOKEN", "ORINOCO_BACKUP_KEY", "ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "PASTEBIN_API_KEY"):
         assert variables[name]["user_viewable"] is False
         assert variables[name]["user_editable"] is False
