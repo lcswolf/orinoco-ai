@@ -177,6 +177,9 @@ def test_supervisor_and_egg_enable_configured_daily_scheduler() -> None:
     assert variables["ORINOCO_BACKUP_TIME"]["user_editable"] is False
     assert variables["ORINOCO_BACKUP_RETENTION_DAYS"]["user_viewable"] is False
     assert variables["ORINOCO_BACKUP_RETENTION_DAYS"]["user_editable"] is False
+    for name in ("TIMEZONE", "ORINOCO_BACKUP_S3_ENDPOINT", "ORINOCO_BACKUP_S3_BUCKET", "ORINOCO_BACKUP_S3_REGION", "ORINOCO_BACKUP_S3_PREFIX"):
+        assert variables[name]["user_viewable"] is False
+        assert variables[name]["user_editable"] is False
 
 
 def test_scheduler_state_reader_rejects_symbolic_link(tmp_path) -> None:
