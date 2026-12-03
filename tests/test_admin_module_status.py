@@ -19,7 +19,7 @@ def test_module_status_distinguishes_disabled_and_missing_configuration() -> Non
     assert disabled["state"] == "disabled"
     assert incomplete["state"] == "needs_configuration"
     assert incomplete["requires_restart"] is True
-    assert incomplete["control_plane"] == "Pterodactyl Egg"
+    assert incomplete["control_plane"] == "Orinoco admin settings"
 
 
 def test_module_status_never_returns_environment_values_or_credentials() -> None:
