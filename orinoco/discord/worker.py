@@ -36,6 +36,7 @@ from orinoco.discord.policy import DiscordRateLimiter, should_handle_message, sp
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.heartbeats import discord_queue_status, write_heartbeat
 from orinoco.runtime_settings import get_runtime_setting
+from orinoco.discord.credentials import get_discord_bot_token
 
 logger = logging.getLogger("orinoco.discord")
 MAX_MESSAGE_CHARS = 1800
@@ -563,7 +564,14 @@ async def run() -> None:
     if not discord_integration_enabled():
         logger.info("Discord integration is disabled; worker will exit.")
         return
-    token = os.environ.get("DISCORD_TOKEN", "")
+    try:
+        token = get_discord_bot_token()
+    except RuntimeError:
+        logger.exception("Discord credential could not be decrypted; worker will not start.")
+        return
+    if not token:
+        logger.error("Discord is enabled but no bot token is configured.")
+        return
     client = OrinocoDiscordClient()
     try:
         await client.start(token)
