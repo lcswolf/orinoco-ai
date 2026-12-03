@@ -79,7 +79,7 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
         raise ValueError(f"{setting.title} must contain between 1 and 120 characters.")
     if setting.key == "ai.model" and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,119}", value):
         raise ValueError("AI model name contains unsupported characters.")
-    if setting.key == "ai.keep_alive" and not re.fullmatch(r"(?:[0-9]+(?:ns|us|µs|ms|s|m|h))|(?:-1)", value):
+    if setting.key == "ai.keep_alive" and not re.fullmatch(r"(?:[0-9]+(?:ns|us|µs|ms|s|m|h))+|(?:-1)", value):
         raise ValueError("Model keep-alive must be a duration such as 15m or -1.")
     if setting.choices and value not in setting.choices:
         raise ValueError(f"{setting.title} is not an available option.")
