@@ -511,3 +511,31 @@ def test_draft_retry_context_overflow_has_specific_safe_error(caplog) -> None:
 
     asyncio.run(run())
     assert calls == 1
+
+
+def test_internal_draft_detector_catches_conversational_planning_sample() -> None:
+    """Catch narration that describes the user and plans a reply without analysis labels."""
+    from orinoco.llm.ollama import _internal_draft_signals, _looks_like_internal_draft
+
+    draft = (
+        'Okay, the user greeted me as "Orinoco" and asked about my name and what I can help with. '
+        'Let me recall the identity fields: my name is Orinoco. '
+        'The user used English, so I should respond in English. '
+        'Need to be friendly, practical and encouraging. '
+        'Make sure not to add extra info beyond what is configured. '
+        'So the response would be: "Hello! I\'m Orinoco."'
+    )
+
+    signals = _internal_draft_signals(draft)
+    assert _looks_like_internal_draft(draft)
+    assert "instruction_narration" in signals
+    assert "planning_language" in signals
+
+
+def test_internal_draft_detector_keeps_normal_user_facing_identity_answer() -> None:
+    """Mentioning the user's question in a natural answer remains allowed."""
+    from orinoco.llm.ollama import _looks_like_internal_draft
+
+    assert not _looks_like_internal_draft(
+        "You asked about my name. I'm Orinoco, and I'm here to help."
+    )
