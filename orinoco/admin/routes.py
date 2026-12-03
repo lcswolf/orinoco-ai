@@ -539,6 +539,6 @@ async def save_application_settings(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
         "saved": saved,
-        "activation": "staged_not_applied",
-        "message": "Saved safely. These settings are not active until runtime integration is completed.",
+        "activation": "restart_required",
+        "message": "Settings saved. Restart Orinoco from Pterodactyl to apply them.",
     }
