@@ -539,3 +539,33 @@ def test_internal_draft_detector_keeps_normal_user_facing_identity_answer() -> N
     assert not _looks_like_internal_draft(
         "You asked about my name. I'm Orinoco, and I'm here to help."
     )
+
+
+def test_internal_draft_detector_catches_numbered_identity_planning_sample() -> None:
+    """Catch longer numbered narration that repeatedly evaluates a proposed reply."""
+    from orinoco.llm.ollama import _internal_draft_signals, _looks_like_internal_draft
+
+    draft = (
+        '1. Okay, the user greeted me with "Hello Orinoco" in English. '
+        "I'll recall the identity fields: My name is Orinoco, creator is Wayne. "
+        'The user is asking two things: my name and what I can help with. '
+        'The response should be friendly, practical and encouraging. '
+        'Wait, the user might be a customer, so I should be specific. '
+        'The response would be: "Hello! My name is Orinoco." '
+        'Let me check the response preferences: bright, friendly voice. '
+        'Check for British English. I think that\'s a good response.'
+    )
+
+    signals = _internal_draft_signals(draft)
+    assert _looks_like_internal_draft(draft)
+    assert "instruction_narration" in signals
+    assert "planning_language" in signals
+
+
+def test_internal_draft_detector_allows_direct_answer_with_specific_help() -> None:
+    """A direct answer can describe scope and answer both parts without being rejected."""
+    from orinoco.llm.ollama import _looks_like_internal_draft
+
+    assert not _looks_like_internal_draft(
+        "Hello! I'm Orinoco. I help Cymru Hosting customers set up and troubleshoot game servers."
+    )
