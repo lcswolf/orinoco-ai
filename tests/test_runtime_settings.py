@@ -217,3 +217,48 @@ def test_chat_and_discord_rate_limits_use_legacy_environment_fallback(tmp_path, 
         assert active["discord.channel_rate_limit"] == 21
     finally:
         reset_runtime_settings()
+
+
+
+def test_security_settings_override_environment_and_validate_proxy_ranges(tmp_path, monkeypatch):
+    database = tmp_path / "runtime-security-settings.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ORINOCO_COOKIE_SECURE", "true")
+    monkeypatch.setenv("ORINOCO_TRUSTED_PROXY_IPS", "")
+    initialise_database(database)
+    admin = create_user(
+        "securityruntimeadmin",
+        "a-long-runtime-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+    update_application_settings(
+        {
+            "security.cookie_secure": False,
+            "security.trusted_proxy_ips": "127.0.0.1,10.20.30.0/24",
+        },
+        updated_by_user_id=admin.id,
+        database_path=database,
+    )
+    reset_runtime_settings()
+    try:
+        active = load_runtime_settings(database_path=database)
+        assert active["security.cookie_secure"] is False
+        assert active["security.trusted_proxy_ips"] == "127.0.0.1,10.20.30.0/24"
+    finally:
+        reset_runtime_settings()
+
+
+def test_security_settings_keep_environment_fallback(tmp_path, monkeypatch):
+    database = tmp_path / "runtime-security-fallback.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ORINOCO_COOKIE_SECURE", "false")
+    monkeypatch.setenv("ORINOCO_TRUSTED_PROXY_IPS", "127.0.0.1")
+    initialise_database(database)
+    reset_runtime_settings()
+    try:
+        active = load_runtime_settings(database_path=database)
+        assert active["security.cookie_secure"] is False
+        assert active["security.trusted_proxy_ips"] == "127.0.0.1"
+    finally:
+        reset_runtime_settings()
