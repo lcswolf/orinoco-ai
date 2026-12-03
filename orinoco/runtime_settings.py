@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from orinoco.admin.settings_catalog import SETTINGS, validate_setting_value
-from orinoco.db import get_application_settings, get_database_path
+from orinoco.db import get_application_settings, get_database_path, initialise_database
 
 _active_settings: dict[str, object] | None = None
 
@@ -82,3 +82,24 @@ def reset_runtime_settings() -> None:
     """Reset the in-process snapshot for isolated tests."""
     global _active_settings
     _active_settings = None
+
+
+def main() -> int:
+    """Print validated bootstrap settings for the trusted container startup scripts."""
+    initialise_database(get_database_path())
+    settings = load_runtime_settings()
+    values = (
+        settings["ai.model"],
+        settings["ai.context"],
+        settings["ai.threads"],
+        settings["ai.cpu_mode"],
+        settings["ai.keep_alive"],
+        settings["ai.auto_download_model"],
+        settings["system.timezone"],
+    )
+    print("\\t".join("true" if value is True else "false" if value is False else str(value) for value in values))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
