@@ -126,6 +126,8 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
         parsed = urlsplit(value)
         if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError("S3 endpoint must be a valid HTTPS address without embedded credentials or query parameters.")
+    if setting.key == "backups.s3_bucket" and value and not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", value):
+        raise ValueError("S3 bucket name must use 3–63 lowercase letters, numbers, dots or hyphens.");
     if setting.key == "backups.time" and not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
         raise ValueError("Daily backup time must use 24-hour HH:MM format.")
     if setting.key == "system.timezone":
