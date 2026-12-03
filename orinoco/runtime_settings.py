@@ -6,6 +6,7 @@ Environment values remain the migration fallback for existing installations.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
 
 from orinoco.admin.settings_catalog import SETTINGS, validate_setting_value
@@ -31,8 +32,11 @@ def _environment_value(setting: Any) -> object:
 def load_runtime_settings(*, database_path=None) -> dict[str, object]:
     """Load and validate one immutable-in-process settings snapshot for this process."""
     global _active_settings
-    stored = get_application_settings(
-        database_path=database_path or get_database_path()
+    selected_database_path = Path(database_path) if database_path is not None else get_database_path()
+    stored = (
+        get_application_settings(database_path=selected_database_path)
+        if selected_database_path.exists()
+        else {}
     )
     active: dict[str, object] = {}
     for setting in SETTINGS:
