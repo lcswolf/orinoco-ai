@@ -174,6 +174,11 @@
             <button class="login-submit" type="button" data-admin-section="admin-persona-tools">Configure personality</button>
           </article>
           <article class="admin-dashboard-card">
+            <span class="admin-card-kicker">PERFORMANCE</span><h2>AI &amp; performance</h2>
+            <p>Adjust model context, inference threads and CPU balancing from Orinoco.</p>
+            <button class="login-submit" type="button" data-admin-section="admin-app-settings">Configure AI settings</button>
+          </article>
+          <article class="admin-dashboard-card">
             <span class="admin-card-kicker">HEALTH</span><h2>System diagnostics</h2>
             <p>Run read-only checks and create a privacy-filtered support bundle.</p>
             <button class="login-submit" type="button" data-admin-section="admin-diagnostics">Open diagnostics</button>
@@ -299,6 +304,7 @@
       <button class="settings-hub-card" type="button" data-settings-open="admin-tools"><span>♙</span><strong>Users &amp; system tools</strong><small>Accounts, channel access, diagnostics and backup</small></button>
       <button class="settings-hub-card" type="button" data-settings-open="admin-identity-tools"><span>✳</span><strong>Identity &amp; behaviour</strong><small>Name, creator, purpose and language policy</small></button>
       <button class="settings-hub-card" type="button" data-settings-open="admin-persona-tools"><span>☼</span><strong>Core personality</strong><small>Shared personality and humour settings</small></button>
+      <button class="settings-hub-card" type="button" data-settings-open="admin-app-settings"><span>⚙</span><strong>AI &amp; performance</strong><small>Context length, CPU mode and inference threads</small></button>
     </div>
   </div>
 </div>
@@ -486,6 +492,17 @@
       <button class="login-submit" id="identity-submit" type="submit">Save identity for next restart</button>
       <p class="settings-feedback" id="identity-status" role="status">Loading identity profile…</p>
       <p class="settings-feedback" id="identity-feedback" role="status" hidden></p>
+    </form>
+  </section>
+  <section class="settings-section" id="admin-app-settings" hidden data-settings-panel="admin-app-settings" aria-labelledby="app-settings-heading">
+    <h3 id="app-settings-heading">AI &amp; performance</h3>
+    <p class="settings-description">These controls are stored by Orinoco and take effect on the next inference request. Existing Pterodactyl values are retained as defaults until you change a setting here.</p>
+    <label for="admin-settings-search">Search settings</label>
+    <input id="admin-settings-search" type="search" maxlength="100" placeholder="Search context, threads or CPU mode">
+    <form class="settings-form" id="admin-app-settings-form">
+      <div id="admin-app-settings-fields" aria-live="polite"><p class="settings-description">Loading application settings…</p></div>
+      <button class="login-submit" id="admin-app-settings-submit" type="submit">Save AI settings</button>
+      <p class="settings-feedback" id="admin-app-settings-feedback" role="status" hidden></p>
     </form>
   </section>
   <section class="settings-section" id="admin-persona-tools" hidden data-settings-panel="admin-persona-tools" aria-labelledby="persona-heading">
