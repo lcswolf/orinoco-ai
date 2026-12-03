@@ -169,10 +169,19 @@ def test_resource_limit_egg_defaults_are_conservative_and_admin_only() -> None:
         "ORINOCO_MAX_PENDING_GENERATIONS": "8",
         "ORINOCO_MAX_MEMORIES_PER_USER": "100",
     }
+    migrated_to_orinoco = {
+        "ORINOCO_USER_DOCUMENT_QUOTA_BYTES",
+        "ORINOCO_USER_DOCUMENT_QUOTA_FILES",
+        "ORINOCO_SHARED_DOCUMENT_QUOTA_BYTES",
+        "ORINOCO_SHARED_DOCUMENT_QUOTA_FILES",
+        "ORINOCO_MAX_REQUEST_BODY_BYTES",
+        "ORINOCO_MAX_MEMORIES_PER_USER",
+    }
     for name, default in expected.items():
         assert variables[name]["default_value"] == default
-        assert variables[name]["user_viewable"] is True
-        assert variables[name]["user_editable"] is True
+        expected_editable = name not in migrated_to_orinoco
+        assert variables[name]["user_viewable"] is expected_editable
+        assert variables[name]["user_editable"] is expected_editable
 
     # The request-body middleware rejects limits below 1 KiB as misconfigured.
     assert variables["ORINOCO_MAX_REQUEST_BODY_BYTES"]["rules"] == "required|integer|min:1024"
