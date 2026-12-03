@@ -24,7 +24,7 @@ class SearXNGClient:
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         """Validate the configured endpoint and create a bounded async HTTP client."""
-        self.base_url = (base_url or os.environ.get("SEARXNG_URL", "")).strip().rstrip("/")
+        self.base_url = (base_url or str(get_runtime_setting("research.searxng_url"))).strip().rstrip("/")
         if not bool(get_runtime_setting("modules.web_research")):
             raise SearchUnavailable("Web search is disabled by the administrator.")
         parsed = urlparse(self.base_url)
