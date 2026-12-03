@@ -202,7 +202,7 @@ async def get_ollama_readiness() -> dict[str, str]:
     return {
         "status": "ready",
         "service": "orinoco",
-        "model": DEFAULT_MODEL,
+        "model": model_name,
     }
 
 
