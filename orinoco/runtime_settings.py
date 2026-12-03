@@ -36,9 +36,16 @@ def load_runtime_settings(*, database_path=None) -> dict[str, object]:
     )
     active: dict[str, object] = {}
     for setting in SETTINGS:
-        fallback = validate_setting_value(setting, _environment_value(setting))
+        try:
+            fallback = validate_setting_value(setting, _environment_value(setting))
+        except ValueError:
+            fallback = setting.default
         selected = stored.get(setting.key, fallback)
-        active[setting.key] = validate_setting_value(setting, selected)
+        try:
+            active[setting.key] = validate_setting_value(setting, selected)
+        except ValueError:
+            # A damaged or obsolete stored value must never prevent Orinoco starting.
+            active[setting.key] = fallback
     _active_settings = active
     return dict(active)
 
