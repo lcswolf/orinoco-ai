@@ -34,6 +34,7 @@ from orinoco.db import (
 
 from orinoco.admin.settings_catalog import describe_settings, validate_settings_payload
 from orinoco.runtime_settings import get_runtime_setting
+from orinoco.discord.credentials import discord_bot_token_configured
 
 router = APIRouter(prefix="/api/admin", tags=["administration"])
 
@@ -273,7 +274,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
             "Discord text",
             "Optional Discord text assistant and channel participation.",
             bool(get_runtime_setting("modules.discord")),
-            bool(os.environ.get("DISCORD_TOKEN", "").strip()),
+            discord_bot_token_configured(),
         ),
         _module_status(
             "Pterodactyl hosting support",
