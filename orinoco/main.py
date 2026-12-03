@@ -82,10 +82,8 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 async def request_body_limit(request, call_next):
     """Reject oversized declared and streamed request bodies before route parsing."""
     try:
-        max_bytes = int(os.environ.get("ORINOCO_MAX_REQUEST_BODY_BYTES", str(12 * 1024 * 1024)))
-    except ValueError:
-        return JSONResponse(status_code=500, content={"detail": "Request body limit is misconfigured."})
-    if max_bytes < 1024:
+        max_bytes = int(get_runtime_setting("limits.request_body_bytes"))
+    except (KeyError, TypeError, ValueError):
         return JSONResponse(status_code=500, content={"detail": "Request body limit is misconfigured."})
 
     raw_length = request.headers.get("content-length")
