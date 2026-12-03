@@ -12,6 +12,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pathlib import PurePosixPath
+import ipaddress
 
 from orinoco.db import get_application_settings, get_database_path
 
@@ -32,6 +33,7 @@ class SettingDefinition:
     choices: tuple[str, ...] = ()
     allow_empty: bool = False
     allow_custom_choices: bool = False
+    max_length: int = 120
 
 
 SETTINGS: tuple[SettingDefinition, ...] = (
@@ -55,6 +57,20 @@ SETTINGS: tuple[SettingDefinition, ...] = (
     SettingDefinition("backups.s3_bucket", "S3 bucket", "Private object-storage bucket for encrypted backups.", "Backups", "string", "ORINOCO_BACKUP_S3_BUCKET", "", allow_empty=True),
     SettingDefinition("backups.s3_region", "S3 region", "Object-storage region name.", "Backups", "string", "ORINOCO_BACKUP_S3_REGION", "us-east-1", choices=("us-east-1", "us-west-2", "eu-west-1", "eu-west-2", "eu-central-1", "ap-southeast-1", "ap-northeast-1", "auto"), allow_custom_choices=True),
     SettingDefinition("backups.s3_prefix", "S3 object prefix", "Folder-like prefix used for encrypted backup objects.", "Backups", "string", "ORINOCO_BACKUP_S3_PREFIX", "orinoco"),
+    SettingDefinition("limits.user_document_quota_bytes", "Private document storage quota", "Maximum bytes stored in each user private document library.", "Limits & quotas", "integer", "ORINOCO_USER_DOCUMENT_QUOTA_BYTES", 52428800, 1048576, 1073741824),
+    SettingDefinition("limits.user_document_quota_files", "Private document file limit", "Maximum number of files in each user private library.", "Limits & quotas", "integer", "ORINOCO_USER_DOCUMENT_QUOTA_FILES", 20, 1, 1000),
+    SettingDefinition("limits.shared_document_quota_bytes", "Shared document storage quota", "Maximum bytes stored in the shared document library.", "Limits & quotas", "integer", "ORINOCO_SHARED_DOCUMENT_QUOTA_BYTES", 209715200, 1048576, 5368709120),
+    SettingDefinition("limits.shared_document_quota_files", "Shared document file limit", "Maximum number of files in the shared document library.", "Limits & quotas", "integer", "ORINOCO_SHARED_DOCUMENT_QUOTA_FILES", 50, 1, 1000),
+    SettingDefinition("limits.max_request_body_bytes", "Maximum request size", "Maximum HTTP request body size in bytes.", "Limits & quotas", "integer", "ORINOCO_MAX_REQUEST_BODY_BYTES", 12582912, 1024, 104857600),
+    SettingDefinition("limits.chat_requests_per_minute", "Chat requests per minute", "Maximum chat submissions per user in a rolling minute.", "Limits & quotas", "integer", "ORINOCO_CHAT_REQUESTS_PER_MINUTE", 10, 1, 120),
+    SettingDefinition("limits.max_pending_generations", "Maximum queued generations", "Maximum additional chat generations allowed to wait behind the active generation.", "Limits & quotas", "integer", "ORINOCO_MAX_PENDING_GENERATIONS", 8, 0, 32),
+    SettingDefinition("limits.max_memories_per_user", "Memories per user", "Maximum saved personal memories allowed per account.", "Limits & quotas", "integer", "ORINOCO_MAX_MEMORIES_PER_USER", 100, 1, 1000),
+    SettingDefinition("security.cookie_secure", "Secure session cookies", "Require the Secure flag on session cookies; keep enabled for HTTPS deployments.", "Security", "boolean", "ORINOCO_COOKIE_SECURE", True),
+    SettingDefinition("security.trusted_proxy_ips", "Trusted reverse proxies", "Comma-separated trusted proxy IP addresses or narrow CIDR ranges.", "Security", "string", "ORINOCO_TRUSTED_PROXY_IPS", "", allow_empty=True, max_length=512),
+    SettingDefinition("discord.ack_message", "Processing acknowledgement", "Message sent while Orinoco starts working on a Discord request.", "Discord", "string", "ORINOCO_DISCORD_ACK_MESSAGE", "👋 Got it! I'm working on your question now. Just a moment!"),
+    SettingDefinition("discord.queued_message", "Queued acknowledgement", "Message sent when a Discord request is waiting in the generation queue.", "Discord", "string", "ORINOCO_DISCORD_QUEUED_MESSAGE", "👋 Got it! Your question is queued and Orinoco will work on it as soon as the current request finishes."),
+    SettingDefinition("discord.error_message", "Discord error message", "Safe user-facing message shown when a Discord request cannot be completed.", "Discord", "string", "ORINOCO_DISCORD_ERROR_MESSAGE", "Sorry, I couldn't complete that request. Please try again in a little while."),
+    SettingDefinition("discord.ack_delay_seconds", "Discord acknowledgement delay", "Delay before sending a processing acknowledgement, in whole seconds.", "Discord", "integer", "ORINOCO_DISCORD_ACK_DELAY_SECONDS", 2, 1, 10),
     SettingDefinition("privacy.auto_save_memories", "Automatic memory saving", "Save useful, non-sensitive memories from chats when each user allows it.", "Privacy & memory", "boolean", "AUTO_SAVE_MEMORIES", True),
 )
 
@@ -114,8 +130,8 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
     value = value.strip()
     if not value and setting.allow_empty:
         return ""
-    if not value or len(value) > 120:
-        raise ValueError(f"{setting.title} must contain between 1 and 120 characters.")
+    if not value or len(value) > setting.max_length:
+        raise ValueError(f"{setting.title} must contain between 1 and {setting.max_length} characters.")
     if setting.key == "research.searxng_url":
         parsed = urlsplit(value)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
@@ -137,6 +153,18 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise ValueError("Choose a valid IANA timezone, such as Europe/London.") from exc
+    if setting.key == "security.trusted_proxy_ips" and value:
+        entries = [item.strip() for item in value.split(",")]
+        if not entries or any(not item for item in entries):
+            raise ValueError("Trusted proxies must be a comma-separated list of IP addresses or CIDR ranges.")
+        for item in entries:
+            try:
+                network = ipaddress.ip_network(item, strict=False)
+            except ValueError as exc:
+                raise ValueError("Trusted proxy entries must be valid IP addresses or CIDR ranges.") from exc
+            minimum_prefix = 24 if network.version == 4 else 64
+            if network.prefixlen < minimum_prefix:
+                raise ValueError("Trusted proxy ranges must be /24 or narrower for IPv4 and /64 or narrower for IPv6.")
     if setting.key == "backups.s3_prefix" and any(part in {".", ".."} for part in PurePosixPath(value).parts):
         raise ValueError("S3 object prefix contains an unsafe path component.")
     if setting.key == "ai.model" and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,119}", value):
