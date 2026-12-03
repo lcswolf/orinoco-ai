@@ -31,10 +31,11 @@ class SettingDefinition:
     maximum: int | None = None
     choices: tuple[str, ...] = ()
     allow_empty: bool = False
+    allow_custom_choices: bool = False
 
 
 SETTINGS: tuple[SettingDefinition, ...] = (
-    SettingDefinition("ai.model", "AI model", "Local Ollama model used for replies.", "AI & performance", "string", "AI_MODEL", "qwen3:4b", choices=("qwen2.5:0.5b", "qwen2.5:1.5b", "qwen2.5:3b", "qwen3:4b")),
+    SettingDefinition("ai.model", "AI model", "Local Ollama model used for replies.", "AI & performance", "string", "AI_MODEL", "qwen3:4b", choices=("qwen2.5:0.5b", "qwen2.5:1.5b", "qwen2.5:3b", "qwen3:4b"), allow_custom_choices=True),
     SettingDefinition("ai.auto_download_model", "Download selected model automatically", "Download the selected supported model on restart when it is not already installed.", "AI & performance", "boolean", "AUTO_DOWNLOAD_MODEL", True),
     SettingDefinition("ai.context", "Context length", "Maximum model context tokens.", "AI & performance", "integer", "MODEL_CONTEXT", 2048, 1024, 8192),
     SettingDefinition("ai.threads", "Inference threads", "Zero selects automatic resource-aware detection.", "AI & performance", "integer", "AI_THREADS", 0, 0, 64),
@@ -142,7 +143,7 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
         raise ValueError("AI model name contains unsupported characters.")
     if setting.key == "ai.keep_alive" and not _is_valid_keep_alive(value):
         raise ValueError("Model keep-alive must be a duration such as 15m or -1.")
-    if setting.choices and value not in setting.choices:
+    if setting.choices and value not in setting.choices and not setting.allow_custom_choices:
         raise ValueError(f"{setting.title} is not an available option.")
     return value
 
