@@ -225,3 +225,10 @@ def test_scheduler_defaults_disabled_for_invalid_legacy_enabled_flag(monkeypatch
     monkeypatch.setenv("ORINOCO_BACKUP_ENABLED", "sometimes")
     assert backup_scheduler.main() == 0
     assert "automatic backups are disabled" in capsys.readouterr().out
+
+
+def test_enabled_scheduler_refuses_to_start_without_encryption_key(monkeypatch, capsys):
+    monkeypatch.setenv("ORINOCO_BACKUP_ENABLED", "true")
+    monkeypatch.delenv("ORINOCO_BACKUP_KEY", raising=False)
+    assert backup_scheduler.main() == 2
+    assert "ORINOCO_BACKUP_KEY is missing" in capsys.readouterr().err
