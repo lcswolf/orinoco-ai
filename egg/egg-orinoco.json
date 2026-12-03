@@ -399,11 +399,11 @@
     },
     {
       "name": "ORINOCO_CHAT_REQUESTS_PER_MINUTE",
-      "description": "Maximum chat submissions allowed per user in a rolling minute. Defaults to 10; valid range is 1–120. This protects the single local inference queue.",
+      "description": "Managed in Orinoco administrator settings; retained here only as a compatibility fallback.",
       "env_variable": "ORINOCO_CHAT_REQUESTS_PER_MINUTE",
       "default_value": "10",
-      "user_viewable": true,
-      "user_editable": true,
+      "user_viewable": false,
+      "user_editable": false,
       "rules": "required|integer|min:1|max:120"
     },
     {
@@ -423,6 +423,24 @@
       "user_viewable": false,
       "user_editable": false,
       "rules": "required|integer|min:1|max:64"
+    },
+    {
+      "name": "ORINOCO_DISCORD_CHANNEL_RATE_LIMIT",
+      "description": "Maximum accepted messages across one Discord channel in a rolling minute. Managed in Orinoco administrator settings.",
+      "env_variable": "ORINOCO_DISCORD_CHANNEL_RATE_LIMIT",
+      "default_value": "30",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "required|integer|min:1|max:300"
+    },
+    {
+      "name": "ORINOCO_DISCORD_USER_RATE_LIMIT",
+      "description": "Maximum accepted messages from one linked Discord user in a rolling minute. Managed in Orinoco administrator settings.",
+      "env_variable": "ORINOCO_DISCORD_USER_RATE_LIMIT",
+      "default_value": "10",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "required|integer|min:1|max:120"
     },
     {
       "name": "Maximum Personal Memories Per User",

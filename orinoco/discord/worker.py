@@ -57,7 +57,10 @@ class OrinocoDiscordClient(discord.Client):
         super().__init__(intents=intents)
         self.tree = app_commands.CommandTree(self)
         self.queue: asyncio.Queue[tuple[discord.Message, asyncio.Event]] = asyncio.Queue(maxsize=QUEUE_SIZE)
-        self.rate_limiter = DiscordRateLimiter()
+        self.rate_limiter = DiscordRateLimiter(
+            user_limit=int(get_runtime_setting("discord.user_rate_limit")),
+            channel_limit=int(get_runtime_setting("discord.channel_rate_limit")),
+        )
         self.seen_messages: OrderedDict[str, None] = OrderedDict()
         self.unlinked_notices: OrderedDict[str, float] = OrderedDict()
         self.worker_task: asyncio.Task[None] | None = None

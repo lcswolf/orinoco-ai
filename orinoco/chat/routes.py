@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import hmac
 import logging
-import os
 import time
 from collections import OrderedDict, deque
 from collections.abc import AsyncIterator
@@ -43,7 +42,7 @@ logger = logging.getLogger(__name__)
 
 # Local inference is deliberately serial on the initial VPS. Bound how quickly
 # one account can add work to that queue; the reverse proxy adds an edge limit.
-MAX_CHAT_REQUESTS_PER_MINUTE = int(os.environ.get("ORINOCO_CHAT_REQUESTS_PER_MINUTE", "10"))
+MAX_CHAT_REQUESTS_PER_MINUTE = int(get_runtime_setting("limits.chat_requests_per_minute"))
 if not 1 <= MAX_CHAT_REQUESTS_PER_MINUTE <= 120:
     raise RuntimeError("ORINOCO_CHAT_REQUESTS_PER_MINUTE must be between 1 and 120.")
 CHAT_RATE_WINDOW_SECONDS = 60
