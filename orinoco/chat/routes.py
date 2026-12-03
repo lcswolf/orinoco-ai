@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import hmac
 import logging
-import os
 import time
 from collections import OrderedDict, deque
 from collections.abc import AsyncIterator
