@@ -145,6 +145,9 @@ async def activate_identity_profile() -> None:
         active_settings = load_runtime_settings()
         from orinoco.llm.runtime import configure_generation_capacity
         configure_generation_capacity(int(get_runtime_setting("limits.max_pending_generations")))
+        for middleware in app.user_middleware:
+            if middleware.cls is SessionMiddleware:
+                middleware.kwargs["https_only"] = bool(get_runtime_setting("security.cookie_secure"))
         timezone_name = str(get_runtime_setting("system.timezone"))
         os.environ["TZ"] = timezone_name
         if hasattr(time, "tzset"):
