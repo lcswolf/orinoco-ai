@@ -378,6 +378,9 @@ def test_runtime_controls_are_managed_in_orinoco_and_credentials_remain_hidden()
     for name in ("TIMEZONE", "ORINOCO_BACKUP_ENABLED", "ORINOCO_BACKUP_TIME", "ORINOCO_BACKUP_RETENTION_DAYS", "ORINOCO_BACKUP_S3_ENDPOINT", "ORINOCO_BACKUP_S3_BUCKET", "ORINOCO_BACKUP_S3_REGION", "ORINOCO_BACKUP_S3_PREFIX"):
         assert variables[name]["user_viewable"] is False
         assert variables[name]["user_editable"] is False
+    for name in ("ORINOCO_MAX_MEMORIES_PER_USER", "ORINOCO_MAX_REQUEST_BODY_BYTES", "ORINOCO_USER_DOCUMENT_QUOTA_BYTES", "ORINOCO_USER_DOCUMENT_QUOTA_FILES", "ORINOCO_SHARED_DOCUMENT_QUOTA_BYTES", "ORINOCO_SHARED_DOCUMENT_QUOTA_FILES"):
+        assert variables[name]["user_viewable"] is False
+        assert variables[name]["user_editable"] is False
     for name in ("DISCORD_TOKEN", "ORINOCO_HOSTING_ENCRYPTION_KEY", "ORINOCO_BOOTSTRAP_TOKEN", "ORINOCO_ADMIN_RECOVERY_TOKEN", "ORINOCO_BACKUP_KEY", "ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "PASTEBIN_API_KEY"):
         assert variables[name]["user_viewable"] is False
         assert variables[name]["user_editable"] is False
