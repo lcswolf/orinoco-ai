@@ -346,12 +346,25 @@ def _request_with_peer(peer: str, forwarded_for: str | None = None):
     return Request(scope)
 
 
+
+
+def _set_trusted_proxy_setting(monkeypatch, value: str) -> None:
+    """Set the startup snapshot value used by the trusted-proxy security control."""
+    from orinoco import runtime_settings
+
+    monkeypatch.setattr(
+        runtime_settings,
+        "_active_settings",
+        {"security.trusted_proxy_ips": value},
+    )
+
+
 def test_production_does_not_treat_shared_proxy_as_client_without_allowlist(monkeypatch) -> None:
     """Until the real proxy peer is measured, avoid a shared username lockout bucket."""
     from orinoco.auth import routes as auth_routes
 
     monkeypatch.setenv("ORINOCO_ENV", "production")
-    monkeypatch.delenv("ORINOCO_TRUSTED_PROXY_IPS", raising=False)
+    _set_trusted_proxy_setting(monkeypatch, "")
     request = _request_with_peer("127.0.0.1", "8.8.8.8")
 
     assert auth_routes._resolve_client_ip(request) is None
@@ -362,7 +375,7 @@ def test_login_uses_forwarded_ip_only_from_an_allowlisted_proxy(monkeypatch) -> 
     from orinoco.auth import routes as auth_routes
 
     monkeypatch.setenv("ORINOCO_ENV", "production")
-    monkeypatch.setenv("ORINOCO_TRUSTED_PROXY_IPS", "127.0.0.1")
+    _set_trusted_proxy_setting(monkeypatch, "127.0.0.1")
     request = _request_with_peer("127.0.0.1", "8.8.8.8")
 
     assert auth_routes._resolve_client_ip(request) == "8.8.8.8"
@@ -395,7 +408,7 @@ def test_login_proxy_allowlist_rejects_overly_broad_networks(monkeypatch) -> Non
     from orinoco.auth import routes as auth_routes
 
     monkeypatch.setenv("ORINOCO_ENV", "production")
-    monkeypatch.setenv("ORINOCO_TRUSTED_PROXY_IPS", "0.0.0.0/0,::/0")
+    _set_trusted_proxy_setting(monkeypatch, "0.0.0.0/0,::/0")
     request = _request_with_peer("127.0.0.1", "8.8.8.8")
 
     assert auth_routes._resolve_client_ip(request) is None
