@@ -155,7 +155,7 @@ def test_scheduler_status_refuses_symbolic_link(tmp_path) -> None:
 
 
 def test_supervisor_and_egg_enable_configured_daily_scheduler() -> None:
-    """The production process definition and Egg expose the scheduler settings."""
+    """The production process definition and Egg retain hidden migration fallbacks."""
     import json
 
     root = Path(__file__).resolve().parents[1]
@@ -214,7 +214,7 @@ def test_scheduler_retry_backoff_and_success_date_use_completed_backups() -> Non
 
 
 def test_scheduler_exits_cleanly_when_disabled(monkeypatch, capsys) -> None:
-    """Panel-managed backups are the default; Orinoco scheduler stays opt-in."""
+    """Automatic backups remain opt-in through Orinoco admin settings."""
     monkeypatch.setenv("ORINOCO_BACKUP_ENABLED", "false")
     assert backup_scheduler.main() == 0
     assert "automatic backups are disabled" in capsys.readouterr().out
