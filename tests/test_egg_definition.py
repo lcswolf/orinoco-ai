@@ -217,17 +217,17 @@ def test_searxng_endpoint_is_managed_in_orinoco_settings() -> None:
     assert endpoint["user_viewable"] is False
     assert endpoint["user_editable"] is False
 
-def test_trusted_proxy_allowlist_is_visible_and_editable() -> None:
-    """The server owner can configure the trusted proxy allowlist."""
+def test_trusted_proxy_allowlist_is_hidden_and_managed_in_orinoco() -> None:
+    """The server owner configures the trusted proxy allowlist in Orinoco settings."""
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     variable = next(v for v in egg["variables"] if v["env_variable"] == "ORINOCO_TRUSTED_PROXY_IPS")
 
     assert variable["default_value"] == ""
-    assert variable["user_viewable"] is True
-    assert variable["user_editable"] is True
+    assert variable["user_viewable"] is False
+    assert variable["user_editable"] is False
 
 
-def test_model_choices_match_confirmed_stable_auto_download_configuration() -> None:
+def test_model_choices_match_confirmed_stable_auto_download_configuration -> None:
     """Keep the curated multi-model selector and automatic download default aligned."""
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     variables = {item["env_variable"]: item for item in egg["variables"]}
