@@ -35,12 +35,13 @@ from orinoco.discord.ack import get_ack_settings, DiscordAckQueueState
 from orinoco.discord.policy import DiscordRateLimiter, should_handle_message, split_discord_message
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.heartbeats import discord_queue_status, write_heartbeat
+from orinoco.runtime_settings import get_runtime_setting
 
 logger = logging.getLogger("orinoco.discord")
 MAX_MESSAGE_CHARS = 1800
 MAX_SEEN_MESSAGES = 10_000
 MAX_UNLINKED_NOTICES = 10_000
-QUEUE_SIZE = 8
+QUEUE_SIZE = int(get_runtime_setting("discord.queue_size"))
 
 
 class OrinocoDiscordClient(discord.Client):
