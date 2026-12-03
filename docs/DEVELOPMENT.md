@@ -80,9 +80,7 @@ The chat route also reserves a bounded in-flight slot before building context. B
 
 The Ollama client also applies a prompt-context budget based on `MODEL_CONTEXT`. It preserves the system instructions and latest request, trims older conversation history and reference material first, and returns HTTP 422 if the system instructions plus current request cannot fit. The estimate reserves 512 output tokens and 64 tokens of formatting overhead and uses a conservative UTF-8 byte heuristic rather than the model's exact tokenizer. The native Ollama `/api/chat` request sets the top-level `think` field to `false` for the default Qwen3 chat path, so the output budget is used for the user-facing answer rather than a separate reasoning trace. This is a chat-style optimisation, not a claim that the model cannot reason internally. The client rejects missing, blank or over-16,000-character final content as a handled `OllamaError` before it reaches conversation persistence; the chat route returns a controlled service error instead of allowing a database validation exception to become an unhandled 500.
 
-Chat submissions are limited to 10 per user per rolling minute by default; set
-`ORINOCO_CHAT_REQUESTS_PER_MINUTE` between 1 and 120 in the Egg to adjust this
-limit. The initial local inference queue remains serial. This in-process throttle
+Chat submissions are limited to 10 per user per rolling minute by default; adjust **Chat requests per user per minute** from 1 to 120 in Orinoco's searchable administrator settings. The setting takes effect after restarting Orinoco through Pterodactyl. The initial local inference queue remains serial. This in-process throttle
 must be supplemented with reverse-proxy request and connection limits and a
 shared limiter if multiple web workers or replicas are introduced.
 
