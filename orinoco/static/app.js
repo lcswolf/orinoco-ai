@@ -925,7 +925,7 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     await loadAdminIdentity();
     await loadDiscordChannelPolicies();
     await loadAdminUsers();
-    if (panelId === "admin-app-settings") { await loadApplicationSettings(); await loadOperatorCredentialStatus(); }
+    if (panelId === "admin-app-settings") { await loadApplicationSettings(); await loadOperatorCredentialStatus(); await loadBusinessWebsiteStatus(); }
     if (panelId === "admin-tools") await loadAdminUsers();
     if (target.id === "admin-diagnostics") target.scrollIntoView({ behavior: "smooth", block: "start" });
   });
@@ -1255,7 +1255,34 @@ async function loadOperatorCredentialStatus() {
       ["WHMCS API secret", result.whmcs_api_secret_configured],
     ];
     status.textContent = states.map(([name, configured]) => name + ": " + (configured ? "configured (hidden)" : "not configured")).join(" · ");
-    document.getElementById("business-website-sync").addEventListener("click", async () => {
+    async function loadBusinessWebsiteStatus() {
+  const resultNode = document.getElementById("business-website-sync-result");
+  try {
+    const response = await fetch("/api/admin/business/website/status", {
+      headers: { Accept: "application/json" },
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.detail || "Could not load website indexing status.");
+    resultNode.hidden = false;
+    if (!payload.configured) {
+      resultNode.textContent = "Set the Business website URL in Admin settings to begin indexing.";
+    } else if (!payload.indexed_pages) {
+      resultNode.textContent = "No business website pages have been indexed yet.";
+    } else {
+      const when = payload.last_success_at
+        ? new Date(payload.last_success_at).toLocaleString()
+        : "no complete crawl recorded";
+      resultNode.textContent = payload.indexed_pages + " pages currently indexed. Last complete crawl: " + when + "."
+        + (payload.complete === false ? " The most recent crawl was partial." : "");
+    }
+  } catch (error) {
+    resultNode.hidden = false;
+    resultNode.textContent = error.message || "Could not load website indexing status.";
+  }
+}
+
+
+document.getElementById("business-website-sync").addEventListener("click", async () => {
   const button = document.getElementById("business-website-sync");
   const resultNode = document.getElementById("business-website-sync-result");
   button.disabled = true;
