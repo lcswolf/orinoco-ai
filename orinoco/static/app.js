@@ -1312,7 +1312,7 @@ async function loadGameServerApprovals() {
       const item = document.createElement("div");
       item.className = "discord-channel-policy";
       const summary = document.createElement("p");
-      const protocolLabel = payload.protocol === "raknet-unconnected-ping" ? "Bedrock UDP" : "Java TCP";
+      const protocolLabel = payload.protocol === "raknet-unconnected-ping" && payload.transport === "udp" ? "Bedrock UDP" : (payload.protocol === "minecraft-java-status" && payload.transport === "tcp" ? "Java TCP" : "Unknown protocol");
       summary.textContent = "Account " + approval.owner_user_id + " · server " + approval.intent.resource_id
         + " · " + protocolLabel + " · " + payload.hostname + ":" + payload.port
         + " · expires " + new Date(approval.expires_at).toLocaleString();
