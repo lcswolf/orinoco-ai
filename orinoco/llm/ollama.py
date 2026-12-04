@@ -374,8 +374,12 @@ class OllamaClient:
                 # can crowd out the short recovery instruction on small contexts.
                 latest_message = fitted_messages[-1]
                 system_message = next(
-                    (dict(item) for item in fitted_messages if item["role"] == "system"),
-                    {"role": "system", "content": ""},
+                    (
+                        dict(item)
+                        for item in fitted_messages
+                        if item["role"] == "system" and item["content"].strip()
+                    ),
+                    None,
                 )
                 repair_instruction = (
                     "Answer the user's request immediately above. Return only the finished "
@@ -386,7 +390,10 @@ class OllamaClient:
                 # Keep the original system prompt byte-for-byte intact. Put the concise
                 # recovery instruction directly after the original request, where it is
                 # salient to smaller instruction-tuned models. Never replay rejected output.
-                retry_messages = [system_message]
+                # Do not send a synthetic empty system message: Ollama's request
+                # validator (and Orinoco's own input validation) require non-empty
+                # content. Preserve the original system prompt only when one exists.
+                retry_messages = [system_message] if system_message is not None else []
                 if latest_message["role"] != "system":
                     retry_messages.append({
                         "role": "user",
