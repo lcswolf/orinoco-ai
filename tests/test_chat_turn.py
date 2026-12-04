@@ -3,7 +3,7 @@
 import asyncio
 
 from orinoco.chat.turn import run_chat_turn
-from orinoco.db import create_user, get_conversation, initialise_database
+from orinoco.db import create_conversation, create_user, get_conversation, initialise_database
 from orinoco.runtime_settings import reset_runtime_settings
 
 
@@ -116,6 +116,7 @@ def test_transport_neutral_turn_automatically_researches_when_web_search_flag_is
     monkeypatch.setenv("AUTO_SAVE_MEMORIES", "false")
     initialise_database(database)
     user = create_user("turnresearch", "a-long-test-password-123", database_path=database)
+    conversation_id = create_conversation(user.id, title="First Discord turn", database_path=database)
     reset_runtime_settings()
 
     class FakeSearchClient:
@@ -144,7 +145,7 @@ def test_transport_neutral_turn_automatically_researches_when_web_search_flag_is
         return await run_chat_turn(
             user_id=user.id,
             message="What is the latest Pterodactyl release?",
-            conversation_id=None,
+            conversation_id=conversation_id,
             web_search=False,
             database_path=database,
             search_client_factory=FakeSearchClient,
