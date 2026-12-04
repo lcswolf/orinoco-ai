@@ -76,26 +76,15 @@ def requires_linked_hosting_account(message: str) -> bool:
     owns_our_hosted_service = bool(
         _OWNERSHIP_INTENT.search(message) or _OUR_HOSTING_INTENT.search(message)
     )
-    has_personal_intent = bool(
-        owns_our_hosted_service
-        or _LIST_INTENT.search(message)
-        or _RESOURCE_INTENT.search(message)
-    )
     personal_provider_resource = bool(
         _PROVIDER_INTENT.search(message)
         and owns_our_hosted_service
         and _RESOURCE_INTENT.search(message)
     )
     return bool(
-        _PROVIDER_INTENT.search(message)
-        and has_server_reference
-        and has_personal_intent
-        or has_server_reference
-        and owns_our_hosted_service
-        and has_personal_intent
+        has_server_reference and owns_our_hosted_service
         or personal_provider_resource
     )
-
 
 def _enabled() -> bool:
     return bool(get_runtime_setting("modules.hosting_support"))
