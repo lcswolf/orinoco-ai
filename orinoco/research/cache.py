@@ -21,7 +21,10 @@ CREATE TABLE IF NOT EXISTS research_cache (
     results_json TEXT NOT NULL,
     created_at REAL NOT NULL,
     expires_at REAL NOT NULL
-);
+)
+"""
+
+_ANSWER_CACHE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS research_answer_cache (
     cache_key TEXT PRIMARY KEY,
     answer TEXT NOT NULL,
@@ -209,7 +212,7 @@ def get_cached_answer(
         return None
     timestamp = time.time() if now is None else float(now)
     with sqlite3.connect(database_path, timeout=2.0) as connection:
-        connection.execute(_CACHE_SCHEMA)
+        connection.execute(_ANSWER_CACHE_SCHEMA)
         row = connection.execute(
             "SELECT answer, expires_at FROM research_answer_cache WHERE cache_key = ?",
             (cache_key,),
@@ -245,7 +248,7 @@ def store_cached_answer(
         return
     timestamp = time.time() if now is None else float(now)
     with sqlite3.connect(database_path, timeout=2.0) as connection:
-        connection.execute(_CACHE_SCHEMA)
+        connection.execute(_ANSWER_CACHE_SCHEMA)
         connection.execute(
             """
             INSERT INTO research_answer_cache (cache_key, answer, created_at, expires_at)
