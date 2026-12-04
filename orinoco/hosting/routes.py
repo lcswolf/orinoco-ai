@@ -177,6 +177,51 @@ async def hosting_server_resources(identifier: str, request: Request) -> dict[st
     return {"server": {"identifier": identifier, **snapshot}}
 
 
+@router.post("/servers/{identifier}/minecraft-bedrock-approval")
+async def request_minecraft_bedrock_endpoint_approval(
+    identifier: str,
+    payload: EndpointApprovalRequest,
+    request: Request,
+) -> dict[str, object]:
+    """Request admin approval for one customer-owned Bedrock UDP allocation."""
+    _require_csrf(request)
+    user = get_session_user(request)
+    if not hosting_support_enabled():
+        raise HTTPException(status_code=503, detail="Hosting Support is not enabled by the operator.")
+    if not bool(get_runtime_setting("modules.game_server_status")):
+        raise HTTPException(status_code=503, detail="Minecraft server status checks are not enabled by the operator.")
+    try:
+        database_path = get_database_path()
+        resolver = build_pterodactyl_minecraft_endpoint_resolver(
+            database_path=database_path
+        )
+        approval = await resolver.request_endpoint_approval(
+            ServerReference(
+                customer_id=user.id,
+                server_id=identifier,
+                game="minecraft_bedrock",
+            ),
+            hostname=payload.allocation_ip,
+            port=payload.allocation_port,
+            database_path=database_path,
+            expires_in_seconds=3600,
+        )
+    except PermissionError:
+        raise HTTPException(status_code=404, detail="That server allocation is not available to this account.") from None
+    except PterodactylError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {
+        "approval_id": approval.approval_id,
+        "status": approval.status.value,
+        "expires_at": approval.expires_at,
+        "message": "Bedrock UDP ping request submitted for administrator review. No game-server connection was made.",
+    }
+
+
 @router.delete("/connect")
 async def disconnect_pterodactyl(request: Request) -> dict[str, bool]:
     _require_csrf(request)
