@@ -94,6 +94,19 @@ def test_model_downloader_only_allows_curated_models() -> None:
     assert 'ollama pull "$MODEL"' in script
 
 
+def test_compose_passes_master_encryption_key_for_admin_credentials() -> None:
+    """Standalone Compose must supply the persistent master key to Orinoco."""
+    compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+    env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
+    guide = (ROOT / "docs" / "DOCKER_COMPOSE.md").read_text(encoding="utf-8")
+
+    assert "ORINOCO_HOSTING_ENCRYPTION_KEY: ${ORINOCO_HOSTING_ENCRYPTION_KEY:-}" in compose
+    assert "ORINOCO_HOSTING_ENCRYPTION_KEY=" in env_example
+    assert "never change" in env_example.lower()
+    assert "ORINOCO_HOSTING_ENCRYPTION_KEY" in guide
+    assert "losing or changing it makes existing encrypted credentials unreadable" in guide
+
+
 def test_dockerignore_keeps_application_feature_packages() -> None:
     ignored = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
 
