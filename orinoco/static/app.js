@@ -2134,7 +2134,7 @@ for (const button of document.querySelectorAll("[data-remove-credential]")) {
       const result = await response.json();
       if (!response.ok) throw new Error(result.detail || "Could not remove the credential.");
       showFeedback(feedback, result.configured
-        ? "Saved value removed; the legacy hidden Egg fallback remains configured. Restart Orinoco to apply."
+        ? "No saved value remains; the legacy hidden Egg fallback is still configured. Restart Orinoco to apply."
         : "Saved credential removed. Restart Orinoco to apply the change.");
       await loadOperatorCredentialStatus();
     } catch (error) {
