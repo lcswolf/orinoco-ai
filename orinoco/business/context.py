@@ -274,7 +274,7 @@ async def build_business_context(
                             amount = str(price.get("amount") or "")[:32]
                             period = str(price.get("billing_period") or "")[:32]
                             setup = str(price.get("setup_fee") or "")[:32]
-                            if not (re.fullmatch(r"[A-Z]{3}", currency) and re.fullmatch(r"\\d{1,12}\\.\\d{2}", amount) and period):
+                            if not (re.fullmatch(r"[A-Z]{3}", currency) and re.fullmatch(r"\d{1,12}\.\d{2}", amount) and re.fullmatch(r"\d{1,12}\.\d{2}", setup) and period):
                                 continue
                             price_lines.append(
                                 f"{currency} {amount} per {period}; setup fee {currency} {setup}"
