@@ -212,3 +212,35 @@ def test_first_partial_business_website_crawl_has_no_success_timestamp(tmp_path)
     )
     assert status["last_success_at"] is None
     assert status["complete"] is False
+
+
+
+def test_failed_sync_preserves_last_good_pages_but_marks_latest_attempt_failed(tmp_path):
+    database = tmp_path / "business-failed-after-success.sqlite3"
+    store_business_website_pages(
+        "https://business.example.org",
+        [FetchedPage(
+            url="https://business.example.org/services",
+            title="Hosting services",
+            text="Public hosting services and available packages.",
+        )],
+        complete=True,
+        database_path=database,
+    )
+    before = get_business_website_status(
+        "https://business.example.org",
+        database_path=database,
+    )
+    record_business_website_failure(
+        "https://business.example.org",
+        "website_sync_failed",
+        database_path=database,
+    )
+    after = get_business_website_status(
+        "https://business.example.org",
+        database_path=database,
+    )
+    assert after["indexed_pages"] == 1
+    assert after["last_success_at"] == before["last_success_at"]
+    assert after["complete"] is False
+    assert after["last_error_code"] == "website_sync_failed"
