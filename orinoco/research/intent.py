@@ -83,6 +83,16 @@ def should_research(message: str, *, explicitly_requested: bool = False) -> bool
         return False
     if any(phrase in normalized for phrase in _FRESHNESS_PHRASES):
         return True
+    freshness_terms = ("latest", "current", "newest", "up to date", "up-to-date")
+    software_subjects = (
+        "version", "release", "build", "patch", "minecraft", "bedrock",
+        "pterodactyl", "wings", "plugin", "mod", "software", "security",
+        "linux", "ubuntu", "package", "game",
+    )
+    if any(term in normalized for term in freshness_terms) and any(
+        subject in normalized for subject in software_subjects
+    ):
+        return True
     has_version = _VERSION_TOKEN.search(normalized) is not None
     has_version_context = any(
         token in normalized
