@@ -16,7 +16,7 @@ Implemented text features:
 - DM-only /link, /unlink and /status account commands.
 - Administrator-managed guild/channel allowlists.
 - Per-channel mention-only and natural participation modes; mention-only is the default.
-- Per-linked-user/per-guild/channel conversation continuity with ownership checks.
+- Per-member/per-guild/channel conversation continuity for both linked accounts and isolated guest identities.
 - Optional supervised worker with a separately hash-locked discord.py 2.7.1 environment.
 - Bounded queue, duplicate-event suppression, per-user/channel rate limits and message-size limits.
 - Per-linked-user and per-channel rolling-minute rate limits are configurable in Orinoco's Discord settings group (defaults: 10 per user and 30 per channel).
@@ -33,7 +33,7 @@ These features have automated test coverage, but the worker still requires a rea
 4. Keep the code private. Never post it in a server channel or send it to an administrator.
 5. /unlink removes the Discord association; /status reports the link status. These commands are DM-only.
 
-A linked Discord identity maps to one Orinoco account. Linking is not required for general questions: unlinked members can ask public questions, get hosting advice or ask general Minecraft/technical questions. Their chat uses a separate, non-login guest identity scoped to that Discord member and channel; it does not load or save personal memories, documents or account preferences. Linking is required only when they ask Orinoco to inspect or help with their own hosted server. Unlinking removes the Discord mapping, not the user's underlying Orinoco account data or existing web conversations.
+A linked Discord identity maps to one Orinoco account. Linking is not required for general questions: unlinked members can ask public questions, get hosting advice or ask general Minecraft/technical questions. Their chat uses a separate, non-login guest identity scoped to that Discord member and channel; it does not load or save personal memories, documents or account preferences. Linking is required only when they ask Orinoco to inspect or help with a server hosted by us. Unlinking removes the Discord mapping, not the user's underlying Orinoco account data or existing web conversations.
 
 ## Channel policies
 
@@ -107,22 +107,3 @@ Acceptance should cover mention-only and natural participation, deny-by-default 
 ## Voice is separate and not implemented
 
 The text worker does not provide voice support. A future voice milestone must support explicit activation (never continuous listening), clear listening indicators, Welsh and English speech recognition/output, privacy controls and resource limits. Use a maintained library/version that supports Discord's current voice protocol, including DAVE. Do not enable or advertise voice as available.
-
-
-## Public questions and account linking
-
-Configured Discord channels can answer general questions without requiring
-members to link an Orinoco account. This includes general technical help,
-Minecraft questions, hosting advice and public product questions.
-
-Account linking is required only when a member asks Orinoco to access or help
-with their own hosted server, such as listing their servers or checking a
-server's status, resources or configuration. The bot must not query customer
-Panel data for an unlinked Discord identity.
-
-Unlinked members receive isolated guest chat identities so conversation history
-cannot be shared with other Discord members. Guest identities are service-owned,
-cannot be used to sign in, are hidden from the normal account list, and do not
-save personal memories. Linking later switches that member to their own Orinoco
-account. Customer-specific server status and Panel replies are sent by DM only;
-they must never be posted in a shared guild channel.
