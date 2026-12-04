@@ -386,8 +386,17 @@ def test_discord_hosting_answers_are_delivered_by_dm_only():
     assert "I won't post " in private_method
     assert "account details in this channel." in private_method
     assert "allowed_mentions=discord.AllowedMentions.none()" in private_method
-    assert "if hosting_reference is not None or manual_minecraft_reference is not None:" in source
+    assert "if private_hosting_request or hosting_reference is not None or manual_minecraft_reference is not None:" in source
     assert "await self._send_private_hosting_reply(message, turn.answer)" in source
+
+
+def test_personal_hosting_requests_are_private_even_without_panel_data():
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+
+    assert "private_hosting_request = requires_linked_hosting_account(content)" in source
+    assert "if private_hosting_request or hosting_reference is not None or manual_minecraft_reference is not None:" in source
+    assert "and not private_hosting_request" in source
+    assert "Personal server requests are private even when the hosting module" in source
 
 
 def test_discord_panel_turns_do_not_reuse_or_replace_shared_channel_history():
