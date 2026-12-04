@@ -203,7 +203,7 @@
       "name": "Enable Web Search",
       "description": "Enable the implemented authenticated SearXNG research workspace and per-message opt-in web search. Requires SEARXNG_URL.",
       "env_variable": "ENABLE_WEB_SEARCH",
-      "default_value": "true",
+      "default_value": "false",
       "user_viewable": false,
       "user_editable": false,
       "rules": "required|string|in:true,false"
