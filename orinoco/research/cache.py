@@ -11,6 +11,8 @@ import sqlite3
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
+import ipaddress
 
 
 _CACHE_SCHEMA = """
@@ -85,6 +87,17 @@ def get_cached_results(
             if not isinstance(item, dict) or not required.issubset(item):
                 return None
             if any(not isinstance(item[key], str) for key in required):
+                return None
+            url = urlparse(item["url"])
+            if url.scheme not in {"http", "https"} or not url.hostname or url.username or url.password:
+                return None
+            try:
+                address = ipaddress.ip_address(url.hostname)
+            except ValueError:
+                address = None
+            if address is not None and not address.is_global:
+                return None
+            if len(item["title"]) > 240 or len(item["url"]) > 2048 or len(item["content"]) > 700:
                 return None
             results.append({key: item[key] for key in required})
         return results
