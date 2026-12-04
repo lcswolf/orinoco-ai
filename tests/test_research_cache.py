@@ -1,7 +1,7 @@
 """Tests for conservative research intent and the shared public evidence cache."""
 import sqlite3
 
-from orinoco.research.cache import get_cached_results, store_cached_results
+from orinoco.research.cache import (\n    build_answer_cache_key,\n    get_cached_answer,\n    get_cached_results,\n    store_cached_answer,\n    store_cached_results,\n)
 from orinoco.research.intent import build_public_research_query, should_research
 
 
@@ -88,3 +88,50 @@ def test_research_cache_expires_and_rejects_invalid_rows(tmp_path):
         database_path=database,
         now=160,
     ) is None
+
+
+
+def test_answer_cache_is_bound_to_prompt_sources_and_model(tmp_path):
+    database = tmp_path / "answer-cache.sqlite3"
+    sources = [{
+        "title": "Official release",
+        "url": "https://example.com/release",
+        "content": "Stable release information.",
+        "engine": "SearXNG",
+    }]
+    key = build_answer_cache_key(
+        "Is Minecraft Bedrock version 1.26.63.1 latest?",
+        system_prompt="Reply in English.",
+        sources=sources,
+        model="qwen3:4b-instruct",
+    )
+    assert key == build_answer_cache_key(
+        "Minecraft Bedrock version 1.26.63.1 up to date?",
+        system_prompt="Reply in English.",
+        sources=sources,
+        model="qwen3:4b-instruct",
+    )
+    assert key != build_answer_cache_key(
+        "Is Minecraft Bedrock version 1.26.63.1 latest?",
+        system_prompt="Reply in Welsh.",
+        sources=sources,
+        model="qwen3:4b-instruct",
+    )
+    assert key != build_answer_cache_key(
+        "Is Minecraft Bedrock version 1.26.63.1 latest?",
+        system_prompt="Reply in English.",
+        sources=sources,
+        model="different-local-model",
+    )
+
+    store_cached_answer(
+        key,
+        "The latest verified release information is here.",
+        database_path=database,
+        ttl_seconds=600,
+        now=100,
+    )
+    assert get_cached_answer(key, database_path=database, now=200) == (
+        "The latest verified release information is here."
+    )
+    assert get_cached_answer(key, database_path=database, now=700) is None
