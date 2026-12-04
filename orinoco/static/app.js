@@ -1302,7 +1302,7 @@ async function loadGameServerApprovals() {
     if (!result.approvals.length) {
       const empty = document.createElement("p");
       empty.className = "settings-description";
-      empty.textContent = "There are no pending Minecraft Java or Bedrock endpoint requests."
+      empty.textContent = "There are no pending Minecraft Java or Bedrock endpoint requests.";
       list.appendChild(empty);
       feedback.hidden = true;
       return;
