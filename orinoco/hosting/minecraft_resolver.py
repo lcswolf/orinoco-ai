@@ -301,7 +301,7 @@ class PterodactylMinecraftEndpointResolver:
         # Ambiguous approved destinations fail closed; an operator must narrow
         # the approval to one exact target rather than relying on default order.
         if len(approved) != 1:
-            raise PermissionError("There is no single, current operator-approved Minecraft Java endpoint.")
+            raise PermissionError("There is no single, current operator-approved Minecraft Java or Bedrock endpoint.")
 
         record = approved[0]
         # Last revocation check immediately before constructing the transport token.
