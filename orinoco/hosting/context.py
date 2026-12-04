@@ -34,8 +34,14 @@ _OUR_HOSTING_INTENT = re.compile(
     re.IGNORECASE,
 )
 _PERSONAL_SERVER_LIST_INTENT = re.compile(
-    r"\b(?:which|what|list|show|pa|rhestr)\b.{0,50}\b(?:servers?|gweinyddion|gweinydd)\b.{0,35}\b(?:mine|do i have|can i access|gen i)\b"
-    r"|\b(?:my|mine|our|ours|fy|ein)\b.{0,25}\b(?:servers?|gweinyddion|gweinydd)\b",
+    r"\b(?:which|what)\b.{0,50}\b(?:servers?|gweinyddion|gweinydd)\b.{0,35}\b(?:mine|do i have|can i access|gen i)\b"
+    r"|\b(?:list|show)\b.{0,20}\b(?:my|our|fy|ein)\b.{0,15}\b(?:servers?|gweinyddion|gweinydd)\b",
+    re.IGNORECASE,
+)
+_SERVER_SPECIFIC_SUPPORT_INTENT = re.compile(
+    r"\b(?:console|logs?|configuration|config(?:uration)? files?|crash(?:ing)?|"
+    r"won't start|doesn't start|not starting|failed to start|error logs?|"
+    r"backup|reboot|restart|stop|start|check)\b",
     re.IGNORECASE,
 )
 _SERVER_INTENT = re.compile(
@@ -76,10 +82,17 @@ _DETAILED_RESOURCE_INTENT = re.compile(
 
 
 def requires_linked_hosting_account(message: str) -> bool:
-    """Identify requests for the speaker's own hosted-server information."""
+    """Identify requests that need access to the speaker's own hosted service."""
     has_server_reference = bool(_SERVER_INTENT.search(message) or _PANEL_INTENT.search(message))
     owns_our_hosted_service = bool(
-        _OWNERSHIP_INTENT.search(message) or _OUR_HOSTING_INTENT.search(message) or _PERSONAL_SERVER_LIST_INTENT.search(message)
+        _OWNERSHIP_INTENT.search(message) or _OUR_HOSTING_INTENT.search(message)
+    )
+    personal_inventory = bool(_PERSONAL_SERVER_LIST_INTENT.search(message))
+    needs_private_server_context = bool(
+        _RESOURCE_INTENT.search(message)
+        or _SERVER_SPECIFIC_SUPPORT_INTENT.search(message)
+        or _PANEL_INTENT.search(message)
+        or personal_inventory
     )
     personal_provider_resource = bool(
         _PROVIDER_INTENT.search(message)
@@ -87,8 +100,9 @@ def requires_linked_hosting_account(message: str) -> bool:
         and _RESOURCE_INTENT.search(message)
     )
     return bool(
-        has_server_reference and owns_our_hosted_service
+        has_server_reference and owns_our_hosted_service and needs_private_server_context
         or personal_provider_resource
+        or personal_inventory
     )
 
 def _enabled() -> bool:
