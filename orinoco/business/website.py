@@ -85,7 +85,7 @@ def _allowed_page_url(raw_url: str, *, base_url: str, origin: tuple[str, str, in
     return urlunsplit(("https", parsed.netloc, parsed.path or "/", "", ""))
 
 
-async def _read_robots(root_url: str, origin: tuple[str, str, int]) -> RobotFileParser | None:
+async def _read_robots(root_url: str) -> RobotFileParser | None:
     parsed = urlsplit(root_url)
     robots_url = urlunsplit((parsed.scheme, parsed.netloc, "/robots.txt", "", ""))
     try:
@@ -143,7 +143,7 @@ async def crawl_business_website(
     """Index at most 20 readable pages from one public HTTPS origin."""
     root, origin = _canonical_root(root_url)
     page_limit = max(1, min(int(max_pages), MAX_BUSINESS_PAGES))
-    robots = await _read_robots(root, origin)
+    robots = await _read_robots(root)
     if robots is not None and not robots.can_fetch("OrinocoBot", root):
         raise BusinessWebsiteError("The website's robots.txt does not allow Orinoco to index its home page.")
 
