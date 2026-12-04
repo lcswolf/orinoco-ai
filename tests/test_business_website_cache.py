@@ -34,6 +34,7 @@ def test_business_website_pages_are_stored_and_searchable(tmp_path):
     assert result["stored_pages"] == 2
     matches = search_business_website_pages(
         "Minecraft hosting plans",
+        website_url="https://business.example.org",
         database_path=database,
     )
     assert matches[0]["title"] == "Minecraft Game Server Hosting"
@@ -81,6 +82,7 @@ def test_partial_website_sync_does_not_delete_previously_indexed_pages(tmp_path)
     )
     matches = search_business_website_pages(
         "game server hosting",
+        website_url="https://business.example.org",
         database_path=database,
     )
     assert matches
