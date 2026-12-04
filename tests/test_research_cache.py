@@ -46,7 +46,7 @@ def test_direct_answer_cache_is_limited_to_public_facts_not_personal_troubleshoo
 
 def test_public_query_removes_obvious_private_values_and_is_bounded():
     query = build_public_research_query(
-        "Minecraft Bedrock 1.26.63.1 latest version; email me@example.com "
+        "Minecraft Bedrock version 1.26.63.1 latest version; email me@example.com "
         "server 192.168.1.20 token=super-secret-value "
         "https://private.example/path?key=hidden"
     )
