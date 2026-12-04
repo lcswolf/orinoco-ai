@@ -299,7 +299,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
         _module_status(
             "Business website indexing",
             "Manually index bounded public pages from the configured business website.",
-            bool(str(get_runtime_setting("business.website_url")).strip()),
+            True,
             bool(str(get_runtime_setting("business.website_url")).strip()),
             implemented=True,
         ),
