@@ -109,6 +109,38 @@ def _internal_draft_signals(value: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(signals))
 
 
+def _strip_private_reasoning_blocks(value: str) -> str:
+    """Remove complete Qwen-style think blocks before validating user-facing content.
+
+    Qwen3 may place private reasoning in message.content as explicit <think> tags
+    even when thinking is disabled. Keep only text outside balanced blocks; if
+    the tags are malformed, leave the content untouched so validation rejects it.
+    """
+    tag_pattern = re.compile(r"<\\s*(/?)\\s*think\\s*>", re.IGNORECASE)
+    matches = list(tag_pattern.finditer(value))
+    if not matches:
+        return value
+
+    depth = 0
+    cursor = 0
+    visible: list[str] = []
+    for match in matches:
+        if not match.group(1):
+            if depth == 0:
+                visible.append(value[cursor:match.start()])
+            depth += 1
+        else:
+            if depth == 0:
+                return value
+            depth -= 1
+            if depth == 0:
+                cursor = match.end()
+    if depth:
+        return value
+    visible.append(value[cursor:])
+    return "".join(visible).strip()
+
+
 def _looks_like_internal_draft(value: str) -> bool:
     """Detect model planning/instruction narration before it can reach a user."""
     signals = _internal_draft_signals(value)
@@ -363,6 +395,15 @@ class OllamaClient:
             raise OllamaError(
                 "The local AI model returned an answer that exceeds the 16,000-character chat limit. Please try a shorter request.",
                 error_code="answer_too_long", stage="response_validation",
+            )
+        # Qwen3 can embed private reasoning in content despite think=False. Strip
+        # only complete, balanced blocks; malformed tags remain subject to rejection.
+        content = _strip_private_reasoning_blocks(content)
+        if not content.strip():
+            _record_inference_failure("empty_answer", "response_validation", self.model, response_shape="reasoning_only")
+            raise OllamaError(
+                "The local AI model returned no user-facing answer. Please try again; private reasoning was not shown or saved.",
+                error_code="empty_answer", stage="response_validation",
             )
         if _looks_like_internal_draft(content):
             signals = _internal_draft_signals(content)
