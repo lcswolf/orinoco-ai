@@ -80,12 +80,13 @@ valid TCP/UDP port numbers, the default-allocation flag, and an explicit
 `operator_approval_required` marker. DNS names, malformed addresses, invalid
 ports, and provider-controlled descriptive fields are discarded.
 
-This helper does **not** authorise a network connection. Private, loopback,
-link-local, and public addresses are all treated as untrusted metadata until a
-separate operator policy explicitly approves the target. A future resolver must
-re-check tenant/server ownership, enforce the configured network policy, pin
-the validated address for the connection, apply strict timeouts and response
-bounds, and audit the check. No allocation is pinged by this lookup.
+This helper does **not** authorise a network connection. The customer-owned
+resolver re-fetches the authenticated account's current server inventory and
+allocation metadata, then requires a durable administrator approval bound to
+the exact tenant, server, protocol, transport, public IP and port. Each status
+query repeats those checks and rejects expired, revoked, duplicate or mismatched
+approvals before a transport client can open a socket. No allocation is pinged
+by the metadata lookup itself.
 
 ## Minecraft Java adapter bridge
 
@@ -102,14 +103,13 @@ not forwarded. The existing Level 1 investigation bridge can then run this
 adapter as the quick status check and stop deeper investigation when the server
 is healthy.
 
-This is an integration seam, not yet a production Pterodactyl resolver. The
-resolver must re-fetch the authenticated customer's accessible server list,
-match the opaque server identifier, obtain allocation metadata, apply the
-operator's explicit destination policy, and create an approved endpoint only
-after those checks succeed. It must not trust customer chat, model output, or
-an allocation by itself as authorisation. The transport independently rejects
+The production Pterodactyl resolver re-fetches the authenticated customer's
+accessible server list, matches the opaque server identifier, obtains allocation
+metadata and requires the exact durable administrator approval before creating
+an `ApprovedGameEndpoint`. It never trusts customer chat, model output or an
+allocation by itself as authorisation. The transport independently rejects
 non-public DNS answers and pins the validated numeric address for the socket.
-No live server checks are part of CI.
+CI uses fake providers, DNS and sockets; no live customer server is contacted.
 
 ## Quick-first Minecraft status service
 
@@ -123,11 +123,12 @@ The service builds the matching tenant/resource context and runs only Level 1,
 with bounded concurrency/queue and no cached status results, so customer ownership and operator approval are rechecked for every query.
 It returns only the normalized status and player counts.
 
-This service is an application integration component, not yet an exposed web or
-Discord command. It must be called only behind an authenticated route or
-account-linked Discord identity, and the optional game-status module must remain
-disabled by default until operator configuration and the approval-request UI
-are complete. The service additionally enforces the `ENABLE_GAME_SERVER_STATUS`
+The service is invoked by the shared Hosting Support chat context only after
+account linking and customer server selection; it is not a standalone public
+endpoint. Bedrock checks require the user to mention Bedrock, while an unspecified
+Minecraft edition defaults to Java. The optional game-status module remains
+disabled by default and must be enabled by the operator after configuration.
+The service additionally enforces the `ENABLE_GAME_SERVER_STATUS`
 flag, which defaults to `false`; no status query runs unless the operator
 explicitly enables it.
 
