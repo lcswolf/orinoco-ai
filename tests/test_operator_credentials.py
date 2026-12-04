@@ -57,6 +57,10 @@ def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserve
 
     monkeypatch.delenv("ORINOCO_HOSTING_ENCRYPTION_KEY")
     assert not operator_secret_configured("pastebin_api_key", database_path=database)
+    from orinoco.backups import BackupError, _backup_key
+
+    with pytest.raises(BackupError, match="cannot be decrypted"):
+        _backup_key()
     monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", master_key)
 
     assert remove_operator_secret("pastebin_api_key", database_path=database)
