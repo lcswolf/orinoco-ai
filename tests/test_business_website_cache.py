@@ -162,3 +162,8 @@ def test_business_page_search_never_mixes_different_configured_sites(tmp_path):
     )
     assert len(matches) == 1
     assert matches[0]["title"] == "Current hosting packages"
+    assert search_business_website_pages(
+        "game hosting packages",
+        website_url="https://old.example.org",
+        database_path=database,
+    ) == []
