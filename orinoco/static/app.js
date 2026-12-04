@@ -291,17 +291,21 @@ function appendMessage(role, content, state = "") {
 }
 
 
-function appendResearchMessage(answer, sources) {
+function appendResearchMessage(answer, sources, businessSources = []) {
   const message = appendMessage("assistant", answer);
   const body = message.querySelector(".chat-message-body");
-  if (!body || !Array.isArray(sources) || !sources.length) return message;
+  const combined = [
+    ...(Array.isArray(sources) ? sources : []),
+    ...(Array.isArray(businessSources) ? businessSources : []),
+  ];
+  if (!body || !combined.length) return message;
 
   const heading = document.createElement("strong");
-  heading.textContent = "Sources";
+  heading.textContent = "Sources and business links";
   const list = document.createElement("ul");
   list.className = "research-source-list";
 
-  for (const source of sources.slice(0, 5)) {
+  for (const source of combined.slice(0, 8)) {
     if (!source || typeof source.title !== "string" || typeof source.url !== "string") continue;
     let url;
     try {
@@ -309,7 +313,7 @@ function appendResearchMessage(answer, sources) {
     } catch {
       continue;
     }
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) continue;
+    if (url.protocol !== "https:" || url.username || url.password) continue;
 
     const item = document.createElement("li");
     const link = document.createElement("a");
@@ -318,6 +322,17 @@ function appendResearchMessage(answer, sources) {
     link.rel = "noopener noreferrer";
     link.textContent = source.title.slice(0, 240);
     item.append(link);
+    if (source.source_type === "whmcs") {
+      const label = document.createElement("span");
+      label.className = "research-source-date";
+      label.textContent = " — WHMCS product/order page";
+      item.append(label);
+    } else if (source.source_type === "website") {
+      const label = document.createElement("span");
+      label.className = "research-source-date";
+      label.textContent = " — business website";
+      item.append(label);
+    }
     if (typeof source.published_date === "string" && source.published_date.trim()) {
       const date = document.createElement("span");
       date.className = "research-source-date";
@@ -670,7 +685,7 @@ chatForm.addEventListener("submit", async (event) => {
 
     currentConversationId = result.conversation_id;
     syncDeleteChatButton();
-    appendResearchMessage(result.assistant_message, result.web_sources);
+    appendResearchMessage(result.assistant_message, result.web_sources, result.business_sources);
     if (Array.isArray(result.saved_memories) && result.saved_memories.length) {
       appendMessage("assistant", "I saved a useful note to your personal memories. You can review or delete it in My memories.", "notice");
     }
