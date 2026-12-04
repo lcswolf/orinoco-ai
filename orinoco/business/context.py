@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import re
 import sqlite3
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -19,6 +20,8 @@ from orinoco.operator_credentials import get_operator_secret
 from orinoco.runtime_settings import get_runtime_setting
 
 _CATALOGUE_REFRESH_LOCK = asyncio.Lock()
+_CATALOGUE_FAILURE_UNTIL: dict[str, float] = {}
+_CATALOGUE_FAILURE_COOLDOWN_SECONDS = 30
 _MAX_CONTEXT_CHARS = 10_000
 _MAX_PRODUCTS = 8
 _MAX_WEBSITE_PAGES = 4
@@ -138,6 +141,10 @@ async def _fresh_catalogue(
     if cached is not None:
         return cached
 
+    now = time.monotonic()
+    if _CATALOGUE_FAILURE_UNTIL.get(base_url, 0.0) > now:
+        return None
+
     async with _CATALOGUE_REFRESH_LOCK:
         # Another chat turn may have refreshed the catalogue while this one waited.
         try:
@@ -178,6 +185,7 @@ async def _fresh_catalogue(
                 products,
                 database_path=database_path,
             )
+            _CATALOGUE_FAILURE_UNTIL.pop(base_url, None)
             return {
                 "products": products,
                 "fetched_at": stored["fetched_at"],
@@ -185,6 +193,8 @@ async def _fresh_catalogue(
             }
         except (RuntimeError, ValueError, OSError, sqlite3.Error):
             # Never return expired catalogue data as current after an API failure.
+            # Briefly back off so a WHMCS outage cannot be hammered by chat turns.
+            _CATALOGUE_FAILURE_UNTIL[base_url] = time.monotonic() + _CATALOGUE_FAILURE_COOLDOWN_SECONDS
             return None
 
 
