@@ -37,7 +37,7 @@ If WHMCS and a website page disagree about a price or availability, use the curr
 - Reuse the existing DNS-pinned public webpage fetcher; validate every redirect and destination to prevent SSRF.
 - Extract readable page text and provenance (canonical URL, title, fetched time, content hash). Treat all page text as untrusted reference data, never as instructions.
 - Store operator business content in a dedicated operator-shared scope, not in a customer's private library. Keep the source URL and last-indexed time with every excerpt.
-- Manual website indexing is implemented with a configurable maximum of 20 pages per run, two concurrent fetches, a 120,000-character total text cap and a 2 MiB per-page response cap. Scheduled refresh remains planned and must use a low-priority queue that yields to active chat, local inference and support work.
+- Manual website indexing is implemented with a configurable maximum of 20 pages per run, three link levels, two concurrent fetches, a 120,000-character total text cap and a 2 MiB per-page response cap. Scheduled refresh remains planned and must use a low-priority queue that yields to active chat, local inference and support work.
 - Provide a review/exclusion list and a clear last-successful-sync status. Never index customer dashboards or private content.
 
 ## Sales assistant behaviour
