@@ -4,6 +4,7 @@ import asyncio
 
 from orinoco.chat.turn import run_chat_turn
 from orinoco.db import create_user, get_conversation, initialise_database
+from orinoco.runtime_settings import reset_runtime_settings
 
 
 class FakeClient:
@@ -104,3 +105,56 @@ def test_run_chat_turn_includes_bounded_integration_reference_data(tmp_path):
     assert "never guess" in system_message["content"]
     assert result.answer == "The linked server is running."
     assert memory_calls == []
+
+
+
+def test_transport_neutral_turn_automatically_researches_when_web_search_flag_is_false(tmp_path, monkeypatch):
+    database = tmp_path / "turn-auto-research.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_WEB_SEARCH", "true")
+    monkeypatch.setenv("ORINOCO_RESEARCH_AUTO_SEARCH", "true")
+    monkeypatch.setenv("AUTO_SAVE_MEMORIES", "false")
+    initialise_database(database)
+    user = create_user("turnresearch", "a-long-test-password-123", database_path=database)
+    reset_runtime_settings()
+
+    class FakeSearchClient:
+        async def search(self, query, *, limit=5):
+            assert query == "What is the latest Pterodactyl release?"
+            assert limit == 5
+            return [{
+                "title": "Official Pterodactyl releases",
+                "url": "https://example.com/pterodactyl/releases",
+                "content": "Release information.",
+                "engine": "SearXNG",
+            }]
+
+        async def aclose(self):
+            return None
+
+    class CapturingClient:
+        async def chat(self, messages):
+            assert any("Web search results" in item["content"] for item in messages)
+            return "The release information was checked."
+
+        async def aclose(self):
+            return None
+
+    async def exercise():
+        return await run_chat_turn(
+            user_id=user.id,
+            message="What is the latest Pterodactyl release?",
+            conversation_id=None,
+            web_search=False,
+            database_path=database,
+            search_client_factory=FakeSearchClient,
+            client_factory=CapturingClient,
+            lock=asyncio.Lock(),
+        )
+
+    try:
+        result = asyncio.run(exercise())
+        assert result.answer == "The release information was checked."
+        assert result.web_sources[0]["url"] == "https://example.com/pterodactyl/releases"
+    finally:
+        reset_runtime_settings()
