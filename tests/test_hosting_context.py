@@ -576,6 +576,8 @@ def test_only_personal_hosted_server_requests_require_account_linking():
     assert requires_link("Can you show me my server config?")
     assert requires_link("My Minecraft server keeps crashing.")
     assert not requires_link("I have a Minecraft server; how do I install plugins?")
+    assert not requires_link("How do I check which plugins are compatible with my Minecraft server?")
+    assert not requires_link("Can you check whether this Minecraft plugin works with my server?")
     assert not requires_link("How do I configure my Minecraft server?")
     assert not requires_link("How do I install a Minecraft server?")
     assert not requires_link("What is a Pterodactyl panel?")
