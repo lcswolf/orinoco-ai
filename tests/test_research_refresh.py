@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+from threading import Event
+
+from fastapi.testclient import TestClient
 from orinoco.db import initialise_database
+from orinoco.main import app
 from orinoco.resources import ResourceProfile
 from orinoco.research.cache import get_cached_results
 from orinoco.research.refresh import (
@@ -177,3 +181,47 @@ def test_low_priority_refresh_pauses_under_high_cpu_pressure(monkeypatch):
     )
     monkeypatch.setattr(refresh, "read_cpu_usage_seconds", lambda: next(samples))
     assert asyncio.run(has_low_priority_headroom()) is False
+
+
+
+def test_application_starts_and_stops_refresh_task_only_when_enabled(tmp_path, monkeypatch):
+    import orinoco.main as main_module
+    import orinoco.research.refresh as refresh_module
+
+    database = tmp_path / "refresh-lifecycle.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_WEB_SEARCH", "true")
+    monkeypatch.setenv("ORINOCO_RESEARCH_BACKGROUND_REFRESH_ENABLED", "true")
+    initialise_database(database)
+    reset_runtime_settings()
+    started = Event()
+
+    async def fake_refresh_loop():
+        started.set()
+
+    monkeypatch.setattr(refresh_module, "research_refresh_loop", fake_refresh_loop)
+    try:
+        with TestClient(app, base_url="https://testserver") as client:
+            assert client.get("/healthz").status_code == 200
+            assert main_module._research_refresh_task is not None
+            assert started.wait(timeout=2)
+        assert main_module._research_refresh_task is None
+    finally:
+        reset_runtime_settings()
+
+
+def test_application_does_not_start_refresh_task_when_web_research_is_disabled(tmp_path, monkeypatch):
+    import orinoco.main as main_module
+
+    database = tmp_path / "refresh-disabled.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_WEB_SEARCH", "false")
+    monkeypatch.setenv("ORINOCO_RESEARCH_BACKGROUND_REFRESH_ENABLED", "true")
+    initialise_database(database)
+    reset_runtime_settings()
+    try:
+        with TestClient(app, base_url="https://testserver") as client:
+            assert client.get("/healthz").status_code == 200
+            assert main_module._research_refresh_task is None
+    finally:
+        reset_runtime_settings()
