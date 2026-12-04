@@ -21,6 +21,12 @@ CREATE TABLE IF NOT EXISTS research_cache (
     results_json TEXT NOT NULL,
     created_at REAL NOT NULL,
     expires_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS research_answer_cache (
+    cache_key TEXT PRIMARY KEY,
+    answer TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    expires_at REAL NOT NULL
 )
 """
 
@@ -165,3 +171,94 @@ def clear_expired_cache(*, database_path: Path, now: float | None = None) -> int
             (timestamp,),
         )
         return max(0, int(cursor.rowcount))
+
+
+def build_answer_cache_key(
+    query: str,
+    *,
+    system_prompt: str,
+    sources: list[dict[str, str]],
+    model: str,
+) -> str:
+    """Bind a public answer to its question, prompt/persona, evidence and model."""
+    import json
+
+    material = json.dumps(
+        {
+            "version": 1,
+            "question": _cache_key(query),
+            "system_prompt": hashlib.sha256(system_prompt.encode("utf-8")).hexdigest(),
+            "sources": sources,
+            "model": model,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+def get_cached_answer(
+    cache_key: str,
+    *,
+    database_path: Path,
+    now: float | None = None,
+) -> str | None:
+    """Return a bounded, unexpired public answer."""
+    if not cache_key or len(cache_key) != 64:
+        return None
+    timestamp = time.time() if now is None else float(now)
+    with sqlite3.connect(database_path, timeout=2.0) as connection:
+        connection.execute(_CACHE_SCHEMA)
+        row = connection.execute(
+            "SELECT answer, expires_at FROM research_answer_cache WHERE cache_key = ?",
+            (cache_key,),
+        ).fetchone()
+        if row is None:
+            return None
+        if float(row[1]) <= timestamp or not isinstance(row[0], str) or not row[0].strip() or len(row[0]) > 8000:
+            connection.execute(
+                "DELETE FROM research_answer_cache WHERE cache_key = ?",
+                (cache_key,),
+            )
+            return None
+        return row[0]
+
+
+def store_cached_answer(
+    cache_key: str,
+    answer: str,
+    *,
+    database_path: Path,
+    ttl_seconds: int,
+    now: float | None = None,
+) -> None:
+    """Store only a bounded answer whose caller has established public-only context."""
+    if (
+        not cache_key
+        or len(cache_key) != 64
+        or not isinstance(answer, str)
+        or not answer.strip()
+        or len(answer) > 8000
+        or ttl_seconds <= 0
+    ):
+        return
+    timestamp = time.time() if now is None else float(now)
+    with sqlite3.connect(database_path, timeout=2.0) as connection:
+        connection.execute(_CACHE_SCHEMA)
+        connection.execute(
+            """
+            INSERT INTO research_answer_cache (cache_key, answer, created_at, expires_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(cache_key) DO UPDATE SET
+                answer = excluded.answer,
+                created_at = excluded.created_at,
+                expires_at = excluded.expires_at
+            """,
+            (
+                cache_key,
+                answer.strip(),
+                timestamp,
+                timestamp + min(int(ttl_seconds), 30 * 24 * 60 * 60),
+            ),
+        )
