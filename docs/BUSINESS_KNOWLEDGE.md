@@ -20,7 +20,7 @@ If WHMCS and a website page disagree about a price or availability, use the curr
 
 - Use a read-only WHMCS API identity with the minimum permissions needed to list products, groups, currencies and public-facing catalogue details.
 - Keep API identifier and secret in Orinoco's encrypted operator credential store. Values are write-only in Admin; never expose them in settings responses, chat, logs or support bundles.
-- The initial connector uses only the legacy WHMCS API `GetProducts` action with the `identifier` and `secret` request fields. See the [official GetProducts reference](https://developers.whmcs.com/api-reference/getproducts/) and [API authentication guide](https://developers.whmcs.com/api/authentication). The API credential should be assigned a role allowing only `GetProducts`.
+- The initial connector uses only the legacy WHMCS API `GetProducts` action with the `identifier` and `secret` request fields. See the [official GetProducts reference](https://developers.whmcs.com/api-reference/getproducts/) and [API authentication guide](https://developers.whmcs.com/api/authentication). The API credential should be assigned a role allowing only `GetProducts`, and the associated admin role group must have WHMCS's `API Access` permission.
 - The configured WHMCS URL is HTTPS-only and operator-managed. Never accept an API endpoint from a visitor, Discord message, retrieved page or model output.
 - Use bounded HTTP timeouts, response-size limits, no redirects, no environment proxy inheritance and strict JSON/schema validation.
 - The Admin connection test currently reads and displays a bounded, sanitised product catalogue. It does not expose the catalogue to chat or perform any write action.
