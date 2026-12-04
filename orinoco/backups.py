@@ -52,7 +52,9 @@ class BackupError(RuntimeError):
 
 def _backup_key() -> bytes:
     """Read the 32-byte URL-safe base64 encryption key from the environment."""
-    encoded = os.environ.get("ORINOCO_BACKUP_KEY", "").strip()
+    from orinoco.operator_credentials import get_operator_secret
+
+    encoded = get_operator_secret("backup_key")
     if not encoded:
         raise BackupError(
             "ORINOCO_BACKUP_KEY is missing. Generate a key with "
@@ -530,8 +532,10 @@ def _s3_settings() -> dict[str, str]:
 
     endpoint = str(get_runtime_setting("backups.s3_endpoint")).strip()
     bucket = str(get_runtime_setting("backups.s3_bucket")).strip()
-    access_key = os.environ.get("ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "").strip()
-    secret_key = os.environ.get("ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "").strip()
+    from orinoco.operator_credentials import get_operator_secret
+
+    access_key = get_operator_secret("backup_s3_access_key_id")
+    secret_key = get_operator_secret("backup_s3_secret_access_key")
     region = str(get_runtime_setting("backups.s3_region")).strip()
     prefix = str(get_runtime_setting("backups.s3_prefix")).strip().strip("/")
 
