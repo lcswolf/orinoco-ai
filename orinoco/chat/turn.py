@@ -87,6 +87,7 @@ async def run_chat_turn(
                 get_cached_answer,
                 answer_cache_key,
                 database_path=database_path,
+                max_age_seconds=cache_ttl_seconds,
             )
         except (OSError, sqlite3.Error, TypeError, ValueError):
             # A cache fault must never block local inference.
