@@ -276,8 +276,16 @@ async def build_business_context(
                             setup = str(price.get("setup_fee") or "")[:32]
                             if not (re.fullmatch(r"[A-Z]{3}", currency) and re.fullmatch(r"\d{1,12}\.\d{2}", amount) and re.fullmatch(r"\d{1,12}\.\d{2}", setup) and period):
                                 continue
+                            period_label = {
+                                "monthly": "per month",
+                                "quarterly": "per quarter",
+                                "six-monthly": "per six months",
+                                "annually": "per year",
+                                "two-year": "every two years",
+                                "three-year": "every three years",
+                            }.get(period, period)
                             price_lines.append(
-                                f"{currency} {amount} per {period}; setup fee {currency} {setup}"
+                                f"{currency} {amount} {period_label}; setup fee {currency} {setup}"
                             )
                     price_text = "; ".join(price_lines) if price_lines else "No public price supplied by WHMCS; do not guess."
                     product_lines.append(
