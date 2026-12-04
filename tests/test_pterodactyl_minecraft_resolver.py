@@ -125,6 +125,38 @@ async def test_resolves_only_exact_approved_bedrock_udp_allocation():
 
 
 @pytest.mark.anyio
+async def test_bedrock_approval_request_binds_raknet_udp(monkeypatch, tmp_path):
+    import orinoco.approvals.store as approval_store
+
+    captured = {}
+
+    def create_request(owner_id, intent, **kwargs):
+        captured["owner_id"] = owner_id
+        captured["intent"] = intent
+        captured["kwargs"] = kwargs
+        return object()
+
+    monkeypatch.setattr(approval_store, "create_approval_request", create_request)
+    harness = Harness(allocations=[{"ip": "8.8.8.8", "port": 19132}])
+    resolver = harness.build()
+
+    await resolver.request_endpoint_approval(
+        BEDROCK_SERVER,
+        hostname="8.8.8.8",
+        port=19132,
+        database_path=tmp_path / "approvals.sqlite3",
+    )
+
+    assert captured["owner_id"] == 42
+    assert captured["intent"].payload == {
+        "protocol": MINECRAFT_BEDROCK_PROTOCOL,
+        "transport": MINECRAFT_BEDROCK_TRANSPORT,
+        "hostname": "8.8.8.8",
+        "port": 19132,
+    }
+
+
+@pytest.mark.anyio
 async def test_pterodactyl_visibility_alone_never_authorises_connection():
     harness = Harness(approval=None)
     resolver = harness.build()
