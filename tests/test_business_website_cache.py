@@ -120,5 +120,5 @@ def test_business_website_failure_status_does_not_store_remote_error_text(tmp_pa
         "https://business.example.org",
         database_path=database,
     )
-    assert status["last_error_code"] == "websitesyncfailedapisecretdonotstore"
+    assert status["last_error_code"] == "website_sync_failed"
     assert "do-not-store" not in str(status)
