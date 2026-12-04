@@ -157,3 +157,28 @@ def test_operator_credential_rejects_unknown_names_and_missing_master_key(tmp_pa
             updated_by_user_id=admin.id,
             database_path=database,
         )
+
+
+def test_schema_v15_upgrade_adds_operator_credentials_without_losing_accounts(tmp_path):
+    """The additive v16 migration preserves existing user rows and adds the secret store."""
+    from orinoco.db import CURRENT_SCHEMA_VERSION, get_user_by_id
+
+    database = tmp_path / "schema-upgrade.sqlite3"
+    initialise_database(database)
+    admin = create_user(
+        "migrationadmin",
+        "a-long-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+    import sqlite3
+
+    with sqlite3.connect(database) as connection:
+        connection.execute("PRAGMA user_version = 15")
+
+    initialise_database(database)
+    assert CURRENT_SCHEMA_VERSION == 16
+    assert get_user_by_id(admin.id, database_path=database).username == "migrationadmin"
+    with sqlite3.connect(database) as connection:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "operator_credentials" in tables
