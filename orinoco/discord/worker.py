@@ -350,7 +350,8 @@ class OrinocoDiscordClient(discord.Client):
             str(message.author.id),
             database_path=get_database_path(),
         )
-        private_hosting_request = requires_linked_hosting_account(content)
+        request_content = re.sub(rf"<@!?{self.user.id}>", "", content).strip()
+        private_hosting_request = requires_linked_hosting_account(request_content)
         if linked_user_id is None and private_hosting_request:
             if self._should_notify_unlinked(str(message.author.id)):
                 await message.reply(
