@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import time
 import logging
@@ -33,6 +34,7 @@ from orinoco.db import get_database_path, initialise_database
 
 configure_logging()
 logger = logging.getLogger("orinoco.http")
+_research_refresh_task: asyncio.Task[None] | None = None
 
 # Detect container limits once as the web application starts. The same cached
 # profile is used by inference requests and the administrator diagnostics view.
@@ -164,6 +166,43 @@ async def activate_identity_profile() -> None:
             type(exc).__name__,
             extra={"event_code": "identity.activation_failed"},
         )
+
+
+@app.on_event("startup")
+async def start_research_refresh_scheduler() -> None:
+    """Start low-priority knowledge refresh only when its admin controls allow it."""
+    global _research_refresh_task
+    if not (
+        bool(get_runtime_setting("research.background_refresh_enabled"))
+        and bool(get_runtime_setting("research.cache_enabled"))
+        and bool(get_runtime_setting("modules.web_research"))
+    ):
+        return
+    from orinoco.research.refresh import research_refresh_loop
+
+    _research_refresh_task = asyncio.create_task(
+        research_refresh_loop(),
+        name="orinoco-research-refresh",
+    )
+    logger.info(
+        "Low-priority research refresh scheduler started",
+        extra={"event_code": "research.refresh_scheduler_started"},
+    )
+
+
+@app.on_event("shutdown")
+async def stop_research_refresh_scheduler() -> None:
+    """Cancel the background refresh task before clearing runtime settings."""
+    global _research_refresh_task
+    task = _research_refresh_task
+    _research_refresh_task = None
+    if task is None:
+        return
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
 
 
 @app.on_event("shutdown")
