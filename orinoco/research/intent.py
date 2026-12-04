@@ -134,7 +134,6 @@ def build_public_research_query(message: str) -> str:
     value = re.sub(r"https?://\S+", " ", value)
     def redact_ip_or_keep_version(match: re.Match[str]) -> str:
         prefix = value[max(0, match.start() - 32):match.start()].casefold()
-        suffix = value[match.end():match.end() + 32].casefold()
         prefix_words = prefix.rstrip().rstrip(":=").split()
         final_prefix_word = prefix_words[-1] if prefix_words else ""
         is_version_context = final_prefix_word in {"version", "build", "release", "patch"}
