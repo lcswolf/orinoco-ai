@@ -129,7 +129,7 @@ def build_public_research_query(message: str) -> str:
     value = re.sub(secret_names + r"\s*[:=]\s*[^\s,;]+", " ", value)
     value = re.sub(secret_names + r"\s+[^\s,;]+", " ", value)
     value = re.sub(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", " ", value)
-    value = re.sub(r"(?i)\b(?:i|me|my|mine|we|us|our|ours|you|your|yours)\b", " ", value)
+    value = re.sub(r"(?i)\b(?:i|my|mine|we|us|our|ours)\b", " ", value)
     value = re.sub(r"(?i)\b[a-z0-9-]+\.(?:com|net|org|co\.uk|uk|io|dev|app|gg|info)\b", " ", value)
     value = re.sub(r"https?://\S+", " ", value)
     def redact_ip_or_keep_version(match: re.Match[str]) -> str:
