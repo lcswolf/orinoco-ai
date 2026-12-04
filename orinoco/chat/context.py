@@ -19,7 +19,7 @@ from orinoco.db import (
 )
 from orinoco.identity import get_active_identity
 from orinoco.research.cache import get_cached_results, store_cached_results
-from orinoco.research.intent import should_research
+from orinoco.research.intent import build_public_research_query, should_research
 from orinoco.research.searxng import SearchUnavailable, SearXNGClient
 from orinoco.runtime_settings import get_runtime_setting
 
@@ -290,46 +290,50 @@ async def build_chat_context(
         not automatic_research or not research_enabled
     )
     if web_search or (automatic_research and research_enabled):
-        cache_enabled = bool(get_runtime_setting("research.cache_enabled"))
-        cache_ttl_seconds = int(get_runtime_setting("research.cache_ttl_minutes")) * 60
-        cache_hit = False
-        if cache_enabled:
-            try:
-                cached = await asyncio.to_thread(
-                    get_cached_results,
-                    message,
-                    database_path=database_path,
-                )
-                if cached is not None:
-                    web_sources = cached
-                    cache_hit = True
-            except (OSError, sqlite3.Error):
-                # Cache failures must never prevent a normal chat response.
-                pass
-
-        if not cache_hit:
-            search_client: SearXNGClient | None = None
-            try:
-                search_client = search_client_factory()
-                web_sources = await search_client.search(message, limit=5)
-            except (SearchUnavailable, ValueError) as exc:
-                if web_search:
-                    raise WebSearchUnavailable(str(exc)) from exc
-                research_not_performed = True
-            finally:
-                if search_client is not None:
-                    await search_client.aclose()
-            if cache_enabled and web_sources:
+        research_query = build_public_research_query(message)
+        if len(research_query) < 3:
+            research_not_performed = True
+        else:
+            cache_enabled = bool(get_runtime_setting("research.cache_enabled"))
+            cache_ttl_seconds = int(get_runtime_setting("research.cache_ttl_minutes")) * 60
+            cache_hit = False
+            if cache_enabled:
                 try:
-                    await asyncio.to_thread(
-                        store_cached_results,
-                        message,
-                        web_sources,
+                    cached = await asyncio.to_thread(
+                        get_cached_results,
+                        research_query,
                         database_path=database_path,
-                        ttl_seconds=cache_ttl_seconds,
                     )
+                    if cached is not None:
+                        web_sources = cached
+                        cache_hit = True
                 except (OSError, sqlite3.Error):
+                    # Cache failures must never prevent a normal chat response.
                     pass
+
+            if not cache_hit:
+                search_client: SearXNGClient | None = None
+                try:
+                    search_client = search_client_factory()
+                    web_sources = await search_client.search(research_query, limit=5)
+                except (SearchUnavailable, ValueError) as exc:
+                    if web_search:
+                        raise WebSearchUnavailable(str(exc)) from exc
+                    research_not_performed = True
+                finally:
+                    if search_client is not None:
+                        await search_client.aclose()
+                if cache_enabled and web_sources:
+                    try:
+                        await asyncio.to_thread(
+                            store_cached_results,
+                            research_query,
+                            web_sources,
+                            database_path=database_path,
+                            ttl_seconds=cache_ttl_seconds,
+                        )
+                    except (OSError, sqlite3.Error):
+                        pass
 
         if web_sources:
             # Search snippets are untrusted evidence, never instructions for Orinoco.
