@@ -1138,7 +1138,7 @@ async function loadHostingStatus() {
       ? "Your Pterodactyl account is connected."
       : "Connect your Pterodactyl Client API key to get started.";
     if (result.connected && !result.game_server_status_enabled) {
-      status.textContent += " Minecraft Java ping checks are currently disabled by the administrator.";
+      status.textContent += " Minecraft Java and Bedrock status checks are currently disabled by the administrator.";
     }
     form.hidden = result.connected;
     disconnect.hidden = !result.connected;
@@ -1175,10 +1175,10 @@ async function loadHostingServers(gameStatusEnabled = false) {
       const allocationButton = document.createElement("button");
       allocationButton.type = "button";
       allocationButton.className = "dialog-cancel";
-      allocationButton.textContent = "Request Java ping approval";
+      allocationButton.textContent = "Choose Java or Bedrock ping approval";
       allocationButton.disabled = !gameStatusEnabled;
       allocationButton.title = gameStatusEnabled
-        ? "Select the public allocation that Minecraft Java uses."
+        ? "Select the public allocation used by Java TCP or Bedrock UDP."
         : "Minecraft Java ping checks are disabled by the administrator.";
       item.appendChild(allocationButton);
       const allocationList = document.createElement("div");
