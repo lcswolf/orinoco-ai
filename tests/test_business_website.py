@@ -111,3 +111,26 @@ def test_crawler_fails_closed_when_robots_rules_cannot_be_checked(monkeypatch):
     monkeypatch.setattr(website, "fetch_public_page", fake_fetch)
     with pytest.raises(website.BusinessWebsiteError, match="robots.txt rules"):
         asyncio.run(website.crawl_business_website("https://business.example.org"))
+
+
+
+def test_crawler_limits_link_depth(monkeypatch):
+    calls = []
+
+    async def fake_fetch(url, *, minimum_text_chars=40, same_origin_as=None):
+        calls.append(url)
+        if url.endswith("/robots.txt"):
+            return _page(url, "", "User-agent: *\\nAllow: /")
+        if url.endswith("/sitemap.xml"):
+            return _page(url, "", "<urlset></urlset>")
+        depth = url.rstrip("/").count("/")
+        next_link = f"/level{depth + 1}" if depth < 5 else None
+        links = [next_link] if next_link else []
+        return _page(url, "Page", "This public page contains enough readable information for indexing.", links)
+
+    monkeypatch.setattr(website, "fetch_public_page", fake_fetch)
+    result = asyncio.run(website.crawl_business_website("https://business.example.org"))
+    indexed_paths = {page.url.rsplit("/", 1)[-1] for page in result.pages}
+    assert indexed_paths == {"", "level2", "level3", "level4"}
+    assert not any(url.endswith("/level5") for url in calls)
+    assert result.truncated is True
