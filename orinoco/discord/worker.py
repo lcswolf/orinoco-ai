@@ -17,9 +17,9 @@ from orinoco.chat.turn import run_chat_turn
 from orinoco.hosting.context import (
     HOSTING_CHAT_GUIDANCE,
     build_hosting_reference_section,
+    requires_linked_hosting_account,
 )
 from orinoco.hosting.manual_minecraft import build_manual_minecraft_reference
-from orinoco.hosting.context import requires_linked_hosting_account
 from orinoco.db import (
     consume_discord_link_code,
     delete_discord_channel_policy,
