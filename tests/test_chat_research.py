@@ -161,3 +161,39 @@ def test_private_integration_turn_does_not_trigger_public_auto_research_or_answe
         assert private_text.answer_cache_eligible is False
     finally:
         reset_runtime_settings()
+
+
+
+def test_empty_research_results_do_not_claim_current_verification(tmp_path, monkeypatch):
+    import asyncio
+
+    from orinoco.chat.context import build_chat_context
+
+    database = tmp_path / "empty-research.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_WEB_SEARCH", "true")
+    monkeypatch.setenv("ORINOCO_RESEARCH_AUTO_SEARCH", "true")
+    initialise_database(database)
+    user = create_user("emptyresearch", "a-long-test-password-987", database_path=database)
+
+    class EmptySearchClient:
+        async def search(self, query: str, *, limit: int = 5):
+            return []
+
+        async def aclose(self):
+            return None
+
+    reset_runtime_settings()
+    try:
+        context = asyncio.run(build_chat_context(
+            user_id=user.id,
+            message="What is the latest Pterodactyl release?",
+            conversation_id=None,
+            web_search=False,
+            database_path=database,
+            search_client_factory=EmptySearchClient,
+        ))
+        assert context.web_sources == []
+        assert "CURRENT INFORMATION LIMITATION" in context.messages[0]["content"]
+    finally:
+        reset_runtime_settings()
