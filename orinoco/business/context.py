@@ -269,6 +269,11 @@ async def build_business_context(
                     "No matching operator website pages are indexed for this question. "
                     "Do not invent company-specific services, features, policies or support details."
                 )
+        else:
+            sections.append(
+                "No matching operator website pages are indexed for this question. "
+                "Do not invent company-specific services, features, policies or support details."
+            )
 
     if sales_enabled and _is_sales_question(message):
         whmcs_url = str(get_runtime_setting("business.whmcs_url")).strip()
