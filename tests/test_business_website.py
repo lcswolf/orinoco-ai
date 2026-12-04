@@ -3,6 +3,7 @@
 import asyncio
 
 import pytest
+from urllib.parse import urlsplit
 
 from orinoco.business import website
 from orinoco.research.webpage import FetchedPage, SafeFetchError
@@ -123,7 +124,8 @@ def test_crawler_limits_link_depth(monkeypatch):
             return _page(url, "", "User-agent: *\\nAllow: /")
         if url.endswith("/sitemap.xml"):
             return _page(url, "", "<urlset></urlset>")
-        depth = url.rstrip("/").count("/")
+        path = urlsplit(url).path.strip("/")
+        depth = len(path.split("/")) if path else 0
         next_link = f"/level{depth + 1}" if depth < 5 else None
         links = [next_link] if next_link else []
         return _page(url, "Page", "This public page contains enough readable information for indexing.", links)
@@ -131,6 +133,6 @@ def test_crawler_limits_link_depth(monkeypatch):
     monkeypatch.setattr(website, "fetch_public_page", fake_fetch)
     result = asyncio.run(website.crawl_business_website("https://business.example.org"))
     indexed_paths = {page.url.rsplit("/", 1)[-1] for page in result.pages}
-    assert indexed_paths == {"", "level2", "level3", "level4"}
-    assert not any(url.endswith("/level5") for url in calls)
+    assert indexed_paths == {"", "level1", "level2", "level3"}
+    assert not any(url.endswith("/level4") for url in calls)
     assert result.truncated is True
