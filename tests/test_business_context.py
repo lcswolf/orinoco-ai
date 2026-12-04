@@ -31,6 +31,17 @@ def test_relevant_products_excludes_hidden_and_retired_products():
     ]
     selected = business_context._relevant_products(products, "Minecraft hosting")
     assert [item["name"] for item in selected] == ["Minecraft Hosting"]
+    assert business_context._relevant_products(
+        products,
+        "Dedicated web hosting",
+    ) == []
+    assert business_context._relevant_products(
+        [
+            {"name": "Unknown status", "description": "Minecraft", "hidden": None, "retired": False},
+            {"name": "Unknown retirement", "description": "Minecraft", "hidden": False, "retired": None},
+        ],
+        "Minecraft hosting",
+    ) == []
 
 
 def test_business_context_combines_indexed_website_and_fresh_whmcs_products(monkeypatch, tmp_path):
