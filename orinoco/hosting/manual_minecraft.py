@@ -38,6 +38,24 @@ def parse_manual_minecraft_target(message: str) -> ManualMinecraftTarget | None:
     if not isinstance(message, str) or not _INTENT.search(message):
         return None
     matches = list(_TARGET.finditer(message))
+    # A dotted software version can resemble an IPv4 address. Never interpret
+    # a version/build/release token as a network target, even when the sentence
+    # also contains words such as "up to date" or "check the status".
+    filtered_matches = []
+    for candidate in matches:
+        host = candidate.group("host")
+        prefix = message[max(0, candidate.start() - 48):candidate.start()].casefold()
+        is_dotted_quad = bool(re.fullmatch(r"\\d{1,3}(?:\\.\\d{1,3}){3}", host))
+        version_context = bool(
+            re.search(r"\\b(?:version|build|release|patch)\\s*$", prefix)
+            or (
+                re.search(r"\\b(?:minecraft|bedrock|java)\\s*$", prefix)
+                and re.search(r"\\b(?:version|build|release)\\b", prefix)
+            )
+        )
+        if not (is_dotted_quad and version_context):
+            filtered_matches.append(candidate)
+    matches = filtered_matches
     if len(matches) != 1:
         return None
     match = matches[0]
