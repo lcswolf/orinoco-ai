@@ -334,6 +334,8 @@ def test_internal_draft_log_records_signal_names_without_generated_text(caplog) 
     assert "error_code=internal_draft" in record.getMessage()
     assert "stage=response_validation" in record.getMessage()
     assert "draft_signals=instruction_narration,planning_language" in record.getMessage()
+    assert record.retry_attempt == 2
+    assert "attempt=2" in record.getMessage()
 
 def test_chat_strips_complete_qwen_reasoning_block_before_validation() -> None:
     answer = "Hello! I'm Orinoco. How can I help?"

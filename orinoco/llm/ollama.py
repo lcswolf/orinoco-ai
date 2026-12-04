@@ -29,6 +29,7 @@ def _record_inference_failure(
     http_status: int | None = None,
     response_shape: str | None = None,
     draft_signals: Sequence[str] | None = None,
+    retry_attempt: int | None = None,
 ) -> None:
     """Record allowlisted inference failure metadata without request or response text."""
     safe_model = model[:100] if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}", model) else "unknown"
@@ -45,12 +46,15 @@ def _record_inference_failure(
     allowed_draft_signals = {"reasoning_tag", "analysis_prefix", "instruction_narration", "planning_language", "draft_heading"}
     if draft_signals:
         extra["draft_signals"] = sorted(set(draft_signals).intersection(allowed_draft_signals))
+    if retry_attempt in {1, 2}:
+        extra["retry_attempt"] = retry_attempt
     # Include safe classification in the message too: some supervisors display
     # only the human-readable message and discard structured fields.
     signal_text = ",".join(extra.get("draft_signals", [])) or "none"
+    attempt_text = str(retry_attempt) if retry_attempt in {1, 2} else "unknown"
     logger.error(
-        "Local model request failed (error_code=%s stage=%s model=%s draft_signals=%s)",
-        error_code, failure_stage, safe_model, signal_text,
+        "Local model request failed (error_code=%s stage=%s model=%s draft_signals=%s attempt=%s)",
+        error_code, failure_stage, safe_model, signal_text, attempt_text,
         extra=extra,
     )
 
@@ -442,9 +446,9 @@ class OllamaClient:
                     })
                 logger.warning(
                     "Retrying local model response after draft validation "
-                    "(event_code=llm.response_retry model=%s)",
+                    "(event_code=llm.response_retry model=%s attempt=2)",
                     self.model[:100],
-                    extra={"event_code": "llm.response_retry"},
+                    extra={"event_code": "llm.response_retry", "retry_attempt": 2},
                 )
                 try:
                     return await self.chat(retry_messages, _draft_retry=True)
@@ -467,7 +471,7 @@ class OllamaClient:
                     ) from exc
             _record_inference_failure(
                 "internal_draft", "response_validation", self.model,
-                draft_signals=signals,
+                draft_signals=signals, retry_attempt=2,
             )
             raise OllamaError(
                 "The local AI model returned internal drafting text even after one retry. Please try again; unfinished text was not shown or saved.",

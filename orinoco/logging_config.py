@@ -76,6 +76,7 @@ class JsonFormatter(logging.Formatter):
             ("inference_threads", 1, 64, True),
             ("http_status", 100, 599, True),
             ("latency_ms", 0, 3_600_000, False),
+            ("retry_attempt", 1, 2, True),
         ):
             value = getattr(record, key, None)
             if (
