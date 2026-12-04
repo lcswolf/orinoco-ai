@@ -61,6 +61,7 @@ def get_cached_results(
     *,
     database_path: Path,
     now: float | None = None,
+    max_age_seconds: int | None = None,
 ) -> list[dict[str, str]] | None:
     """Return fresh, structurally valid public search results, if present."""
     if not query.strip():
@@ -69,12 +70,14 @@ def get_cached_results(
     with sqlite3.connect(database_path, timeout=2.0) as connection:
         connection.execute(_CACHE_SCHEMA)
         row = connection.execute(
-            "SELECT results_json, expires_at FROM research_cache WHERE cache_key = ?",
+            "SELECT results_json, expires_at, created_at FROM research_cache WHERE cache_key = ?",
             (_cache_key(query),),
         ).fetchone()
         if row is None:
             return None
-        if float(row[1]) <= timestamp:
+        if float(row[1]) <= timestamp or (
+            max_age_seconds is not None and timestamp - float(row[2]) > max_age_seconds
+        ):
             connection.execute(
                 "DELETE FROM research_cache WHERE cache_key = ?",
                 (_cache_key(query),),
@@ -236,6 +239,7 @@ def get_cached_answer(
     *,
     database_path: Path,
     now: float | None = None,
+    max_age_seconds: int | None = None,
 ) -> str | None:
     """Return a bounded, unexpired public answer."""
     if not cache_key or len(cache_key) != 64:
@@ -244,12 +248,18 @@ def get_cached_answer(
     with sqlite3.connect(database_path, timeout=2.0) as connection:
         connection.execute(_ANSWER_CACHE_SCHEMA)
         row = connection.execute(
-            "SELECT answer, expires_at FROM research_answer_cache WHERE cache_key = ?",
+            "SELECT answer, expires_at, created_at FROM research_answer_cache WHERE cache_key = ?",
             (cache_key,),
         ).fetchone()
         if row is None:
             return None
-        if float(row[1]) <= timestamp or not isinstance(row[0], str) or not row[0].strip() or len(row[0]) > 8000:
+        if (
+            float(row[1]) <= timestamp
+            or (max_age_seconds is not None and timestamp - float(row[2]) > max_age_seconds)
+            or not isinstance(row[0], str)
+            or not row[0].strip()
+            or len(row[0]) > 8000
+        ):
             connection.execute(
                 "DELETE FROM research_answer_cache WHERE cache_key = ?",
                 (cache_key,),
