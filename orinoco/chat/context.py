@@ -314,7 +314,7 @@ async def build_chat_context(
                     if cached is not None:
                         web_sources = cached
                         cache_hit = True
-                except (OSError, sqlite3.Error):
+                except (OSError, sqlite3.Error, TypeError, ValueError):
                     # Cache failures must never prevent a normal chat response.
                     pass
 
