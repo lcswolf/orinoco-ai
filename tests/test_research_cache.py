@@ -222,3 +222,35 @@ def test_current_admin_max_age_is_applied_to_existing_cache_entries(tmp_path):
         now=200,
         max_age_seconds=50,
     ) is None
+
+
+
+def test_curated_topic_cache_is_shared_across_different_question_wording(tmp_path):
+    database = tmp_path / "topic-cache.sqlite3"
+    results = [{
+        "title": "Official Bedrock release",
+        "url": "https://example.com/bedrock",
+        "content": "Stable release information.",
+        "engine": "SearXNG",
+    }]
+    store_cached_results(
+        "Minecraft Bedrock latest stable release",
+        results,
+        database_path=database,
+        ttl_seconds=3600,
+        namespace="topic:minecraft_bedrock",
+    )
+    assert get_cached_results(
+        "Is Minecraft Bedrock version 1.26.63.1 up to date?",
+        database_path=database,
+        namespace="topic:minecraft_bedrock",
+    ) == results
+    assert get_cached_results(
+        "Is Minecraft Bedrock version 1.26.63.1 up to date?",
+        database_path=database,
+    ) is None
+    assert get_cached_results(
+        "Is Minecraft Bedrock version 1.26.63.1 up to date?",
+        database_path=database,
+        namespace="topic:pterodactyl_panel",
+    ) is None
