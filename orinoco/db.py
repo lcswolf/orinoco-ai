@@ -2020,22 +2020,26 @@ class OperatorCredentialError(ValueError):
     """Raised when an operator-owned integration credential cannot be stored."""
 
 
-def save_operator_credential(
-    credential_name: str,
-    encrypted_value: str,
+def save_operator_credentials(
+    encrypted_values: dict[str, str],
     *,
     updated_by_user_id: int,
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> None:
-    """Store one encrypted operator credential for an active administrator."""
-    if (
-        not isinstance(credential_name, str)
-        or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", credential_name)
-        or not isinstance(encrypted_value, str)
-        or not encrypted_value
-        or len(encrypted_value) > 4096
-    ):
-        raise OperatorCredentialError("Invalid operator credential data.")
+    """Atomically store a batch of encrypted operator credentials."""
+    if not isinstance(encrypted_values, dict) or not encrypted_values:
+        raise OperatorCredentialError("At least one operator credential is required.")
+    encoded: list[tuple[str, str]] = []
+    for credential_name, encrypted_value in encrypted_values.items():
+        if (
+            not isinstance(credential_name, str)
+            or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", credential_name)
+            or not isinstance(encrypted_value, str)
+            or not encrypted_value
+            or len(encrypted_value) > 4096
+        ):
+            raise OperatorCredentialError("Invalid operator credential data.")
+        encoded.append((credential_name, encrypted_value))
     now = datetime.now(UTC).isoformat()
     with _database(database_path) as connection:
         admin = connection.execute(
@@ -2044,7 +2048,7 @@ def save_operator_credential(
         ).fetchone()
         if admin is None:
             raise OperatorCredentialError("The settings editor must be an active administrator.")
-        connection.execute(
+        connection.executemany(
             """
             INSERT INTO operator_credentials
                 (credential_name, encrypted_value, updated_at, updated_by_user_id)
@@ -2054,8 +2058,23 @@ def save_operator_credential(
                 updated_at = excluded.updated_at,
                 updated_by_user_id = excluded.updated_by_user_id
             """,
-            (credential_name, encrypted_value, now, updated_by_user_id),
+            [(name, value, now, updated_by_user_id) for name, value in encoded],
         )
+
+
+def save_operator_credential(
+    credential_name: str,
+    encrypted_value: str,
+    *,
+    updated_by_user_id: int,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> None:
+    """Store one encrypted operator credential for an active administrator."""
+    save_operator_credentials(
+        {credential_name: encrypted_value},
+        updated_by_user_id=updated_by_user_id,
+        database_path=database_path,
+    )
 
 
 def get_operator_credential(
