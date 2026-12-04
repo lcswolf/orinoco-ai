@@ -30,7 +30,8 @@ def _sign_in(client: TestClient, username: str, password: str) -> None:
 def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserved(tmp_path, monkeypatch):
     database = tmp_path / "operator-credentials.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
-    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
+    master_key = Fernet.generate_key().decode("ascii")
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", master_key)
     monkeypatch.setenv("PASTEBIN_API_KEY", "legacy-pastebin-value")
     initialise_database(database)
     admin = create_user(
@@ -53,6 +54,10 @@ def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserve
     assert "new-pastebin-secret-value" not in record["encrypted_value"]
     assert get_operator_secret("pastebin_api_key", database_path=database) == "new-pastebin-secret-value"
     assert operator_secret_configured("pastebin_api_key", database_path=database)
+
+    monkeypatch.delenv("ORINOCO_HOSTING_ENCRYPTION_KEY")
+    assert not operator_secret_configured("pastebin_api_key", database_path=database)
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", master_key)
 
     assert remove_operator_secret("pastebin_api_key", database_path=database)
     assert get_operator_secret("pastebin_api_key", database_path=database) == "legacy-pastebin-value"
