@@ -399,6 +399,8 @@ def test_personal_hosting_requests_are_private_even_without_panel_data():
 
     assert "private_hosting_request = requires_linked_hosting_account(content)" in process_source
     assert "private_hosting_request = requires_linked_hosting_account(content)" in source
+    assert "request_content = re.sub(rf\\"<@!?{self.user.id}>\\", \\"\\", content).strip()" in source
+    assert "private_hosting_request = requires_linked_hosting_account(request_content)" in source
     assert "if private_hosting_request or hosting_reference is not None or manual_minecraft_reference is not None:" in source
     assert "and not private_hosting_request" in source
     assert "Personal server requests are private even when the hosting module" in source
