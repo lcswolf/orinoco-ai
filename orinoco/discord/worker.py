@@ -63,7 +63,13 @@ def format_research_sources(answer: str, sources: list[dict[str, str]]) -> str:
         if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
             continue
         safe_title = " ".join(title.split())[:140].replace("[", "(").replace("]", ")")
-        lines.append(f"- {safe_title}: <{raw_url[:2048]}>")
+        published_date = source.get("published_date")
+        date_label = (
+            f" (published/updated {published_date[:80]})"
+            if isinstance(published_date, str) and published_date.strip()
+            else ""
+        )
+        lines.append(f"- {safe_title}{date_label}: <{raw_url[:2048]}>")
     if not lines:
         return answer
     return answer.rstrip() + "\\n\\nSources:\\n" + "\\n".join(lines)
