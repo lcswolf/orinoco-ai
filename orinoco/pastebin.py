@@ -5,7 +5,6 @@ import hashlib
 import hmac
 import io
 import json
-import os
 import re
 import time
 import zipfile
