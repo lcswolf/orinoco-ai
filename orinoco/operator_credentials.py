@@ -12,7 +12,7 @@ from orinoco.db import (
     delete_operator_credential,
     get_database_path,
     get_operator_credential,
-    save_operator_credential,
+    save_operator_credentials,
 )
 from orinoco.hosting.credentials import decrypt_client_token, encrypt_client_token
 
@@ -49,6 +49,29 @@ def operator_secret_configured(name: str, *, database_path: Path | None = None) 
     return record is not None or bool(os.environ.get(ENVIRONMENT_FALLBACKS[name], "").strip())
 
 
+def save_operator_secrets(
+    values: dict[str, str],
+    *,
+    updated_by_user_id: int,
+    database_path: Path | None = None,
+) -> None:
+    """Encrypt and atomically persist a batch of allowlisted credentials."""
+    if not isinstance(values, dict) or not values:
+        raise ValueError("Enter at least one credential to save.")
+    encrypted: dict[str, str] = {}
+    for name, value in values.items():
+        if name not in CREDENTIAL_NAMES:
+            raise ValueError("Unknown operator credential.")
+        if not isinstance(value, str) or not value.strip() or len(value) > 512:
+            raise ValueError("Enter a valid credential value (1–512 characters).")
+        encrypted[name] = encrypt_client_token(value.strip())
+    save_operator_credentials(
+        encrypted,
+        updated_by_user_id=updated_by_user_id,
+        database_path=database_path or get_database_path(),
+    )
+
+
 def save_operator_secret(
     name: str,
     value: str,
@@ -57,16 +80,10 @@ def save_operator_secret(
     database_path: Path | None = None,
 ) -> None:
     """Encrypt and persist one allowlisted operator credential."""
-    if name not in CREDENTIAL_NAMES:
-        raise ValueError("Unknown operator credential.")
-    if not isinstance(value, str) or not value.strip() or len(value) > 512:
-        raise ValueError("Enter a valid credential value (1–512 characters).")
-    encrypted = encrypt_client_token(value.strip())
-    save_operator_credential(
-        name,
-        encrypted,
+    save_operator_secrets(
+        {name: value},
         updated_by_user_id=updated_by_user_id,
-        database_path=database_path or get_database_path(),
+        database_path=database_path,
     )
 
 
