@@ -39,7 +39,7 @@ _PERSONAL_SERVER_LIST_INTENT = re.compile(
     re.IGNORECASE,
 )
 _SERVER_SPECIFIC_SUPPORT_INTENT = re.compile(
-    r"\b(?:console|logs?|configuration|config(?:uration)? files?|crash(?:ing)?|"
+    r"\b(?:console|logs?|config(?:uration)?|crash(?:ing)?|"
     r"won't start|doesn't start|not starting|failed to start|error logs?|"
     r"backup)\b",
     re.IGNORECASE,
