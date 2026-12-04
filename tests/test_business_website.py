@@ -126,7 +126,7 @@ def test_crawler_limits_link_depth(monkeypatch):
         if url.endswith("/sitemap.xml"):
             return _page(url, "", "<urlset></urlset>")
         path = urlsplit(url).path.strip("/")
-        depth = len(path.split("/")) if path else 0
+        depth = int(path.removeprefix("level")) if path.startswith("level") else 0
         next_link = f"/level{depth + 1}" if depth < 5 else None
         links = [next_link] if next_link else []
         return _page(url, "Page", "This public page contains enough readable information for indexing.", links)
