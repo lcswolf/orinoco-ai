@@ -354,7 +354,7 @@ class OrinocoDiscordClient(discord.Client):
         if linked_user_id is None and requires_linked_hosting_account(content):
             if self._should_notify_unlinked(str(message.author.id)):
                 await message.reply(
-                    "I can answer general questions without linking. To check or help with your own hosted server, first link your Orinoco account using /link in a direct message with me.",
+                    "I can answer general questions without linking. To check or help with a server hosted by us, first link your Orinoco account using /link in a direct message with me.",
                     mention_author=False,
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
@@ -475,7 +475,7 @@ class OrinocoDiscordClient(discord.Client):
             if self._should_notify_unlinked(str(message.author.id)):
                 await self._send_ack(
                     message,
-                    "I can answer general questions without linking. To check or help with your own hosted server, first link your Orinoco account using /link in a direct message with me.",
+                    "I can answer general questions without linking. To check or help with a server hosted by us, first link your Orinoco account using /link in a direct message with me.",
                 )
             return
 
