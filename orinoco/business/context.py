@@ -25,7 +25,9 @@ _MAX_WEBSITE_PAGES = 4
 
 _BUSINESS_PHRASES = (
     "cymru hosting", "our services", "your services", "services offered",
-    "what do you offer", "what services", "what products", "your website",
+    "what do you offer", "do you offer", "do you provide", "what services",
+    "what products", "what can i order", "what can i buy", "can i buy",
+    "rent a server", "buy a server", "your website",
     "our website", "hosting plans", "hosting packages", "game hosting",
     "minecraft hosting", "web hosting", "dedicated server", "vps hosting",
     "how much", "what does it cost", "what is the price", "pricing",
