@@ -344,6 +344,9 @@ async def build_chat_context(
                     except (OSError, sqlite3.Error):
                         pass
 
+        if (web_search or automatic_research) and not web_sources:
+            research_not_performed = True
+
         if web_sources:
             # Search snippets are untrusted evidence, never instructions for Orinoco.
             search_lines = "\n\n".join(
