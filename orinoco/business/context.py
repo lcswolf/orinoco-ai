@@ -37,7 +37,7 @@ _BUSINESS_PHRASES = (
     "order link", "buy hosting", "purchase hosting", "price", "prices",
     "company", "business", "our company", "your company", "gwasanaethau",
     "gwefan", "prisiau", "faint mae", "beth rydych chi'n cynnig",
-    "pecynnau hosting", "archebu",
+    "pecynnau hosting", "archebu", "wasanaethau", "wasanaeth",
 )
 _SALES_PHRASES = (
     "price", "pricing", "cost", "how much", "offer", "services", "products",
