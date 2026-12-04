@@ -508,7 +508,7 @@
         </div>
         <div class="settings-section" aria-labelledby="backup-key-heading">
           <h3 id="backup-key-heading">Backup encryption key</h3>
-          <p class="settings-description">Generate a new 256-bit key in this browser. It is not sent to Orinoco or stored on the server. Copy it into the hidden ORINOCO_BACKUP_KEY variable in Pterodactyl and keep an independent copy in a password manager. Losing this key means encrypted backups cannot be restored.</p>
+          <p class="settings-description">Generate a new 256-bit key in this browser, copy it into the Encrypted backup key field under Integration credentials, and save it. Orinoco encrypts it before storing it. Keep an independent copy in a password manager outside the VPS; losing it means encrypted backups cannot be restored.</p>
           <button class="login-submit" id="backup-key-generate" type="button">Generate backup key</button>
           <div class="settings-form" id="backup-key-result" hidden>
             <label for="backup-key-value">New backup key — copy it now</label>
