@@ -243,7 +243,7 @@ def search_business_website_pages(
     terms = list(dict.fromkeys(terms))[:12]
     if not terms:
         return []
-    origin = _site_origin(website_url)
+    origin = _site_key(website_url)
     with _database(database_path or get_database_path()) as connection:
         connection.execute(_BUSINESS_PAGE_SCHEMA)
         rows = connection.execute(
