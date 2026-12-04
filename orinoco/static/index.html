@@ -503,6 +503,11 @@
             <p id="integration-credentials-feedback" class="settings-feedback" role="status" aria-live="polite" hidden></p>
           </form>
           <div class="settings-actions">
+            <button class="dialog-cancel" id="whmcs-catalogue-test" type="button">Test WHMCS catalogue connection</button>
+          </div>
+          <p id="whmcs-catalogue-test-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
+          <p class="settings-description">The test reads the public product catalogue only. Create a dedicated WHMCS API role limited to the Products → GetProducts action and use a dedicated API credential pair.</p>
+          <div class="settings-actions">
             <button class="dialog-cancel" type="button" data-remove-credential="backup_key">Remove saved backup key</button>
             <button class="dialog-cancel" type="button" data-remove-credential="backup_s3_access_key_id">Remove S3 access key</button>
             <button class="dialog-cancel" type="button" data-remove-credential="backup_s3_secret_access_key">Remove S3 secret key</button>
