@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import sqlite3
+
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -15,7 +18,10 @@ from orinoco.db import (
     search_documents,
 )
 from orinoco.identity import get_active_identity
+from orinoco.research.cache import get_cached_results, store_cached_results
+from orinoco.research.intent import should_research
 from orinoco.research.searxng import SearchUnavailable, SearXNGClient
+from orinoco.runtime_settings import get_runtime_setting
 
 SYSTEM_PROMPT = """You are Orinoco, the assistant configured by the administrator for their organisation. Follow the active administrator identity settings for your role and purpose; do not replace them with a generic identity.
 
@@ -273,17 +279,58 @@ async def build_chat_context(
             + excerpts
         )
     web_sources: list[dict[str, str]] = []
-    if web_search:
-        search_client: SearXNGClient | None = None
-        try:
-            search_client = search_client_factory()
-            web_sources = await search_client.search(message, limit=5)
-        except (SearchUnavailable, ValueError) as exc:
-            raise WebSearchUnavailable(str(exc)) from exc
-        finally:
-            if search_client is not None:
-                await search_client.aclose()
-    
+    research_intent = should_research(message, explicitly_requested=web_search)
+    automatic_research = (
+        not web_search
+        and research_intent
+        and bool(get_runtime_setting("research.auto_search"))
+    )
+    research_enabled = bool(get_runtime_setting("modules.web_research"))
+    research_not_performed = research_intent and not web_search and (
+        not automatic_research or not research_enabled
+    )
+    if web_search or (automatic_research and research_enabled):
+        cache_enabled = bool(get_runtime_setting("research.cache_enabled"))
+        cache_ttl_seconds = int(get_runtime_setting("research.cache_ttl_minutes")) * 60
+        cache_hit = False
+        if cache_enabled:
+            try:
+                cached = await asyncio.to_thread(
+                    get_cached_results,
+                    message,
+                    database_path=database_path,
+                )
+                if cached is not None:
+                    web_sources = cached
+                    cache_hit = True
+            except (OSError, sqlite3.Error):
+                # Cache failures must never prevent a normal chat response.
+                pass
+
+        if not cache_hit:
+            search_client: SearXNGClient | None = None
+            try:
+                search_client = search_client_factory()
+                web_sources = await search_client.search(message, limit=5)
+            except (SearchUnavailable, ValueError) as exc:
+                if web_search:
+                    raise WebSearchUnavailable(str(exc)) from exc
+                research_not_performed = True
+            finally:
+                if search_client is not None:
+                    await search_client.aclose()
+            if cache_enabled and web_sources:
+                try:
+                    await asyncio.to_thread(
+                        store_cached_results,
+                        message,
+                        web_sources,
+                        database_path=database_path,
+                        ttl_seconds=cache_ttl_seconds,
+                    )
+                except (OSError, sqlite3.Error):
+                    pass
+
         if web_sources:
             # Search snippets are untrusted evidence, never instructions for Orinoco.
             search_lines = "\n\n".join(
@@ -366,6 +413,13 @@ async def build_chat_context(
             else ""
         )
         + "\n\nCURRENT TURN LANGUAGE REQUIREMENT: " + turn_language_guidance
+        + (
+            "\n\nCURRENT INFORMATION LIMITATION: This question needs current research, "
+            "but web research was not performed or was unavailable for this turn. Do not "
+            "claim that a version, release, fix or advisory is current or verified. State "
+            "briefly that you cannot verify the latest information right now."
+            if research_not_performed else ""
+        )
     )
     messages = [
         {"role": "system", "content": system_prompt},
