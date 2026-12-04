@@ -56,6 +56,7 @@ class ApprovedGameEndpoint:
     hostname: str
     port: int
     approval_id: str
+    connect_hostname: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.tenant_id, str) or not self.tenant_id or len(self.tenant_id) > 128:
@@ -70,6 +71,34 @@ class ApprovedGameEndpoint:
             raise UnsafeGameEndpoint("The approved endpoint hostname is invalid.")
         if self.hostname != self.hostname.strip() or any(char in self.hostname for char in "/\\@?#"):
             raise UnsafeGameEndpoint("The approved endpoint must be a bare hostname.")
+        if self.connect_hostname is not None:
+            if (
+                not isinstance(self.connect_hostname, str)
+                or not self.connect_hostname
+                or len(self.connect_hostname) > MAX_HOST_LENGTH
+                or self.connect_hostname != self.connect_hostname.strip()
+                or any(char in self.connect_hostname for char in "/\\@?#")
+            ):
+                raise UnsafeGameEndpoint("The approved connection hostname is invalid.")
+            try:
+                encoded_target = self.connect_hostname.encode("idna")
+            except UnicodeError:
+                raise UnsafeGameEndpoint("The approved connection hostname is invalid.") from None
+            labels = self.connect_hostname.removesuffix(".").split(".")
+            if (
+                not encoded_target
+                or len(encoded_target) > MAX_HOST_LENGTH
+                or not labels
+                or any(
+                    not label
+                    or len(label) > 63
+                    or label.startswith("-")
+                    or label.endswith("-")
+                    or not all(char.isalnum() or char == "-" for char in label)
+                    for label in labels
+                )
+            ):
+                raise UnsafeGameEndpoint("The approved connection hostname is invalid.")
         try:
             encoded_hostname = self.hostname.encode("idna")
         except UnicodeError:
@@ -222,6 +251,7 @@ class MinecraftJavaStatusClient:
         authenticated_user_id: int,
         hostname: str,
         port: int = 25565,
+        connect_hostname: str | None = None,
     ) -> MinecraftJavaStatus:
         """Run one explicitly requested public status check for an authenticated user.
 
@@ -254,6 +284,7 @@ class MinecraftJavaStatusClient:
             hostname=hostname,
             port=port,
             approval_id="authenticated-manual-status-request",
+            connect_hostname=connect_hostname,
         )
         return await self.query(endpoint)
 
@@ -263,7 +294,10 @@ class MinecraftJavaStatusClient:
             raise TypeError("query requires an ApprovedGameEndpoint")
 
         async def perform() -> MinecraftJavaStatus:
-            family, numeric_address = await self._resolve_public_address(endpoint.hostname, endpoint.port)
+            family, numeric_address = await self._resolve_public_address(
+                endpoint.connect_hostname or endpoint.hostname,
+                endpoint.port,
+            )
             try:
                 reader, writer = await asyncio.wait_for(
                     asyncio.open_connection(
