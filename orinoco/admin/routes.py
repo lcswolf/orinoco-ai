@@ -297,6 +297,13 @@ async def read_module_status(request: Request) -> dict[str, object]:
             and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
         ),
         _module_status(
+            "Business website indexing",
+            "Manually index bounded public pages from the configured business website.",
+            bool(str(get_runtime_setting("business.website_url")).strip()),
+            bool(str(get_runtime_setting("business.website_url")).strip()),
+            implemented=True,
+        ),
+        _module_status(
             "Business knowledge",
             "Operator-owned website and business service information; implementation is in progress.",
             False,
@@ -617,6 +624,61 @@ async def delete_operator_credential_route(
     except ValueError as exc:
         raise HTTPException(status_code=404, detail="Unknown integration credential.") from exc
     return {"removed": removed, "configured": configured, "restart_required": True}
+
+
+@router.get("/business/website/status")
+async def business_website_status(request: Request) -> dict[str, object]:
+    """Return administrator-only public website indexing metadata."""
+    _require_admin(request)
+    from orinoco.business.cache import get_business_website_status
+
+    website_url = str(get_runtime_setting("business.website_url")).strip()
+    if not website_url:
+        return {"configured": False, "indexed_pages": 0}
+    return get_business_website_status(website_url)
+
+
+@router.post("/business/website/sync")
+async def sync_business_website(request: Request) -> dict[str, object]:
+    """Manually index a bounded set of public pages from the configured business site."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.business.cache import (
+        record_business_website_failure,
+        store_business_website_pages,
+    )
+    from orinoco.business.website import BusinessWebsiteError, crawl_business_website
+    from orinoco.research.webpage import SafeFetchError
+
+    website_url = str(get_runtime_setting("business.website_url")).strip()
+    if not website_url:
+        raise HTTPException(status_code=400, detail="Set the Business website URL in Admin settings first.")
+    try:
+        crawl = await crawl_business_website(
+            website_url,
+            max_pages=int(get_runtime_setting("business.website_max_pages")),
+        )
+        result = store_business_website_pages(
+            crawl.root_url,
+            crawl.pages,
+            complete=crawl.complete,
+            failed_pages=crawl.failed_pages,
+            truncated=crawl.truncated,
+        )
+    except (BusinessWebsiteError, SafeFetchError, ValueError) as exc:
+        record_business_website_failure(website_url, "website_sync_failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    return {
+        **result,
+        "page_titles": [page.title for page in crawl.pages[:10]],
+        "message": (
+            "Website pages indexed. The crawl reached its configured page or text limit."
+            if crawl.truncated else
+            "Website pages indexed. Some linked pages could not be read."
+            if crawl.failed_pages else
+            "Website pages indexed successfully."
+        ),
+    }
 
 
 @router.post("/business/whmcs/test")
