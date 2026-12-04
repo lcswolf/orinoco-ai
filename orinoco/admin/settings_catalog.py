@@ -161,10 +161,14 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
         if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError("SearXNG URL must be a valid HTTP or HTTPS service address without credentials or query parameters.")
     if setting.key in {"business.website_url", "business.whmcs_url"} and value:
-        parsed = urlsplit(value)
+        try:
+            parsed = urlsplit(value)
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError("Business website and WHMCS URLs must be valid HTTPS addresses.") from exc
         if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError("Business website and WHMCS URLs must be valid HTTPS addresses without embedded credentials or query parameters.")
-        if parsed.port not in {None, 443}:
+        if port not in {None, 443}:
             raise ValueError("Business website and WHMCS URLs must use the standard HTTPS port.")
         value = value.rstrip("/")
     if setting.key == "hosting.panel_url" and value:
