@@ -124,3 +124,35 @@ def test_business_website_failure_status_does_not_store_remote_error_text(tmp_pa
     )
     assert status["last_error_code"] == "website_sync_failed"
     assert "do-not-store" not in str(status)
+
+
+
+def test_business_page_search_never_mixes_different_configured_sites(tmp_path):
+    database = tmp_path / "business-site-isolation.sqlite3"
+    store_business_website_pages(
+        "https://old.example.org",
+        [FetchedPage(
+            url="https://old.example.org/services",
+            title="Old hosting packages",
+            text="Old provider offers legacy game hosting packages.",
+        )],
+        complete=True,
+        database_path=database,
+    )
+    store_business_website_pages(
+        "https://new.example.org",
+        [FetchedPage(
+            url="https://new.example.org/services",
+            title="Current hosting packages",
+            text="Current provider offers modern game hosting packages.",
+        )],
+        complete=True,
+        database_path=database,
+    )
+    matches = search_business_website_pages(
+        "game hosting packages",
+        website_url="https://new.example.org",
+        database_path=database,
+    )
+    assert len(matches) == 1
+    assert matches[0]["title"] == "Current hosting packages"
