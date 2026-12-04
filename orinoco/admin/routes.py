@@ -696,7 +696,7 @@ async def whmcs_catalogue_status(request: Request) -> dict[str, object]:
         return {"configured": False, "product_count": 0, "fetched_at": None}
     try:
         return get_business_catalogue_status(whmcs_url)
-    except ValueError:
+    except (ValueError, sqlite3.Error):
         return {"configured": False, "product_count": 0, "fetched_at": None}
 
 
