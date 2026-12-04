@@ -25,7 +25,7 @@ _PROVIDER_INTENT = re.compile(
     re.IGNORECASE,
 )
 _OWNERSHIP_INTENT = re.compile(
-    r"\b(?:my|mine|our|customer|fy|ein)\b",
+    r"\b(?:i|me|my|mine|we|us|our|ours|customer|fy|ein)\b",
     re.IGNORECASE,
 )
 _SERVER_INTENT = re.compile(
