@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from orinoco.db import _database, get_database_path
-from orinoco.research.webpage import FetchedPage
+from orinoco.research.webpage import FetchedPage, validate_url_syntax
 
 
 _BUSINESS_PAGE_SCHEMA = """
@@ -42,8 +42,10 @@ _STOPWORDS = {
 
 
 def _site_origin(url: str) -> str:
-    parsed = urlsplit(url)
-    return f"{parsed.scheme}://{parsed.netloc}".casefold()
+    scheme, host, port = validate_url_syntax(url)
+    if scheme != "https":
+        raise ValueError("Business website pages must use HTTPS.")
+    return f"https://{host}" + (f":{port}" if port != 443 else "")
 
 
 def store_business_website_pages(
