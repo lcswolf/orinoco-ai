@@ -1273,7 +1273,8 @@ async function loadOperatorCredentialStatus() {
         ? new Date(payload.last_success_at).toLocaleString()
         : "no complete crawl recorded";
       resultNode.textContent = payload.indexed_pages + " pages currently indexed. Last complete crawl: " + when + "."
-        + (payload.complete === false ? " The most recent crawl was partial." : "");
+        + (payload.last_error_code ? " The latest indexing attempt failed; previously indexed pages were retained."
+          : payload.complete === false ? " The most recent crawl was partial." : "");
     }
   } catch (error) {
     resultNode.hidden = false;
