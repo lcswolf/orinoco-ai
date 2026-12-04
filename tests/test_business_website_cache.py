@@ -189,3 +189,26 @@ def test_business_website_search_supports_welsh_diacritics(tmp_path):
     )
     assert matches
     assert matches[0]["title"] == "Gwasanaethau Gwe"
+
+
+
+def test_first_partial_business_website_crawl_has_no_success_timestamp(tmp_path):
+    database = tmp_path / "business-first-partial.sqlite3"
+    store_business_website_pages(
+        "https://business.example.org",
+        [FetchedPage(
+            url="https://business.example.org/",
+            title="Home",
+            text="Public business website content indexed from the home page.",
+        )],
+        complete=False,
+        failed_pages=1,
+        truncated=True,
+        database_path=database,
+    )
+    status = get_business_website_status(
+        "https://business.example.org",
+        database_path=database,
+    )
+    assert status["last_success_at"] is None
+    assert status["complete"] is False
