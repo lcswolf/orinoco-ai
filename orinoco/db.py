@@ -584,7 +584,15 @@ def create_first_admin(
     created_at = datetime.now(UTC).isoformat()
     with _database(database_path) as connection:
         connection.execute("BEGIN IMMEDIATE")
-        existing = connection.execute("SELECT 1 FROM users LIMIT 1").fetchone()
+        existing = connection.execute(
+            """
+            SELECT 1 FROM users
+            WHERE NOT EXISTS (
+                SELECT 1 FROM discord_guest_accounts g WHERE g.user_id = users.id
+            )
+            LIMIT 1
+            """
+        ).fetchone()
         if existing is not None:
             raise AccountError("Orinoco setup has already been completed")
         try:
