@@ -2201,6 +2201,9 @@ settingsDialog.addEventListener("close", () => {
   document.getElementById("backup-key-result").hidden = true;
   document.getElementById("backup-key-feedback").textContent = "";
   document.getElementById("backup-key-warning").hidden = true;
+  for (const id of ["credential-backup-key", "credential-s3-access", "credential-s3-secret", "credential-pastebin"]) {
+    document.getElementById(id).value = "";
+  }
 });
 
 
