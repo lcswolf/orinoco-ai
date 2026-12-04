@@ -117,3 +117,50 @@ async def test_service_is_disabled_by_default_without_operator_flag():
     assert result.status == "unsupported"
     assert resolver.servers == []
     assert client.endpoints == []
+
+
+
+@pytest.mark.anyio
+async def test_bedrock_status_service_runs_approved_udp_status_check():
+    from orinoco.game_servers.minecraft_bedrock import MinecraftBedrockStatus
+    from orinoco.game_servers.minecraft_bedrock_adapter import MinecraftBedrockAdapter
+    from orinoco.hosting.minecraft_status import MinecraftBedrockStatusService
+
+    class BedrockResolver:
+        def __init__(self):
+            self.servers = []
+
+        async def __call__(self, server):
+            self.servers.append(server)
+            return ApprovedGameEndpoint(
+                tenant_id=str(server.customer_id),
+                resource_id=server.server_id,
+                hostname="8.8.8.8",
+                port=19132,
+                approval_id="operator-approved-bedrock",
+            )
+
+    class BedrockClient:
+        def __init__(self):
+            self.endpoints = []
+
+        async def query(self, endpoint):
+            self.endpoints.append(endpoint)
+            return MinecraftBedrockStatus(
+                players_online=4,
+                players_max=20,
+                version="1.21.80",
+            )
+
+    resolver = BedrockResolver()
+    client = BedrockClient()
+    adapter = MinecraftBedrockAdapter(endpoint_resolver=resolver, client=client)
+    service = MinecraftBedrockStatusService(adapter=adapter, enabled=True)
+    result = await service.check(authenticated_user_id=42, server_id="srvABC123")
+
+    assert result.status == "healthy"
+    assert result.details["players_online"] == 4
+    assert result.details["players_max"] == 20
+    assert resolver.servers[0].game == "minecraft_bedrock"
+    assert client.endpoints[0].port == 19132
+    assert client.endpoints[0].approval_id == "operator-approved-bedrock"
