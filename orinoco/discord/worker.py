@@ -12,6 +12,7 @@ from typing import Any
 import discord
 from discord import app_commands
 
+from orinoco.research.presentation import format_research_sources
 from orinoco.chat.turn import run_chat_turn
 from orinoco.hosting.context import (
     HOSTING_CHAT_GUIDANCE,
@@ -42,6 +43,7 @@ MAX_MESSAGE_CHARS = 1800
 MAX_SEEN_MESSAGES = 10_000
 MAX_UNLINKED_NOTICES = 10_000
 QUEUE_SIZE = int(get_runtime_setting("discord.queue_size"))
+
 
 
 class OrinocoDiscordClient(discord.Client):
@@ -575,7 +577,8 @@ class OrinocoDiscordClient(discord.Client):
             await self._send_private_hosting_reply(message, turn.answer)
             return
 
-        chunks = split_discord_message(turn.answer)
+        reply_text = format_research_sources(turn.answer, turn.web_sources)
+        chunks = split_discord_message(reply_text)
         for index, chunk in enumerate(chunks):
             if index == 0:
                 await message.reply(

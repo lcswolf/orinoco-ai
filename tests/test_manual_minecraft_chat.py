@@ -98,3 +98,13 @@ async def test_manual_reference_does_not_treat_timeout_as_offline(monkeypatch):
     )
     assert "timed out" in result
     assert "does not prove" in result
+
+
+
+def test_manual_parser_does_not_treat_dotted_software_versions_as_ip_addresses():
+    assert manual_minecraft.parse_manual_minecraft_target(
+        "Is Minecraft Bedrock version 1.26.63.1 up to date?"
+    ) is None
+    assert manual_minecraft.parse_manual_minecraft_target(
+        "Check Minecraft Bedrock version 1.26.63.1 status"
+    ) is None

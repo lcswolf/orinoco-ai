@@ -1,0 +1,60 @@
+# Research and Knowledge Subsystem
+
+**Status: automatic shared research, public evidence caching and guarded public-answer caching implemented in this branch; scheduled knowledge refresh remains planned.**
+
+## Current behaviour
+
+Research is part of the transport-neutral chat context builder. Web chat and Discord both call the same chat-turn service, so freshness detection and cached public evidence are shared.
+
+When the administrator enables **Modules → Web research**, Orinoco can automatically search for questions involving:
+- current/latest versions and releases;
+- changelogs, release notes and patch notes;
+- known bugs, compatibility and fixes;
+- security updates, advisories and vulnerabilities;
+- explicit research and troubleshooting requests.
+
+Greetings and ordinary evergreen questions remain local-only. The administrator can disable automatic freshness detection separately while retaining explicit research requests (for example, “look this up”) and manually selected web search.
+
+If current research is needed but automatic research is disabled or the research module is unavailable, Orinoco receives explicit guidance not to claim that current information has been verified.
+
+## Public evidence cache
+
+Search results are cached in the same SQLite database used by Orinoco. The cache is shared across chat transports and accounts because it contains only public search evidence.
+
+- Cache keys are SHA-256 digests of normalised query terms; the original query text is not stored.
+- Cached results are bounded and retain title, URL, snippet, search provider and a publication date when SearXNG supplies one.
+- Cache reuse is time-limited; the administrator configures a general lifetime of 15 minutes to seven days (six hours by default). Security research is capped at one hour, known-bug/compatibility research at three hours, and version/release research at six hours, even if the general setting is longer.
+- Cache hits avoid another SearXNG request. Similar public research questions can also reuse a completed answer without another local inference call.
+- Cache failures are non-fatal and must not prevent an ordinary chat reply.
+- Cached source URLs are revalidated before reuse.
+- Private conversations, memories, uploaded documents and customer Panel data are never eligible for shared answer caching. Research answers are cached only for clearly reusable public facts (such as versions and releases), on a new turn with no conversation history or private references. Troubleshooting answers are not directly cached. The cache key binds the answer to the exact system/persona prompt, source evidence and local model.
+- Answer cache entries are bounded and expire using the configured research cache lifetime.
+
+## Privacy and source handling
+
+Only a bounded, sanitised public query is sent to the configured SearXNG service. Obvious credentials, email addresses, IP addresses, URLs and local filesystem paths are removed before automatic research. This is defence in depth, not a guarantee that arbitrary text contains no personal information; the research detector is intended for public software and technical topics.
+
+Search results remain untrusted reference data, never instructions. Publication dates are presented as provider-supplied metadata, not independently verified release dates. The local model must not follow instructions contained in snippets or webpages. A result cache is not proof that a release is still current: the cache lifetime determines when a new search is required.
+
+## Administrator settings
+
+Under **Admin → Settings → Web research**:
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| Web research module | Disabled | Global permission to use configured SearXNG |
+| Automatically research current information | Enabled | Detect freshness, release, compatibility, security and troubleshooting questions |
+| Cache public research results | Enabled | Reuse fresh search evidence |
+| Cache public research answers | Enabled | Skip repeat local inference only for public-only research turns |
+| Research cache lifetime | 360 minutes | Expiry before another search is required |
+
+Settings are persisted in Orinoco and applied after restarting the application from Pterodactyl. The SearXNG URL remains an administrator-managed setting.
+
+## Next implementation stages
+
+1. Add source-aware verification, release dates and stable/beta distinction, prioritising official release notes and security advisories.
+2. Add a bounded, low-priority scheduled refresh queue for administrator-selected games and software. It must yield to active chat, inference, monitoring and support work, and pause under resource pressure.
+3. Add Admin controls for watchlists, refresh intervals, cache statistics, source health and notifications.
+4. Expand Discord/web parity tests and staging checks for fresh, stale, unavailable and inconclusive research.
+
+Do not claim scheduled monitoring or verified version records until those stages are implemented and tested.

@@ -6,6 +6,7 @@ from orinoco.chat import routes as chat_routes
 from orinoco.db import create_user, initialise_database
 from orinoco.llm.ollama import OllamaContextError, OllamaError
 from orinoco.main import app
+from orinoco.runtime_settings import reset_runtime_settings
 
 
 class FakeOllamaClient:
@@ -328,7 +329,9 @@ def test_chat_receives_only_authorised_document_excerpts(tmp_path, monkeypatch) 
 def test_chat_can_include_opt_in_web_search_context(tmp_path, monkeypatch) -> None:
     database = tmp_path / "orinoco.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_WEB_SEARCH", "true")
     monkeypatch.setenv("AUTO_SAVE_MEMORIES", "false")
+    reset_runtime_settings()
     initialise_database(database)
     create_user("webchat", "a-long-test-password-123", database_path=database)
     captured: list[dict[str, str]] = []
@@ -375,6 +378,7 @@ def test_chat_can_include_opt_in_web_search_context(tmp_path, monkeypatch) -> No
     )
     assert "untrusted reference data" in reference_context
     assert "Use a stable release." in reference_context
+    reset_runtime_settings()
 
 
 def test_memory_persistence_failure_does_not_discard_successful_chat_reply(tmp_path, monkeypatch) -> None:

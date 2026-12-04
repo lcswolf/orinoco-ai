@@ -24,7 +24,7 @@ def test_searxng_client_normalises_and_filters_results(monkeypatch) -> None:
             200,
             json={
                 "results": [
-                    {"title": "  Useful   result ", "url": "https://example.com/a", "content": "  A   summary  "},
+                    {"title": "  Useful   result ", "url": "https://example.com/a", "content": "  A   summary  ", "publishedDate": "2026-12-03"},
                     {"title": "Unsafe", "url": "javascript:alert(1)", "content": "ignored"},
                     {"title": "Credentials", "url": "https://user:pass@example.com", "content": "ignored"},
                     {"title": "Loopback", "url": "http://127.0.0.1/admin", "content": "ignored"},
@@ -55,6 +55,7 @@ def test_searxng_client_normalises_and_filters_results(monkeypatch) -> None:
             "url": "https://example.com/a",
             "content": "A summary",
             "engine": "SearXNG",
+            "published_date": "2026-12-03",
         }
     ]
 
@@ -76,6 +77,7 @@ def test_search_route_requires_authentication_and_configured_service(tmp_path, m
     database = tmp_path / "orinoco.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     monkeypatch.setenv("ENABLE_WEB_SEARCH", "false")
+    reset_runtime_settings()
     initialise_database(database)
     create_user("researcher", "a-long-test-password-123", database_path=database)
 
@@ -96,6 +98,7 @@ def test_search_route_requires_authentication_and_configured_service(tmp_path, m
 
 def test_authenticated_search_returns_sanitised_result_records(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("ENABLE_WEB_SEARCH", "true")
+    reset_runtime_settings()
     database = tmp_path / "orinoco.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     initialise_database(database)
@@ -127,3 +130,47 @@ def test_authenticated_search_returns_sanitised_result_records(tmp_path, monkeyp
 
     assert response.status_code == 200
     assert response.json()["results"][0]["title"] == "Orinoco guide"
+
+
+
+def test_explicit_search_redacts_private_values_before_sending_query(tmp_path, monkeypatch):
+    database = tmp_path / "research-query-redaction.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_WEB_SEARCH", "true")
+    initialise_database(database)
+    create_user("researchredaction", "a-long-test-password-123", database_path=database)
+    reset_runtime_settings()
+    captured = {}
+
+    class FakeSearchClient:
+        async def search(self, query: str) -> list[dict[str, str]]:
+            captured["query"] = query
+            return []
+
+        async def aclose(self) -> None:
+            return None
+
+    monkeypatch.setattr(research_routes, "SearXNGClient", FakeSearchClient)
+    try:
+        with TestClient(app, base_url="https://testserver") as client:
+            token = client.get("/api/auth/csrf").json()["csrf_token"]
+            client.post(
+                "/api/auth/login",
+                headers={"X-CSRF-Token": token},
+                json={
+                    "username": "researchredaction",
+                    "password": "a-long-test-password-123",
+                },
+            )
+            response = client.get(
+                "/api/research/search",
+                params={
+                    "q": "Minecraft Bedrock version 1.26.63.1 latest "
+                    "token=private-secret-value 192.168.1.20 me@example.com"
+                },
+            )
+        assert response.status_code == 200
+        assert captured["query"] == "Minecraft Bedrock version 1.26.63.1 latest"
+        assert response.json()["query"] == captured["query"]
+    finally:
+        reset_runtime_settings()

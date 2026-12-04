@@ -10,6 +10,7 @@ from orinoco.auth.sessions import get_session_user
 from pydantic import BaseModel, Field, field_validator
 
 from orinoco.db import User, get_database_path, get_user_by_id, initialise_database
+from orinoco.research.intent import build_public_research_query
 from orinoco.research.searxng import SearchUnavailable, SearXNGClient
 from orinoco.research.webpage import SafeFetchError, fetch_public_page
 from orinoco.llm.ollama import OllamaClient, OllamaError
@@ -33,16 +34,19 @@ async def search_web(
     _current_user(request)
     if not bool(get_runtime_setting("modules.web_research")):
         raise HTTPException(status_code=503, detail="Web research is disabled by the administrator.")
+    safe_query = build_public_research_query(q)
+    if len(safe_query) < 3:
+        raise HTTPException(status_code=422, detail="The search query contains no usable public terms.")
     client: SearXNGClient | None = None
     try:
         client = SearXNGClient()
-        results = await client.search(q)
+        results = await client.search(safe_query)
     except (SearchUnavailable, ValueError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     finally:
         if client is not None:
             await client.aclose()
-    return {"query": " ".join(q.split()), "results": results}
+    return {"query": safe_query, "results": results}
 
 
 

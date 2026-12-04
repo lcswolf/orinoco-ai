@@ -290,6 +290,49 @@ function appendMessage(role, content, state = "") {
   return message;
 }
 
+
+function appendResearchMessage(answer, sources) {
+  const message = appendMessage("assistant", answer);
+  const body = message.querySelector(".chat-message-body");
+  if (!body || !Array.isArray(sources) || !sources.length) return message;
+
+  const heading = document.createElement("strong");
+  heading.textContent = "Sources";
+  const list = document.createElement("ul");
+  list.className = "research-source-list";
+
+  for (const source of sources.slice(0, 5)) {
+    if (!source || typeof source.title !== "string" || typeof source.url !== "string") continue;
+    let url;
+    try {
+      url = new URL(source.url);
+    } catch {
+      continue;
+    }
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) continue;
+
+    const item = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = url.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = source.title.slice(0, 240);
+    item.append(link);
+    if (typeof source.published_date === "string" && source.published_date.trim()) {
+      const date = document.createElement("span");
+      date.className = "research-source-date";
+      date.textContent = " — published/updated " + source.published_date.slice(0, 80);
+      item.append(date);
+    }
+    list.append(item);
+  }
+
+  if (list.childElementCount) {
+    body.append(document.createElement("br"), heading, list);
+  }
+  return message;
+}
+
 // Conversation list and history are always fetched from account-scoped API endpoints.
 async function refreshConversations() {
   if (accountAction.dataset.authenticated !== "true") return;
@@ -627,10 +670,7 @@ chatForm.addEventListener("submit", async (event) => {
 
     currentConversationId = result.conversation_id;
     syncDeleteChatButton();
-    const sourceText = Array.isArray(result.web_sources) && result.web_sources.length
-      ? "\n\nSources:\n" + result.web_sources.map((source, index) => "[" + (index + 1) + "] " + source.title + " — " + source.url).join("\n")
-      : "";
-    appendMessage("assistant", result.assistant_message + sourceText);
+    appendResearchMessage(result.assistant_message, result.web_sources);
     if (Array.isArray(result.saved_memories) && result.saved_memories.length) {
       appendMessage("assistant", "I saved a useful note to your personal memories. You can review or delete it in My memories.", "notice");
     }

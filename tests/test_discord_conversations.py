@@ -3,6 +3,7 @@
 import hashlib
 from datetime import UTC, datetime, timedelta
 
+from orinoco.research.presentation import format_research_sources
 from orinoco.db import (
     consume_discord_link_code,
     create_conversation,
@@ -49,3 +50,34 @@ def test_discord_conversation_mapping_is_private_and_removed_on_unlink(tmp_path)
         "123456789012345678", "223456789012345678", "323456789012345678",
         user.id, database_path=database,
     ) is None
+
+
+
+def test_discord_research_reply_includes_only_safe_clickable_source_links():
+    answer = "The current release information was checked."
+    formatted = format_research_sources(answer, [
+        {
+            "title": "Official release notes",
+            "url": "https://example.com/releases",
+            "content": "Public release notes.",
+            "engine": "SearXNG",
+            "published_date": "2026-12-03",
+        },
+        {
+            "title": "Unsafe source",
+            "url": "javascript:alert(1)",
+            "content": "Not a web source.",
+            "engine": "SearXNG",
+        },
+        {
+            "title": "Credential-bearing URL",
+            "url": "https://user:password@example.com/releases",
+            "content": "Not safe.",
+            "engine": "SearXNG",
+        },
+    ])
+    assert formatted.startswith(answer + "\n\nSources:")
+    assert "Official release notes (published/updated 2026-12-03): <https://example.com/releases>" in formatted
+    assert "javascript:" not in formatted
+    assert "user:password" not in formatted
+    assert format_research_sources(answer, []) == answer
