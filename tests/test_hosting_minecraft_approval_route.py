@@ -111,3 +111,115 @@ def test_endpoint_approval_request_requires_csrf_and_operator_flags(
     assert no_csrf.status_code == 403
     assert disabled.status_code == 503
     assert resolver.calls == []
+
+
+
+def test_customer_can_list_only_public_allocations_for_owned_server(tmp_path, monkeypatch):
+    from orinoco.hosting import routes
+
+    database = tmp_path / "orinoco-allocations.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+    initialise_database(database)
+    create_user("allocationowner", "a-long-customer-password-456", database_path=database)
+    monkeypatch.setattr(
+        routes,
+        "get_hosting_client_credential",
+        lambda *_args, **_kwargs: {
+            "panel_origin": "https://panel.example.test",
+            "encrypted_token": "encrypted",
+        },
+    )
+    monkeypatch.setattr(routes, "decrypt_client_token", lambda _value: "decrypted")
+    monkeypatch.setattr(routes, "configured_panel_origin", lambda: "https://panel.example.test")
+
+    async def list_servers(_origin, _token):
+        return [{"identifier": "srvABC123"}, {"identifier": "srvOTHER"}]
+
+    async def allocations(_origin, _token, identifier):
+        assert identifier == "srvABC123"
+        return [
+            {"ip": "8.8.8.8", "port": 25565, "is_default": True, "operator_approval_required": True},
+            {"ip": "10.0.0.5", "port": 25565, "is_default": False, "operator_approval_required": True},
+        ]
+
+    monkeypatch.setattr(routes, "list_accessible_servers", list_servers)
+    monkeypatch.setattr(routes, "get_server_allocations", allocations)
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "allocationowner", "a-long-customer-password-456")
+        response = client.get("/api/hosting/servers/srvABC123/allocations")
+
+    assert response.status_code == 200
+    assert response.json()["allocations"] == [
+        {"ip": "8.8.8.8", "port": 25565, "is_default": True, "operator_approval_required": True}
+    ]
+
+
+def test_allocation_listing_rechecks_credential_after_provider_request(tmp_path, monkeypatch):
+    from orinoco.hosting import routes
+
+    database = tmp_path / "orinoco-allocations-recheck.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+    initialise_database(database)
+    create_user("allocationowner", "a-long-customer-password-987", database_path=database)
+    calls = 0
+
+    def credential(*_args, **_kwargs):
+        nonlocal calls
+        calls += 1
+        token = "encrypted" if calls == 1 else "replaced"
+        return {"panel_origin": "https://panel.example.test", "encrypted_token": token}
+
+    monkeypatch.setattr(routes, "get_hosting_client_credential", credential)
+    monkeypatch.setattr(routes, "decrypt_client_token", lambda _value: "decrypted")
+    monkeypatch.setattr(routes, "configured_panel_origin", lambda: "https://panel.example.test")
+
+    async def list_servers(_origin, _token):
+        return [{"identifier": "srvABC123"}]
+
+    async def allocations(_origin, _token, _identifier):
+        return [{"ip": "8.8.8.8", "port": 25565, "is_default": True}]
+
+    monkeypatch.setattr(routes, "list_accessible_servers", list_servers)
+    monkeypatch.setattr(routes, "get_server_allocations", allocations)
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "allocationowner", "a-long-customer-password-987")
+        response = client.get("/api/hosting/servers/srvABC123/allocations")
+
+    assert response.status_code == 409
+    assert "connection changed" in response.json()["detail"]
+
+
+def test_customer_cannot_list_allocations_for_another_account_server(tmp_path, monkeypatch):
+    from orinoco.hosting import routes
+
+    database = tmp_path / "orinoco-allocations-owner.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+    initialise_database(database)
+    create_user("allocationowner", "a-long-customer-password-789", database_path=database)
+    monkeypatch.setattr(
+        routes,
+        "get_hosting_client_credential",
+        lambda *_args, **_kwargs: {
+            "panel_origin": "https://panel.example.test",
+            "encrypted_token": "encrypted",
+        },
+    )
+    monkeypatch.setattr(routes, "decrypt_client_token", lambda _value: "decrypted")
+    monkeypatch.setattr(routes, "configured_panel_origin", lambda: "https://panel.example.test")
+
+    async def list_servers(_origin, _token):
+        return [{"identifier": "srvOWNED"}]
+
+    async def unexpected_allocations(*_args):
+        raise AssertionError("allocations must not be fetched for an unowned server")
+
+    monkeypatch.setattr(routes, "list_accessible_servers", list_servers)
+    monkeypatch.setattr(routes, "get_server_allocations", unexpected_allocations)
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "allocationowner", "a-long-customer-password-789")
+        response = client.get("/api/hosting/servers/srvOTHER/allocations")
+
+    assert response.status_code == 404
