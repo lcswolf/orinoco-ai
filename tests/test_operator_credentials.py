@@ -58,12 +58,32 @@ def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserve
         updated_by_user_id=admin.id,
         database_path=database,
     )
+    save_operator_secret(
+        "whmcs_api_identifier",
+        "example-whmcs-identifier",
+        updated_by_user_id=admin.id,
+        database_path=database,
+    )
+    save_operator_secret(
+        "whmcs_api_secret",
+        "example-whmcs-secret",
+        updated_by_user_id=admin.id,
+        database_path=database,
+    )
     record = get_operator_credential("pastebin_api_key", database_path=database)
     assert record is not None
     assert "new-pastebin-secret-value" not in record["encrypted_value"]
     assert get_operator_secret("pastebin_api_key", database_path=database) == "new-pastebin-secret-value"
     assert operator_secret_configured("pastebin_api_key", database_path=database)
     assert operator_secret_configured("backup_key", database_path=database)
+    for name, value in (
+        ("whmcs_api_identifier", "example-whmcs-identifier"),
+        ("whmcs_api_secret", "example-whmcs-secret"),
+    ):
+        record = get_operator_credential(name, database_path=database)
+        assert record is not None
+        assert value not in record["encrypted_value"]
+        assert get_operator_secret(name, database_path=database) == value
 
     monkeypatch.delenv("ORINOCO_HOSTING_ENCRYPTION_KEY")
     assert not operator_secret_configured("pastebin_api_key", database_path=database)
@@ -96,19 +116,33 @@ def test_admin_can_save_read_status_and_remove_write_only_credentials(tmp_path, 
         assert before.status_code == 200
         assert before.json()["master_encryption_key_configured"] is True
         assert before.json()["pastebin_api_key_configured"] is False
+        assert before.json()["whmcs_api_identifier_configured"] is False
+        assert before.json()["whmcs_api_secret_configured"] is False
 
         saved = client.put(
             "/api/admin/credentials",
             headers={"X-CSRF-Token": _csrf(client)},
-            json={"pastebin_api_key": "test-pastebin-api-key"},
+            json={
+                "pastebin_api_key": "test-pastebin-api-key",
+                "whmcs_api_identifier": "test-whmcs-identifier",
+                "whmcs_api_secret": "test-whmcs-secret",
+            },
         )
         assert saved.status_code == 200
-        assert saved.json()["saved"] == ["pastebin_api_key"]
+        assert saved.json()["saved"] == [
+            "pastebin_api_key", "whmcs_api_identifier", "whmcs_api_secret"
+        ]
         assert "test-pastebin-api-key" not in saved.text
+        assert "test-whmcs-identifier" not in saved.text
+        assert "test-whmcs-secret" not in saved.text
 
         after = client.get("/api/admin/credentials")
         assert after.json()["pastebin_api_key_configured"] is True
+        assert after.json()["whmcs_api_identifier_configured"] is True
+        assert after.json()["whmcs_api_secret_configured"] is True
         assert "test-pastebin-api-key" not in after.text
+        assert "test-whmcs-identifier" not in after.text
+        assert "test-whmcs-secret" not in after.text
 
         removed = client.delete(
             "/api/admin/credentials/pastebin_api_key",
@@ -116,7 +150,17 @@ def test_admin_can_save_read_status_and_remove_write_only_credentials(tmp_path, 
         )
         assert removed.status_code == 200
         assert removed.json()["removed"] is True
-        assert client.get("/api/admin/credentials").json()["pastebin_api_key_configured"] is False
+        final_status = client.get("/api/admin/credentials").json()
+        assert final_status["pastebin_api_key_configured"] is False
+        assert final_status["whmcs_api_identifier_configured"] is True
+        assert final_status["whmcs_api_secret_configured"] is True
+
+        for name in ("whmcs_api_identifier", "whmcs_api_secret"):
+            removed = client.delete(
+                f"/api/admin/credentials/{name}",
+                headers={"X-CSRF-Token": _csrf(client)},
+            )
+            assert removed.status_code == 200
 
 
 def test_operator_credential_api_requires_admin_and_csrf(tmp_path, monkeypatch):
@@ -201,3 +245,43 @@ def test_schema_v15_upgrade_adds_operator_credentials_without_losing_accounts(tm
     with sqlite3.connect(database) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert "operator_credentials" in tables
+
+
+
+def test_whmcs_catalogue_test_route_is_admin_and_csrf_protected(tmp_path, monkeypatch):
+    database = tmp_path / "whmcs-admin-route.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
+    initialise_database(database)
+    create_user(
+        "whmcsadmin",
+        "a-long-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+    create_user(
+        "whmcsuser",
+        "a-long-user-password-456",
+        database_path=database,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        anonymous = client.post("/api/admin/business/whmcs/test")
+        _sign_in(client, "whmcsuser", "a-long-user-password-456")
+        ordinary = client.post(
+            "/api/admin/business/whmcs/test",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+        client.post("/api/auth/logout", headers={"X-CSRF-Token": _csrf(client)})
+        _sign_in(client, "whmcsadmin", "a-long-admin-password-123")
+        no_csrf = client.post("/api/admin/business/whmcs/test")
+        missing_credentials = client.post(
+            "/api/admin/business/whmcs/test",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+
+    assert anonymous.status_code in {401, 403}
+    assert ordinary.status_code == 403
+    assert no_csrf.status_code == 403
+    assert missing_credentials.status_code == 503
+    assert "Save both WHMCS API credentials" in missing_credentials.json()["detail"]

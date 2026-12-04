@@ -47,6 +47,8 @@ SETTINGS: tuple[SettingDefinition, ...] = (
     SettingDefinition("modules.web_research", "Web research", "Allow local SearXNG-backed web research.", "Modules", "boolean", "ENABLE_WEB_SEARCH", False),
     SettingDefinition("modules.discord", "Discord text", "Enable the Discord text assistant.", "Modules", "boolean", "ENABLE_DISCORD", False),
     SettingDefinition("hosting.panel_url", "Pterodactyl Panel URL", "Operator-owned HTTPS address for the Pterodactyl Panel.", "Hosting support", "string", "ORINOCO_PTERODACTYL_URL", "", allow_empty=True),
+    SettingDefinition("business.website_url", "Business website URL", "Public HTTPS website used as the source for business and service information.", "Business knowledge", "string", "ORINOCO_BUSINESS_WEBSITE_URL", "", allow_empty=True, max_length=2048),
+    SettingDefinition("business.whmcs_url", "WHMCS installation URL", "Public HTTPS base URL of the WHMCS client area. Live products and prices will be read from its API.", "Business knowledge", "string", "ORINOCO_WHMCS_URL", "", allow_empty=True, max_length=2048),
     SettingDefinition("modules.hosting_support", "Hosting support", "Enable customer-authorised Pterodactyl support.", "Modules", "boolean", "ENABLE_HOSTING_SUPPORT", False),
     SettingDefinition("modules.game_server_status", "Game server status", "Enable approved Minecraft Java status checks.", "Modules", "boolean", "ENABLE_GAME_SERVER_STATUS", False),
     SettingDefinition("system.timezone", "Server timezone", "Timezone used for scheduled tasks and local-time display.", "General", "string", "TIMEZONE", "Europe/London", choices=("Europe/London", "Europe/Dublin", "Europe/Paris", "Europe/Berlin", "UTC", "America/New_York", "America/Los_Angeles", "Asia/Tokyo", "Australia/Sydney"), allow_custom_choices=True),
@@ -158,6 +160,17 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
         parsed = urlsplit(value)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError("SearXNG URL must be a valid HTTP or HTTPS service address without credentials or query parameters.")
+    if setting.key in {"business.website_url", "business.whmcs_url"} and value:
+        try:
+            parsed = urlsplit(value)
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError("Business website and WHMCS URLs must be valid HTTPS addresses.") from exc
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("Business website and WHMCS URLs must be valid HTTPS addresses without embedded credentials or query parameters.")
+        if port not in {None, 443}:
+            raise ValueError("Business website and WHMCS URLs must use the standard HTTPS port.")
+        value = value.rstrip("/")
     if setting.key == "hosting.panel_url" and value:
         parsed = urlsplit(value)
         if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:

@@ -1251,15 +1251,46 @@ async function loadOperatorCredentialStatus() {
       ["S3 access key", result.s3_access_key_configured],
       ["S3 secret key", result.s3_secret_key_configured],
       ["Pastebin API key", result.pastebin_api_key_configured],
+      ["WHMCS API identifier", result.whmcs_api_identifier_configured],
+      ["WHMCS API secret", result.whmcs_api_secret_configured],
     ];
     status.textContent = states.map(([name, configured]) => name + ": " + (configured ? "configured (hidden)" : "not configured")).join(" · ");
-    for (const button of document.querySelectorAll("[data-remove-credential]")) {
+    document.getElementById("whmcs-catalogue-test").addEventListener("click", async () => {
+  const button = document.getElementById("whmcs-catalogue-test");
+  const resultNode = document.getElementById("whmcs-catalogue-test-result");
+  button.disabled = true;
+  resultNode.hidden = false;
+  resultNode.textContent = "Checking the read-only WHMCS product catalogue…";
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/admin/business/whmcs/test", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.detail || "WHMCS catalogue check failed.");
+    const products = Array.isArray(payload.products) ? payload.products : [];
+    const names = products.slice(0, 5).map((item) => item.name).filter((name) => typeof name === "string");
+    resultNode.textContent = "Connected. WHMCS returned " + payload.product_count
+      + " products using the read-only GetProducts action."
+      + (names.length ? " Examples: " + names.join(", ") + "." : "");
+  } catch (error) {
+    resultNode.textContent = error.message || "Could not verify the WHMCS connection.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
+
+for (const button of document.querySelectorAll("[data-remove-credential]")) {
       const key = button.dataset.removeCredential;
       const configured = {
         backup_key: result.backup_key_configured,
         backup_s3_access_key_id: result.s3_access_key_configured,
         backup_s3_secret_access_key: result.s3_secret_key_configured,
         pastebin_api_key: result.pastebin_api_key_configured,
+        whmcs_api_identifier: result.whmcs_api_identifier_configured,
+        whmcs_api_secret: result.whmcs_api_secret_configured,
       }[key];
       button.disabled = !configured;
     }
@@ -2086,6 +2117,8 @@ document.getElementById("integration-credentials-form").addEventListener("submit
     backup_s3_access_key_id: "credential-s3-access",
     backup_s3_secret_access_key: "credential-s3-secret",
     pastebin_api_key: "credential-pastebin",
+    whmcs_api_identifier: "credential-whmcs-identifier",
+    whmcs_api_secret: "credential-whmcs-secret",
   };
   const payload = {};
   for (const [name, id] of Object.entries(fields)) {
@@ -2201,7 +2234,7 @@ settingsDialog.addEventListener("close", () => {
   document.getElementById("backup-key-result").hidden = true;
   document.getElementById("backup-key-feedback").textContent = "";
   document.getElementById("backup-key-warning").hidden = true;
-  for (const id of ["credential-backup-key", "credential-s3-access", "credential-s3-secret", "credential-pastebin"]) {
+  for (const id of ["credential-backup-key", "credential-s3-access", "credential-s3-secret", "credential-pastebin", "credential-whmcs-identifier", "credential-whmcs-secret"]) {
     document.getElementById(id).value = "";
   }
 });

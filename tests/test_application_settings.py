@@ -68,3 +68,26 @@ def test_application_settings_reject_non_admin_actor(tmp_path) -> None:
             database_path=database,
         )
     assert get_application_settings(database_path=database) == {}
+
+
+
+def test_business_knowledge_settings_validate_public_https_urls():
+    from orinoco.admin.settings_catalog import SETTINGS, validate_setting_value
+
+    definitions = {item.key: item for item in SETTINGS}
+    assert validate_setting_value(
+        definitions["business.website_url"], "https://www.example.org/"
+    ) == "https://www.example.org"
+    assert validate_setting_value(
+        definitions["business.whmcs_url"], "https://billing.example.org/whmcs"
+    ) == "https://billing.example.org/whmcs"
+    assert validate_setting_value(definitions["business.website_url"], "") == ""
+    for key, value in (
+        ("business.website_url", "http://example.org"),
+        ("business.website_url", "https://user:password@example.org"),
+        ("business.website_url", "https://example.org/?token=secret"),
+        ("business.whmcs_url", "https://example.org:8443"),
+        ("business.whmcs_url", "https://example.org:invalid"),
+    ):
+        with pytest.raises(ValueError, match="HTTPS"):
+            validate_setting_value(definitions[key], value)

@@ -23,6 +23,8 @@ CREDENTIAL_NAMES = frozenset({
     "backup_s3_access_key_id",
     "backup_s3_secret_access_key",
     "pastebin_api_key",
+    "whmcs_api_identifier",
+    "whmcs_api_secret",
 })
 
 ENVIRONMENT_FALLBACKS = {
@@ -30,6 +32,8 @@ ENVIRONMENT_FALLBACKS = {
     "backup_s3_access_key_id": "ORINOCO_BACKUP_S3_ACCESS_KEY_ID",
     "backup_s3_secret_access_key": "ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY",
     "pastebin_api_key": "PASTEBIN_API_KEY",
+    "whmcs_api_identifier": "ORINOCO_WHMCS_API_IDENTIFIER",
+    "whmcs_api_secret": "ORINOCO_WHMCS_API_SECRET",
 }
 
 

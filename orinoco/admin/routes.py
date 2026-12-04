@@ -98,6 +98,8 @@ class OperatorCredentialsRequest(BaseModel):
     backup_s3_access_key_id: SecretStr | None = None
     backup_s3_secret_access_key: SecretStr | None = None
     pastebin_api_key: SecretStr | None = None
+    whmcs_api_identifier: SecretStr | None = None
+    whmcs_api_secret: SecretStr | None = None
 
 
 class AssistantPersonaRequest(BaseModel):
@@ -293,6 +295,20 @@ async def read_module_status(request: Request) -> dict[str, object]:
             bool(get_runtime_setting("modules.hosting_support")),
             bool(str(get_runtime_setting("hosting.panel_url")).strip())
             and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
+        ),
+        _module_status(
+            "Business knowledge",
+            "Operator-owned website and business service information; implementation is in progress.",
+            False,
+            configured=False,
+            implemented=False,
+        ),
+        _module_status(
+            "Sales assistant",
+            "Verified WHMCS product, price and order-link recommendations; implementation is in progress.",
+            False,
+            configured=False,
+            implemented=False,
         ),
         _module_status(
             "Minecraft Java status checks",
@@ -546,6 +562,8 @@ async def read_operator_credential_status(request: Request) -> dict[str, object]
         "s3_access_key_configured": operator_secret_configured("backup_s3_access_key_id"),
         "s3_secret_key_configured": operator_secret_configured("backup_s3_secret_access_key"),
         "pastebin_api_key_configured": operator_secret_configured("pastebin_api_key"),
+        "whmcs_api_identifier_configured": operator_secret_configured("whmcs_api_identifier"),
+        "whmcs_api_secret_configured": operator_secret_configured("whmcs_api_secret"),
         "master_encryption_key_configured": bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
     }
 
@@ -565,6 +583,8 @@ async def save_operator_credentials(
         "backup_s3_access_key_id": payload.backup_s3_access_key_id,
         "backup_s3_secret_access_key": payload.backup_s3_secret_access_key,
         "pastebin_api_key": payload.pastebin_api_key,
+        "whmcs_api_identifier": payload.whmcs_api_identifier,
+        "whmcs_api_secret": payload.whmcs_api_secret,
     }
     supplied = {name: value for name, value in fields.items() if name in payload.model_fields_set}
     if not supplied:
@@ -597,6 +617,30 @@ async def delete_operator_credential_route(
     except ValueError as exc:
         raise HTTPException(status_code=404, detail="Unknown integration credential.") from exc
     return {"removed": removed, "configured": configured, "restart_required": True}
+
+
+@router.post("/business/whmcs/test")
+async def test_whmcs_catalogue_connection(request: Request) -> dict[str, object]:
+    """Verify the configured read-only WHMCS catalogue connection for an admin."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.business.whmcs import WhmcsError, fetch_whmcs_catalogue
+    from orinoco.operator_credentials import get_operator_secret
+
+    try:
+        identifier = get_operator_secret("whmcs_api_identifier")
+        secret = get_operator_secret("whmcs_api_secret")
+        if not identifier or not secret:
+            raise WhmcsError("Save both WHMCS API credentials in Integration credentials first.")
+        products = await fetch_whmcs_catalogue(identifier, secret)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    return {
+        "connected": True,
+        "source": "WHMCS GetProducts (read-only)",
+        "product_count": len(products),
+        "products": products[:50],
+    }
 
 
 @router.get("/settings")
