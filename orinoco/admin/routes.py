@@ -297,6 +297,22 @@ async def read_module_status(request: Request) -> dict[str, object]:
             and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
         ),
         _module_status(
+            "Business knowledge",
+            "Operator-owned website and business service information.",
+            bool(get_runtime_setting("modules.business_knowledge")),
+            bool(str(get_runtime_setting("business.website_url")).strip()),
+            implemented=False,
+        ),
+        _module_status(
+            "Sales assistant",
+            "Verified WHMCS product, price and order-link recommendations.",
+            bool(get_runtime_setting("modules.sales_assistant")),
+            bool(str(get_runtime_setting("business.whmcs_url")).strip())
+            and operator_secret_configured("whmcs_api_identifier")
+            and operator_secret_configured("whmcs_api_secret"),
+            implemented=False,
+        ),
+        _module_status(
             "Minecraft Java status checks",
             "Read-only Minecraft Java Server List Ping through customer-owned Pterodactyl allocations and separate administrator approval.",
             bool(get_runtime_setting("modules.game_server_status")),
