@@ -56,7 +56,7 @@ def store_business_website_pages(
     truncated: bool = False,
     database_path: Path | None = None,
 ) -> dict[str, object]:
-    """Atomically upsert a crawl; remove stale URLs only after a complete crawl."""
+    """Atomically upsert a crawl; replace the single configured site only after a complete crawl."""
     if not pages or len(pages) > 20:
         raise ValueError("The business website crawl must contain between 1 and 20 pages.")
     origin = _site_origin(root_url)
@@ -66,10 +66,7 @@ def store_business_website_pages(
         connection.execute(_BUSINESS_PAGE_SCHEMA)
         connection.execute(_BUSINESS_SYNC_SCHEMA)
         if complete:
-            connection.execute(
-                "DELETE FROM business_website_pages WHERE site_origin = ?",
-                (origin,),
-            )
+            connection.execute("DELETE FROM business_website_pages")
         for page in pages:
             if _site_origin(page.url) != origin:
                 raise ValueError("A business website page is outside the configured site origin.")
