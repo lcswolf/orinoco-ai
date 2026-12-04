@@ -394,7 +394,7 @@ def test_discord_hosting_answers_are_delivered_by_dm_only():
 def test_personal_hosting_requests_are_private_even_without_panel_data():
     source = pathlib.Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
     process_start = source.index("    async def _process_message")
-    process_end = source.index("    async def _send_private_hosting_reply", process_start)
+    process_end = source.index("async def run()", process_start)
     process_source = source[process_start:process_end]
 
     assert "private_hosting_request = requires_linked_hosting_account(content)" in process_source
@@ -412,7 +412,11 @@ def test_discord_panel_turns_do_not_reuse_or_replace_shared_channel_history():
 
     source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
     assert "conversation_id = None" in source
-    assert "if conversation_id is None and hosting_reference is None and manual_minecraft_reference is None:" in source
+    process_start = source.index("    async def _process_message")
+    process_end = source.index("async def run()", process_start)
+    process_source = source[process_start:process_end]
+    assert "and not private_hosting_request" in process_source
+    assert "set_discord_guest_conversation_id" in process_source
 
 
 def test_bare_game_or_pterodactyl_mention_does_not_fetch_customer_inventory(
