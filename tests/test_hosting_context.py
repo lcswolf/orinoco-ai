@@ -393,7 +393,11 @@ def test_discord_hosting_answers_are_delivered_by_dm_only():
 
 def test_personal_hosting_requests_are_private_even_without_panel_data():
     source = pathlib.Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    process_start = source.index("    async def _process_message")
+    process_end = source.index("    async def _send_private_hosting_reply", process_start)
+    process_source = source[process_start:process_end]
 
+    assert "private_hosting_request = requires_linked_hosting_account(content)" in process_source
     assert "private_hosting_request = requires_linked_hosting_account(content)" in source
     assert "if private_hosting_request or hosting_reference is not None or manual_minecraft_reference is not None:" in source
     assert "and not private_hosting_request" in source
