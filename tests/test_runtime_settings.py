@@ -262,3 +262,20 @@ def test_security_settings_keep_environment_fallback(tmp_path, monkeypatch):
         assert active["security.trusted_proxy_ips"] == "127.0.0.1"
     finally:
         reset_runtime_settings()
+
+def test_fresh_install_defaults_to_non_thinking_qwen3_instruct(tmp_path, monkeypatch):
+    database = tmp_path / "runtime-instruct-default.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.delenv("AI_MODEL", raising=False)
+    initialise_database(database)
+    reset_runtime_settings()
+    try:
+        active = load_runtime_settings(database_path=database)
+        assert active["ai.model"] == "qwen3:4b-instruct"
+        from orinoco.admin.settings_catalog import SETTINGS
+
+        model_setting = next(setting for setting in SETTINGS if setting.key == "ai.model")
+        assert "qwen3:4b-instruct" in model_setting.choices
+        assert "qwen3:4b" in model_setting.choices
+    finally:
+        reset_runtime_settings()
