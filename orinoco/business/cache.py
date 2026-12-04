@@ -208,6 +208,7 @@ def get_business_website_status(
 def search_business_website_pages(
     query: str,
     *,
+    website_url: str,
     limit: int = 4,
     database_path: Path | None = None,
 ) -> list[dict[str, str]]:
@@ -219,15 +220,18 @@ def search_business_website_pages(
     terms = list(dict.fromkeys(terms))[:12]
     if not terms:
         return []
+    origin = _site_origin(website_url)
     with _database(database_path or get_database_path()) as connection:
         connection.execute(_BUSINESS_PAGE_SCHEMA)
         rows = connection.execute(
             """
             SELECT source_url, title, content, fetched_at
             FROM business_website_pages
+            WHERE site_origin = ?
             ORDER BY fetched_at DESC
             LIMIT 100
-            """
+            """,
+            (origin,),
         ).fetchall()
 
     ranked: list[tuple[int, str, str, str, str]] = []
