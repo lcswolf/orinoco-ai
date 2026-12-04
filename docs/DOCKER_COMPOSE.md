@@ -53,6 +53,10 @@ ORINOCO_PORT=8000
 # Generate a unique random token for first-administrator setup.
 ORINOCO_BOOTSTRAP_TOKEN=REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS
 
+# Master encryption key for Discord, hosting API and Admin-managed integration credentials.
+# Generate once with the command below; keep a protected copy outside the VPS.
+ORINOCO_HOSTING_ENCRYPTION_KEY=REPLACE_WITH_FERNET_KEY
+
 # Leave blank until the reverse-proxy peer address has been measured.
 # Configure the measured peer later in Orinoco Settings -> Privacy & security.
 ORINOCO_TRUSTED_PROXY_IPS=
@@ -68,13 +72,14 @@ ENABLE_WEB_SEARCH=false
 ORINOCO_BACKUP_ENABLED=false
 ```
 
-Generate a bootstrap token rather than choosing a memorable value:
+Generate a bootstrap token and a persistent Fernet master key rather than choosing memorable values:
 
 ```sh
 openssl rand -hex 32
+python3 -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
 ```
 
-Paste the output into `ORINOCO_BOOTSTRAP_TOKEN`, then protect the file:
+Paste the first output into `ORINOCO_BOOTSTRAP_TOKEN` and the second into `ORINOCO_HOSTING_ENCRYPTION_KEY`, then protect the file. The master key encrypts all saved integration credentials. Back it up securely outside the VPS; losing or changing it makes existing encrypted credentials unreadable. To rotate it later, first decrypt and re-encrypt every saved credential using a planned migration.
 
 ```sh
 chmod 600 .env
@@ -118,6 +123,10 @@ services:
       SEARXNG_URL: ${SEARXNG_URL:-}
 
       ORINOCO_DATABASE_PATH: /home/container/data/orinoco.sqlite3
+      ORINOCO_HOSTING_ENCRYPTION_KEY: ${ORINOCO_HOSTING_ENCRYPTION_KEY:-}
+      ENABLE_HOSTING_SUPPORT: ${ENABLE_HOSTING_SUPPORT:-false}
+      ENABLE_GAME_SERVER_STATUS: ${ENABLE_GAME_SERVER_STATUS:-false}
+      ORINOCO_PTERODACTYL_URL: ${ORINOCO_PTERODACTYL_URL:-}
       ORINOCO_TRUSTED_PROXY_IPS: ${ORINOCO_TRUSTED_PROXY_IPS:-}
       ORINOCO_BOOTSTRAP_TOKEN: ${ORINOCO_BOOTSTRAP_TOKEN:-}
       ORINOCO_BACKUP_ENABLED: ${ORINOCO_BACKUP_ENABLED:-false}
