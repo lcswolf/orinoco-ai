@@ -128,4 +128,20 @@ def test_business_context_does_not_query_whmcs_when_sales_assistant_disabled(mon
         "How much is Minecraft hosting?",
         database_path=tmp_path / "business-context.sqlite3",
     ))
-    assert result is None
+    assert result is not None
+    assert "No matching operator website pages" in result.section
+
+
+
+def test_business_context_warns_when_operator_website_is_not_configured(monkeypatch, tmp_path):
+    _enable_business(monkeypatch, tmp_path)
+    monkeypatch.delenv("ORINOCO_BUSINESS_WEBSITE_URL", raising=False)
+    monkeypatch.setenv("ENABLE_SALES_ASSISTANT", "false")
+    reset_runtime_settings()
+    result = asyncio.run(business_context.build_business_context(
+        "What services does Cymru Hosting offer?",
+        database_path=tmp_path / "business-context.sqlite3",
+    ))
+    assert result is not None
+    assert "website is not configured" in result.section
+    assert "Do not invent company-specific services" in result.section
