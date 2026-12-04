@@ -114,6 +114,7 @@ def test_business_knowledge_and_sales_settings_are_opt_in_and_cache_ttl_is_bound
     assert definitions["modules.business_knowledge"].default is False
     assert definitions["modules.sales_assistant"].default is False
     ttl = definitions["business.catalogue_cache_ttl_minutes"]
+    assert ttl.default == 5
     assert validate_setting_value(ttl, 1) == 1
     assert validate_setting_value(ttl, 30) == 30
     with pytest.raises(ValueError):
