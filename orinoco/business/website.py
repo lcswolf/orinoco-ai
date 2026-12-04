@@ -166,8 +166,9 @@ async def crawl_business_website(
 
     failed_pages = 0
     while queue and len(pages) < page_limit and sum(len(page.text) for page in pages) < MAX_TOTAL_TEXT:
-        batch = queue[:2]
-        del queue[:2]
+        batch_size = min(2, page_limit - len(pages))
+        batch = queue[:batch_size]
+        del queue[:batch_size]
 
         async def fetch_one(url: str) -> FetchedPage | None:
             nonlocal failed_pages
