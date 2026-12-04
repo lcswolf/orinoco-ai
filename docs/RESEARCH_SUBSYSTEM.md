@@ -27,7 +27,7 @@ Search results are cached in the same SQLite database used by Orinoco. The cache
 - Cache hits avoid another SearXNG request. Similar public research questions can also reuse a completed answer without another local inference call.
 - Cache failures are non-fatal and must not prevent an ordinary chat reply.
 - Cached source URLs are revalidated before reuse.
-- Private conversations, memories, uploaded documents and customer Panel data are never eligible for shared answer caching. Research answers are cached only for a new turn with no conversation history or private references; the cache key binds the answer to the exact system/persona prompt, source evidence and local model.
+- Private conversations, memories, uploaded documents and customer Panel data are never eligible for shared answer caching. Research answers are cached only for clearly reusable public facts (such as versions and releases), on a new turn with no conversation history or private references. Troubleshooting answers are not directly cached. The cache key binds the answer to the exact system/persona prompt, source evidence and local model.
 - Answer cache entries are bounded and expire using the configured research cache lifetime.
 
 ## Privacy and source handling
