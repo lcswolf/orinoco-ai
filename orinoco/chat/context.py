@@ -20,6 +20,7 @@ from orinoco.db import (
 from orinoco.identity import get_active_identity
 from orinoco.research.cache import get_cached_results, store_cached_results
 from orinoco.research.intent import build_public_research_query, is_cacheable_public_question, is_explicit_research_request, research_cache_ttl_seconds, should_research
+from orinoco.research.topics import research_topic_for_message
 from orinoco.research.searxng import SearchUnavailable, SearXNGClient
 from orinoco.runtime_settings import get_runtime_setting
 
@@ -296,6 +297,7 @@ async def build_chat_context(
     research_not_performed = research_intent and not web_search and (
         not automatic_research or not research_enabled
     )
+    research_topic = research_topic_for_message(message) if research_intent else None
     if web_search or (automatic_research and research_enabled):
         research_query = build_public_research_query(message)
         if len(research_query) < 3:
@@ -306,7 +308,23 @@ async def build_chat_context(
                 message, int(get_runtime_setting("research.cache_ttl_minutes"))
             )
             cache_hit = False
-            if cache_enabled:
+            topic_cache_hit = False
+            if cache_enabled and research_topic:
+                try:
+                    cached_topic = await asyncio.to_thread(
+                        get_cached_results,
+                        research_query,
+                        database_path=database_path,
+                        max_age_seconds=cache_ttl_seconds,
+                        namespace=f"topic:{research_topic}",
+                    )
+                    if cached_topic:
+                        web_sources = cached_topic
+                        cache_hit = True
+                        topic_cache_hit = True
+                except (OSError, sqlite3.Error, TypeError, ValueError):
+                    pass
+            if cache_enabled and not cache_hit:
                 try:
                     cached = await asyncio.to_thread(
                         get_cached_results,
@@ -342,8 +360,21 @@ async def build_chat_context(
                             database_path=database_path,
                             ttl_seconds=cache_ttl_seconds,
                         )
-                    except (OSError, sqlite3.Error):
+                    except (OSError, sqlite3.Error, TypeError, ValueError):
                         pass
+
+            if cache_enabled and research_topic and web_sources and not topic_cache_hit:
+                try:
+                    await asyncio.to_thread(
+                        store_cached_results,
+                        research_query,
+                        web_sources,
+                        database_path=database_path,
+                        ttl_seconds=cache_ttl_seconds,
+                        namespace=f"topic:{research_topic}",
+                    )
+                except (OSError, sqlite3.Error, TypeError, ValueError):
+                    pass
 
         if (web_search or automatic_research) and not web_sources:
             research_not_performed = True
