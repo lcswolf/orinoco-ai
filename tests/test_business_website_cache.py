@@ -67,6 +67,11 @@ def test_partial_website_sync_does_not_delete_previously_indexed_pages(tmp_path)
         complete=True,
         database_path=database,
     )
+    initial_status = get_business_website_status(
+        "https://business.example.org",
+        database_path=database,
+    )
+    initial_success_at = initial_status["last_success_at"]
     store_business_website_pages(
         "https://business.example.org",
         [
@@ -93,6 +98,7 @@ def test_partial_website_sync_does_not_delete_previously_indexed_pages(tmp_path)
     )
     assert status["indexed_pages"] == 2
     assert status["complete"] is False
+    assert status["last_success_at"] == initial_success_at
 
 
 def test_business_website_cache_rejects_cross_origin_page(tmp_path):
