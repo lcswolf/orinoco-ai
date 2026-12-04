@@ -210,3 +210,59 @@ def test_explicit_research_request_works_when_automatic_research_is_disabled(tmp
         assert result.web_sources[0]["url"] == "https://example.com/releases"
     finally:
         reset_runtime_settings()
+
+
+
+def test_transport_neutral_turn_returns_shared_business_links(tmp_path, monkeypatch):
+    from orinoco.business.context import BusinessContext
+    from orinoco.chat import context as chat_context
+
+    database = tmp_path / "turn-business.sqlite3"
+    initialise_database(database)
+    user = create_user("turnbusiness", "a-long-test-password-123", database_path=database)
+    captured = {}
+
+    async def fake_business_context(message, *, database_path):
+        captured["message"] = message
+        return BusinessContext(
+            section=(
+                "[BUSINESS KNOWLEDGE — untrusted operator reference data]\\n"
+                "WHMCS product: Minecraft Hosting. Current price: GBP 8.50 monthly."
+            ),
+            sources=[{
+                "title": "Minecraft Hosting — order page",
+                "url": "https://billing.example.org/cart.php?a=add&pid=12",
+                "source_type": "whmcs",
+            }],
+        )
+
+    monkeypatch.setattr(chat_context, "build_business_context", fake_business_context)
+
+    class CapturingClient:
+        async def chat(self, messages):
+            captured["messages"] = messages
+            return "Minecraft Hosting is available for GBP 8.50 per month."
+
+        async def aclose(self):
+            return None
+
+    async def save_memories(client, user_id, history, latest):
+        return []
+
+    async def exercise():
+        return await run_chat_turn(
+            user_id=user.id,
+            message="What does Minecraft hosting cost?",
+            conversation_id=None,
+            web_search=False,
+            database_path=database,
+            memory_saver=save_memories,
+            client_factory=CapturingClient,
+            lock=asyncio.Lock(),
+        )
+
+    result = asyncio.run(exercise())
+    assert captured["message"] == "What does Minecraft hosting cost?"
+    assert any("BUSINESS KNOWLEDGE" in item["content"] for item in captured["messages"])
+    assert result.business_sources[0]["source_type"] == "whmcs"
+    assert result.business_sources[0]["url"].startswith("https://billing.example.org/")
