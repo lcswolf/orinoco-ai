@@ -225,3 +225,67 @@ async def test_java_srv_resolver_returns_none_when_record_does_not_exist(monkeyp
 
     monkeypatch.setattr(manual_minecraft.dns.asyncresolver, "resolve", no_record)
     assert await manual_minecraft._resolve_java_srv_target("play.example.net") is None
+
+
+
+@pytest.mark.anyio
+async def test_manual_reference_falls_back_to_default_java_port_without_srv(monkeypatch):
+    class FakeStatus:
+        players_online = 0
+        players_max = 20
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def query_manual(self, **kwargs):
+            self.calls.append(kwargs)
+            return FakeStatus()
+
+    client = FakeClient()
+
+    async def no_srv(_hostname):
+        return None
+
+    monkeypatch.setattr(manual_minecraft, "_resolve_java_srv_target", no_srv)
+    monkeypatch.setattr(manual_minecraft, "_enabled", lambda: True)
+    monkeypatch.setattr(manual_minecraft, "_CLIENT", client)
+    await manual_minecraft.build_manual_minecraft_reference(
+        message="Ping play.example.net", authenticated_user_id=42
+    )
+    assert client.calls == [{
+        "authenticated_user_id": 42,
+        "hostname": "play.example.net",
+        "port": 25565,
+        "connect_hostname": None,
+    }]
+
+
+@pytest.mark.anyio
+async def test_manual_ipv6_ping_skips_srv_lookup(monkeypatch):
+    class FakeStatus:
+        players_online = 0
+        players_max = 20
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def query_manual(self, **kwargs):
+            self.calls.append(kwargs)
+            return FakeStatus()
+
+    client = FakeClient()
+
+    async def unexpected_srv(_hostname):
+        raise AssertionError("IP literals must not trigger SRV lookups")
+
+    monkeypatch.setattr(manual_minecraft, "_resolve_java_srv_target", unexpected_srv)
+    monkeypatch.setattr(manual_minecraft, "_enabled", lambda: True)
+    monkeypatch.setattr(manual_minecraft, "_CLIENT", client)
+    await manual_minecraft.build_manual_minecraft_reference(
+        message="Ping [2001:4860:4860::8888]", authenticated_user_id=42
+    )
+    assert client.calls[0]["hostname"] == "2001:4860:4860::8888"
+    assert client.calls[0]["port"] == 25565
+    assert client.calls[0]["connect_hostname"] is None
