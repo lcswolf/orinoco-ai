@@ -42,8 +42,16 @@ def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserve
         database_path=database,
     )
 
+    from orinoco.backups import generate_key
     from orinoco.operator_credentials import save_operator_secret
 
+    backup_key = generate_key()
+    save_operator_secret(
+        "backup_key",
+        backup_key,
+        updated_by_user_id=admin.id,
+        database_path=database,
+    )
     save_operator_secret(
         "pastebin_api_key",
         "new-pastebin-secret-value",
@@ -55,6 +63,7 @@ def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserve
     assert "new-pastebin-secret-value" not in record["encrypted_value"]
     assert get_operator_secret("pastebin_api_key", database_path=database) == "new-pastebin-secret-value"
     assert operator_secret_configured("pastebin_api_key", database_path=database)
+    assert operator_secret_configured("backup_key", database_path=database)
 
     monkeypatch.delenv("ORINOCO_HOSTING_ENCRYPTION_KEY")
     assert not operator_secret_configured("pastebin_api_key", database_path=database)
@@ -64,6 +73,7 @@ def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserve
         _backup_key()
     monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", master_key)
 
+    assert remove_operator_secret("backup_key", database_path=database)
     assert remove_operator_secret("pastebin_api_key", database_path=database)
     assert get_operator_secret("pastebin_api_key", database_path=database) == "legacy-pastebin-value"
 
