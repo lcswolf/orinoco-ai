@@ -114,6 +114,16 @@ def test_backup_key_is_private_and_blank_by_default() -> None:
     assert key["rules"] == "nullable|string|max:128"
 
 
+def test_optional_web_research_is_disabled_by_default() -> None:
+    """The Egg default must match Orinoco's opt-in SearXNG module setting."""
+    egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
+    variable = next(v for v in egg["variables"] if v["env_variable"] == "ENABLE_WEB_SEARCH")
+
+    assert variable["default_value"] == "false"
+    assert variable["user_viewable"] is False
+    assert variable["user_editable"] is False
+
+
 def test_inactive_discord_and_voice_features_cannot_be_enabled_from_server_settings() -> None:
     egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
     variables = {item["env_variable"]: item for item in egg["variables"]}
