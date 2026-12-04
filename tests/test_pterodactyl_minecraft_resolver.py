@@ -203,3 +203,72 @@ async def test_rejects_non_minecraft_game():
     resolver = Harness(approval=make_approval()).build()
     with pytest.raises(PermissionError, match="Minecraft Java"):
         await resolver(ServerReference(customer_id=42, server_id="srvABC123", game="rust"))
+
+
+
+@pytest.mark.anyio
+async def test_resolves_exact_bedrock_udp_approval():
+    from orinoco.hosting.minecraft_resolver import (
+        MINECRAFT_BEDROCK_PROTOCOL,
+        MINECRAFT_BEDROCK_TRANSPORT,
+    )
+
+    bedrock_server = ServerReference(
+        customer_id=42,
+        server_id="srvABC123",
+        game="minecraft_bedrock",
+    )
+    allocation = {"ip": "8.8.8.8", "port": 19132, "is_default": True}
+    approval = make_approval(
+        protocol=MINECRAFT_BEDROCK_PROTOCOL,
+        transport=MINECRAFT_BEDROCK_TRANSPORT,
+        port=19132,
+    )
+    harness = Harness(approval=approval, allocations=[allocation])
+    endpoint = await harness.build()(bedrock_server)
+
+    assert endpoint.hostname == "8.8.8.8"
+    assert endpoint.port == 19132
+    assert harness.approval_calls[0]["protocol"] == MINECRAFT_BEDROCK_PROTOCOL
+    assert harness.approval_calls[0]["transport"] == "udp"
+
+
+@pytest.mark.anyio
+async def test_bedrock_endpoint_approval_request_is_udp_and_game_scoped(tmp_path, monkeypatch):
+    from orinoco.approvals import store as approval_store
+    from orinoco.hosting.minecraft_resolver import (
+        MINECRAFT_BEDROCK_PROTOCOL,
+        MINECRAFT_BEDROCK_TRANSPORT,
+    )
+
+    bedrock_server = ServerReference(
+        customer_id=42,
+        server_id="srvABC123",
+        game="minecraft_bedrock",
+    )
+    harness = Harness()
+    captured = {}
+
+    def create(owner_user_id, intent, **kwargs):
+        captured["owner_user_id"] = owner_user_id
+        captured["intent"] = intent
+        captured["kwargs"] = kwargs
+        return type("Approval", (), {
+            "approval_id": "pending-bedrock",
+            "status": type("Status", (), {"value": "pending"})(),
+            "expires_at": datetime.now(timezone.utc) + timedelta(hours=1),
+        })()
+
+    monkeypatch.setattr(approval_store, "create_approval_request", create)
+    result = await harness.build().request_endpoint_approval(
+        bedrock_server,
+        hostname="8.8.8.8",
+        port=19132,
+        database_path=tmp_path / "bedrock-approval.sqlite3",
+    )
+    payload = captured["intent"].payload
+    assert result.approval_id == "pending-bedrock"
+    assert payload["protocol"] == MINECRAFT_BEDROCK_PROTOCOL
+    assert payload["transport"] == MINECRAFT_BEDROCK_TRANSPORT
+    assert payload["hostname"] == "8.8.8.8"
+    assert payload["port"] == 19132
