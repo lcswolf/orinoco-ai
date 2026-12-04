@@ -64,16 +64,18 @@ def test_html_extraction_removes_scripts_and_navigation() -> None:
     html = b"""
     <html><head><title>Useful article</title><script>steal()</script></head>
     <body><nav>Navigation noise</nav><main><h1>Article heading</h1>
-    <p>This is the actual article text with enough readable content.</p></main>
+    <p>This is the actual article text with enough readable content.</p>
+    <a href="/services/hosting">Hosting services</a>
     <footer>Footer noise</footer></body></html>
     """
-    title, text = _extract_readable_text(html, "text/html", "utf-8")
+    title, text, links = _extract_readable_text(html, "text/html", "utf-8")
 
     assert title == "Useful article"
     assert "actual article text" in text
     assert "steal()" not in text
     assert "Navigation noise" not in text
     assert "Footer noise" not in text
+    assert "/services/hosting" in links
 
 
 def test_authenticated_summary_uses_local_model_and_returns_source(tmp_path, monkeypatch) -> None:
@@ -261,5 +263,53 @@ def test_public_fetch_enforces_decompressed_response_size_limit(monkeypatch) -> 
     async def run() -> None:
         with pytest.raises(SafeFetchError, match="2 MiB limit"):
             await research_routes.fetch_public_page("https://example.com/article")
+
+    asyncio.run(run())
+
+
+
+def test_xml_extraction_returns_sitemap_locations():
+    xml = b"""<?xml version="1.0"?><urlset><url><loc>https://example.com/services</loc></url></urlset>"""
+    title, text, links = _extract_readable_text(xml, "application/xml", "utf-8")
+    assert title == ""
+    assert "https://example.com/services" in text
+    assert links == ["https://example.com/services"]
+
+
+def test_public_fetch_rejects_cross_origin_redirect_when_same_origin_is_required(monkeypatch):
+    class FakeResponse:
+        status = 302
+        headers = {"Location": "https://other.example/landing"}
+        url = "https://example.com/start"
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+    class FakeSession:
+        calls = 0
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        def get(self, *args, **kwargs):
+            self.calls += 1
+            return FakeResponse()
+
+    fake_session = FakeSession()
+    monkeypatch.setattr("orinoco.research.webpage.aiohttp.ClientSession", lambda **kwargs: fake_session)
+
+    async def run() -> None:
+        with pytest.raises(SafeFetchError, match="outside the configured business domain"):
+            await research_routes.fetch_public_page(
+                "https://example.com/start",
+                same_origin_as="https://example.com",
+            )
+        assert fake_session.calls == 1
 
     asyncio.run(run())
