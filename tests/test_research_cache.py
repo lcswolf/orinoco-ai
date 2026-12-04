@@ -50,7 +50,7 @@ def test_public_query_removes_obvious_private_values_and_is_bounded():
         "server 192.168.1.20 token=super-secret-value "
         "https://private.example/path?key=hidden"
     )
-    assert "Minecraft Bedrock 1.26.63.1 latest version" in query
+    assert "Minecraft Bedrock version 1.26.63.1 latest version" in query
     assert "me@example.com" not in query
     assert "192.168.1.20" not in query
     assert "super-secret-value" not in query
