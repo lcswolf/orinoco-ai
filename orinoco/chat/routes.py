@@ -264,4 +264,5 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
         "assistant_message": turn.answer,
         "saved_memories": turn.saved_memories,
         "web_sources": turn.web_sources,
+        "business_sources": turn.business_sources,
     }

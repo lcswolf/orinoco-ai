@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import os
+import sqlite3
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import Response
@@ -684,11 +685,27 @@ async def sync_business_website(request: Request) -> dict[str, object]:
     }
 
 
+@router.get("/business/whmcs/status")
+async def whmcs_catalogue_status(request: Request) -> dict[str, object]:
+    """Return WHMCS catalogue freshness metadata without exposing products or secrets."""
+    _require_admin(request)
+    from orinoco.business.cache import get_business_catalogue_status
+
+    whmcs_url = str(get_runtime_setting("business.whmcs_url")).strip()
+    if not whmcs_url:
+        return {"configured": False, "product_count": 0, "fetched_at": None}
+    try:
+        return get_business_catalogue_status(whmcs_url)
+    except (ValueError, sqlite3.Error):
+        return {"configured": False, "product_count": 0, "fetched_at": None}
+
+
 @router.post("/business/whmcs/test")
 async def test_whmcs_catalogue_connection(request: Request) -> dict[str, object]:
     """Verify the configured read-only WHMCS catalogue connection for an admin."""
     _require_csrf(request)
     _require_admin(request)
+    from orinoco.business.cache import store_business_catalogue
     from orinoco.business.whmcs import WhmcsError, fetch_whmcs_catalogue
     from orinoco.operator_credentials import get_operator_secret
 
@@ -698,13 +715,19 @@ async def test_whmcs_catalogue_connection(request: Request) -> dict[str, object]
         if not identifier or not secret:
             raise WhmcsError("Save both WHMCS API credentials in Integration credentials first.")
         products = await fetch_whmcs_catalogue(identifier, secret)
-    except (RuntimeError, ValueError) as exc:
+        cache_status = store_business_catalogue(
+            str(get_runtime_setting("business.whmcs_url")),
+            products,
+            database_path=get_database_path(),
+        )
+    except (RuntimeError, ValueError, sqlite3.Error) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
     return {
         "connected": True,
         "source": "WHMCS GetProducts (read-only)",
         "product_count": len(products),
         "products": products[:50],
+        "catalogue_cached_at": cache_status["fetched_at"],
     }
 
 
