@@ -1,15 +1,25 @@
 #!/bin/sh
 set -eu
 
-case "${ENABLE_DISCORD:-false}" in
-    true|TRUE|True|1|yes|YES|on|ON) ;;
-    *) echo "Discord text worker disabled; no Discord dependency or gateway is started."; exit 0 ;;
+# The admin database setting and encrypted credential store are authoritative.
+# Legacy environment variables remain supported through Orinoco's migration fallbacks.
+export PYTHONPATH="/opt/orinoco${PYTHONPATH:+:$PYTHONPATH}"
+STARTUP_STATUS="$(python -m orinoco.discord.startup)"
+case "$STARTUP_STATUS" in
+    enabled) ;;
+    disabled)
+        echo "Discord text worker disabled in Orinoco settings; no gateway is started."
+        exit 0
+        ;;
+    missing_credential)
+        echo "Discord is enabled but no bot token is configured in Orinoco admin credentials." >&2
+        exit 0
+        ;;
+    *)
+        echo "ERROR: Discord startup check returned an unexpected state." >&2
+        exit 1
+        ;;
 esac
-
-if [ -z "${DISCORD_TOKEN:-}" ]; then
-    echo "Discord is enabled but DISCORD_TOKEN is blank; worker is not started." >&2
-    exit 0
-fi
 
 LOCK_FILE="/opt/orinoco/requirements-discord.lock"
 DATA_DIR="/home/container/data"
