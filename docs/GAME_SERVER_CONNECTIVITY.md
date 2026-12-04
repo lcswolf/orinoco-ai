@@ -21,7 +21,7 @@ Orinoco uses a small, provider-neutral contract for optional game-server integra
 |---|---|---|---|
 | Pterodactyl | Authenticated Client API | Customer-scoped hosting inventory and telemetry | Existing integration; separate provider package |
 | Minecraft Java | Server List Ping; Source RCON | Public status first, then approved read-only console queries | Bounded parser, transport and optional adapter bridge implemented on feature branches; live enablement remains gated on durable endpoint approval integration |
-| Minecraft Bedrock | RakNet-based discovery/query | Server status and player counts | Planned |
+| Minecraft Bedrock | RakNet Unconnected Ping/Pong | Bounded response parser, UDP transport and optional adapter bridge implemented on this branch; customer approval and Hosting Support wiring remain pending |
 | Valve / Source | A2S query | Server details, map and player counts | Planned |
 | Rust | A2S query; Source RCON | Public status first, then approved read-only queries | RCON foundation in progress |
 | Other games | Game-specific query or HTTP APIs | Added only where protocol support is verified | Future evaluation |
@@ -180,3 +180,12 @@ An authenticated user can request a one-off public Java ping in web chat or link
 For a customer's own Pterodactyl server, the Hosting Support page lists only that account's servers. The user can inspect its public IP allocations and submit one exact allocation for administrator approval. The administrator reviews the pending request in Admin → User management → Minecraft Java ping approvals. Approval is scoped to the customer, server, protocol, TCP transport, exact IP and port, and expires after one hour. Every subsequent status check re-fetches the customer's current Panel inventory and revalidates the approval. Private/container-only addresses are deliberately excluded because the Orinoco VPS must not probe private network targets.
 
 Minecraft Bedrock/RakNet status is still not implemented. The Java ping client must not be used to claim Bedrock status.
+
+
+## Minecraft Bedrock RakNet status adapter
+
+The Bedrock adapter implements the RakNet Unconnected Ping/Pong exchange over UDP. It validates the response identifier, RakNet magic, declared string length and UTF-8 payload, then extracts only bounded player counts and a short version string. It deliberately discards the server MOTD/name and other remote-controlled text.
+
+The transport accepts only an `ApprovedGameEndpoint` supplied by an injected trusted resolver, resolves DNS itself, rejects any non-public address in the answer set, pins the selected numeric address for the UDP socket, and applies bounded DNS/connect/query deadlines, concurrency and per-target rate limits. The adapter is optional and disabled by default.
+
+**Integration boundary:** this initial adapter is not yet connected to the Pterodactyl endpoint-approval UI or customer-facing Hosting Support status service. Do not enable it or claim Bedrock checks are available to customers until the resolver, durable approval workflow and transport selection support UDP/RakNet end to end. Java approvals remain TCP-only.
