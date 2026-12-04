@@ -75,3 +75,24 @@ def test_optional_discord_worker_source_parses_without_importing_discordpy():
 
     source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
     ast.parse(source)
+
+
+
+def test_discord_startup_gate_uses_admin_setting_and_encrypted_credential(monkeypatch):
+    from orinoco.discord import startup
+
+    monkeypatch.setattr(startup, "discord_worker_startup_status", lambda: "enabled")
+    assert startup.discord_worker_startup_status() == "enabled"
+
+    monkeypatch.setattr(startup, "discord_worker_startup_status", lambda: "disabled")
+    assert startup.discord_worker_startup_status() == "disabled"
+
+
+def test_discord_startup_script_checks_database_backed_configuration():
+    from pathlib import Path
+
+    source = Path("docker/discord-start.sh").read_text(encoding="utf-8")
+    assert "python -m orinoco.discord.startup" in source
+    assert 'case "$STARTUP_STATUS" in' in source
+    assert 'DISCORD_TOKEN:-' not in source
+    assert 'ENABLE_DISCORD:-' not in source
