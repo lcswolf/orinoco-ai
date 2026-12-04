@@ -82,8 +82,8 @@ Keep routine controls in Orinoco Admin, grouped under **Business knowledge** and
 - Enable/disable `modules.business_knowledge` and `modules.sales_assistant` independently. Both are opt-in and default to disabled.
 - Website root URL, sitemap path, allowed paths and excluded paths.
 - WHMCS client-area URL, write-only API credential status, catalogue cache lifetime and last-refresh/product-count status; the Admin-only read-only catalogue test refreshes the shared cache.
-- Manual website sync, last sync, last successful sync, page counts, crawl completeness and fixed safe error codes. WHMCS catalogue connection test is implemented; persistent catalogue refresh/cache is still planned.
-- Refresh interval, cache TTL, maximum pages/bytes and low-priority scheduling.
+- Manual website sync, last sync, last successful sync, page counts, crawl completeness and fixed safe error codes. WHMCS on-demand catalogue refresh, short-lived cache and safe freshness status are implemented.
+- Cache TTL and maximum website pages are configurable. Scheduled website refresh, low-priority scheduling and configurable byte limits remain planned.
 - Product/group exclusions, supported sales channels and human-handoff details.
 
 Pterodactyl remains responsible for deployment, persistent storage, resource limits and process restart only.
