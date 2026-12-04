@@ -12,6 +12,7 @@ from orinoco.research.webpage import FetchedPage, SafeFetchError, fetch_public_p
 MAX_BUSINESS_PAGES = 20
 MAX_TOTAL_TEXT = 120_000
 MAX_SITEMAPS = 3
+MAX_LINK_DEPTH = 3
 _BLOCKED_SEGMENTS = {
     "account", "admin", "api", "billing", "cart", "checkout", "clientarea",
     "invoice", "login", "logout", "order", "payment", "password", "register",
@@ -159,18 +160,19 @@ async def crawl_business_website(
 
     pages: list[FetchedPage] = [root_page]
     seen = {root_page.url}
-    queue: list[str] = []
+    queue: list[tuple[str, int]] = []
     for candidate in await _sitemap_links(root, origin):
         if candidate not in seen and (robots is None or robots.can_fetch("OrinocoBot", candidate)):
             seen.add(candidate)
-            queue.append(candidate)
+            queue.append((candidate, 1))
     for candidate in root_page.links:
         safe = _allowed_page_url(candidate, base_url=root_page.url, origin=origin)
         if safe and safe not in seen and (robots is None or robots.can_fetch("OrinocoBot", safe)):
             seen.add(safe)
-            queue.append(safe)
+            queue.append((safe, 1))
 
     failed_pages = 0
+    depth_limited = False
     while queue and len(pages) < page_limit and sum(len(page.text) for page in pages) < MAX_TOTAL_TEXT:
         batch_size = min(2, page_limit - len(pages))
         batch = queue[:batch_size]
@@ -188,8 +190,8 @@ async def crawl_business_website(
                 return None
             return page
 
-        fetched = await asyncio.gather(*(fetch_one(url) for url in batch))
-        for page in fetched:
+        fetched = await asyncio.gather(*(fetch_one(url) for url, _depth in batch))
+        for page, (_url, depth) in zip(fetched, batch):
             if page is None:
                 continue
             remaining = MAX_TOTAL_TEXT - sum(len(item.text) for item in pages)
@@ -205,17 +207,17 @@ async def crawl_business_website(
             pages.append(page)
             for candidate in page.links:
                 safe = _allowed_page_url(candidate, base_url=page.url, origin=origin)
-                if (
-                    safe
-                    and safe not in seen
-                    and (robots is None or robots.can_fetch("OrinocoBot", safe))
-                ):
-                    seen.add(safe)
-                    queue.append(safe)
-                    if len(seen) >= page_limit * 5:
-                        break
+                if not safe or safe in seen or (robots is not None and not robots.can_fetch("OrinocoBot", safe)):
+                    continue
+                if depth >= MAX_LINK_DEPTH:
+                    depth_limited = True
+                    continue
+                seen.add(safe)
+                queue.append((safe, depth + 1))
+                if len(seen) >= page_limit * 5:
+                    break
 
-    truncated = bool(queue) or len(seen) > page_limit
+    truncated = bool(queue) or len(seen) > page_limit or depth_limited
     complete = failed_pages == 0 and not truncated
     return BusinessWebsiteCrawl(
         root_url=root,
