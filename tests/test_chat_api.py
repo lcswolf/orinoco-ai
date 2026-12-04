@@ -667,3 +667,46 @@ def test_authenticated_web_chat_receives_account_scoped_panel_context(
     )
     assert "Customer Panel snapshot: running" in reference["content"]
     assert "untrusted reference data" in reference["content"]
+
+
+
+def test_chat_api_returns_business_links_for_shared_sales_context(tmp_path, monkeypatch):
+    from orinoco.business.context import BusinessContext
+    from orinoco.chat import context as chat_context
+
+    database = tmp_path / "business-chat-api.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("AUTO_SAVE_MEMORIES", "false")
+    initialise_database(database)
+    create_user("businesschat", "a-long-business-password-123", database_path=database)
+    monkeypatch.setattr(chat_routes, "OllamaClient", FakeOllamaClient)
+
+    async def fake_business_context(message, *, database_path):
+        assert "Cymru Hosting" in message
+        return BusinessContext(
+            section="Public business services and current catalogue facts.",
+            sources=[{
+                "title": "Minecraft Hosting order page",
+                "url": "https://billing.example.org/cart.php?a=add&pid=12",
+                "source_type": "whmcs",
+            }],
+        )
+
+    monkeypatch.setattr(chat_context, "build_business_context", fake_business_context)
+    reset_runtime_settings()
+    try:
+        with TestClient(app, base_url="https://testserver") as client:
+            sign_in(client, "businesschat", "a-long-business-password-123")
+            response = client.post(
+                "/api/chat",
+                headers={"X-CSRF-Token": csrf(client)},
+                json={"message": "What services does Cymru Hosting offer?"},
+            )
+        assert response.status_code == 200
+        assert response.json()["business_sources"] == [{
+            "title": "Minecraft Hosting order page",
+            "url": "https://billing.example.org/cart.php?a=add&pid=12",
+            "source_type": "whmcs",
+        }]
+    finally:
+        reset_runtime_settings()

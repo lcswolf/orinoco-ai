@@ -1,6 +1,6 @@
 # Business Knowledge and Sales Assistant
 
-**Status: initial WHMCS catalogue connection and manual public website indexing are implemented in this branch.** Admin can configure the website and WHMCS URLs, store API credentials encrypted, test a read-only `GetProducts` request, and manually index a bounded set of same-origin public website pages. Shared chat retrieval, scheduled refresh, live price recommendations and sales-answer integration are follow-up implementation stages; do not claim those capabilities are active until their code and acceptance tests ship.
+**Status: manual public website indexing, shared chat retrieval and on-demand WHMCS catalogue refresh are implemented in this branch.** Admin can configure the website and WHMCS URLs, store API credentials encrypted, test a read-only `GetProducts` request, and manually index a bounded set of same-origin public website pages. Web chat and approved Discord contexts can retrieve relevant indexed pages and, when Sales assistant is enabled, recommend active WHMCS products with a short-lived current catalogue snapshot. Scheduled refresh, ticket creation and order submission remain out of scope.
 
 ## Purpose
 
@@ -23,7 +23,7 @@ If WHMCS and a website page disagree about a price or availability, use the curr
 - The initial connector uses only the legacy WHMCS API `GetProducts` action with the `identifier` and `secret` request fields. See the [official GetProducts reference](https://developers.whmcs.com/api-reference/getproducts/) and [API authentication guide](https://developers.whmcs.com/api/authentication). The API credential should be assigned a role allowing only `GetProducts`, and the associated admin role group must have WHMCS's `API Access` permission.
 - The configured WHMCS URL is HTTPS-only and operator-managed. Never accept an API endpoint from a visitor, Discord message, retrieved page or model output.
 - Use bounded HTTP timeouts, response-size limits, no redirects, no environment proxy inheritance and strict JSON/schema validation.
-- The Admin connection test currently reads and displays a bounded, sanitised product catalogue. It does not expose the catalogue to chat or perform any write action.
+- The Admin connection test reads a bounded, sanitised product catalogue and refreshes the operator-shared catalogue cache. Web chat and approved Discord contexts may use the same cache when Sales assistant is enabled; no customer data is sent to WHMCS.
 - Do not call invoice, payment, client, ticket, order-submission, provisioning or account mutation APIs in this read-only catalogue integration.
 - Construct order links only from the configured trusted WHMCS base URL and a validated product identifier returned by WHMCS. Never trust arbitrary links from model output.
 - Respect currencies, billing periods, one-time fees, setup fees, tax treatment and configurable options. Show the billing term beside each price; never compare unlike terms as if they were equivalent.
@@ -55,9 +55,9 @@ When enabled, Orinoco should:
 ## Caching and freshness
 
 - Website page excerpts can be cached with source hashes and refresh timestamps.
-- Product names/descriptions may be cached briefly; prices, active status, currencies and order links must be refreshed from WHMCS before being quoted as current, or use a clearly labelled short-lived catalogue snapshot with a strict TTL.
+- Product names/descriptions, prices, active status, currencies and order links are held in an operator-shared snapshot for the administrator-configured 1–30 minute TTL (default 5 minutes). Chat refreshes an expired snapshot from WHMCS before quoting prices.
 - Cache keys must include source/product identity and relevant currency/option context. Do not cache a personalised quote as a public answer.
-- A catalogue/API outage must not cause Orinoco to present old prices as current.
+- A catalogue/API outage must not cause Orinoco to present old prices as current. If refresh fails after expiry, Orinoco says it cannot verify current pricing and does not fall back to stale prices.
 - Public business facts may be reused for faster answers only while their source and freshness policy remain valid.
 
 ## Privacy and safety
@@ -68,14 +68,22 @@ When enabled, Orinoco should:
 - Sales recommendations are informational only. They must not claim an order has been placed or a service provisioned.
 - Keep secrets out of structured logs and diagnostic bundles. Report only whether a credential is configured.
 
+## Chat retrieval and sales recommendations
+
+- Business intent detection is shared by the transport-neutral chat context builder, so web chat and approved Discord channels use the same operator-owned knowledge.
+- Retrieval runs only for relevant business/service/pricing questions and is skipped for account-private Pterodactyl integration turns.
+- Website excerpts are operator-shared public data with source URLs and last-indexed times. WHMCS product data is authoritative for active products, prices, billing periods, setup fees and order links.
+- Each answer can return clickable website and WHMCS links in web chat and Discord. Business-backed answers are excluded from the generic public answer cache.
+- There is no background polling yet. The catalogue is refreshed on demand after its short TTL, avoiding constant VPS work.
+
 ## Admin controls
 
 Keep routine controls in Orinoco Admin, grouped under **Business knowledge** and **Sales assistant**:
-- Enable/disable business knowledge and sales recommendations independently.
+- Enable/disable `modules.business_knowledge` and `modules.sales_assistant` independently. Both are opt-in and default to disabled.
 - Website root URL, sitemap path, allowed paths and excluded paths.
-- WHMCS client-area URL and write-only API credential status; an Admin-only read-only catalogue connection test is implemented.
-- Manual website sync, last sync, last successful sync, page counts, crawl completeness and fixed safe error codes. WHMCS catalogue connection test is implemented; persistent catalogue refresh/cache is still planned.
-- Refresh interval, cache TTL, maximum pages/bytes and low-priority scheduling.
+- WHMCS client-area URL, write-only API credential status, catalogue cache lifetime and last-refresh/product-count status; the Admin-only read-only catalogue test refreshes the shared cache.
+- Manual website sync, last sync, last successful sync, page counts, crawl completeness and fixed safe error codes. WHMCS on-demand catalogue refresh, short-lived cache and safe freshness status are implemented.
+- Cache TTL and maximum website pages are configurable. Scheduled website refresh, low-priority scheduling and configurable byte limits remain planned.
 - Product/group exclusions, supported sales channels and human-handoff details.
 
 Pterodactyl remains responsible for deployment, persistent storage, resource limits and process restart only.

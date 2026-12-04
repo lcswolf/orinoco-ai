@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -283,3 +284,132 @@ def search_business_website_pages(
         }
         for _score, title, url, excerpt, fetched_at in ranked[:max(1, min(limit, 6))]
     ]
+
+
+
+_BUSINESS_CATALOGUE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS business_catalogue_cache (
+    catalogue_key TEXT PRIMARY KEY,
+    fetched_at TEXT NOT NULL,
+    products_json TEXT NOT NULL,
+    product_count INTEGER NOT NULL
+)
+"""
+
+
+def _catalogue_key(base_url: str) -> str:
+    parsed = urlsplit(base_url.strip().rstrip("/"))
+    try:
+        port = parsed.port
+    except ValueError:
+        raise ValueError("The configured WHMCS URL is invalid.") from None
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+        or port not in {None, 443}
+    ):
+        raise ValueError("The configured WHMCS URL must be a public HTTPS base URL.")
+    host = parsed.hostname.casefold()
+    path = parsed.path.rstrip("/")
+    return f"https://{host}{path}"
+
+
+def store_business_catalogue(
+    base_url: str,
+    products: list[dict[str, object]],
+    *,
+    database_path: Path | None = None,
+) -> dict[str, object]:
+    """Store a bounded, operator-shared public WHMCS catalogue snapshot."""
+    if not isinstance(products, list) or len(products) > 100:
+        raise ValueError("The WHMCS catalogue exceeds the supported product limit.")
+    catalogue_key = _catalogue_key(base_url)
+    payload = json.dumps(products, ensure_ascii=False, separators=(",", ":"))
+    if len(payload.encode("utf-8")) > 1024 * 1024:
+        raise ValueError("The WHMCS catalogue exceeds the cache size limit.")
+    fetched_at = datetime.now(UTC).isoformat()
+    with _database(database_path or get_database_path()) as connection:
+        connection.execute(_BUSINESS_CATALOGUE_SCHEMA)
+        connection.execute(
+            """
+            INSERT INTO business_catalogue_cache
+                (catalogue_key, fetched_at, products_json, product_count)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(catalogue_key) DO UPDATE SET
+                fetched_at = excluded.fetched_at,
+                products_json = excluded.products_json,
+                product_count = excluded.product_count
+            """,
+            (catalogue_key, fetched_at, payload, len(products)),
+        )
+    return {
+        "catalogue_key": catalogue_key,
+        "fetched_at": fetched_at,
+        "product_count": len(products),
+    }
+
+
+def get_business_catalogue(
+    base_url: str,
+    *,
+    max_age_seconds: int,
+    database_path: Path | None = None,
+) -> dict[str, object] | None:
+    """Return only a fresh public catalogue snapshot; never serve stale prices."""
+    if not isinstance(max_age_seconds, int) or isinstance(max_age_seconds, bool):
+        raise ValueError("Catalogue cache lifetime must be an integer.")
+    ttl = max(60, min(max_age_seconds, 1800))
+    catalogue_key = _catalogue_key(base_url)
+    with _database(database_path or get_database_path()) as connection:
+        connection.execute(_BUSINESS_CATALOGUE_SCHEMA)
+        row = connection.execute(
+            """
+            SELECT fetched_at, products_json, product_count
+            FROM business_catalogue_cache WHERE catalogue_key = ?
+            """,
+            (catalogue_key,),
+        ).fetchone()
+    if row is None:
+        return None
+    try:
+        fetched_at = datetime.fromisoformat(str(row["fetched_at"]))
+        if fetched_at.tzinfo is None:
+            return None
+        age = (datetime.now(UTC) - fetched_at.astimezone(UTC)).total_seconds()
+        products = json.loads(str(row["products_json"]))
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return None
+    if age < 0 or age > ttl or not isinstance(products, list) or len(products) > 100:
+        return None
+    return {
+        "fetched_at": fetched_at.astimezone(UTC).isoformat(),
+        "product_count": int(row["product_count"]),
+        "products": products,
+    }
+
+
+def get_business_catalogue_status(
+    base_url: str,
+    *,
+    database_path: Path | None = None,
+) -> dict[str, object]:
+    """Return catalogue freshness metadata without exposing products or credentials."""
+    catalogue_key = _catalogue_key(base_url)
+    with _database(database_path or get_database_path()) as connection:
+        connection.execute(_BUSINESS_CATALOGUE_SCHEMA)
+        row = connection.execute(
+            """
+            SELECT fetched_at, product_count
+            FROM business_catalogue_cache WHERE catalogue_key = ?
+            """,
+            (catalogue_key,),
+        ).fetchone()
+    return {
+        "configured": True,
+        "fetched_at": row["fetched_at"] if row else None,
+        "product_count": int(row["product_count"]) if row else 0,
+    }

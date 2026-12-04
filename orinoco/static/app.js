@@ -291,17 +291,21 @@ function appendMessage(role, content, state = "") {
 }
 
 
-function appendResearchMessage(answer, sources) {
+function appendResearchMessage(answer, sources, businessSources = []) {
   const message = appendMessage("assistant", answer);
   const body = message.querySelector(".chat-message-body");
-  if (!body || !Array.isArray(sources) || !sources.length) return message;
+  const combined = [
+    ...(Array.isArray(sources) ? sources : []),
+    ...(Array.isArray(businessSources) ? businessSources : []),
+  ];
+  if (!body || !combined.length) return message;
 
   const heading = document.createElement("strong");
-  heading.textContent = "Sources";
+  heading.textContent = "Sources and business links";
   const list = document.createElement("ul");
   list.className = "research-source-list";
 
-  for (const source of sources.slice(0, 5)) {
+  for (const source of combined.slice(0, 8)) {
     if (!source || typeof source.title !== "string" || typeof source.url !== "string") continue;
     let url;
     try {
@@ -309,7 +313,13 @@ function appendResearchMessage(answer, sources) {
     } catch {
       continue;
     }
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) continue;
+    const isBusinessSource = source.source_type === "website" || source.source_type === "whmcs";
+    if (
+      !["https:", "http:"].includes(url.protocol)
+      || (isBusinessSource && url.protocol !== "https:")
+      || url.username
+      || url.password
+    ) continue;
 
     const item = document.createElement("li");
     const link = document.createElement("a");
@@ -318,6 +328,17 @@ function appendResearchMessage(answer, sources) {
     link.rel = "noopener noreferrer";
     link.textContent = source.title.slice(0, 240);
     item.append(link);
+    if (source.source_type === "whmcs") {
+      const label = document.createElement("span");
+      label.className = "research-source-date";
+      label.textContent = " — WHMCS product/order page";
+      item.append(label);
+    } else if (source.source_type === "website") {
+      const label = document.createElement("span");
+      label.className = "research-source-date";
+      label.textContent = " — business website";
+      item.append(label);
+    }
     if (typeof source.published_date === "string" && source.published_date.trim()) {
       const date = document.createElement("span");
       date.className = "research-source-date";
@@ -670,7 +691,7 @@ chatForm.addEventListener("submit", async (event) => {
 
     currentConversationId = result.conversation_id;
     syncDeleteChatButton();
-    appendResearchMessage(result.assistant_message, result.web_sources);
+    appendResearchMessage(result.assistant_message, result.web_sources, result.business_sources);
     if (Array.isArray(result.saved_memories) && result.saved_memories.length) {
       appendMessage("assistant", "I saved a useful note to your personal memories. You can review or delete it in My memories.", "notice");
     }
@@ -965,7 +986,7 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     await loadAdminIdentity();
     await loadDiscordChannelPolicies();
     await loadAdminUsers();
-    if (panelId === "admin-app-settings") { await loadApplicationSettings(); await loadOperatorCredentialStatus(); await loadBusinessWebsiteStatus(); }
+    if (panelId === "admin-app-settings") { await loadApplicationSettings(); await loadOperatorCredentialStatus(); await loadBusinessWebsiteStatus(); await loadWhmcsCatalogueStatus(); }
     if (panelId === "admin-tools") { await loadAdminUsers(); await loadGameServerApprovals(); }
     if (target.id === "admin-diagnostics") target.scrollIntoView({ behavior: "smooth", block: "start" });
   });
@@ -1427,7 +1448,27 @@ async function loadOperatorCredentialStatus() {
       ["WHMCS API secret", result.whmcs_api_secret_configured],
     ];
     status.textContent = states.map(([name, configured]) => name + ": " + (configured ? "configured (hidden)" : "not configured")).join(" · ");
-    async function loadBusinessWebsiteStatus() {
+    for (const button of document.querySelectorAll("[data-remove-credential]")) {
+      const key = button.dataset.removeCredential;
+      const configured = {
+        backup_key: result.backup_key_configured,
+        backup_s3_access_key_id: result.s3_access_key_configured,
+        backup_s3_secret_access_key: result.s3_secret_key_configured,
+        pastebin_api_key: result.pastebin_api_key_configured,
+        whmcs_api_identifier: result.whmcs_api_identifier_configured,
+        whmcs_api_secret: result.whmcs_api_secret_configured,
+      }[key];
+      button.disabled = !configured;
+    }
+  } catch (error) {
+    masterStatus.textContent = error.message || "Could not load integration credential status.";
+    status.textContent = "Credential status unavailable.";
+    save.disabled = true;
+    for (const button of document.querySelectorAll("[data-remove-credential]")) button.disabled = true;
+  }
+}
+
+async function loadBusinessWebsiteStatus() {
   const resultNode = document.getElementById("business-website-sync-result");
   try {
     const response = await fetch("/api/admin/business/website/status", {
@@ -1454,6 +1495,27 @@ async function loadOperatorCredentialStatus() {
   }
 }
 
+async function loadWhmcsCatalogueStatus() {
+  const resultNode = document.getElementById("whmcs-catalogue-status");
+  try {
+    const response = await fetch("/api/admin/business/whmcs/status", {
+      headers: { Accept: "application/json" },
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.detail || "Could not load WHMCS catalogue status.");
+    if (!payload.configured) {
+      resultNode.textContent = "Set the WHMCS installation URL and save both API credentials to enable catalogue refresh.";
+    } else if (!payload.fetched_at) {
+      resultNode.textContent = "No WHMCS catalogue snapshot has been fetched yet.";
+    } else {
+      resultNode.textContent = "Cached " + payload.product_count + " products. Last refreshed: "
+        + new Date(payload.fetched_at).toLocaleString()
+        + ". Chat refreshes expired catalogue data before quoting prices.";
+    }
+  } catch (error) {
+    resultNode.textContent = error.message || "Could not load WHMCS catalogue status.";
+  }
+}
 
 document.getElementById("business-website-sync").addEventListener("click", async () => {
   const button = document.getElementById("business-website-sync");
@@ -1472,13 +1534,13 @@ document.getElementById("business-website-sync").addEventListener("click", async
     resultNode.textContent = payload.message
       + " Indexed " + payload.pages_indexed + " pages."
       + (payload.failed_pages ? " " + payload.failed_pages + " linked pages could not be read." : "");
+    await loadBusinessWebsiteStatus();
   } catch (error) {
     resultNode.textContent = error.message || "Could not index the business website.";
   } finally {
     button.disabled = false;
   }
 });
-
 
 document.getElementById("whmcs-catalogue-test").addEventListener("click", async () => {
   const button = document.getElementById("whmcs-catalogue-test");
@@ -1497,35 +1559,15 @@ document.getElementById("whmcs-catalogue-test").addEventListener("click", async 
     const products = Array.isArray(payload.products) ? payload.products : [];
     const names = products.slice(0, 5).map((item) => item.name).filter((name) => typeof name === "string");
     resultNode.textContent = "Connected. WHMCS returned " + payload.product_count
-      + " products using the read-only GetProducts action."
+      + " products using the read-only GetProducts action. The shared catalogue cache was refreshed."
       + (names.length ? " Examples: " + names.join(", ") + "." : "");
+    await loadWhmcsCatalogueStatus();
   } catch (error) {
     resultNode.textContent = error.message || "Could not verify the WHMCS connection.";
   } finally {
     button.disabled = false;
   }
 });
-
-
-for (const button of document.querySelectorAll("[data-remove-credential]")) {
-      const key = button.dataset.removeCredential;
-      const configured = {
-        backup_key: result.backup_key_configured,
-        backup_s3_access_key_id: result.s3_access_key_configured,
-        backup_s3_secret_access_key: result.s3_secret_key_configured,
-        pastebin_api_key: result.pastebin_api_key_configured,
-        whmcs_api_identifier: result.whmcs_api_identifier_configured,
-        whmcs_api_secret: result.whmcs_api_secret_configured,
-      }[key];
-      button.disabled = !configured;
-    }
-  } catch (error) {
-    masterStatus.textContent = error.message || "Could not load integration credential status.";
-    status.textContent = "Credential status unavailable.";
-    save.disabled = true;
-    for (const button of document.querySelectorAll("[data-remove-credential]")) button.disabled = true;
-  }
-}
 
 let applicationSettings = [];
 let applicationSettingsOriginal = new Map();

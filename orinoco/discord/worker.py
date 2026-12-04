@@ -627,7 +627,7 @@ class OrinocoDiscordClient(discord.Client):
             await self._send_private_hosting_reply(message, turn.answer)
             return
 
-        reply_text = format_research_sources(turn.answer, turn.web_sources)
+        reply_text = format_research_sources(turn.answer, turn.web_sources, turn.business_sources)
         chunks = split_discord_message(reply_text)
         for index, chunk in enumerate(chunks):
             if index == 0:

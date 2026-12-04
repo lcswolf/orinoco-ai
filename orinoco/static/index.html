@@ -518,17 +518,18 @@
             <button class="dialog-cancel" type="button" data-remove-credential="whmcs_api_identifier">Remove WHMCS API identifier</button>
             <button class="dialog-cancel" type="button" data-remove-credential="whmcs_api_secret">Remove WHMCS API secret</button>
           </div>
-          <p class="settings-description">Removing a saved value restores any legacy hidden Egg variable fallback. Credential changes require an Orinoco restart. Configure both S3 keys together before enabling off-site backups. The connection test reads the WHMCS product catalogue for administrators. Product recommendations and catalogue answers in chat are not enabled yet.</p>
+          <p class="settings-description">Removing a saved value restores any legacy hidden Egg variable fallback. Credential changes require an Orinoco restart. Configure both S3 keys together before enabling off-site backups. The connection test reads the WHMCS product catalogue for administrators. The catalogue test refreshes a short-lived shared snapshot for web chat and Discord when the Sales assistant is enabled.</p>
         </div>
         <div class="settings-section" aria-labelledby="business-knowledge-heading">
           <h3 id="business-knowledge-heading">Business knowledge</h3>
-          <p class="settings-description">Configure the public business website and WHMCS URL in the Business knowledge settings above. Indexing and catalogue checks are administrator-only; only approved public business information is intended for future chat retrieval.</p>
+          <p class="settings-description">Configure the public business website and WHMCS URL in the Business knowledge settings above. Indexing and catalogue checks are administrator-only; enable Business knowledge to use indexed pages in web chat and approved Discord contexts; enable Sales assistant to use live WHMCS products, prices and order links.</p>
           <div class="settings-actions">
             <button class="dialog-cancel" id="business-website-sync" type="button">Index business website now</button>
             <button class="dialog-cancel" id="whmcs-catalogue-test" type="button">Test WHMCS catalogue connection</button>
           </div>
           <p id="business-website-sync-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
           <p id="whmcs-catalogue-test-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
+          <p id="whmcs-catalogue-status" class="settings-description" role="status" aria-live="polite"></p>
           <p class="settings-description">Website indexing is manual in this stage. Orinoco follows public same-domain links only, respects robots.txt, skips account, checkout, ticket and admin paths while allowing public support documentation, and caps each run at the configured page limit.</p>
           <p class="settings-description">The WHMCS test reads the public product catalogue only. Use a dedicated API role limited to Products → GetProducts, with the API Access permission and no billing, client, ticket, order or provisioning permissions.</p>
         </div>
