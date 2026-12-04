@@ -58,6 +58,18 @@ def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserve
         updated_by_user_id=admin.id,
         database_path=database,
     )
+    save_operator_secret(
+        "whmcs_api_identifier",
+        "example-whmcs-identifier",
+        updated_by_user_id=admin.id,
+        database_path=database,
+    )
+    save_operator_secret(
+        "whmcs_api_secret",
+        "example-whmcs-secret",
+        updated_by_user_id=admin.id,
+        database_path=database,
+    )
     record = get_operator_credential("pastebin_api_key", database_path=database)
     assert record is not None
     assert "new-pastebin-secret-value" not in record["encrypted_value"]
