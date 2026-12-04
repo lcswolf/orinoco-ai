@@ -376,7 +376,7 @@
           <button class="dialog-cancel" id="hosting-disconnect" type="button" hidden>Disconnect Pterodactyl</button>
         </div>
         <div id="hosting-server-list" aria-live="polite"></div>
-        <p class="settings-description">Minecraft Java ping access is available only when enabled by the administrator and after the exact public server allocation has been approved. Bedrock status checks are not available yet.</p>
+        <p class="settings-description">Minecraft Java and Bedrock ping access is available only when enabled by the administrator and after the exact public server allocation and protocol have been approved.</p>
         <p class="settings-feedback" id="hosting-support-feedback" role="status" hidden></p>
       </section>
       <section class="settings-section" id="password-settings" data-settings-panel="password-settings" hidden aria-labelledby="password-heading">
@@ -448,8 +448,8 @@
         </form>
         <div class="user-list" id="admin-user-list" aria-live="polite"></div>
         <section class="settings-section" aria-labelledby="minecraft-approval-heading">
-          <h3 id="minecraft-approval-heading">Minecraft Java ping approvals</h3>
-          <p class="settings-description">Review customer requests to allow one exact public Pterodactyl allocation to receive read-only Java Server List Ping checks. Approving this does not grant console or management access.</p>
+          <h3 id="minecraft-approval-heading">Minecraft server ping approvals</h3>
+          <p class="settings-description">Review customer requests to allow one exact public Pterodactyl allocation to receive read-only Minecraft Java (TCP) or Bedrock (UDP/RakNet) status checks. Approving this does not grant console or management access.</p>
           <button class="dialog-cancel" id="minecraft-approvals-refresh" type="button">Refresh pending requests</button>
           <div class="user-list" id="minecraft-approval-list" aria-live="polite"></div>
           <p class="settings-feedback" id="minecraft-approval-feedback" role="status" hidden></p>

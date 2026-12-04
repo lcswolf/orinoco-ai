@@ -4,9 +4,11 @@ from datetime import timezone
 import pytest
 
 from orinoco.game_servers.minecraft_adapter import MinecraftJavaAdapter
+from orinoco.game_servers.minecraft_bedrock_adapter import MinecraftBedrockAdapter
+from orinoco.game_servers.minecraft_bedrock import MinecraftBedrockStatus
 from orinoco.game_servers.minecraft_java import ApprovedGameEndpoint
 from orinoco.game_servers.query import MinecraftJavaStatus
-from orinoco.hosting.minecraft_status import MinecraftJavaStatusService
+from orinoco.hosting.minecraft_status import MinecraftJavaStatusService, MinecraftStatusService
 
 
 class FakeResolver:
@@ -52,6 +54,55 @@ async def test_service_runs_only_level_one_and_returns_bounded_status():
     assert resolver.servers[0].customer_id == 42
     assert resolver.servers[0].server_id == "srvABC123"
     assert client.endpoints[0].approval_id == "operator-approved-1"
+
+
+@pytest.mark.anyio
+async def test_service_routes_bedrock_status_through_raknet_adapter():
+    class BedrockResolver:
+        def __init__(self):
+            self.servers = []
+
+        async def __call__(self, server):
+            self.servers.append(server)
+            return ApprovedGameEndpoint(
+                tenant_id=str(server.customer_id),
+                resource_id=server.server_id,
+                hostname="8.8.8.8",
+                port=19132,
+                approval_id="operator-approved-bedrock",
+            )
+
+    class BedrockClient:
+        def __init__(self):
+            self.endpoints = []
+
+        async def query(self, endpoint):
+            self.endpoints.append(endpoint)
+            return MinecraftBedrockStatus(
+                players_online=5,
+                players_max=20,
+                version="untrusted-bedrock-version",
+            )
+
+    resolver = BedrockResolver()
+    client = BedrockClient()
+    adapter = MinecraftBedrockAdapter(endpoint_resolver=resolver, client=client)
+    service = MinecraftStatusService(
+        adapters={"minecraft_bedrock": adapter},
+        enabled=True,
+    )
+
+    result = await service.check(
+        authenticated_user_id=42,
+        server_id="srvBedrock1",
+        game="minecraft_bedrock",
+    )
+
+    assert result.status == "healthy"
+    assert result.details == {"players_online": 5, "players_max": 20}
+    assert resolver.servers[0].game == "minecraft_bedrock"
+    assert client.endpoints[0].port == 19132
+    assert client.endpoints[0].approval_id == "operator-approved-bedrock"
 
 
 @pytest.mark.anyio

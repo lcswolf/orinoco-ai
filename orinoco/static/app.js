@@ -1159,7 +1159,7 @@ async function loadHostingStatus() {
       ? "Your Pterodactyl account is connected."
       : "Connect your Pterodactyl Client API key to get started.";
     if (result.connected && !result.game_server_status_enabled) {
-      status.textContent += " Minecraft Java ping checks are currently disabled by the administrator.";
+      status.textContent += " Minecraft Java and Bedrock ping checks are currently disabled by the administrator.";
     }
     form.hidden = result.connected;
     disconnect.hidden = !result.connected;
@@ -1193,14 +1193,29 @@ async function loadHostingServers(gameStatusEnabled = false) {
       const label = document.createElement("strong");
       label.textContent = server.name + " · " + server.identifier;
       item.appendChild(label);
+      const editionLabel = document.createElement("label");
+      editionLabel.textContent = "Minecraft edition";
+      const editionSelect = document.createElement("select");
+      editionSelect.setAttribute("aria-label", "Minecraft edition for status checks");
+      for (const option of [
+        { value: "minecraft_java", label: "Java Edition (TCP)" },
+        { value: "minecraft_bedrock", label: "Bedrock Edition (UDP)" },
+      ]) {
+        const choice = document.createElement("option");
+        choice.value = option.value;
+        choice.textContent = option.label;
+        editionSelect.appendChild(choice);
+      }
+      editionLabel.appendChild(editionSelect);
+      item.appendChild(editionLabel);
       const allocationButton = document.createElement("button");
       allocationButton.type = "button";
       allocationButton.className = "dialog-cancel";
-      allocationButton.textContent = "Request Java ping approval";
+      allocationButton.textContent = "Request ping approval";
       allocationButton.disabled = !gameStatusEnabled;
       allocationButton.title = gameStatusEnabled
-        ? "Select the public allocation that Minecraft Java uses."
-        : "Minecraft Java ping checks are disabled by the administrator.";
+        ? "Select the public allocation used by the selected Minecraft edition."
+        : "Minecraft Java and Bedrock ping checks are disabled by the administrator.";
       item.appendChild(allocationButton);
       const allocationList = document.createElement("div");
       allocationList.className = "settings-actions";
@@ -1233,7 +1248,10 @@ async function loadHostingServers(gameStatusEnabled = false) {
               try {
                 const csrf = await getCsrfToken();
                 const approvalResponse = await fetch(
-                  "/api/hosting/servers/" + encodeURIComponent(server.identifier) + "/minecraft-java-approval",
+                  "/api/hosting/servers/" + encodeURIComponent(server.identifier)
+                    + (editionSelect.value === "minecraft_bedrock"
+                      ? "/minecraft-bedrock-approval"
+                      : "/minecraft-java-approval"),
                   {
                     method: "POST",
                     headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
@@ -1242,7 +1260,7 @@ async function loadHostingServers(gameStatusEnabled = false) {
                 );
                 const approvalResult = await approvalResponse.json();
                 if (!approvalResponse.ok) throw new Error(approvalResult.detail || "Could not request ping approval.");
-                requestButton.textContent = "Approval requested · " + allocation.ip + ":" + allocation.port;
+                requestButton.textContent = "Approval requested (" + (editionSelect.value === "minecraft_bedrock" ? "Bedrock" : "Java") + ") · " + allocation.ip + ":" + allocation.port;
                 const feedback = document.getElementById("hosting-support-feedback");
                 showFeedback(feedback, "Your request has been sent to the Orinoco administrator. No ping will run until it is approved.");
               } catch (error) {
@@ -1284,7 +1302,7 @@ async function loadGameServerApprovals() {
     if (!result.approvals.length) {
       const empty = document.createElement("p");
       empty.className = "settings-description";
-      empty.textContent = "There are no pending Minecraft Java endpoint requests.";
+      empty.textContent = "There are no pending Minecraft Java or Bedrock endpoint requests.";
       list.appendChild(empty);
       feedback.hidden = true;
       return;
@@ -1294,8 +1312,10 @@ async function loadGameServerApprovals() {
       const item = document.createElement("div");
       item.className = "discord-channel-policy";
       const summary = document.createElement("p");
+      const protocolLabel = payload.protocol === "raknet-unconnected-ping" && payload.transport === "udp" ? "Bedrock UDP" : (payload.protocol === "minecraft-java-status" && payload.transport === "tcp" ? "Java TCP" : "Unknown protocol");
       summary.textContent = "Account " + approval.owner_user_id + " · server " + approval.intent.resource_id
-        + " · " + payload.hostname + ":" + payload.port + " · expires " + new Date(approval.expires_at).toLocaleString();
+        + " · " + protocolLabel + " · " + payload.hostname + ":" + payload.port
+        + " · expires " + new Date(approval.expires_at).toLocaleString();
       item.appendChild(summary);
       for (const decision of [{ approve: true, label: "Approve ping" }, { approve: false, label: "Reject" }]) {
         const button = document.createElement("button");

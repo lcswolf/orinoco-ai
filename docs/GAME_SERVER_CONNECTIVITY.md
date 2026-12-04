@@ -20,8 +20,8 @@ Orinoco uses a small, provider-neutral contract for optional game-server integra
 | Adapter family | Protocols | Initial purpose | Status |
 |---|---|---|---|
 | Pterodactyl | Authenticated Client API | Customer-scoped hosting inventory and telemetry | Existing integration; separate provider package |
-| Minecraft Java | Server List Ping; Source RCON | Public status first, then approved read-only console queries | Bounded parser, transport and optional adapter bridge implemented on feature branches; live enablement remains gated on durable endpoint approval integration |
-| Minecraft Bedrock | RakNet Unconnected Ping/Pong | Bounded response parser, UDP transport and optional adapter bridge implemented on this branch; customer approval and Hosting Support wiring remain pending |
+| Minecraft Java | Server List Ping over TCP; Source RCON | Approved read-only status first, then separately approved console queries | Pterodactyl endpoint approval, Java adapter and customer status path integrated; disabled by default |
+| Minecraft Bedrock | RakNet Unconnected Ping/Pong over UDP | Approved read-only status | Pterodactyl UDP endpoint approval, Bedrock adapter and customer status path integrated; disabled by default |
 | Valve / Source | A2S query | Server details, map and player counts | Planned |
 | Rust | A2S query; Source RCON | Public status first, then approved read-only queries | RCON foundation in progress |
 | Other games | Game-specific query or HTTP APIs | Added only where protocol support is verified | Future evaluation |
@@ -43,7 +43,7 @@ When a user asks about a game server, Orinoco should attempt a lightweight, prot
 
 1. Shared contracts and explicit registry.
 2. Complete and review customer-scoped Pterodactyl read-only integration.
-3. Minecraft Java status-response parsing, then bounded network transport and Bedrock discovery.
+3. Minecraft Java and Bedrock status-response parsing and bounded protocol-native transports.
 4. Valve A2S query support.
 5. Minecraft Java and Rust read-only RCON transport and customer-scoped credential handling.
 6. Additional game-specific adapters where justified.
@@ -69,7 +69,7 @@ The first game-server bridge now exposes an adapter's existing `get_status` meth
 - A short, tenant/resource/check-scoped cache can avoid repeated quick queries. The default TTL is five seconds and can be changed by the integration caller.
 - The bridge itself opens no sockets and does not implement Minecraft, Bedrock, A2S or RCON transport. It is tested with fake adapters only.
 
-The adapter is optional and disabled by default. The customer-facing Hosting Support page now lets an authenticated user select one of their freshly listed public Pterodactyl allocations and request approval. The Admin page exposes pending exact-endpoint requests for approve/reject decisions. Once approved, the shared chat integration can re-check ownership and approval for each Java status request. Private/container-only allocations are intentionally not offered as ping targets. No adapter is enabled by registry discovery or model request.
+Both Minecraft adapters are optional and disabled by default. The customer-facing Hosting Support page lets an authenticated user select Java (TCP) or Bedrock (UDP/RakNet), choose one of their freshly listed public Pterodactyl allocations and request approval. The Admin page exposes pending exact-endpoint requests for approve/reject decisions and displays the protocol/transport. Once approved, the shared chat integration re-checks ownership and the exact protocol, transport, IP and port approval for every status request. Private/container-only allocations are intentionally not offered as ping targets. No adapter is enabled by registry discovery or model request.
 
 ## Pterodactyl allocation metadata
 
@@ -80,12 +80,13 @@ valid TCP/UDP port numbers, the default-allocation flag, and an explicit
 `operator_approval_required` marker. DNS names, malformed addresses, invalid
 ports, and provider-controlled descriptive fields are discarded.
 
-This helper does **not** authorise a network connection. Private, loopback,
-link-local, and public addresses are all treated as untrusted metadata until a
-separate operator policy explicitly approves the target. A future resolver must
-re-check tenant/server ownership, enforce the configured network policy, pin
-the validated address for the connection, apply strict timeouts and response
-bounds, and audit the check. No allocation is pinged by this lookup.
+This helper does **not** authorise a network connection. The customer-owned
+resolver re-fetches the authenticated account's current server inventory and
+allocation metadata, then requires a durable administrator approval bound to
+the exact tenant, server, protocol, transport, public IP and port. Each status
+query repeats those checks and rejects expired, revoked, duplicate or mismatched
+approvals before a transport client can open a socket. No allocation is pinged
+by the metadata lookup itself.
 
 ## Minecraft Java adapter bridge
 
@@ -102,30 +103,32 @@ not forwarded. The existing Level 1 investigation bridge can then run this
 adapter as the quick status check and stop deeper investigation when the server
 is healthy.
 
-This is an integration seam, not yet a production Pterodactyl resolver. The
-resolver must re-fetch the authenticated customer's accessible server list,
-match the opaque server identifier, obtain allocation metadata, apply the
-operator's explicit destination policy, and create an approved endpoint only
-after those checks succeed. It must not trust customer chat, model output, or
-an allocation by itself as authorisation. The transport independently rejects
+The production Pterodactyl resolver re-fetches the authenticated customer's
+accessible server list, matches the opaque server identifier, obtains allocation
+metadata and requires the exact durable administrator approval before creating
+an `ApprovedGameEndpoint`. It never trusts customer chat, model output or an
+allocation by itself as authorisation. The transport independently rejects
 non-public DNS answers and pins the validated numeric address for the socket.
-No live server checks are part of CI.
+CI uses fake providers, DNS and sockets; no live customer server is contacted.
 
 ## Quick-first Minecraft status service
 
-`MinecraftJavaStatusService` joins the approved Pterodactyl resolver, the
-read-only Minecraft Java adapter and the progressive investigation coordinator.
+`MinecraftStatusService` joins the approved Pterodactyl resolver, the read-only
+Minecraft Java and Bedrock adapters, and the progressive investigation coordinator.
+Chat selects the adapter from an explicit Java/Bedrock mention; an unspecified
+Minecraft edition defaults to Java.
 A trusted application caller supplies the authenticated Orinoco user ID and a
 server identifier selected from that account's fresh Pterodactyl inventory.
 The service builds the matching tenant/resource context and runs only Level 1,
 with bounded concurrency/queue and no cached status results, so customer ownership and operator approval are rechecked for every query.
 It returns only the normalized status and player counts.
 
-This service is an application integration component, not yet an exposed web or
-Discord command. It must be called only behind an authenticated route or
-account-linked Discord identity, and the optional game-status module must remain
-disabled by default until operator configuration and the approval-request UI
-are complete. The service additionally enforces the `ENABLE_GAME_SERVER_STATUS`
+The service is invoked by the shared Hosting Support chat context only after
+account linking and customer server selection; it is not a standalone public
+endpoint. Bedrock checks require the user to mention Bedrock, while an unspecified
+Minecraft edition defaults to Java. The optional game-status module remains
+disabled by default and must be enabled by the operator after configuration.
+The service additionally enforces the `ENABLE_GAME_SERVER_STATUS`
 flag, which defaults to `false`; no status query runs unless the operator
 explicitly enables it.
 
@@ -136,6 +139,7 @@ operator, an authenticated customer can submit a request for one exact
 Pterodactyl allocation through:
 
 - `POST /api/hosting/servers/{identifier}/minecraft-java-approval`
+- `POST /api/hosting/servers/{identifier}/minecraft-bedrock-approval`
 - JSON body: `allocation_ip` and `allocation_port`
 
 The request route derives the customer ID from the signed-in Orinoco session;
@@ -163,7 +167,7 @@ Support and reviewed the approval process.
 
 An authenticated user may explicitly ask Orinoco to ping one public Minecraft Java address or domain in chat, for example `ping play.example.net`, `check play.example.net:25565`, or `is 203.0.113.25:25565 online?`. Port 25565 is used when omitted. Bracketed IPv6 literals are accepted. This is a one-off status query only; it grants no console, RCON, Pterodactyl or management access and creates no persistent endpoint approval.
 
-Manual checks use the same bounded Server List Ping transport as approved Pterodactyl checks. The operator-controlled `ENABLE_GAME_SERVER_STATUS` flag must be enabled. The authenticated account ID scopes rate limiting; the client enforces a short timeout, bounded response, bounded concurrency and a per-target cooldown. Every DNS answer must be globally routable; loopback, private, link-local, reserved and mixed public/private answers are rejected. The validated numeric address is pinned for the socket to prevent a second DNS lookup. No port scanning, redirects or arbitrary protocol probing is performed. Manual checks are Java-only; Bedrock/RakNet support is separate work.
+Manual checks use the same bounded Server List Ping transport as approved Pterodactyl checks. The operator-controlled `ENABLE_GAME_SERVER_STATUS` flag must be enabled. The authenticated account ID scopes rate limiting; the client enforces a short timeout, bounded response, bounded concurrency and a per-target cooldown. Every DNS answer must be globally routable; loopback, private, link-local, reserved and mixed public/private answers are rejected. The validated numeric address is pinned for the socket to prevent a second DNS lookup. No port scanning, redirects or arbitrary protocol probing is performed. Manual hostname/IP checks remain Java-only; customer-owned Bedrock checks use the separate Pterodactyl UDP/RakNet approval flow below.
 
 Chat receives a concise factual result and an explicit instruction not to infer that a timeout means the server is offline. CI tests must use fake clients and must not contact public or customer servers.
 
@@ -177,9 +181,9 @@ The manual status helper runs before model generation and attaches a bounded, fa
 
 An authenticated user can request a one-off public Java ping in web chat or linked Discord by explicitly asking Orinoco to ping/check a hostname or IP. If no port is supplied, Orinoco checks the standard Minecraft Java SRV record first and otherwise uses TCP 25565. An explicit `:port` is used as supplied. DNS/SRV lookup failures, timeouts, blocked destinations and invalid protocol replies are reported as inconclusive; none is described as proof that a server is offline.
 
-For a customer's own Pterodactyl server, the Hosting Support page lists only that account's servers. The user can inspect its public IP allocations and submit one exact allocation for administrator approval. The administrator reviews the pending request in Admin → User management → Minecraft Java ping approvals. Approval is scoped to the customer, server, protocol, TCP transport, exact IP and port, and expires after one hour. Every subsequent status check re-fetches the customer's current Panel inventory and revalidates the approval. Private/container-only addresses are deliberately excluded because the Orinoco VPS must not probe private network targets.
+For a customer's own Pterodactyl server, the Hosting Support page lists only that account's servers. The user selects Java or Bedrock, inspects its public IP allocations and submits one exact allocation for administrator approval. The administrator reviews the pending request in Admin → User management → Minecraft server ping approvals. Approval is scoped to the customer, server, protocol, transport (TCP for Java, UDP for Bedrock), exact IP and port, and expires after one hour. Every subsequent status check re-fetches the customer's current Panel inventory and revalidates the approval. Private/container-only addresses are deliberately excluded because the Orinoco VPS must not probe private network targets.
 
-Minecraft Bedrock/RakNet status is still not implemented. The Java ping client must not be used to claim Bedrock status.
+Customer-owned Minecraft Bedrock status uses the separate RakNet UDP adapter. The Java ping client is never used to claim Bedrock status. Manual arbitrary-host checks remain Java-only.
 
 
 ## Minecraft Bedrock RakNet status adapter
@@ -188,4 +192,4 @@ The Bedrock adapter implements the RakNet Unconnected Ping/Pong exchange over UD
 
 The transport accepts only an `ApprovedGameEndpoint` supplied by an injected trusted resolver, resolves DNS itself, rejects any non-public address in the answer set, pins the selected numeric address for the UDP socket, and applies bounded DNS/connect/query deadlines, concurrency and per-target rate limits. The adapter is optional and disabled by default.
 
-**Integration boundary:** this initial adapter is not yet connected to the Pterodactyl endpoint-approval UI or customer-facing Hosting Support status service. Do not enable it or claim Bedrock checks are available to customers until the resolver, durable approval workflow and transport selection support UDP/RakNet end to end. Java approvals remain TCP-only.
+**Integration boundary:** the Bedrock adapter is connected to the Pterodactyl endpoint resolver, durable owner-scoped approval workflow, customer edition selector, Admin approval queue and customer-facing status service. The approval digest binds `raknet-unconnected-ping`, UDP, the exact public IP and port, customer and server; each query rechecks the live Panel inventory and approval. The global game-server status feature remains disabled by default. Manual public hostname/IP checks are still Java-only.
