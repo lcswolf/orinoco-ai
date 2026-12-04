@@ -71,7 +71,7 @@ def _safe_decimal(value: object) -> str | None:
     if not isinstance(value, (str, int, float)) or isinstance(value, bool):
         return None
     raw = str(value).strip()
-    if len(raw) > 32 or not re.fullmatch(r"\\d{1,12}(?:\\.\\d{1,4})?", raw):
+    if len(raw) > 32 or not re.fullmatch(r"\d{1,12}(?:\.\d{1,4})?", raw):
         return None
     try:
         amount = Decimal(raw)
