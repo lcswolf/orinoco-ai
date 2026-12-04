@@ -106,9 +106,11 @@ async def build_pastebin_preview(snapshot_lines: int = 500) -> str:
 
 async def publish_pastebin_report(content: str) -> str:
     """Publish a bounded report as an unlisted, one-day Pastebin paste."""
-    api_key = os.environ.get("PASTEBIN_API_KEY", "").strip()
+    from orinoco.operator_credentials import get_operator_secret
+
+    api_key = get_operator_secret("pastebin_api_key")
     if not api_key:
-        raise PastebinError("Pastebin is not configured. An administrator must add the API key in Pterodactyl.")
+        raise PastebinError("Pastebin is not configured. An administrator must add the API key in Orinoco Settings.")
 
     if not isinstance(content, str) or not content.startswith("ORINOCO AI — REDACTED SUPPORT REPORT\n"):
         raise PastebinError("The report format is invalid. Preview the report again.")
