@@ -424,7 +424,7 @@ def test_chat_allows_normal_explanatory_language_that_mentions_examples() -> Non
     asyncio.run(run())
 
 def test_draft_retry_drops_old_history_and_reference_context() -> None:
-    """The repair attempt keeps system instructions and the latest user request only."""
+    """The repair attempt preserves system instructions and appends a salient recovery cue."""
     calls = 0
     retry_payload: dict[str, object] = {}
 
@@ -468,7 +468,10 @@ def test_draft_retry_drops_old_history_and_reference_context() -> None:
     retry_messages = retry_payload["messages"]
     assert isinstance(retry_messages, list)
     assert len(retry_messages) == 2
-    assert retry_messages[0]["role"] == "system"
+    assert retry_messages[0] == {
+        "role": "system",
+        "content": "Essential system instructions.",
+    }
     assert retry_messages[1]["role"] == "user"
     assert retry_messages[1]["content"].startswith("LATEST USER REQUEST")
     assert "Answer the user's request immediately above" in retry_messages[1]["content"]
