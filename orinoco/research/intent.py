@@ -123,3 +123,40 @@ def build_public_research_query(message: str) -> str:
     value = re.sub(r"\b[A-Za-z0-9_+/=-]{32,}\b", " ", value)
     value = " ".join(value.split())
     return value[:300].strip()
+
+
+
+def is_cacheable_public_question(message: str) -> bool:
+    """Allow direct answer reuse only for clearly public, reusable facts."""
+    normalized = " ".join(message.casefold().split())[:4000]
+    public_markers = (
+        "latest version",
+        "current version",
+        "newest version",
+        "latest release",
+        "current release",
+        "newest release",
+        "up to date",
+        "up-to-date",
+        "release notes",
+        "changelog",
+        "patch notes",
+        "security advisory",
+        "security advisories",
+        "security update",
+        "security updates",
+        "known vulnerability",
+        "known vulnerabilities",
+        "known bug",
+        "known bugs",
+        "known issue",
+        "known issues",
+        "compatibility issue",
+    )
+    if any(marker in normalized for marker in public_markers):
+        return True
+    return (
+        _VERSION_TOKEN.search(normalized) is not None
+        and any(word in normalized for word in ("latest", "current", "newest", "supported"))
+        and any(word in normalized for word in ("version", "release", "build", "minecraft", "plugin", "mod"))
+    )
