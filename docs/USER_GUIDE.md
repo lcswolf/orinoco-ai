@@ -47,7 +47,7 @@ The live import, first start, image pull, and Pterodactyl console behaviour are 
 
 ## 4. Configure Orinoco
 
-The following are the main settings currently exposed by the preview Egg.
+The following are the main settings managed in Orinoco Admin. Routine application settings are hidden from Pterodactyl Startup; use the Panel for deployment, resource limits, console access and restarts.
 
 | Setting | What it does | Suggested initial value |
 |---|---|---|
