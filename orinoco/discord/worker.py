@@ -83,6 +83,38 @@ class OrinocoDiscordClient(discord.Client):
         self._register_commands()
         await self.tree.sync()
 
+    async def close(self) -> None:
+        """Stop Orinoco-owned background tasks before closing the Discord gateway."""
+        background_tasks: list[asyncio.Task[Any]] = []
+        if self.heartbeat_task is not None:
+            background_tasks.append(self.heartbeat_task)
+            self.heartbeat_task = None
+
+        acknowledgement_tasks = list(self.ack_tasks.values())
+        self.ack_tasks.clear()
+        background_tasks.extend(acknowledgement_tasks)
+        if self.worker_task is not None:
+            background_tasks.append(self.worker_task)
+            self.worker_task = None
+
+        for task in background_tasks:
+            if not task.done():
+                task.cancel()
+        if background_tasks:
+            await asyncio.gather(*background_tasks, return_exceptions=True)
+
+        # The queue is process-local and will not survive shutdown. Account for
+        # every abandoned item so queue state and task accounting remain balanced.
+        while True:
+            try:
+                message, _acknowledgement_ready = self.queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+            self.queue_state.complete()
+            self.queue.task_done()
+
+        await super().close()
+
     def _register_commands(self) -> None:
         @self.tree.command(name="link", description="Link your existing Orinoco account")
         @app_commands.dm_only()
