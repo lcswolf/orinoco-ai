@@ -44,11 +44,15 @@ def get_operator_secret(name: str, *, database_path: Path | None = None) -> str:
 
 
 def operator_secret_configured(name: str, *, database_path: Path | None = None) -> bool:
-    """Expose presence only; never decrypt or return a credential."""
+    """Report whether a secret is usable without returning its value."""
     if name not in CREDENTIAL_NAMES:
         raise ValueError("Unknown operator credential.")
-    record = get_operator_credential(name, database_path=database_path or get_database_path())
-    return record is not None or bool(os.environ.get(ENVIRONMENT_FALLBACKS[name], "").strip())
+    try:
+        return bool(get_operator_secret(name, database_path=database_path))
+    except RuntimeError:
+        # A stored ciphertext with a missing/invalid master key is present but
+        # unusable; never report it as configured or fall back around it.
+        return False
 
 
 def save_operator_secrets(
