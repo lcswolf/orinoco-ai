@@ -64,6 +64,14 @@ def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserve
     assert get_operator_secret("pastebin_api_key", database_path=database) == "new-pastebin-secret-value"
     assert operator_secret_configured("pastebin_api_key", database_path=database)
     assert operator_secret_configured("backup_key", database_path=database)
+    for name, value in (
+        ("whmcs_api_identifier", "example-whmcs-identifier"),
+        ("whmcs_api_secret", "example-whmcs-secret"),
+    ):
+        record = get_operator_credential(name, database_path=database)
+        assert record is not None
+        assert value not in record["encrypted_value"]
+        assert get_operator_secret(name, database_path=database) == value
 
     monkeypatch.delenv("ORINOCO_HOSTING_ENCRYPTION_KEY")
     assert not operator_secret_configured("pastebin_api_key", database_path=database)
