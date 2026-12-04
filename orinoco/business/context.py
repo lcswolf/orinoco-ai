@@ -39,6 +39,7 @@ _BUSINESS_PHRASES = (
 _SALES_PHRASES = (
     "price", "pricing", "cost", "how much", "offer", "services", "products",
     "package", "packages", "plan", "plans", "hosting", "order", "buy",
+    "provide", "rent",
     "purchase", "available", "price", "prices", "company", "business",
     "gwasanaeth", "gwasanaethau", "pris", "prisiau",
     "faint", "pecyn", "pecynnau", "archebu",
