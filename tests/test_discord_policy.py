@@ -49,12 +49,13 @@ def test_discord_reply_splitter_respects_message_limit():
     assert "paragraph one" in chunks[0]
 
 
-def test_optional_discord_startup_is_a_noop_when_disabled():
+def test_optional_discord_startup_is_a_noop_when_disabled(tmp_path):
     import os
     import subprocess
 
     environment = os.environ.copy()
     environment["ENABLE_DISCORD"] = "false"
+    environment["ORINOCO_DATABASE_PATH"] = str(tmp_path / "discord-startup.sqlite3")
     environment.pop("DISCORD_TOKEN", None)
     result = subprocess.run(
         ["sh", "docker/discord-start.sh"],
