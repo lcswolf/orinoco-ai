@@ -166,3 +166,47 @@ def test_security_research_uses_a_shorter_cache_lifetime():
     assert research_cache_ttl_seconds("Check current security advisories", 360) == 3600
     assert research_cache_ttl_seconds("Known plugin compatibility issue", 360) == 10800
     assert research_cache_ttl_seconds("Security CVE", 15) == 900
+
+
+
+def test_current_admin_max_age_is_applied_to_existing_cache_entries(tmp_path):
+    database = tmp_path / "cache-max-age.sqlite3"
+    results = [{
+        "title": "Release",
+        "url": "https://example.com/release",
+        "content": "Release summary.",
+        "engine": "SearXNG",
+    }]
+    store_cached_results(
+        "Minecraft version release",
+        results,
+        database_path=database,
+        ttl_seconds=1000,
+        now=100,
+    )
+    assert get_cached_results(
+        "Minecraft version release",
+        database_path=database,
+        now=200,
+        max_age_seconds=50,
+    ) is None
+
+    key = build_answer_cache_key(
+        "What is the latest Minecraft version?",
+        system_prompt="English",
+        sources=results,
+        model="local-model",
+    )
+    store_cached_answer(
+        key,
+        "Cached public answer.",
+        database_path=database,
+        ttl_seconds=1000,
+        now=100,
+    )
+    assert get_cached_answer(
+        key,
+        database_path=database,
+        now=200,
+        max_age_seconds=50,
+    ) is None
