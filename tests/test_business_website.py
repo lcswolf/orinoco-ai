@@ -24,7 +24,7 @@ def test_crawler_follows_only_public_same_origin_non_private_pages(monkeypatch):
                 "https://business.example.org/services/hosting",
                 "https://business.example.org/private/customer-area",
             ])
-        if url == "https://business.example.org":
+        if url.rstrip("/") == "https://business.example.org":
             return _page(url, "Business home", "Welcome to our business and services website with useful information.", [
                 "/services/hosting",
                 "/about",
@@ -49,7 +49,7 @@ def test_crawler_follows_only_public_same_origin_non_private_pages(monkeypatch):
 
     indexed = {page.url for page in result.pages}
     assert indexed == {
-        "https://business.example.org",
+        "https://business.example.org/",
         "https://business.example.org/services/hosting",
         "https://business.example.org/about",
         "https://business.example.org/support/knowledgebase",
