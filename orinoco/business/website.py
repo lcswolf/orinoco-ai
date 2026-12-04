@@ -94,8 +94,12 @@ async def _read_robots(root_url: str) -> RobotFileParser | None:
             minimum_text_chars=0,
             same_origin_as=root_url,
         )
-    except SafeFetchError:
-        return None
+    except SafeFetchError as exc:
+        if "HTTP 404" in str(exc) or "HTTP 410" in str(exc):
+            return None
+        raise BusinessWebsiteError(
+            "Orinoco could not verify the website's robots.txt rules, so indexing was stopped."
+        ) from None
     parser = RobotFileParser()
     parser.set_url(robots_url)
     parser.parse(page.text.splitlines())
