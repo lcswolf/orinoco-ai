@@ -92,7 +92,7 @@ def _relevant_products(
     message: str,
 ) -> list[dict[str, object]]:
     terms = [
-        token for token in re.findall(r"[^\\W_]{2,}", message.casefold())
+        token for token in re.findall(r"[^\W_]{2,}", message.casefold())
         if token not in _STOPWORDS
     ]
     terms = list(dict.fromkeys(terms))[:16]
