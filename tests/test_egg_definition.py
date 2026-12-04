@@ -424,3 +424,13 @@ def test_pterodactyl_egg_exposes_no_editable_application_settings() -> None:
     voice = next(v for v in egg["variables"] if v["env_variable"] == "ENABLE_VOICE")
     assert voice["user_viewable"] is True
     assert voice["user_editable"] is False
+
+
+def test_credential_encryption_key_covers_discord_and_hosting_credentials() -> None:
+    egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
+    variable = next(v for v in egg["variables"] if v["env_variable"] == "ORINOCO_HOSTING_ENCRYPTION_KEY")
+    assert variable["name"] == "Credential Encryption Key"
+    assert "Discord bot tokens" in variable["description"]
+    assert "Pterodactyl Client API credentials" in variable["description"]
+    assert variable["user_viewable"] is False
+    assert variable["user_editable"] is False
