@@ -98,7 +98,8 @@ def build_public_research_query(message: str) -> str:
     whose subject is public software or public technical information.
     """
     value = message[:4000]
-    value = re.sub(r"(?i)\b(?:bearer|token|password|passwd|secret|api[_ -]?key|authorization|cookie|session)\s*[:=]?\s*[^\s,;]+", " ", value)
+    value = re.sub(r"(?i)\bbearer\s+[^\s,;]+", " ", value)
+    value = re.sub(r"(?i)\b(?:token|password|passwd|secret|api[_ -]?key|authorization|cookie|session)\s*[:=]?\s*[^\s,;]+", " ", value)
     value = re.sub(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", " ", value)
     value = re.sub(r"https?://\S+", " ", value)
     def redact_ip_or_keep_version(match: re.Match[str]) -> str:
@@ -118,6 +119,7 @@ def build_public_research_query(message: str) -> str:
     value = re.sub(r"\b[0-9a-f]{8}-[0-9a-f-]{27,}\b", " ", value, flags=re.IGNORECASE)
     value = re.sub(r"(?<![A-Za-z0-9])[A-Za-z]:\\[^\s]+", " ", value)
     value = re.sub(r"(?<![A-Za-z0-9])/(?:[^\s/]+/)+[^\s]*", " ", value)
+    value = re.sub(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b", " ", value)
     value = re.sub(r"\b[A-Za-z0-9_+/=-]{32,}\b", " ", value)
     value = " ".join(value.split())
     return value[:300].strip()
