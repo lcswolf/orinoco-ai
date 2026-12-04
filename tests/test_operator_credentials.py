@@ -150,3 +150,10 @@ def test_operator_credential_rejects_unknown_names_and_missing_master_key(tmp_pa
             updated_by_user_id=admin.id,
             database_path=database,
         )
+    with pytest.raises(ValueError, match="decode to exactly 32 bytes"):
+        save_operator_secret(
+            "backup_key",
+            "not-a-valid-32-byte-key",
+            updated_by_user_id=admin.id,
+            database_path=database,
+        )
