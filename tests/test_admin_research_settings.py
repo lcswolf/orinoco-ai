@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from orinoco.db import create_user, get_application_settings, initialise_database
 from orinoco.main import app
+from orinoco.runtime_settings import reset_runtime_settings
 
 
 def _csrf(client: TestClient) -> str:
@@ -12,6 +13,7 @@ def _csrf(client: TestClient) -> str:
 def test_admin_can_configure_automatic_research_and_cache(tmp_path, monkeypatch):
     database = tmp_path / "research-settings.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    reset_runtime_settings()
     initialise_database(database)
     create_user(
         "researchadmin",
@@ -61,3 +63,4 @@ def test_admin_can_configure_automatic_research_and_cache(tmp_path, monkeypatch)
         "research.cache_enabled": True,
         "research.cache_ttl_minutes": 720,
     }
+    reset_runtime_settings()
