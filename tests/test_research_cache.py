@@ -8,7 +8,7 @@ from orinoco.research.cache import (
     store_cached_answer,
     store_cached_results,
 )
-from orinoco.research.intent import build_public_research_query, is_cacheable_public_question, should_research
+from orinoco.research.intent import (\n    build_public_research_query,\n    is_cacheable_public_question,\n    research_cache_ttl_seconds,\n    should_research,\n)
 
 
 def test_research_intent_detects_freshness_and_troubleshooting_requests():
@@ -148,3 +148,11 @@ def test_answer_cache_is_bound_to_prompt_sources_and_model(tmp_path):
         "The latest verified release information is here."
     )
     assert get_cached_answer(key, database_path=database, now=700) is None
+
+
+
+def test_security_research_uses_a_shorter_cache_lifetime():
+    assert research_cache_ttl_seconds("latest Minecraft version", 360) == 21600
+    assert research_cache_ttl_seconds("Check current security advisories", 360) == 3600
+    assert research_cache_ttl_seconds("Known plugin compatibility issue", 360) == 10800
+    assert research_cache_ttl_seconds("Security CVE", 15) == 900
