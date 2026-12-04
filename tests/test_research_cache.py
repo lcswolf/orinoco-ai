@@ -135,6 +135,17 @@ def test_answer_cache_is_bound_to_prompt_sources_and_model(tmp_path):
         sources=sources,
         model="qwen3:4b-instruct",
     )
+    assert build_answer_cache_key(
+        "Can you tell me the latest Minecraft version?",
+        system_prompt="Reply in English.",
+        sources=sources,
+        model="qwen3:4b-instruct",
+    ) == build_answer_cache_key(
+        "What is the latest Minecraft version?",
+        system_prompt="Reply in English.",
+        sources=sources,
+        model="qwen3:4b-instruct",
+    )
     assert key != build_answer_cache_key(
         "Is Minecraft Bedrock version 1.26.63.1 latest?",
         system_prompt="Reply in Welsh.",
