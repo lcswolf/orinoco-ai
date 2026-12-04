@@ -76,7 +76,7 @@ def test_discord_research_reply_includes_only_safe_clickable_source_links():
             "engine": "SearXNG",
         },
     ])
-    assert formatted.startswith(answer + "\\n\\nSources:")
+    assert formatted.startswith(answer + "\n\nSources:")
     assert "Official release notes (published/updated 2026-12-03): <https://example.com/releases>" in formatted
     assert "javascript:" not in formatted
     assert "user:password" not in formatted
