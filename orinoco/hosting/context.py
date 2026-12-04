@@ -25,7 +25,30 @@ _PROVIDER_INTENT = re.compile(
     re.IGNORECASE,
 )
 _OWNERSHIP_INTENT = re.compile(
-    r"\b(?:my|mine|our|customer|fy|ein)\b",
+    r"\b(?:my|mine|our|ours|customer|fy|ein)\b",
+    re.IGNORECASE,
+)
+_OUR_HOSTING_INTENT = re.compile(
+    r"\b(?:server|hosting)\b.{0,50}\b(?:with us|with you|by us|by you|from us|from you|through us|through you)\b"
+    r"|\b(?:hosted|rent|pay for)\b.{0,50}\b(?:with us|with you|by us|by you|from us|from you|through us|through you)\b",
+    re.IGNORECASE,
+)
+_PERSONAL_SERVER_LIST_INTENT = re.compile(
+    r"\b(?:which|what)\b.{0,50}\b(?:servers?|gweinyddion|gweinydd)\b.{0,35}\b(?:mine|do i have|can i access|gen i)\b"
+    r"|\b(?:list|show)\b.{0,20}\b(?:my|our|fy|ein)\b.{0,15}\b(?:servers?|gweinyddion|gweinydd)\b",
+    re.IGNORECASE,
+)
+_SERVER_SPECIFIC_SUPPORT_INTENT = re.compile(
+    r"\b(?:console|logs?|config(?:uration)?|crash(?:ing)?|"
+    r"won't start|doesn't start|not starting|failed to start|error logs?|"
+    r"down|unreachable|not responding|won't connect|can't connect|cannot connect|"
+    r"connection failed|lagging|slow|backup)\b",
+    re.IGNORECASE,
+)
+_DIRECT_SERVER_ACTION_INTENT = re.compile(
+    r"^\s*(?:(?:can|could) you\s+|please\s+)?"
+    r"(?:start|stop|restart|reboot)\s+(?:my|our|the|fy|ein)\s+"
+    r"(?:minecraft\s+)?(?:server|gweinydd)\b",
     re.IGNORECASE,
 )
 _SERVER_INTENT = re.compile(
@@ -64,6 +87,51 @@ _DETAILED_RESOURCE_INTENT = re.compile(
     re.IGNORECASE,
 )
 
+
+def requires_linked_hosting_account(message: str) -> bool:
+    """Identify requests that need access to the speaker's own hosted service."""
+    # Instructional Minecraft/Pterodactyl questions are public even when the
+    # user says "my server". Only explicit operator-hosted service wording
+    # overrides this guard and signals a request about their hosted account.
+    if (
+        not _OUR_HOSTING_INTENT.search(message)
+        and re.match(
+            r"^\s*(?:how do i|how can i|how to|what is|what are|explain)\b",
+            message,
+            re.IGNORECASE,
+        )
+    ):
+        return False
+    has_server_reference = bool(_SERVER_INTENT.search(message) or _PANEL_INTENT.search(message))
+    owns_our_hosted_service = bool(
+        _OWNERSHIP_INTENT.search(message) or _OUR_HOSTING_INTENT.search(message)
+    )
+    personal_inventory = bool(_PERSONAL_SERVER_LIST_INTENT.search(message))
+    # A generic "check" often appears in public Minecraft how-to questions
+    # (for example, checking plugin compatibility). Treat it as private only
+    # when the user explicitly identifies a service hosted by this operator.
+    hosted_service_check = bool(
+        _OUR_HOSTING_INTENT.search(message)
+        and re.search(r"\b(?:check|inspect|look at)\b", message, re.IGNORECASE)
+    )
+    needs_private_server_context = bool(
+        _RESOURCE_INTENT.search(message)
+        or _SERVER_SPECIFIC_SUPPORT_INTENT.search(message)
+        or _DIRECT_SERVER_ACTION_INTENT.search(message)
+        or _PANEL_INTENT.search(message)
+        or personal_inventory
+        or hosted_service_check
+    )
+    personal_provider_resource = bool(
+        _PROVIDER_INTENT.search(message)
+        and owns_our_hosted_service
+        and _RESOURCE_INTENT.search(message)
+    )
+    return bool(
+        has_server_reference and owns_our_hosted_service and needs_private_server_context
+        or personal_provider_resource
+        or personal_inventory
+    )
 
 def _enabled() -> bool:
     return bool(get_runtime_setting("modules.hosting_support"))
@@ -148,33 +216,7 @@ async def build_hosting_reference_section(
     The caller supplies the authenticated Orinoco user ID. No user/model-provided
     Panel URL, API key or arbitrary server identifier is accepted.
     """
-    has_server_reference = bool(
-        _SERVER_INTENT.search(message) or _PANEL_INTENT.search(message)
-    )
-    has_personal_intent = bool(
-        _OWNERSHIP_INTENT.search(message)
-        or _LIST_INTENT.search(message)
-        or _RESOURCE_INTENT.search(message)
-    )
-    # A bare mention of Minecraft/Pterodactyl is not permission to fetch a
-    # customer's inventory. Require a server-related or personal hosting intent.
-    # A personal resource question such as "Is my Minecraft online?" is
-    # explicit enough even when the user doesn't say the word "server".
-    # Keep generic provider mentions (for example "What is Minecraft?") out.
-    personal_provider_resource = bool(
-        _PROVIDER_INTENT.search(message)
-        and _OWNERSHIP_INTENT.search(message)
-        and _RESOURCE_INTENT.search(message)
-    )
-    if not (
-        _PROVIDER_INTENT.search(message)
-        and has_server_reference
-        and has_personal_intent
-        or has_server_reference
-        and _OWNERSHIP_INTENT.search(message)
-        and has_personal_intent
-        or personal_provider_resource
-    ):
+    if not requires_linked_hosting_account(message):
         return None
 
     if not _enabled():

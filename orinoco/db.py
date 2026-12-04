@@ -8,6 +8,7 @@ import os
 import re
 import sqlite3
 import stat
+import secrets
 from contextlib import contextmanager
 from dataclasses import dataclass
 from collections.abc import Iterator
@@ -27,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 16
+CURRENT_SCHEMA_VERSION = 17
 
 
 class MemoryLimitExceeded(ValueError):
@@ -395,6 +396,39 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             "CREATE INDEX IF NOT EXISTS idx_discord_conversations_user "
             "ON discord_conversations(discord_user_id, updated_at DESC)"
         )
+        # Isolated guest identities support public Discord chat without
+        # creating customer-account links; they are hidden from the normal
+        # administrator user list.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS discord_guest_accounts (
+                discord_user_id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                CHECK (length(discord_user_id) BETWEEN 1 AND 20)
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS discord_guest_conversations (
+                discord_user_id TEXT NOT NULL
+                    REFERENCES discord_guest_accounts(discord_user_id) ON DELETE CASCADE,
+                guild_id TEXT NOT NULL,
+                channel_id TEXT NOT NULL,
+                conversation_id INTEGER NOT NULL
+                    REFERENCES conversations(id) ON DELETE CASCADE,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (discord_user_id, guild_id, channel_id),
+                CHECK (length(guild_id) BETWEEN 1 AND 20),
+                CHECK (length(channel_id) BETWEEN 1 AND 20)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_guest_conversations_user "
+            "ON discord_guest_conversations(discord_user_id, updated_at DESC)"
+        )
         # v12 adds encrypted, account-scoped Pterodactyl Client API credentials.
         connection.execute(
             """
@@ -550,7 +584,15 @@ def create_first_admin(
     created_at = datetime.now(UTC).isoformat()
     with _database(database_path) as connection:
         connection.execute("BEGIN IMMEDIATE")
-        existing = connection.execute("SELECT 1 FROM users LIMIT 1").fetchone()
+        existing = connection.execute(
+            """
+            SELECT 1 FROM users
+            WHERE NOT EXISTS (
+                SELECT 1 FROM discord_guest_accounts g WHERE g.user_id = users.id
+            )
+            LIMIT 1
+            """
+        ).fetchone()
         if existing is not None:
             raise AccountError("Orinoco setup has already been completed")
         try:
@@ -588,6 +630,9 @@ def list_users(*, database_path: Path = DEFAULT_DATABASE_PATH) -> list[User]:
             """
             SELECT id, username, role, active, created_at, session_version
             FROM users
+            WHERE NOT EXISTS (
+                SELECT 1 FROM discord_guest_accounts g WHERE g.user_id = users.id
+            )
             ORDER BY role DESC, username COLLATE NOCASE ASC
             """
         ).fetchall()
@@ -1621,6 +1666,132 @@ def consume_discord_link_code(
         raise DiscordLinkError(
             "That Discord identity or Orinoco account is already linked."
         ) from exc
+
+
+def get_or_create_discord_guest_user_id(
+    discord_user_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> int:
+    """Return an isolated, non-login guest identity for public Discord chat."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    now = datetime.now(UTC).isoformat()
+    username = "discord-guest-" + hashlib.sha256(discord_user_id.encode("ascii")).hexdigest()[:18]
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            """
+            SELECT g.user_id, u.active
+            FROM discord_guest_accounts g
+            JOIN users u ON u.id = g.user_id
+            WHERE g.discord_user_id = ?
+            """,
+            (discord_user_id,),
+        ).fetchone()
+        if row is not None and bool(row["active"]):
+            return int(row["user_id"])
+        if row is not None:
+            raise RuntimeError("This Discord guest identity is disabled.")
+        # The password is deliberately random and discarded; guest identities
+        # are service-owned records, not accounts users can sign into or link.
+        password_hash = hash_password(secrets.token_urlsafe(48))
+        cursor = connection.execute(
+            """
+            INSERT INTO users (username, password_hash, role, active, created_at)
+            VALUES (?, ?, 'user', 1, ?)
+            """,
+            (username, password_hash, now),
+        )
+        user_id = int(cursor.lastrowid)
+        connection.execute(
+            """
+            INSERT INTO discord_guest_accounts (discord_user_id, user_id, created_at)
+            VALUES (?, ?, ?)
+            """,
+            (discord_user_id, user_id, now),
+        )
+    try:
+        database_path.chmod(0o600)
+    except OSError:
+        pass
+    return user_id
+
+
+def get_discord_guest_conversation_id(
+    discord_user_id: str,
+    guild_id: str,
+    channel_id: str,
+    user_id: int,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> int | None:
+    """Return a public-chat conversation scoped to one Discord identity and channel."""
+    discord_user_id, guild_id, channel_id = (
+        _validate_discord_snowflake(discord_user_id),
+        _validate_discord_snowflake(guild_id),
+        _validate_discord_snowflake(channel_id),
+    )
+    with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT dc.conversation_id
+            FROM discord_guest_conversations dc
+            JOIN discord_guest_accounts g ON g.discord_user_id = dc.discord_user_id
+            JOIN users u ON u.id = g.user_id
+            JOIN conversations c ON c.id = dc.conversation_id
+            WHERE dc.discord_user_id = ? AND dc.guild_id = ? AND dc.channel_id = ?
+              AND g.user_id = ? AND u.active = 1 AND c.user_id = ?
+            """,
+            (discord_user_id, guild_id, channel_id, user_id, user_id),
+        ).fetchone()
+    return int(row["conversation_id"]) if row is not None else None
+
+
+def set_discord_guest_conversation_id(
+    discord_user_id: str,
+    guild_id: str,
+    channel_id: str,
+    conversation_id: int,
+    user_id: int,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Persist public-chat continuity without crossing Discord guest identities."""
+    discord_user_id, guild_id, channel_id = (
+        _validate_discord_snowflake(discord_user_id),
+        _validate_discord_snowflake(guild_id),
+        _validate_discord_snowflake(channel_id),
+    )
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        guest = connection.execute(
+            """
+            SELECT g.user_id, u.active FROM discord_guest_accounts g
+            JOIN users u ON u.id = g.user_id WHERE g.discord_user_id = ?
+            """,
+            (discord_user_id,),
+        ).fetchone()
+        conversation = connection.execute(
+            "SELECT user_id FROM conversations WHERE id = ?",
+            (conversation_id,),
+        ).fetchone()
+        if (
+            guest is None or int(guest["user_id"]) != user_id or not bool(guest["active"])
+            or conversation is None or int(conversation["user_id"]) != user_id
+        ):
+            return False
+        connection.execute(
+            """
+            INSERT INTO discord_guest_conversations
+                (discord_user_id, guild_id, channel_id, conversation_id, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(discord_user_id, guild_id, channel_id) DO UPDATE SET
+                conversation_id = excluded.conversation_id,
+                updated_at = excluded.updated_at
+            """,
+            (discord_user_id, guild_id, channel_id, conversation_id, now),
+        )
+    return True
 
 
 def get_discord_linked_user_id(

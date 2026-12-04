@@ -1,6 +1,7 @@
 """Tests for account-scoped Pterodactyl context supplied to chat."""
 
 import asyncio
+import pathlib
 
 from cryptography.fernet import Fernet
 
@@ -386,8 +387,26 @@ def test_discord_hosting_answers_are_delivered_by_dm_only():
     assert "I won't post " in private_method
     assert "account details in this channel." in private_method
     assert "allowed_mentions=discord.AllowedMentions.none()" in private_method
-    assert "if hosting_reference is not None:" in source
+    assert "if private_hosting_request or hosting_reference is not None or manual_minecraft_reference is not None:" in source
     assert "await self._send_private_hosting_reply(message, turn.answer)" in source
+
+
+def test_personal_hosting_requests_are_private_even_without_panel_data():
+    source = pathlib.Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    process_start = source.index("    async def _process_message")
+    process_end = source.index("async def run()", process_start)
+    process_source = source[process_start:process_end]
+
+    assert "private_hosting_request = requires_linked_hosting_account(content)" in process_source
+    assert "private_hosting_request = requires_linked_hosting_account(content)" in source
+    assert "request_content = re.sub" in source
+    assert "private_hosting_request = requires_linked_hosting_account(request_content)" in source
+    assert "if private_hosting_request or hosting_reference is not None or manual_minecraft_reference is not None:" in source
+    assert "and not private_hosting_request" in source
+    assert "Personal server requests are private even when the hosting module" in source
+    mapping_start = process_source.index("        if (\n            conversation_id is None")
+    mapping_end = process_source.index("        # Recheck link and channel policy before emitting a reply", mapping_start)
+    assert "and not private_hosting_request" in process_source[mapping_start:mapping_end]
 
 
 def test_discord_panel_turns_do_not_reuse_or_replace_shared_channel_history():
@@ -395,7 +414,11 @@ def test_discord_panel_turns_do_not_reuse_or_replace_shared_channel_history():
 
     source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
     assert "conversation_id = None" in source
-    assert "if conversation_id is None and hosting_reference is None:" in source
+    process_start = source.index("    async def _process_message")
+    process_end = source.index("async def run()", process_start)
+    process_source = source[process_start:process_end]
+    assert "and not private_hosting_request" in process_source
+    assert "set_discord_guest_conversation_id" in process_source
 
 
 def test_bare_game_or_pterodactyl_mention_does_not_fetch_customer_inventory(
@@ -561,3 +584,38 @@ def test_inconclusive_minecraft_ping_falls_back_to_panel_telemetry(
     assert "timed out" in result
     assert "does not prove" in result
     assert '"current_state": "running"' in result
+
+
+
+def test_only_personal_hosted_server_requests_require_account_linking():
+    requires_link = hosting_context.requires_linked_hosting_account
+
+    assert requires_link("Is my Minecraft server online?")
+    assert requires_link("Can you show me my server CPU usage?")
+    assert requires_link("Which servers are mine?")
+    assert requires_link("What servers do I have?")
+    assert requires_link("Can you check the server I host with you?")
+    assert requires_link("Can you check my server hosted by you?")
+    assert requires_link("Can you restart my Minecraft server?")
+    assert requires_link("Restart my server")
+    assert requires_link("Can you show me my server console?")
+    assert requires_link("Can you show me my server config?")
+    assert requires_link("My Minecraft server keeps crashing.")
+    assert requires_link("My hosted server is down.")
+    assert requires_link("My Minecraft server won't connect.")
+    assert requires_link("My server keeps lagging.")
+    assert not requires_link("I have a Minecraft server; how do I install plugins?")
+    assert not requires_link("How do I check which plugins are compatible with my Minecraft server?")
+    assert not requires_link("Can you check whether this Minecraft plugin works with my server?")
+    assert not requires_link("How do I configure my Minecraft server?")
+    assert not requires_link("How do I find my Minecraft server logs?")
+    assert not requires_link("How do I read my Minecraft server console?")
+    assert not requires_link("How do I fix a crash on my Minecraft server?")
+    assert not requires_link("How do I install a Minecraft server?")
+    assert not requires_link("How do I start my Minecraft server?")
+    assert not requires_link("How do I stop my Minecraft server from lagging?")
+    assert not requires_link("How do I restart my Minecraft server?")
+    assert not requires_link("What is a Pterodactyl panel?")
+    assert not requires_link("Can you explain server hosting?")
+    assert not requires_link("What Minecraft servers are available?")
+    assert not requires_link("How do I fix a Minecraft plugin?")
