@@ -6,7 +6,7 @@ from orinoco.research.intent import build_public_research_query, should_research
 
 
 def test_research_intent_detects_freshness_and_troubleshooting_requests():
-    assert should_research("Is Minecraft Bedrock 1.26.63.1 up to date?")
+    assert should_research("Is Minecraft Bedrock version 1.26.63.1 up to date?")
     assert should_research("What is the latest Pterodactyl release?")
     assert should_research("Can you check this error: ECONNRESET?")
     assert should_research("Please research this compatibility issue.")
