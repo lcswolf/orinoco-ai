@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import socket
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlsplit
 
@@ -122,15 +123,21 @@ def _extract_readable_text(content: bytes, content_type: str, charset: str | Non
     if content_type == "text/plain":
         return "", raw[:MAX_PAGE_TEXT], []
 
+    if content_type in {"application/xml", "text/xml", "application/rss+xml", "application/atom+xml"}:
+        try:
+            xml_root = ET.fromstring(raw)
+        except ET.ParseError:
+            links = []
+        else:
+            links = [
+                " ".join((item.text or "").split())[:2048]
+                for item in xml_root.iter()
+                if item.tag.rsplit("}", 1)[-1].casefold() == "loc" and item.text
+            ]
+        return "", raw[:MAX_PAGE_TEXT], links[:500]
+
     soup = BeautifulSoup(raw, "html.parser")
     title = soup.title.get_text(" ", strip=True) if soup.title else ""
-    if content_type in {"application/xml", "text/xml", "application/rss+xml", "application/atom+xml"}:
-        links = [
-            " ".join(item.get_text(" ", strip=True).split())[:2048]
-            for item in soup.find_all("loc")
-            if item.get_text(" ", strip=True)
-        ]
-        return title[:240], raw[:MAX_PAGE_TEXT], links[:500]
     links = [
         " ".join(str(anchor.get("href") or "").split())[:2048]
         for anchor in soup.find_all("a", href=True)
