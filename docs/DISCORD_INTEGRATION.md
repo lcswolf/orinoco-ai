@@ -11,6 +11,8 @@ The text module is optional and disabled by default. Without explicit enablement
 Implemented text features:
 - Shared transport-neutral chat-turn service reused by web and Discord.
 - Secure Orinoco account linking through short-lived, single-use codes.
+- Public general chat for unlinked Discord members, with isolated guest identities and per-user/channel conversation continuity.
+- Account linking required only for personal hosted-server support and access to customer-specific Panel data.
 - DM-only /link, /unlink and /status account commands.
 - Administrator-managed guild/channel allowlists.
 - Per-channel mention-only and natural participation modes; mention-only is the default.
@@ -31,7 +33,7 @@ These features have automated test coverage, but the worker still requires a rea
 4. Keep the code private. Never post it in a server channel or send it to an administrator.
 5. /unlink removes the Discord association; /status reports the link status. These commands are DM-only.
 
-A linked Discord identity maps to one Orinoco account. Unlinked identities cannot access chat, memories, documents or preferences. Unlinking removes the Discord mapping, not the user's underlying Orinoco account data or existing web conversations.
+A linked Discord identity maps to one Orinoco account. Linking is not required for general questions: unlinked members can ask public questions, get hosting advice or ask general Minecraft/technical questions. Their chat uses a separate, non-login guest identity scoped to that Discord member and channel; it does not load or save personal memories, documents or account preferences. Linking is required only when they ask Orinoco to inspect or help with their own hosted server. Unlinking removes the Discord mapping, not the user's underlying Orinoco account data or existing web conversations.
 
 ## Channel policies
 
@@ -40,7 +42,7 @@ Administrators explicitly allowlist the guild and channel in Orinoco's administr
 - **Mention-only:** the bot responds when directly mentioned or addressed using a supported command. This is the recommended initial mode.
 - **Natural participation:** the bot may respond to ordinary messages in that configured channel, subject to the worker's filters and limits.
 
-Unconfigured channels are denied. Direct messages are reserved for account commands and are not ordinary chat. Bot and webhook messages are ignored to prevent loops.
+Unconfigured channels are denied. Direct messages are reserved for account commands and are not ordinary chat. Bot and webhook messages are ignored to prevent loops. General questions in configured channels are available to linked and unlinked members alike.
 
 Natural participation requires the privileged **Message Content Intent** to be enabled in the Discord Developer Portal. The worker requests that intent only when an enabled channel is configured for natural participation. Restart Orinoco after changing channel modes so gateway intents are recalculated. If Discord rejects the privileged intent, check the Developer Portal setting and the worker's safe configuration error.
 
@@ -48,7 +50,7 @@ Natural participation requires the privileged **Message Content Intent** to be e
 
 The current review branch adds natural-language Pterodactyl context to the shared chat service, so both authenticated web chat and linked Discord chat can use it. This remains draft source until the stacked hosting pull requests are reviewed and merged, and it has not yet been tested against a live Discord gateway or Panel.
 
-- The customer must first link their own Pterodactyl Client API key through their authenticated Orinoco web account; never send the key through Discord.
+- The customer must first link their own Pterodactyl Client API key through their authenticated Orinoco web account; never send the key through Discord. General questions do not require account linking, but personal hosted-server support does.
 - A web message is resolved through its authenticated Orinoco session; a Discord message is resolved through its linked Orinoco account before the hosting credential is read.
 - Orinoco refreshes the accessible-server list using that customer's Client API key and selects a server only from that list.
 - Questions such as "Which servers are mine?" and "Is my Minecraft server online?" in web chat or Discord can use that customer's server inventory, configured limits and allowlisted live resource telemetry.
@@ -75,8 +77,8 @@ A hidden Pterodactyl variable is not a secret vault: processes inside the contai
 ## Privacy and authorisation boundaries
 
 - Discord IDs are external identifiers, not Orinoco credentials.
-- Every chat event must resolve a verified Discord-user-to-Orinoco-user association before private context is loaded.
-- Conversations, memories, documents and response preferences remain scoped to the linked Orinoco account. A Discord channel is not a shared-memory scope.
+- Every chat event resolves to either the member's linked Orinoco account or an isolated guest identity. Private context, memories and customer-specific integrations are loaded only for a verified linked account.
+- Linked users' conversations, memories, documents and response preferences remain scoped to their Orinoco account. Guest conversations are isolated by Discord identity and channel; no guest can see another member's history. A Discord channel is not a shared-memory scope.
 - Discord commands do not grant administrator privileges. Account administration remains in the authenticated Orinoco web interface.
 - Unlinking or disabling a channel must prevent subsequent replies for that identity/channel. The worker rechecks link and channel policy before sending.
 - Discord content is untrusted input and cannot override application-owned safety, privacy, access-control or tool permissions.
@@ -90,7 +92,7 @@ Processing acknowledgements are implemented in the Discord text worker (issue #5
 - Requests accepted behind active or waiting work receive an immediate, explicit queued notice.
 - A request that starts without waiting receives a processing acknowledgement only if it is still running after the configured delay (2 seconds by default). Quick replies remain uncluttered.
 - The final answer remains a reply to the original message; longer answers continue in channel messages without allowing mentions.
-- Processing failures produce a friendly notice only after the worker rechecks the user's account link and current channel policy.
+- Processing failures produce a friendly notice only after the worker rechecks the current channel policy and confirms the request's linked or guest identity has not changed.
 - A failed acknowledgement does not remove, retry or duplicate the queued request. Duplicate Discord events remain suppressed.
 - Administrators can configure the processing, queued and error text plus the delay in Orinoco's searchable **Discord** settings group. The delay is bounded to 0.5–10 seconds; each message is bounded to 1,800 characters. The incoming Discord queue size is also configurable there (1–64 messages). Per-user and per-channel rate limits are configurable there too (1–120 per user and 1–300 per channel per rolling minute).
 
