@@ -95,7 +95,7 @@ def requires_linked_hosting_account(message: str) -> bool:
     if (
         not _OUR_HOSTING_INTENT.search(message)
         and re.match(
-            r"^\\s*(?:how do i|how can i|how to|what is|what are|explain)\\b",
+            r"^\s*(?:how do i|how can i|how to|what is|what are|explain)\b",
             message,
             re.IGNORECASE,
         )
