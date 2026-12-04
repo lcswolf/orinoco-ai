@@ -285,6 +285,8 @@ async def build_chat_context(
         not web_search
         and research_intent
         and bool(get_runtime_setting("research.auto_search"))
+        and not additional_reference_sections
+        and not (isinstance(additional_system_guidance, str) and additional_system_guidance.strip())
     )
     research_enabled = bool(get_runtime_setting("modules.web_research"))
     if web_search and not research_enabled:
