@@ -89,9 +89,10 @@ def should_research(message: str, *, explicitly_requested: bool = False) -> bool
         "pterodactyl", "wings", "plugin", "mod", "software", "security",
         "linux", "ubuntu", "package", "game",
     )
-    if any(term in normalized for term in freshness_terms) and any(
-        subject in normalized for subject in software_subjects
-    ):
+    has_software_subject = any(subject in normalized for subject in software_subjects)
+    if any(term in normalized for term in freshness_terms) and has_software_subject:
+        return True
+    if "what version" in normalized and has_software_subject:
         return True
     has_version = _VERSION_TOKEN.search(normalized) is not None
     has_version_context = any(
@@ -149,6 +150,7 @@ def is_cacheable_public_question(message: str) -> bool:
     if re.search(r"\\b(?:i|me|my|mine|we|us|our|ours|you|your|yours)\\b", normalized):
         return False
     public_markers = (
+        "what version",
         "latest version",
         "current version",
         "newest version",
