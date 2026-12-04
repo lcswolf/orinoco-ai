@@ -221,8 +221,8 @@ def test_operator_credential_rejects_unknown_names_and_missing_master_key(tmp_pa
         )
 
 
-def test_schema_v15_upgrade_adds_operator_credentials_without_losing_accounts(tmp_path):
-    """The additive v16 migration preserves existing user rows and adds the secret store."""
+def test_schema_v15_upgrade_adds_operator_credentials_and_discord_guests_without_losing_accounts(tmp_path):
+    """The additive v16/v17 migrations preserve users and add service tables."""
     from orinoco.db import CURRENT_SCHEMA_VERSION, get_user_by_id
 
     database = tmp_path / "schema-upgrade.sqlite3"
@@ -236,15 +236,19 @@ def test_schema_v15_upgrade_adds_operator_credentials_without_losing_accounts(tm
     import sqlite3
 
     with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE discord_guest_conversations")
+        connection.execute("DROP TABLE discord_guest_accounts")
         connection.execute("DROP TABLE operator_credentials")
         connection.execute("PRAGMA user_version = 15")
 
     initialise_database(database)
-    assert CURRENT_SCHEMA_VERSION == 16
+    assert CURRENT_SCHEMA_VERSION == 17
     assert get_user_by_id(admin.id, database_path=database).username == "migrationadmin"
     with sqlite3.connect(database) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert "operator_credentials" in tables
+    assert "discord_guest_accounts" in tables
+    assert "discord_guest_conversations" in tables
 
 
 
