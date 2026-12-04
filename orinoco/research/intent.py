@@ -176,6 +176,16 @@ def is_cacheable_public_question(message: str) -> bool:
     )
     if any(marker in normalized for marker in public_markers):
         return True
+    freshness_terms = ("latest", "current", "newest", "up to date", "up-to-date")
+    software_subjects = (
+        "version", "release", "build", "patch", "minecraft", "bedrock",
+        "pterodactyl", "wings", "plugin", "mod", "software", "security",
+        "linux", "ubuntu", "package", "game",
+    )
+    if any(term in normalized for term in freshness_terms) and any(
+        subject in normalized for subject in software_subjects
+    ):
+        return True
     return (
         _VERSION_TOKEN.search(normalized) is not None
         and any(word in normalized for word in ("latest", "current", "newest", "supported"))
