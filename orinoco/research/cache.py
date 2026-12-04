@@ -24,9 +24,20 @@ CREATE TABLE IF NOT EXISTS research_cache (
 
 
 def _cache_key(query: str) -> str:
-    """Build a stable key without storing the original search query."""
-    normalized = " ".join(query.casefold().split())[:300]
-    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    """Build a phrase-tolerant key without storing the original search query."""
+    import re
+
+    ignored = {
+        "a", "an", "and", "are", "as", "at", "be", "does", "do", "for",
+        "how", "i", "in", "is", "it", "latest", "me", "of", "on", "or",
+        "please", "the", "this", "to", "up", "what", "when", "where",
+        "which", "who", "why", "with",
+    }
+    tokens = re.findall(r"[a-z0-9]+(?:\.[a-z0-9]+){0,4}", query.casefold()[:300])
+    canonical = " ".join(sorted(set(token for token in tokens if token not in ignored)))
+    if not canonical:
+        canonical = " ".join(query.casefold().split())[:300]
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def get_cached_results(
