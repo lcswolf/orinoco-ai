@@ -7,6 +7,14 @@ import anyio
 import pytest
 
 from orinoco import pastebin
+from orinoco.db import initialise_database
+
+
+@pytest.fixture(autouse=True)
+def _isolated_operator_credentials_database(tmp_path, monkeypatch):
+    database = tmp_path / "pastebin-credentials.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
 
 
 def _support_zip() -> bytes:
