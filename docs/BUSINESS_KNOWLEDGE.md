@@ -1,6 +1,6 @@
 # Business Knowledge and Sales Assistant
 
-**Status: configuration foundation in progress.** The current change adds administrator-managed website/WHMCS connection settings and encrypted WHMCS API credential storage. Website indexing, live catalogue retrieval, price verification and sales-answer integration are follow-up implementation stages; do not claim those capabilities are active until their code and acceptance tests ship.
+**Status: initial WHMCS catalogue connection and configuration are implemented in this branch.** Admin can configure the website and WHMCS URLs, store API credentials encrypted, and test a read-only `GetProducts` request. Website indexing, scheduled refresh, chat retrieval, price recommendations and sales-answer integration are follow-up implementation stages; do not claim those capabilities are active until their code and acceptance tests ship.
 
 ## Purpose
 
@@ -20,8 +20,10 @@ If WHMCS and a website page disagree about a price or availability, use the curr
 
 - Use a read-only WHMCS API identity with the minimum permissions needed to list products, groups, currencies and public-facing catalogue details.
 - Keep API identifier and secret in Orinoco's encrypted operator credential store. Values are write-only in Admin; never expose them in settings responses, chat, logs or support bundles.
+- The initial connector uses only the legacy WHMCS API `GetProducts` action with the `identifier` and `secret` request fields. See the [official GetProducts reference](https://developers.whmcs.com/api-reference/getproducts/) and [API authentication guide](https://developers.whmcs.com/api/authentication). The API credential should be assigned a role allowing only `GetProducts`.
 - The configured WHMCS URL is HTTPS-only and operator-managed. Never accept an API endpoint from a visitor, Discord message, retrieved page or model output.
 - Use bounded HTTP timeouts, response-size limits, no redirects, no environment proxy inheritance and strict JSON/schema validation.
+- The Admin connection test currently reads and displays a bounded, sanitised product catalogue. It does not expose the catalogue to chat or perform any write action.
 - Do not call invoice, payment, client, ticket, order-submission, provisioning or account mutation APIs in this read-only catalogue integration.
 - Construct order links only from the configured trusted WHMCS base URL and a validated product identifier returned by WHMCS. Never trust arbitrary links from model output.
 - Respect currencies, billing periods, one-time fees, setup fees, tax treatment and configurable options. Show the billing term beside each price; never compare unlike terms as if they were equivalent.
@@ -71,7 +73,7 @@ When enabled, Orinoco should:
 Keep routine controls in Orinoco Admin, grouped under **Business knowledge** and **Sales assistant**:
 - Enable/disable business knowledge and sales recommendations independently.
 - Website root URL, sitemap path, allowed paths and excluded paths.
-- WHMCS client-area URL and write-only API credential status.
+- WHMCS client-area URL and write-only API credential status; an Admin-only read-only catalogue connection test is implemented.
 - Manual sync, last sync, last successful sync, page/product counts and safe error status.
 - Refresh interval, cache TTL, maximum pages/bytes and low-priority scheduling.
 - Product/group exclusions, supported sales channels and human-handoff details.
