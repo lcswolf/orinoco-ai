@@ -558,7 +558,7 @@ async def save_operator_credentials(
     """Encrypt and save supplied integration credentials after admin and CSRF checks."""
     _require_csrf(request)
     admin = _require_admin(request)
-    from orinoco.operator_credentials import save_operator_secret
+    from orinoco.operator_credentials import save_operator_secrets
 
     fields = {
         "backup_key": payload.backup_key,
@@ -570,10 +570,12 @@ async def save_operator_credentials(
     if not supplied:
         raise HTTPException(status_code=422, detail="Enter at least one credential to save.")
     try:
-        for name, value in supplied.items():
-            if value is None:
-                raise ValueError("Credential values cannot be empty; use Remove to delete a saved value.")
-            save_operator_secret(name, value.get_secret_value(), updated_by_user_id=admin.id)
+        if any(value is None for value in supplied.values()):
+            raise ValueError("Credential values cannot be empty; use Remove to delete a saved value.")
+        save_operator_secrets(
+            {name: value.get_secret_value() for name, value in supplied.items() if value is not None},
+            updated_by_user_id=admin.id,
+        )
     except (RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return {"saved": sorted(supplied), "restart_required": True}
