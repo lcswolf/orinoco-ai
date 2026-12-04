@@ -503,16 +503,6 @@
             <p id="integration-credentials-feedback" class="settings-feedback" role="status" aria-live="polite" hidden></p>
           </form>
           <div class="settings-actions">
-            <button class="dialog-cancel" id="whmcs-catalogue-test" type="button">Test WHMCS catalogue connection</button>
-          </div>
-          <p id="whmcs-catalogue-test-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
-          <p class="settings-description">The test reads the public product catalogue only. Create a dedicated WHMCS API role limited to Products → GetProducts, grant the associated admin role group the API Access permission, and use a dedicated API credential pair.</p>
-          <div class="settings-actions">
-            <button class="dialog-cancel" id="business-website-sync" type="button">Index business website now</button>
-          </div>
-          <p id="business-website-sync-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
-          <p class="settings-description">Website indexing is manual in this stage. Orinoco follows public same-domain links only, respects robots.txt, skips account, checkout, ticket and admin paths while allowing public support documentation, and caps each run at the configured page limit.</p>
-          <div class="settings-actions">
             <button class="dialog-cancel" type="button" data-remove-credential="backup_key">Remove saved backup key</button>
             <button class="dialog-cancel" type="button" data-remove-credential="backup_s3_access_key_id">Remove S3 access key</button>
             <button class="dialog-cancel" type="button" data-remove-credential="backup_s3_secret_access_key">Remove S3 secret key</button>
@@ -521,6 +511,18 @@
             <button class="dialog-cancel" type="button" data-remove-credential="whmcs_api_secret">Remove WHMCS API secret</button>
           </div>
           <p class="settings-description">Removing a saved value restores any legacy hidden Egg variable fallback. Credential changes require an Orinoco restart. Configure both S3 keys together before enabling off-site backups. The connection test reads the WHMCS product catalogue for administrators. Product recommendations and catalogue answers in chat are not enabled yet.</p>
+        </div>
+        <div class="settings-section" aria-labelledby="business-knowledge-heading">
+          <h3 id="business-knowledge-heading">Business knowledge</h3>
+          <p class="settings-description">Configure the public business website and WHMCS URL in the Business knowledge settings above. Indexing and catalogue checks are administrator-only; only approved public business information is intended for future chat retrieval.</p>
+          <div class="settings-actions">
+            <button class="dialog-cancel" id="business-website-sync" type="button">Index business website now</button>
+            <button class="dialog-cancel" id="whmcs-catalogue-test" type="button">Test WHMCS catalogue connection</button>
+          </div>
+          <p id="business-website-sync-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
+          <p id="whmcs-catalogue-test-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
+          <p class="settings-description">Website indexing is manual in this stage. Orinoco follows public same-domain links only, respects robots.txt, skips account, checkout, ticket and admin paths while allowing public support documentation, and caps each run at the configured page limit.</p>
+          <p class="settings-description">The WHMCS test reads the public product catalogue only. Use a dedicated API role limited to Products → GetProducts, with the API Access permission and no billing, client, ticket, order or provisioning permissions.</p>
         </div>
         <div class="settings-section" aria-labelledby="backup-key-heading">
           <h3 id="backup-key-heading">Backup encryption key</h3>
