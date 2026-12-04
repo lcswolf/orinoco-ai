@@ -1,5 +1,5 @@
 {
-  "_comment": "Orinoco AI Pterodactyl Egg for Panel 1.13.0+. Safe operational settings are visible and editable in the server Startup page. Credentials, tokens, encryption keys and other secrets remain hidden. Use latest-stable for normal use or latest-beta for testing.",
+  "_comment": "Orinoco AI Pterodactyl Egg for Panel 1.13.0+. Routine application settings are managed in Orinoco Admin and are hidden from the Pterodactyl Startup page. Startup variables are reserved for deployment wiring, migration fallbacks and secrets; do not use them for day-to-day configuration. Use latest-stable for normal use or latest-beta for testing.",
   "meta": {
     "version": "PTDL_v1",
     "update_url": null
@@ -195,7 +195,7 @@
       "description": "Voice features are planned and are not active yet. Listening will require explicit activation.",
       "env_variable": "ENABLE_VOICE",
       "default_value": "false",
-      "user_viewable": true,
+      "user_viewable": false,
       "user_editable": false,
       "rules": "required|string|in:true,false"
     },
