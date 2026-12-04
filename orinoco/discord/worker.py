@@ -574,7 +574,12 @@ class OrinocoDiscordClient(discord.Client):
                 and manual_minecraft_reference is None
             ),
         )
-        if conversation_id is None and hosting_reference is None and manual_minecraft_reference is None:
+        if (
+            conversation_id is None
+            and not private_hosting_request
+            and hosting_reference is None
+            and manual_minecraft_reference is None
+        ):
             if linked_user_id is None:
                 mapped = await asyncio.to_thread(
                     set_discord_guest_conversation_id,
