@@ -107,7 +107,10 @@ async def publish_pastebin_report(content: str) -> str:
     """Publish a bounded report as an unlisted, one-day Pastebin paste."""
     from orinoco.operator_credentials import get_operator_secret
 
-    api_key = get_operator_secret("pastebin_api_key")
+    try:
+        api_key = get_operator_secret("pastebin_api_key")
+    except RuntimeError:
+        raise PastebinError("The saved Pastebin key cannot be decrypted; check the master credential encryption key.") from None
     if not api_key:
         raise PastebinError("Pastebin is not configured. An administrator must add the API key in Orinoco Settings.")
 
