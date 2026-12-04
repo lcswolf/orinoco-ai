@@ -248,11 +248,11 @@ async def build_hosting_reference_section(
     minecraft_status_reference = None
     status_result = None
     if (
-        re.search(r"\\b(?:minecraft|minecraft java|java server|bedrock|pocket edition|mcpe)\\b", message, re.IGNORECASE)
+        re.search(r"\b(?:minecraft|minecraft java|java server|bedrock|pocket edition|mcpe)\\b", message, re.IGNORECASE)
         and _RESOURCE_INTENT.search(message)
     ):
         is_bedrock = bool(
-            re.search(r"\\b(?:bedrock|pocket edition|mcpe)\\b", message, re.IGNORECASE)
+            re.search(r"\b(?:bedrock|pocket edition|mcpe)\\b", message, re.IGNORECASE)
         )
         game_label = "Minecraft Bedrock" if is_bedrock else "Minecraft Java"
         try:
