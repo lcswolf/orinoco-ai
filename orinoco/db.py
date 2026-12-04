@@ -27,7 +27,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 15
+CURRENT_SCHEMA_VERSION = 16
 
 
 class MemoryLimitExceeded(ValueError):
@@ -358,6 +358,19 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 encrypted_token TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
                 updated_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL
+            )
+            """
+        )
+        # v16 adds named encrypted operator credentials for optional integrations.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS operator_credentials (
+                credential_name TEXT PRIMARY KEY,
+                encrypted_value TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                updated_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                CHECK (length(credential_name) BETWEEN 1 AND 64),
+                CHECK (length(encrypted_value) BETWEEN 1 AND 4096)
             )
             """
         )
@@ -2000,6 +2013,81 @@ def delete_discord_bot_credential(
     """Remove the stored Discord bot token, reverting to the legacy environment fallback."""
     with _database(database_path) as connection:
         cursor = connection.execute("DELETE FROM discord_bot_credentials WHERE id = 1")
+    return cursor.rowcount == 1
+
+
+class OperatorCredentialError(ValueError):
+    """Raised when an operator-owned integration credential cannot be stored."""
+
+
+def save_operator_credential(
+    credential_name: str,
+    encrypted_value: str,
+    *,
+    updated_by_user_id: int,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> None:
+    """Store one encrypted operator credential for an active administrator."""
+    if (
+        not isinstance(credential_name, str)
+        or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", credential_name)
+        or not isinstance(encrypted_value, str)
+        or not encrypted_value
+        or len(encrypted_value) > 4096
+    ):
+        raise OperatorCredentialError("Invalid operator credential data.")
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        admin = connection.execute(
+            "SELECT id FROM users WHERE id = ? AND role = 'admin' AND active = 1",
+            (updated_by_user_id,),
+        ).fetchone()
+        if admin is None:
+            raise OperatorCredentialError("The settings editor must be an active administrator.")
+        connection.execute(
+            """
+            INSERT INTO operator_credentials
+                (credential_name, encrypted_value, updated_at, updated_by_user_id)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(credential_name) DO UPDATE SET
+                encrypted_value = excluded.encrypted_value,
+                updated_at = excluded.updated_at,
+                updated_by_user_id = excluded.updated_by_user_id
+            """,
+            (credential_name, encrypted_value, now, updated_by_user_id),
+        )
+
+
+def get_operator_credential(
+    credential_name: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, str] | None:
+    """Return encrypted credential material to trusted server-side callers only."""
+    with _database(database_path) as connection:
+        row = connection.execute(
+            "SELECT encrypted_value, updated_at FROM operator_credentials WHERE credential_name = ?",
+            (credential_name,),
+        ).fetchone()
+    if row is None:
+        return None
+    return {
+        "encrypted_value": str(row["encrypted_value"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def delete_operator_credential(
+    credential_name: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Delete one saved operator credential without changing legacy fallbacks."""
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            "DELETE FROM operator_credentials WHERE credential_name = ?",
+            (credential_name,),
+        )
     return cursor.rowcount == 1
 
 
