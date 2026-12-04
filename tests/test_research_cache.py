@@ -38,6 +38,7 @@ def test_direct_answer_cache_is_limited_to_public_facts_not_personal_troubleshoo
     assert is_cacheable_public_question("What are the latest Pterodactyl release notes?")
     assert is_cacheable_public_question("What is the latest Pterodactyl release?")
     assert is_cacheable_public_question("What version is Minecraft Bedrock on?")
+    assert is_cacheable_public_question("Can you tell me the latest Minecraft version?")
     assert not is_cacheable_public_question("Why am I getting this error on my server?")
     assert not is_cacheable_public_question("How do I configure my private server?")
     assert not is_cacheable_public_question("I prefer short replies; what is the latest Minecraft version?")
