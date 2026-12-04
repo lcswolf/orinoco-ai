@@ -13,7 +13,7 @@ When the administrator enables **Modules → Web research**, Orinoco can automat
 - security updates, advisories and vulnerabilities;
 - explicit research and troubleshooting requests.
 
-Greetings and ordinary evergreen questions remain local-only. The administrator can disable automatic research separately while retaining manually requested web search.
+Greetings and ordinary evergreen questions remain local-only. The administrator can disable automatic freshness detection separately while retaining explicit research requests (for example, “look this up”) and manually selected web search.
 
 If current research is needed but automatic research is disabled or the research module is unavailable, Orinoco receives explicit guidance not to claim that current information has been verified.
 
