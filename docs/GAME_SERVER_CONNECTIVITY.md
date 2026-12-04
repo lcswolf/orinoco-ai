@@ -55,7 +55,7 @@ This framework is an architectural foundation, not a claim that every listed pro
 
 ## Minecraft Java status parser
 
-The Java Server List Ping parser validates VarInt framing, packet IDs, JSON length and player-count consistency. The bounded transport applies strict deadlines, response limits, concurrency/rate limits, validates DNS answers as public addresses, and pins the numeric address for the socket. It is read-only and does not use RCON. CI tests use fake transports; no customer server is contacted.
+The Java Server List Ping parser validates VarInt framing, packet IDs, JSON length and player-count consistency. The bounded transport applies strict deadlines, response limits, concurrency/rate limits, validates DNS answers as public addresses, and pins the numeric address for the socket. For manual hostname checks, Orinoco also resolves the standard `_minecraft._tcp` SRV record when the user has not supplied an explicit port; it connects to the validated SRV target while retaining the original hostname in the Minecraft handshake. An explicit port bypasses SRV lookup. It is read-only and does not use RCON. CI tests use fake DNS and socket transports; no customer server is contacted.
 
 ## Progressive investigation adapter bridge
 
@@ -69,7 +69,7 @@ The first game-server bridge now exposes an adapter's existing `get_status` meth
 - A short, tenant/resource/check-scoped cache can avoid repeated quick queries. The default TTL is five seconds and can be changed by the integration caller.
 - The bridge itself opens no sockets and does not implement Minecraft, Bedrock, A2S or RCON transport. It is tested with fake adapters only.
 
-The adapter is optional and disabled by default. Its production enablement still requires the application route to supply a fresh authenticated customer ServerReference and to apply tenant/resource-scoped investigation context. No adapter is enabled by registry discovery or model request.
+The adapter is optional and disabled by default. The customer-facing Hosting Support page now lets an authenticated user select one of their freshly listed public Pterodactyl allocations and request approval. The Admin page exposes pending exact-endpoint requests for approve/reject decisions. Once approved, the shared chat integration can re-check ownership and approval for each Java status request. Private/container-only allocations are intentionally not offered as ping targets. No adapter is enabled by registry discovery or model request.
 
 ## Pterodactyl allocation metadata
 
@@ -171,3 +171,12 @@ Chat receives a concise factual result and an explicit instruction not to infer 
 ### Chat response dependency
 
 The manual status helper runs before model generation and attaches a bounded, factual result to the current chat context. The web chat currently still asks the local model to phrase that result for the user, so a successful network query can be followed by a failed chat response if model generation returns invalid content. The Ollama client now requests Qwen3's non-thinking chat mode, validates final content (non-empty and at most 16,000 characters), and converts invalid output into a controlled model error before persistence. This does not change the network safety rules above and does not make a timeout proof that a server is offline. A future improvement may render deterministic status results directly without requiring an additional model-generation step.
+
+
+## Manual Java status and Pterodactyl approval flow
+
+An authenticated user can request a one-off public Java ping in web chat or linked Discord by explicitly asking Orinoco to ping/check a hostname or IP. If no port is supplied, Orinoco checks the standard Minecraft Java SRV record first and otherwise uses TCP 25565. An explicit `:port` is used as supplied. DNS/SRV lookup failures, timeouts, blocked destinations and invalid protocol replies are reported as inconclusive; none is described as proof that a server is offline.
+
+For a customer's own Pterodactyl server, the Hosting Support page lists only that account's servers. The user can inspect its public IP allocations and submit one exact allocation for administrator approval. The administrator reviews the pending request in Admin → User management → Minecraft Java ping approvals. Approval is scoped to the customer, server, protocol, TCP transport, exact IP and port, and expires after one hour. Every subsequent status check re-fetches the customer's current Panel inventory and revalidates the approval. Private/container-only addresses are deliberately excluded because the Orinoco VPS must not probe private network targets.
+
+Minecraft Bedrock/RakNet status is still not implemented. The Java ping client must not be used to claim Bedrock status.
