@@ -41,7 +41,7 @@ def _cache_key(query: str) -> str:
     ignored = {
         "a", "an", "and", "are", "as", "at", "be", "does", "do", "for",
         "how", "i", "in", "is", "it", "me", "of", "on", "or",
-        "please", "the", "this", "to", "up", "what", "when", "where",
+        "please", "the", "this", "to", "up", "version", "what", "when", "where",
         "which", "who", "why", "with",
     }
     normalized = re.sub(
