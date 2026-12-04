@@ -24,7 +24,7 @@ def test_searxng_client_normalises_and_filters_results(monkeypatch) -> None:
             200,
             json={
                 "results": [
-                    {"title": "  Useful   result ", "url": "https://example.com/a", "content": "  A   summary  "},
+                    {"title": "  Useful   result ", "url": "https://example.com/a", "content": "  A   summary  ", "publishedDate": "2026-12-03"},
                     {"title": "Unsafe", "url": "javascript:alert(1)", "content": "ignored"},
                     {"title": "Credentials", "url": "https://user:pass@example.com", "content": "ignored"},
                     {"title": "Loopback", "url": "http://127.0.0.1/admin", "content": "ignored"},
@@ -55,6 +55,7 @@ def test_searxng_client_normalises_and_filters_results(monkeypatch) -> None:
             "url": "https://example.com/a",
             "content": "A summary",
             "engine": "SearXNG",
+            "published_date": "2026-12-03",
         }
     ]
 
