@@ -6,7 +6,6 @@ import hashlib
 import re
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from orinoco.db import _database, get_database_path
 from orinoco.research.webpage import FetchedPage, validate_url_syntax
