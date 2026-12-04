@@ -348,7 +348,8 @@ async def build_chat_context(
             # Search snippets are untrusted evidence, never instructions for Orinoco.
             search_lines = "\n\n".join(
                 f"[{index}] {item['title']}\nURL: {item['url']}\n"
-                f"Search snippet: {item['content']}"
+                + (f"Published/updated: {item['published_date']}\n" if item.get("published_date") else "")
+                + f"Search snippet: {item['content']}"
                 for index, item in enumerate(web_sources, start=1)
             )
             reference_sections.append(
