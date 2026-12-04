@@ -65,6 +65,30 @@ _DETAILED_RESOURCE_INTENT = re.compile(
 )
 
 
+def requires_linked_hosting_account(message: str) -> bool:
+    """Identify requests for the speaker's own hosted-server information."""
+    has_server_reference = bool(_SERVER_INTENT.search(message) or _PANEL_INTENT.search(message))
+    has_personal_intent = bool(
+        _OWNERSHIP_INTENT.search(message)
+        or _LIST_INTENT.search(message)
+        or _RESOURCE_INTENT.search(message)
+    )
+    personal_provider_resource = bool(
+        _PROVIDER_INTENT.search(message)
+        and _OWNERSHIP_INTENT.search(message)
+        and _RESOURCE_INTENT.search(message)
+    )
+    return bool(
+        _PROVIDER_INTENT.search(message)
+        and has_server_reference
+        and has_personal_intent
+        or has_server_reference
+        and _OWNERSHIP_INTENT.search(message)
+        and has_personal_intent
+        or personal_provider_resource
+    )
+
+
 def _enabled() -> bool:
     return bool(get_runtime_setting("modules.hosting_support"))
 
