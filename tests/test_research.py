@@ -77,6 +77,7 @@ def test_search_route_requires_authentication_and_configured_service(tmp_path, m
     database = tmp_path / "orinoco.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     monkeypatch.setenv("ENABLE_WEB_SEARCH", "false")
+    reset_runtime_settings()
     initialise_database(database)
     create_user("researcher", "a-long-test-password-123", database_path=database)
 
@@ -97,6 +98,7 @@ def test_search_route_requires_authentication_and_configured_service(tmp_path, m
 
 def test_authenticated_search_returns_sanitised_result_records(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("ENABLE_WEB_SEARCH", "true")
+    reset_runtime_settings()
     database = tmp_path / "orinoco.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     initialise_database(database)
