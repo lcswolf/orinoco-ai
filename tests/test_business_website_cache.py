@@ -244,3 +244,36 @@ def test_failed_sync_preserves_last_good_pages_but_marks_latest_attempt_failed(t
     assert after["last_success_at"] == before["last_success_at"]
     assert after["complete"] is False
     assert after["last_error_code"] == "website_sync_failed"
+
+
+
+def test_business_page_search_is_scoped_to_configured_site_root_path(tmp_path):
+    database = tmp_path / "business-root-path-isolation.sqlite3"
+    store_business_website_pages(
+        "https://business.example.org/old",
+        [FetchedPage(
+            url="https://business.example.org/old/services",
+            title="Old hosting information",
+            text="Old hosting plans and retired packages.",
+        )],
+        complete=True,
+        database_path=database,
+    )
+    store_business_website_pages(
+        "https://business.example.org/new",
+        [FetchedPage(
+            url="https://business.example.org/new/services",
+            title="New hosting information",
+            text="New hosting plans and current packages.",
+        )],
+        complete=False,
+        failed_pages=1,
+        database_path=database,
+    )
+    matches = search_business_website_pages(
+        "hosting plans",
+        website_url="https://business.example.org/new",
+        database_path=database,
+    )
+    assert len(matches) == 1
+    assert matches[0]["title"] == "New hosting information"
