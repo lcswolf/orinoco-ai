@@ -163,6 +163,29 @@ class MinecraftBedrockStatusClient:
         while len(self._last_queries) > self._max_tracked_targets:
             self._last_queries.popitem(last=False)
 
+    async def query_manual(
+        self,
+        *,
+        authenticated_user_id: int,
+        hostname: str,
+        port: int = 19132,
+    ) -> MinecraftBedrockStatus:
+        """Perform one authenticated, bounded public Bedrock ping without Pterodactyl."""
+        if (
+            not isinstance(authenticated_user_id, int)
+            or isinstance(authenticated_user_id, bool)
+            or authenticated_user_id < 1
+        ):
+            raise PermissionError("An authenticated Orinoco account is required.")
+        endpoint = ApprovedGameEndpoint(
+            tenant_id=str(authenticated_user_id),
+            resource_id="manual-public-minecraft-bedrock",
+            hostname=hostname,
+            port=port,
+            approval_id="authenticated-manual-status-request",
+        )
+        return await self.query(endpoint)
+
     async def query(self, endpoint: ApprovedGameEndpoint) -> MinecraftBedrockStatus:
         """Ping one trusted endpoint; callers must resolve ownership/approval first."""
         if not isinstance(endpoint, ApprovedGameEndpoint):
