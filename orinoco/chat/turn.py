@@ -20,6 +20,7 @@ from orinoco.db import create_conversation, save_exchange
 from orinoco.llm.ollama import OllamaClient
 from orinoco.llm.runtime import generation_lock
 from orinoco.research.cache import build_answer_cache_key, get_cached_answer, store_cached_answer
+from orinoco.research.intent import research_cache_ttl_seconds
 from orinoco.research.searxng import SearXNGClient
 from orinoco.runtime_settings import get_runtime_setting
 
@@ -67,7 +68,9 @@ async def run_chat_turn(
     )
     answer_cache_key: str | None = None
     cached_answer: str | None = None
-    cache_ttl_seconds = int(get_runtime_setting("research.cache_ttl_minutes")) * 60
+    cache_ttl_seconds = research_cache_ttl_seconds(
+        message, int(get_runtime_setting("research.cache_ttl_minutes"))
+    )
     if (
         context.answer_cache_eligible
         and context.web_sources
