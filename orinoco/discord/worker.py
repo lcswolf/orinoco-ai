@@ -519,7 +519,7 @@ class OrinocoDiscordClient(discord.Client):
                 database_path=get_database_path(),
             )
         )
-        if hosting_reference is not None:
+        if hosting_reference is not None or manual_minecraft_reference is not None:
             # Never mix private Panel context into the shared guild-channel
             # conversation history. Keep this turn in its own unlinked record.
             conversation_id = None
@@ -571,7 +571,7 @@ class OrinocoDiscordClient(discord.Client):
                 and manual_minecraft_reference is None
             ),
         )
-        if conversation_id is None and hosting_reference is None:
+        if conversation_id is None and hosting_reference is None and manual_minecraft_reference is None:
             if linked_user_id is None:
                 mapped = await asyncio.to_thread(
                     set_discord_guest_conversation_id,
@@ -611,7 +611,7 @@ class OrinocoDiscordClient(discord.Client):
         if current_user != linked_user_id or current_policy is None or not bool(current_policy["enabled"]):
             return
 
-        if hosting_reference is not None:
+        if hosting_reference is not None or manual_minecraft_reference is not None:
             # Guild channels may be visible to other customers. Keep every
             # account-specific Panel answer in the linked user's private DMs.
             await self._send_private_hosting_reply(message, turn.answer)
