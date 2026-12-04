@@ -335,6 +335,33 @@ def test_internal_draft_log_records_signal_names_without_generated_text(caplog) 
     assert "stage=response_validation" in record.getMessage()
     assert "draft_signals=instruction_narration,planning_language" in record.getMessage()
 
+def test_chat_strips_complete_qwen_reasoning_block_before_validation() -> None:
+    answer = "Hello! I'm Orinoco. How can I help?"
+    content = (
+        "<think>Okay, the user greeted me. I should respond in English. "
+        "Let me plan the answer.</think>\\n" + answer
+    )
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": content}})
+
+    async def run() -> None:
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            assert await client.chat([{"role": "user", "content": "Hello"}]) == answer
+        finally:
+            await client.aclose()
+
+    asyncio.run(run())
+
+
+def test_chat_does_not_strip_unclosed_qwen_reasoning_block() -> None:
+    from orinoco.llm.ollama import _strip_private_reasoning_blocks
+
+    malformed = "<think>private reasoning without a closing tag"
+    assert _strip_private_reasoning_blocks(malformed) == malformed
+
+
 def test_chat_allows_a_normal_first_person_greeting() -> None:
     answer = "Hello! I'm Orinoco, your friendly Cymru Hosting assistant. How can I help?"
 
