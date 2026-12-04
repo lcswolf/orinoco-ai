@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import ipaddress
-import os
+import re
+
+import dns.asyncresolver
+import dns.exception
+import dns.resolver
 
 from orinoco.runtime_settings import get_runtime_setting
-import re
 from dataclasses import dataclass
 
 from orinoco.game_servers.minecraft_java import (
@@ -31,6 +34,7 @@ _TARGET = re.compile(
 class ManualMinecraftTarget:
     hostname: str
     port: int = _DEFAULT_PORT
+    explicit_port: bool = False
 
 
 def parse_manual_minecraft_target(message: str) -> ManualMinecraftTarget | None:
@@ -74,7 +78,47 @@ def parse_manual_minecraft_target(message: str) -> ManualMinecraftTarget | None:
     port = _DEFAULT_PORT if raw_port is None else int(raw_port)
     if not 1 <= port <= 65535:
         raise ValueError("The Minecraft server port must be between 1 and 65535.")
-    return ManualMinecraftTarget(hostname=hostname, port=port)
+    return ManualMinecraftTarget(
+        hostname=hostname,
+        port=port,
+        explicit_port=raw_port is not None,
+    )
+
+
+async def _resolve_java_srv_target(hostname: str) -> tuple[str, int] | None:
+    """Resolve the standard Java Minecraft SRV record, without trusting its target."""
+    try:
+        answers = await dns.asyncresolver.resolve(
+            f"_minecraft._tcp.{hostname}",
+            "SRV",
+            lifetime=2.0,
+            search=False,
+        )
+    except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+        return None
+    except (dns.exception.Timeout, dns.resolver.NoNameservers):
+        raise GameQueryUnavailable(
+            "The Minecraft SRV record could not be checked."
+        ) from None
+
+    records = []
+    for answer in answers:
+        target = str(answer.target).rstrip(".")
+        port = int(answer.port)
+        priority = int(answer.priority)
+        weight = int(answer.weight)
+        if target == ".":
+            raise GameQueryUnavailable(
+                "The Minecraft domain explicitly has no available Java service."
+            )
+        if not target or len(target) > 253 or not 1 <= port <= 65535:
+            raise GameQueryUnavailable("The Minecraft SRV record is invalid.")
+        records.append((priority, -weight, target.casefold(), target, port))
+    if not records:
+        return None
+    records.sort()
+    _priority, _weight, _key, target, port = records[0]
+    return target, port
 
 
 _CLIENT = MinecraftJavaStatusClient(
@@ -109,11 +153,30 @@ async def build_manual_minecraft_reference(
             "Manual Minecraft Java status check: disabled by the administrator. "
             "Do not claim that a network check was performed."
         )
+    connect_hostname = None
+    query_port = target.port
+    try:
+        ipaddress.ip_address(target.hostname)
+        target_is_ip = True
+    except ValueError:
+        target_is_ip = False
+    if not target.explicit_port and not target_is_ip:
+        try:
+            srv_target = await _resolve_java_srv_target(target.hostname)
+        except GameQueryUnavailable:
+            return (
+                "Manual Minecraft Java status check: DNS could not verify the "
+                "Minecraft SRV record. The server state is unknown."
+            )
+        if srv_target is not None:
+            connect_hostname, query_port = srv_target
+
     try:
         result = await _CLIENT.query_manual(
             authenticated_user_id=authenticated_user_id,
             hostname=target.hostname,
-            port=target.port,
+            port=query_port,
+            connect_hostname=connect_hostname,
         )
     except UnsafeGameEndpoint:
         return (
@@ -149,6 +212,6 @@ async def build_manual_minecraft_reference(
     )
     return (
         "Verified manual Minecraft Java status response: online and responding "
-        f"to Server List Ping on port {target.port}; {player_summary}. "
+        f"to Server List Ping on port {query_port}; {player_summary}. "
         "This is a one-off public status check only, not permission to manage the server."
     )

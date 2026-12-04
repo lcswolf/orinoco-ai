@@ -5,21 +5,22 @@ from orinoco.hosting import manual_minecraft
 
 
 @pytest.mark.parametrize(
-    ("message", "hostname", "port"),
+    ("message", "hostname", "port", "explicit_port"),
     [
-        ("Ping play.example.net", "play.example.net", 25565),
-        ("Please ping play.example.net.", "play.example.net", 25565),
-        ("Check play.example.net:25570", "play.example.net", 25570),
-        ("Test play.example.net:25570", "play.example.net", 25570),
-        ("Is 8.8.8.8 online?", "8.8.8.8", 25565),
-        ("Ping 8.8.8.8:25570", "8.8.8.8", 25570),
-        ("Check [2001:4860:4860::8888]:25565", "2001:4860:4860::8888", 25565),
+        ("Ping play.example.net", "play.example.net", 25565, False),
+        ("Please ping play.example.net.", "play.example.net", 25565, False),
+        ("Check play.example.net:25570", "play.example.net", 25570, True),
+        ("Test play.example.net:25570", "play.example.net", 25570, True),
+        ("Is 8.8.8.8 online?", "8.8.8.8", 25565, False),
+        ("Ping 8.8.8.8:25570", "8.8.8.8", 25570, True),
+        ("Check [2001:4860:4860::8888]:25565", "2001:4860:4860::8888", 25565, True),
     ],
 )
-def test_parse_manual_minecraft_targets(message, hostname, port):
+def test_parse_manual_minecraft_targets(message, hostname, port, explicit_port):
     target = manual_minecraft.parse_manual_minecraft_target(message)
     assert target is not None
     assert (target.hostname, target.port) == (hostname, port)
+    assert target.explicit_port is explicit_port
 
 
 def test_manual_parser_requires_explicit_status_intent():
@@ -68,6 +69,9 @@ async def test_manual_reference_uses_authenticated_user_and_returns_verified_cou
             return FakeStatus()
 
     client = FakeClient()
+    async def no_srv(_hostname):
+        return None
+    monkeypatch.setattr(manual_minecraft, "_resolve_java_srv_target", no_srv)
     monkeypatch.setattr(manual_minecraft, "_enabled", lambda: True)
     monkeypatch.setattr(manual_minecraft, "_CLIENT", client)
     result = await manual_minecraft.build_manual_minecraft_reference(
@@ -77,6 +81,7 @@ async def test_manual_reference_uses_authenticated_user_and_returns_verified_cou
         "authenticated_user_id": 42,
         "hostname": "play.example.net",
         "port": 25570,
+        "connect_hostname": None,
     }]
     assert "online and responding" in result
     assert "players online 3 of 20" in result
@@ -91,6 +96,9 @@ async def test_manual_reference_does_not_treat_timeout_as_offline(monkeypatch):
         async def query_manual(self, **kwargs):
             raise GameQueryTimeout("internal detail")
 
+    async def no_srv(_hostname):
+        return None
+    monkeypatch.setattr(manual_minecraft, "_resolve_java_srv_target", no_srv)
     monkeypatch.setattr(manual_minecraft, "_enabled", lambda: True)
     monkeypatch.setattr(manual_minecraft, "_CLIENT", TimeoutClient())
     result = await manual_minecraft.build_manual_minecraft_reference(
@@ -108,3 +116,176 @@ def test_manual_parser_does_not_treat_dotted_software_versions_as_ip_addresses()
     assert manual_minecraft.parse_manual_minecraft_target(
         "Check Minecraft Bedrock version 1.26.63.1 status"
     ) is None
+
+
+
+@pytest.mark.anyio
+async def test_manual_reference_uses_java_srv_target_when_port_is_not_explicit(monkeypatch):
+    class FakeStatus:
+        players_online = 2
+        players_max = 10
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def query_manual(self, **kwargs):
+            self.calls.append(kwargs)
+            return FakeStatus()
+
+    client = FakeClient()
+    async def srv(_hostname):
+        return ("node-7.example.net", 25591)
+
+    monkeypatch.setattr(manual_minecraft, "_resolve_java_srv_target", srv)
+    monkeypatch.setattr(manual_minecraft, "_enabled", lambda: True)
+    monkeypatch.setattr(manual_minecraft, "_CLIENT", client)
+    result = await manual_minecraft.build_manual_minecraft_reference(
+        message="Ping play.example.net", authenticated_user_id=42
+    )
+    assert client.calls == [{
+        "authenticated_user_id": 42,
+        "hostname": "play.example.net",
+        "port": 25591,
+        "connect_hostname": "node-7.example.net",
+    }]
+    assert "port 25591" in result
+
+
+@pytest.mark.anyio
+async def test_manual_reference_does_not_use_srv_when_port_is_explicit(monkeypatch):
+    class FakeStatus:
+        players_online = 1
+        players_max = 5
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def query_manual(self, **kwargs):
+            self.calls.append(kwargs)
+            return FakeStatus()
+
+    client = FakeClient()
+
+    async def unexpected_srv(_hostname):
+        raise AssertionError("explicit port must bypass SRV")
+
+    monkeypatch.setattr(manual_minecraft, "_resolve_java_srv_target", unexpected_srv)
+    monkeypatch.setattr(manual_minecraft, "_enabled", lambda: True)
+    monkeypatch.setattr(manual_minecraft, "_CLIENT", client)
+    await manual_minecraft.build_manual_minecraft_reference(
+        message="Ping play.example.net:25570", authenticated_user_id=42
+    )
+    assert client.calls[0]["port"] == 25570
+    assert client.calls[0]["connect_hostname"] is None
+
+
+@pytest.mark.anyio
+async def test_java_srv_lookup_failure_is_reported_as_unknown(monkeypatch):
+    async def failed_srv(_hostname):
+        raise manual_minecraft.GameQueryUnavailable("private DNS details")
+
+    monkeypatch.setattr(manual_minecraft, "_resolve_java_srv_target", failed_srv)
+    monkeypatch.setattr(manual_minecraft, "_enabled", lambda: True)
+    result = await manual_minecraft.build_manual_minecraft_reference(
+        message="Ping play.example.net", authenticated_user_id=42
+    )
+    assert "DNS could not verify" in result
+    assert "unknown" in result
+
+
+
+@pytest.mark.anyio
+async def test_java_srv_resolver_selects_lowest_priority_then_highest_weight(monkeypatch):
+    from types import SimpleNamespace
+
+    async def fake_resolve(name, record_type, *, lifetime, search):
+        assert name == "_minecraft._tcp.play.example.net"
+        assert record_type == "SRV"
+        assert lifetime == 2.0
+        assert search is False
+        return [
+            SimpleNamespace(target="backup.example.net.", port=25570, priority=10, weight=100),
+            SimpleNamespace(target="primary.example.net.", port=25591, priority=0, weight=5),
+            SimpleNamespace(target="other-primary.example.net.", port=25592, priority=0, weight=20),
+        ]
+
+    monkeypatch.setattr(manual_minecraft.dns.asyncresolver, "resolve", fake_resolve)
+    assert await manual_minecraft._resolve_java_srv_target("play.example.net") == (
+        "other-primary.example.net",
+        25592,
+    )
+
+
+@pytest.mark.anyio
+async def test_java_srv_resolver_returns_none_when_record_does_not_exist(monkeypatch):
+    async def no_record(*_args, **_kwargs):
+        raise manual_minecraft.dns.resolver.NoAnswer()
+
+    monkeypatch.setattr(manual_minecraft.dns.asyncresolver, "resolve", no_record)
+    assert await manual_minecraft._resolve_java_srv_target("play.example.net") is None
+
+
+
+@pytest.mark.anyio
+async def test_manual_reference_falls_back_to_default_java_port_without_srv(monkeypatch):
+    class FakeStatus:
+        players_online = 0
+        players_max = 20
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def query_manual(self, **kwargs):
+            self.calls.append(kwargs)
+            return FakeStatus()
+
+    client = FakeClient()
+
+    async def no_srv(_hostname):
+        return None
+
+    monkeypatch.setattr(manual_minecraft, "_resolve_java_srv_target", no_srv)
+    monkeypatch.setattr(manual_minecraft, "_enabled", lambda: True)
+    monkeypatch.setattr(manual_minecraft, "_CLIENT", client)
+    await manual_minecraft.build_manual_minecraft_reference(
+        message="Ping play.example.net", authenticated_user_id=42
+    )
+    assert client.calls == [{
+        "authenticated_user_id": 42,
+        "hostname": "play.example.net",
+        "port": 25565,
+        "connect_hostname": None,
+    }]
+
+
+@pytest.mark.anyio
+async def test_manual_ipv6_ping_skips_srv_lookup(monkeypatch):
+    class FakeStatus:
+        players_online = 0
+        players_max = 20
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def query_manual(self, **kwargs):
+            self.calls.append(kwargs)
+            return FakeStatus()
+
+    client = FakeClient()
+
+    async def unexpected_srv(_hostname):
+        raise AssertionError("IP literals must not trigger SRV lookups")
+
+    monkeypatch.setattr(manual_minecraft, "_resolve_java_srv_target", unexpected_srv)
+    monkeypatch.setattr(manual_minecraft, "_enabled", lambda: True)
+    monkeypatch.setattr(manual_minecraft, "_CLIENT", client)
+    await manual_minecraft.build_manual_minecraft_reference(
+        message="Ping [2001:4860:4860::8888]", authenticated_user_id=42
+    )
+    assert client.calls[0]["hostname"] == "2001:4860:4860::8888"
+    assert client.calls[0]["port"] == 25565
+    assert client.calls[0]["connect_hostname"] is None

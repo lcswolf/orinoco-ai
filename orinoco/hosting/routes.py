@@ -22,6 +22,7 @@ from orinoco.runtime_settings import get_runtime_setting
 from orinoco.hosting.pterodactyl import (
     PterodactylError,
     configured_panel_origin,
+    get_server_allocations,
     get_server_resources,
     list_accessible_servers,
     validate_client_key,
@@ -57,6 +58,7 @@ async def hosting_status(request: Request) -> dict[str, bool]:
     return {
         "enabled": hosting_support_enabled(),
         "connected": get_hosting_client_credential(user.id, database_path=get_database_path()) is not None,
+        "game_server_status_enabled": bool(get_runtime_setting("modules.game_server_status")),
     }
 
 
@@ -98,6 +100,54 @@ async def hosting_servers(request: Request) -> dict[str, object]:
     except (PterodactylError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
     return {"servers": servers}
+
+
+@router.get("/servers/{identifier}/allocations")
+async def hosting_server_allocations(identifier: str, request: Request) -> dict[str, object]:
+    """List only public IP allocations from a server freshly verified in this account."""
+    user = get_session_user(request)
+    if not hosting_support_enabled():
+        raise HTTPException(status_code=503, detail="Hosting Support is not enabled by the operator.")
+    record = get_hosting_client_credential(user.id, database_path=get_database_path())
+    if record is None:
+        raise HTTPException(status_code=409, detail="Connect your Pterodactyl account first.")
+    try:
+        token = decrypt_client_token(record["encrypted_token"])
+        origin = configured_panel_origin()
+        if origin != record["panel_origin"]:
+            raise RuntimeError("The configured Panel URL has changed. Reconnect your Pterodactyl account.")
+        servers = await list_accessible_servers(origin, token)
+        if sum(1 for server in servers if server.get("identifier") == identifier) != 1:
+            raise HTTPException(status_code=404, detail="That server is not available to this account.")
+        allocations = await get_server_allocations(origin, token, identifier)
+    except HTTPException:
+        raise
+    except (PterodactylError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+
+    # Recheck account ownership/credential after the provider round-trip.
+    latest = get_hosting_client_credential(user.id, database_path=get_database_path())
+    try:
+        current_origin = configured_panel_origin()
+    except RuntimeError:
+        current_origin = None
+    if (
+        latest is None
+        or latest["panel_origin"] != record["panel_origin"]
+        or latest["encrypted_token"] != record["encrypted_token"]
+        or current_origin != origin
+    ):
+        raise HTTPException(status_code=409, detail="The Pterodactyl connection changed. Please retry.")
+    import ipaddress
+    public_allocations = []
+    for item in allocations:
+        try:
+            address = ipaddress.ip_address(item["ip"])
+        except (KeyError, ValueError, TypeError):
+            continue
+        if address.is_global:
+            public_allocations.append(item)
+    return {"allocations": public_allocations[:32]}
 
 
 @router.get("/servers/{identifier}/resources")

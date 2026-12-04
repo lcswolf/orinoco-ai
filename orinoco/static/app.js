@@ -966,7 +966,7 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     await loadDiscordChannelPolicies();
     await loadAdminUsers();
     if (panelId === "admin-app-settings") { await loadApplicationSettings(); await loadOperatorCredentialStatus(); await loadBusinessWebsiteStatus(); }
-    if (panelId === "admin-tools") await loadAdminUsers();
+    if (panelId === "admin-tools") { await loadAdminUsers(); await loadGameServerApprovals(); }
     if (target.id === "admin-diagnostics") target.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 });
@@ -1137,9 +1137,12 @@ async function loadHostingStatus() {
     status.textContent = result.connected
       ? "Your Pterodactyl account is connected."
       : "Connect your Pterodactyl Client API key to get started.";
+    if (result.connected && !result.game_server_status_enabled) {
+      status.textContent += " Minecraft Java ping checks are currently disabled by the administrator.";
+    }
     form.hidden = result.connected;
     disconnect.hidden = !result.connected;
-    if (result.connected) await loadHostingServers();
+    if (result.connected) await loadHostingServers(result.game_server_status_enabled);
     else document.getElementById("hosting-server-list").replaceChildren();
     feedback.hidden = true;
   } catch (error) {
@@ -1149,7 +1152,7 @@ async function loadHostingStatus() {
   }
 }
 
-async function loadHostingServers() {
+async function loadHostingServers(gameStatusEnabled = false) {
   const list = document.getElementById("hosting-server-list");
   list.replaceChildren();
   try {
@@ -1166,9 +1169,77 @@ async function loadHostingServers() {
     for (const server of result.servers) {
       const item = document.createElement("div");
       item.className = "discord-channel-policy";
-      const label = document.createElement("span");
+      const label = document.createElement("strong");
       label.textContent = server.name + " · " + server.identifier;
       item.appendChild(label);
+      const allocationButton = document.createElement("button");
+      allocationButton.type = "button";
+      allocationButton.className = "dialog-cancel";
+      allocationButton.textContent = "Request Java ping approval";
+      allocationButton.disabled = !gameStatusEnabled;
+      allocationButton.title = gameStatusEnabled
+        ? "Select the public allocation that Minecraft Java uses."
+        : "Minecraft Java ping checks are disabled by the administrator.";
+      item.appendChild(allocationButton);
+      const allocationList = document.createElement("div");
+      allocationList.className = "settings-actions";
+      item.appendChild(allocationList);
+      allocationButton.addEventListener("click", async () => {
+        allocationButton.disabled = true;
+        allocationList.replaceChildren();
+        try {
+          const allocationResponse = await fetch(
+            "/api/hosting/servers/" + encodeURIComponent(server.identifier) + "/allocations",
+            { headers: { Accept: "application/json" } }
+          );
+          const allocationResult = await allocationResponse.json();
+          if (!allocationResponse.ok) throw new Error(allocationResult.detail || "Could not load server allocations.");
+          if (!allocationResult.allocations.length) {
+            const note = document.createElement("p");
+            note.className = "settings-description";
+            note.textContent = "No public IP allocation was returned. Private/container-only allocations cannot be pinged from Orinoco.";
+            allocationList.appendChild(note);
+            return;
+          }
+          for (const allocation of allocationResult.allocations) {
+            const requestButton = document.createElement("button");
+            requestButton.type = "button";
+            requestButton.className = "dialog-cancel";
+            requestButton.textContent = "Request approval · " + allocation.ip + ":" + allocation.port
+              + (allocation.is_default ? " (default)" : "");
+            requestButton.addEventListener("click", async () => {
+              requestButton.disabled = true;
+              try {
+                const csrf = await getCsrfToken();
+                const approvalResponse = await fetch(
+                  "/api/hosting/servers/" + encodeURIComponent(server.identifier) + "/minecraft-java-approval",
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
+                    body: JSON.stringify({ allocation_ip: allocation.ip, allocation_port: allocation.port }),
+                  }
+                );
+                const approvalResult = await approvalResponse.json();
+                if (!approvalResponse.ok) throw new Error(approvalResult.detail || "Could not request ping approval.");
+                requestButton.textContent = "Approval requested · " + allocation.ip + ":" + allocation.port;
+                const feedback = document.getElementById("hosting-support-feedback");
+                showFeedback(feedback, "Your request has been sent to the Orinoco administrator. No ping will run until it is approved.");
+              } catch (error) {
+                requestButton.disabled = false;
+                showFeedback(document.getElementById("hosting-support-feedback"), error.message || "Could not request ping approval.", true);
+              }
+            });
+            allocationList.appendChild(requestButton);
+          }
+        } catch (error) {
+          const note = document.createElement("p");
+          note.className = "settings-feedback error";
+          note.textContent = error.message || "Could not load server allocations.";
+          allocationList.appendChild(note);
+        } finally {
+          allocationButton.disabled = !gameStatusEnabled;
+        }
+      });
       list.appendChild(item);
     }
   } catch (error) {
@@ -1176,6 +1247,67 @@ async function loadHostingServers() {
     message.className = "settings-feedback error";
     message.textContent = error.message || "Could not load your Pterodactyl servers.";
     list.appendChild(message);
+  }
+}
+
+document.getElementById("minecraft-approvals-refresh").addEventListener("click", loadGameServerApprovals);
+
+async function loadGameServerApprovals() {
+  const list = document.getElementById("minecraft-approval-list");
+  const feedback = document.getElementById("minecraft-approval-feedback");
+  list.replaceChildren();
+  try {
+    const response = await fetch("/api/admin/approvals/game-servers", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load Minecraft ping approvals.");
+    if (!result.approvals.length) {
+      const empty = document.createElement("p");
+      empty.className = "settings-description";
+      empty.textContent = "There are no pending Minecraft Java endpoint requests.";
+      list.appendChild(empty);
+      feedback.hidden = true;
+      return;
+    }
+    for (const approval of result.approvals) {
+      const payload = approval.intent && approval.intent.payload ? approval.intent.payload : {};
+      const item = document.createElement("div");
+      item.className = "discord-channel-policy";
+      const summary = document.createElement("p");
+      summary.textContent = "Account " + approval.owner_user_id + " · server " + approval.intent.resource_id
+        + " · " + payload.hostname + ":" + payload.port + " · expires " + new Date(approval.expires_at).toLocaleString();
+      item.appendChild(summary);
+      for (const decision of [{ approve: true, label: "Approve ping" }, { approve: false, label: "Reject" }]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = decision.approve ? "login-submit" : "dialog-cancel";
+        button.textContent = decision.label;
+        button.addEventListener("click", async () => {
+          button.disabled = true;
+          try {
+            const csrf = await getCsrfToken();
+            const decisionResponse = await fetch(
+              "/api/admin/approvals/game-servers/" + encodeURIComponent(approval.approval_id) + "/decision",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
+                body: JSON.stringify({ owner_user_id: approval.owner_user_id, approve: decision.approve }),
+              }
+            );
+            const decisionResult = await decisionResponse.json();
+            if (!decisionResponse.ok) throw new Error(decisionResult.detail || "Could not update approval.");
+            await loadGameServerApprovals();
+          } catch (error) {
+            button.disabled = false;
+            showFeedback(feedback, error.message || "Could not update approval.", true);
+          }
+        });
+        item.appendChild(button);
+      }
+      list.appendChild(item);
+    }
+    feedback.hidden = true;
+  } catch (error) {
+    showFeedback(feedback, error.message || "Could not load Minecraft ping approvals.", true);
   }
 }
 
@@ -1557,7 +1689,7 @@ document.querySelectorAll("[data-settings-open]").forEach(button => {
     if (panelId === "preferences") await loadPreferences();
     if (panelId === "discord-settings") await loadDiscordStatus();
     if (panelId === "hosting-settings") await loadHostingStatus();
-    if (panelId === "admin-tools") { await loadAdminUsers(); await loadAdminModules(); }
+    if (panelId === "admin-tools") { await loadAdminUsers(); await loadAdminModules(); await loadGameServerApprovals(); }
     if (panelId === "admin-discord-tools") { await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); }
     if (panelId === "admin-app-settings") await loadApplicationSettings();
     if (panelId === "admin-identity-tools") await loadAdminIdentity();
