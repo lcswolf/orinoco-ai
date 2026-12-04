@@ -147,7 +147,7 @@ def build_public_research_query(message: str) -> str:
 def is_cacheable_public_question(message: str) -> bool:
     """Allow direct answer reuse only for clearly public, reusable facts."""
     normalized = " ".join(message.casefold().split())[:4000]
-    if re.search(r"\\b(?:i|me|my|mine|we|us|our|ours|you|your|yours)\\b", normalized):
+    if re.search(r"\b(?:i|me|my|mine|we|us|our|ours|you|your|yours)\b", normalized):
         return False
     public_markers = (
         "what version",
