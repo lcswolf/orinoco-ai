@@ -248,38 +248,51 @@ async def build_hosting_reference_section(
     minecraft_status_reference = None
     status_result = None
     if (
-        re.search(r"\b(?:minecraft|minecraft java|java server)\b", message, re.IGNORECASE)
+        re.search(r"\\b(?:minecraft|minecraft java|java server|bedrock|pocket edition|mcpe)\\b", message, re.IGNORECASE)
         and _RESOURCE_INTENT.search(message)
     ):
+        is_bedrock = bool(
+            re.search(r"\\b(?:bedrock|pocket edition|mcpe)\\b", message, re.IGNORECASE)
+        )
+        game_label = "Minecraft Bedrock" if is_bedrock else "Minecraft Java"
         try:
             from orinoco.hosting.minecraft_status import (
+                build_pterodactyl_minecraft_bedrock_status_service,
                 build_pterodactyl_minecraft_status_service,
             )
 
-            status_service = build_pterodactyl_minecraft_status_service(
-                database_path=database_path
-            )
+            if is_bedrock:
+                status_service = build_pterodactyl_minecraft_bedrock_status_service(
+                    database_path=database_path
+                )
+            else:
+                status_service = build_pterodactyl_minecraft_status_service(
+                    database_path=database_path
+                )
             status_result = await status_service.check(
                 authenticated_user_id=user_id,
                 server_id=selected["identifier"],
             )
         except (PermissionError, ValueError, RuntimeError):
             minecraft_status_reference = (
-                "Minecraft Java status could not be verified for "
+                game_label + " status could not be verified for "
                 + _safe_server_name(selected["name"])
                 + ". The server needs one current administrator-approved "
-                "Pterodactyl allocation. No live ping was confirmed."
+                "Pterodactyl allocation for the correct game protocol. No live ping was confirmed."
             )
         else:
             if status_result.status == "unsupported":
                 minecraft_status_reference = (
-                    "Minecraft Java status checks are disabled by the administrator. "
+                    game_label + " status checks are disabled by the administrator. "
                     "No live ping was performed."
                 )
             elif status_result.status == "healthy":
                 details = status_result.details
+                protocol_name = (
+                    "RakNet Unconnected Pong" if is_bedrock else "Java Server List Ping"
+                )
                 minecraft_status_reference = (
-                    "Verified Minecraft Java Server List Ping response for "
+                    f"Verified {game_label} {protocol_name} response for "
                     + _safe_server_name(selected["name"])
                     + ": online and responding"
                     + (
@@ -287,25 +300,28 @@ async def build_hosting_reference_section(
                         if "players_online" in details and "players_max" in details
                         else ""
                     )
+                    + (
+                        f"; version {details['version']}"
+                        if isinstance(details.get("version"), str) and details["version"]
+                        else ""
+                    )
                     + ". This is a read-only status check."
                 )
             elif status_result.status == "timed_out":
                 minecraft_status_reference = (
-                    "Minecraft Java status check for "
+                    game_label + " status check for "
                     + _safe_server_name(selected["name"])
                     + " timed out. Its state is unknown; a timeout does not prove "
                     "that the server is offline."
                 )
             else:
                 minecraft_status_reference = (
-                    "Orinoco could not verify a Minecraft Java status response for "
+                    "Orinoco could not verify a " + game_label + " status response for "
                     + _safe_server_name(selected["name"])
                     + ". The result is inconclusive, not proof that the server is offline."
                 )
         # Keep a healthy quick ping quick. Fetch deeper Panel telemetry only
         # when the customer explicitly asks for resource/performance details.
-        # Stop after a healthy ping (or an explicitly disabled feature). If the
-        # ping is inconclusive, continue to read-only Panel telemetry as fallback.
         if (
             not _DETAILED_RESOURCE_INTENT.search(message)
             and status_result is not None
