@@ -25,7 +25,12 @@ _PROVIDER_INTENT = re.compile(
     re.IGNORECASE,
 )
 _OWNERSHIP_INTENT = re.compile(
-    r"\b(?:i|me|my|mine|we|us|our|ours|customer|fy|ein)\b",
+    r"\b(?:my|mine|our|ours|customer|fy|ein)\b",
+    re.IGNORECASE,
+)
+_OUR_HOSTING_INTENT = re.compile(
+    r"\b(?:server|hosting)\b.{0,50}\b(?:with us|with you|from us|from you|through us|through you)\b"
+    r"|\b(?:hosted|rent|pay for)\b.{0,50}\b(?:with us|with you|from us|from you|through us|through you)\b",
     re.IGNORECASE,
 )
 _SERVER_INTENT = re.compile(
@@ -68,14 +73,17 @@ _DETAILED_RESOURCE_INTENT = re.compile(
 def requires_linked_hosting_account(message: str) -> bool:
     """Identify requests for the speaker's own hosted-server information."""
     has_server_reference = bool(_SERVER_INTENT.search(message) or _PANEL_INTENT.search(message))
+    owns_our_hosted_service = bool(
+        _OWNERSHIP_INTENT.search(message) or _OUR_HOSTING_INTENT.search(message)
+    )
     has_personal_intent = bool(
-        _OWNERSHIP_INTENT.search(message)
+        owns_our_hosted_service
         or _LIST_INTENT.search(message)
         or _RESOURCE_INTENT.search(message)
     )
     personal_provider_resource = bool(
         _PROVIDER_INTENT.search(message)
-        and _OWNERSHIP_INTENT.search(message)
+        and owns_our_hosted_service
         and _RESOURCE_INTENT.search(message)
     )
     return bool(
