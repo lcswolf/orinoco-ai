@@ -86,3 +86,16 @@ def test_discord_worker_reports_processing_failures_without_logging_exception_te
     source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
     assert "await self._send_failure_notice(message)" in source
     assert 'logger.warning("Discord message processing failed (%s).", type(exc).__name__)' in source
+
+
+def test_discord_worker_closes_owned_background_tasks_and_accounts_for_queued_items():
+    from pathlib import Path
+
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    assert "async def close(self) -> None:" in source
+    assert "background_tasks.extend(acknowledgement_tasks)" in source
+    assert "background_tasks.append(self.worker_task)" in source
+    assert "await asyncio.gather(*background_tasks, return_exceptions=True)" in source
+    assert "self.queue.get_nowait()" in source
+    assert "self.queue.task_done()" in source
+    assert "await super().close()" in source
