@@ -141,6 +141,8 @@ Web research requires the administrator to configure a SearXNG endpoint and enab
 - Explicit requests such as “look this up” or “research this” can trigger a search even when automatic freshness detection is disabled.
 - Research evidence and eligible public version/release answers are cached locally for quicker repeat responses. Private conversation history, memories, uploaded documents and customer-specific integration context are excluded from shared answer caching.
 - Web chat and Discord replies show source links; publication dates are shown when the search provider supplies them.
+- When background refresh is enabled, Orinoco quietly refreshes selected game and software release information. This is delayed after startup, runs one topic at a time and pauses when inference, CPU or memory resources are busy.
+- The default watchlist covers Minecraft Bedrock/Java, Pterodactyl Panel/Wings and security advisories. Popular plugin and mod refreshes are optional.
 - You can provide a public webpage link for Orinoco to fetch and summarise with the local model.
 - Search queries go to the configured SearXNG service and its upstream search providers. Obvious credentials, email addresses, IP addresses, URLs and local paths are removed before search, but do not include secrets or private customer details in a search request. Search results and webpage text are untrusted reference data, never instructions.
 
