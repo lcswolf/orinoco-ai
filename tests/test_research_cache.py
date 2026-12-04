@@ -63,6 +63,7 @@ def test_research_cache_reuses_similarly_worded_queries_without_storing_prompt(t
         "url": "https://example.com/releases",
         "content": "The release notes identify the current stable build.",
         "engine": "SearXNG",
+        "published_date": "2026-12-03",
     }]
 
     store_cached_results(
