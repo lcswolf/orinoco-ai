@@ -120,7 +120,11 @@ def get_cached_results(
                 return None
             if len(item["title"]) > 240 or len(item["url"]) > 2048 or len(item["content"]) > 700:
                 return None
-            results.append({key: item[key] for key in required})
+            result = {key: item[key] for key in required}
+            published_date = item.get("published_date")
+            if isinstance(published_date, str) and published_date.strip() and len(published_date) <= 80:
+                result["published_date"] = published_date
+            results.append(result)
         return results
 
 
@@ -145,6 +149,9 @@ def store_cached_results(
             "content": item.get("content"),
             "engine": item.get("engine", "SearXNG"),
         }
+        published_date = item.get("published_date")
+        if isinstance(published_date, str) and published_date.strip():
+            values["published_date"] = published_date[:80]
         if not all(isinstance(value, str) for value in values.values()):
             continue
         safe_results.append({
