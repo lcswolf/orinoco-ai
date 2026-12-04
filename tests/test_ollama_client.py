@@ -339,7 +339,7 @@ def test_chat_strips_complete_qwen_reasoning_block_before_validation() -> None:
     answer = "Hello! I'm Orinoco. How can I help?"
     content = (
         "<think>Okay, the user greeted me. I should respond in English. "
-        "Let me plan the answer.</think>\\n" + answer
+        "Let me plan the answer.</think>\n" + answer
     )
 
     def handler(_: httpx.Request) -> httpx.Response:
