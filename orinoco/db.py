@@ -396,9 +396,9 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             "CREATE INDEX IF NOT EXISTS idx_discord_conversations_user "
             "ON discord_conversations(discord_user_id, updated_at DESC)"
         )
-        # v17 adds isolated guest identities for public Discord chat. Guest
-        # accounts cannot be linked as customer accounts and are hidden from
-        # the administrator's normal user list.
+        # Isolated guest identities support public Discord chat without
+        # creating customer-account links; they are hidden from the normal
+        # administrator user list.
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS discord_guest_accounts (
@@ -1669,9 +1669,6 @@ def get_or_create_discord_guest_user_id(
     discord_user_id = _validate_discord_snowflake(discord_user_id)
     now = datetime.now(UTC).isoformat()
     username = "discord-guest-" + hashlib.sha256(discord_user_id.encode("ascii")).hexdigest()[:18]
-    # The password is deliberately random and discarded; guest identities are
-    # service-owned records, not accounts users can sign into or link.
-    password_hash = hash_password(secrets.token_urlsafe(48))
     with _database(database_path) as connection:
         connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
@@ -1686,10 +1683,10 @@ def get_or_create_discord_guest_user_id(
         if row is not None and bool(row["active"]):
             return int(row["user_id"])
         if row is not None:
-            connection.execute(
-                "DELETE FROM discord_guest_accounts WHERE discord_user_id = ?",
-                (discord_user_id,),
-            )
+            raise RuntimeError("This Discord guest identity is disabled.")
+        # The password is deliberately random and discarded; guest identities
+        # are service-owned records, not accounts users can sign into or link.
+        password_hash = hash_password(secrets.token_urlsafe(48))
         cursor = connection.execute(
             """
             INSERT INTO users (username, password_hash, role, active, created_at)
