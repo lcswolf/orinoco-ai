@@ -272,6 +272,8 @@ def _module_status(
 async def read_module_status(request: Request) -> dict[str, object]:
     """Return a secret-free view of optional modules for administrators."""
     _require_admin(request)
+    from orinoco.operator_credentials import operator_secret_configured
+
     modules = [
         _module_status(
             "Web research",
@@ -304,7 +306,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
             "Automatic encrypted backups",
             "Optional local encrypted backup scheduler.",
             bool(get_runtime_setting("backups.enabled")),
-            __import__("orinoco.operator_credentials", fromlist=["operator_secret_configured"]).operator_secret_configured("backup_key")
+            operator_secret_configured("backup_key")
             and (
                 not str(get_runtime_setting("backups.s3_endpoint")).strip()
                 or (
