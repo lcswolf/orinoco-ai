@@ -154,12 +154,15 @@ def store_cached_results(
             values["published_date"] = published_date[:80]
         if not all(isinstance(value, str) for value in values.values()):
             continue
-        safe_results.append({
+        safe_result = {
             "title": values["title"][:240],
             "url": values["url"][:2048],
             "content": values["content"][:700],
             "engine": values["engine"][:40],
-        })
+        }
+        if isinstance(values.get("published_date"), str):
+            safe_result["published_date"] = values["published_date"][:80]
+        safe_results.append(safe_result)
     if not safe_results:
         return
     timestamp = time.time() if now is None else float(now)
