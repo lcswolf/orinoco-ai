@@ -88,6 +88,7 @@ def test_crawler_requires_public_https_business_root():
         "https://business.example.org/?session=secret",
         "https://127.0.0.1",
         "https://business.example.org/admin",
+        "https://business.example.org/private",
     ):
         with pytest.raises(website.BusinessWebsiteError):
             asyncio.run(website.crawl_business_website(url))
