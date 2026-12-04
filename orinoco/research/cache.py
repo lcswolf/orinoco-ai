@@ -49,7 +49,8 @@ def _cache_key(query: str) -> str:
         "freshness",
         query.casefold()[:300],
     )
-    tokens = re.findall(r"[a-z0-9]+(?:\.[a-z0-9]+){0,4}", normalized)
+    tokens = [token.strip(".") for token in re.findall(r"[a-z0-9.]+", normalized)]
+    tokens = [token for token in tokens if token]
     canonical = " ".join(sorted(set(token for token in tokens if token not in ignored)))
     if not canonical:
         canonical = " ".join(query.casefold().split())[:300]
