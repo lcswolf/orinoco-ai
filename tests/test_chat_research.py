@@ -111,3 +111,41 @@ def test_auto_research_disabled_does_not_claim_current_information(tmp_path, mon
         assert context.web_sources == []
     finally:
         reset_runtime_settings()
+
+
+
+def test_private_integration_turn_does_not_trigger_public_auto_research_or_answer_cache(tmp_path, monkeypatch):
+    import asyncio
+
+    from orinoco.chat.context import build_chat_context
+
+    database = tmp_path / "private-integration-research.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_WEB_SEARCH", "true")
+    monkeypatch.setenv("ORINOCO_RESEARCH_AUTO_SEARCH", "true")
+    initialise_database(database)
+    user = create_user("privateintegration", "a-long-test-password-789", database_path=database)
+
+    class SearchMustNotRun:
+        async def search(self, query: str, *, limit: int = 5):
+            raise AssertionError("Private integration turns must not trigger automatic public search.")
+
+        async def aclose(self):
+            return None
+
+    reset_runtime_settings()
+    try:
+        context = asyncio.run(build_chat_context(
+            user_id=user.id,
+            message="Why am I getting this latest server error?",
+            conversation_id=None,
+            web_search=False,
+            database_path=database,
+            search_client_factory=SearchMustNotRun,
+            additional_reference_sections=["Private customer server reference."],
+        ))
+        assert context.web_sources == []
+        assert context.answer_cache_eligible is False
+        assert "CURRENT INFORMATION LIMITATION" in context.messages[0]["content"]
+    finally:
+        reset_runtime_settings()
