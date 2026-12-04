@@ -88,7 +88,7 @@ def get_cached_results(
         ):
             connection.execute(
                 "DELETE FROM research_cache WHERE cache_key = ?",
-                (_cache_key(query),),
+                (_cache_key(query, namespace),),
             )
             return None
         try:
@@ -96,7 +96,7 @@ def get_cached_results(
         except (TypeError, ValueError):
             connection.execute(
                 "DELETE FROM research_cache WHERE cache_key = ?",
-                (_cache_key(query),),
+                (_cache_key(query, namespace),),
             )
             return None
         if not isinstance(payload, list) or len(payload) > 8:
@@ -190,7 +190,7 @@ def store_cached_results(
                 expires_at = excluded.expires_at
             """,
             (
-                _cache_key(query),
+                _cache_key(query, namespace),
                 json.dumps(safe_results, ensure_ascii=False, separators=(",", ":")),
                 timestamp,
                 timestamp + min(int(ttl_seconds), 30 * 24 * 60 * 60),
@@ -231,7 +231,7 @@ def build_answer_cache_key(
     material = json.dumps(
         {
             "version": 1,
-            "question": _cache_key(query),
+            "question": _cache_key(query, namespace),
             "system_prompt": hashlib.sha256(system_prompt.encode("utf-8")).hexdigest(),
             "sources": sources,
             "model": model,
