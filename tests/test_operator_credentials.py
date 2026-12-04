@@ -33,7 +33,7 @@ def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserve
     monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
     monkeypatch.setenv("PASTEBIN_API_KEY", "legacy-pastebin-value")
     initialise_database(database)
-    admin_id = create_user(
+    admin = create_user(
         "credentialadmin",
         "a-long-admin-password-123",
         role="admin",
@@ -45,7 +45,7 @@ def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserve
     save_operator_secret(
         "pastebin_api_key",
         "new-pastebin-secret-value",
-        updated_by_user_id=admin_id,
+        updated_by_user_id=admin.id,
         database_path=database,
     )
     record = get_operator_credential("pastebin_api_key", database_path=database)
@@ -125,7 +125,7 @@ def test_operator_credential_rejects_unknown_names_and_missing_master_key(tmp_pa
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     monkeypatch.delenv("ORINOCO_HOSTING_ENCRYPTION_KEY", raising=False)
     initialise_database(database)
-    admin_id = create_user(
+    admin = create_user(
         "credentialadmin",
         "a-long-admin-password-123",
         role="admin",
