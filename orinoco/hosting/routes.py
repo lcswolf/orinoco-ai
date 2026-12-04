@@ -127,10 +127,15 @@ async def hosting_server_allocations(identifier: str, request: Request) -> dict[
 
     # Recheck account ownership/credential after the provider round-trip.
     latest = get_hosting_client_credential(user.id, database_path=get_database_path())
+    try:
+        current_origin = configured_panel_origin()
+    except RuntimeError:
+        current_origin = None
     if (
         latest is None
         or latest["panel_origin"] != record["panel_origin"]
         or latest["encrypted_token"] != record["encrypted_token"]
+        or current_origin != origin
     ):
         raise HTTPException(status_code=409, detail="The Pterodactyl connection changed. Please retry.")
     import ipaddress
