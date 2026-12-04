@@ -105,8 +105,8 @@ def _relevant_products(
     candidates = [
         product for product in products
         if isinstance(product, dict)
-        and product.get("hidden") is not True
-        and product.get("retired") is not True
+        and product.get("hidden") is False
+        and product.get("retired") is False
     ]
     ranked = []
     for product in candidates:
@@ -114,7 +114,8 @@ def _relevant_products(
         description = str(product.get("description") or "")
         haystack = (name + " " + description).casefold()
         score = sum(haystack.count(term) * (4 if term in name.casefold() else 1) for term in terms)
-        ranked.append((score, name.casefold(), product))
+        if score > 0:
+            ranked.append((score, name.casefold(), product))
     ranked.sort(key=lambda item: (-item[0], item[1]))
     selected = [item[2] for item in ranked[:_MAX_PRODUCTS]]
     return selected
