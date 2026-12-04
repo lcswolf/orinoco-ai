@@ -307,6 +307,12 @@ async def build_chat_context(
             cache_ttl_seconds = research_cache_ttl_seconds(
                 message, int(get_runtime_setting("research.cache_ttl_minutes"))
             )
+            topic_cache_ttl_seconds = cache_ttl_seconds
+            if research_topic and bool(get_runtime_setting("research.background_refresh_enabled")):
+                topic_cache_ttl_seconds = min(
+                    cache_ttl_seconds,
+                    int(get_runtime_setting("research.refresh_interval_hours")) * 60 * 60,
+                )
             cache_hit = False
             topic_cache_hit = False
             if cache_enabled and research_topic:
@@ -315,7 +321,7 @@ async def build_chat_context(
                         get_cached_results,
                         research_query,
                         database_path=database_path,
-                        max_age_seconds=cache_ttl_seconds,
+                        max_age_seconds=topic_cache_ttl_seconds,
                         namespace=f"topic:{research_topic}",
                     )
                     if cached_topic:
@@ -370,7 +376,7 @@ async def build_chat_context(
                         research_query,
                         web_sources,
                         database_path=database_path,
-                        ttl_seconds=cache_ttl_seconds,
+                        ttl_seconds=topic_cache_ttl_seconds,
                         namespace=f"topic:{research_topic}",
                     )
                 except (OSError, sqlite3.Error, TypeError, ValueError):
