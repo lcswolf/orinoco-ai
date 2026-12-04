@@ -6,6 +6,7 @@ import hashlib
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from orinoco.db import _database, get_database_path
 from orinoco.research.webpage import FetchedPage, validate_url_syntax
@@ -49,6 +50,13 @@ def _site_origin(url: str) -> str:
     return f"https://{host}" + (f":{port}" if port != 443 else "")
 
 
+def _site_key(url: str) -> str:
+    origin = _site_origin(url)
+    parsed = urlsplit(url)
+    path = parsed.path.rstrip("/") or "/"
+    return origin + path
+
+
 def store_business_website_pages(
     root_url: str,
     pages: list[FetchedPage],
@@ -62,6 +70,7 @@ def store_business_website_pages(
     if not pages or len(pages) > 20:
         raise ValueError("The business website crawl must contain between 1 and 20 pages.")
     origin = _site_origin(root_url)
+    site_key = _site_key(root_url)
     now = datetime.now(UTC).isoformat()
     db_path = database_path or get_database_path()
     with _database(db_path) as connection:
@@ -71,7 +80,7 @@ def store_business_website_pages(
             connection.execute("DELETE FROM business_website_pages")
             connection.execute(
                 "DELETE FROM business_website_sync WHERE site_origin != ?",
-                (origin,),
+                (site_key,),
             )
         for page in pages:
             if _site_origin(page.url) != origin:
@@ -91,7 +100,7 @@ def store_business_website_pages(
                 """,
                 (
                     page.url[:2048],
-                    origin,
+                    site_key,
                     page.title[:240],
                     content,
                     hashlib.sha256(content.encode("utf-8")).hexdigest(),
@@ -117,7 +126,7 @@ def store_business_website_pages(
                 last_error_code = NULL
             """,
             (
-                origin,
+                site_key,
                 now,
                 now if complete else None,
                 len(pages),
@@ -128,14 +137,15 @@ def store_business_website_pages(
         )
         count = connection.execute(
             "SELECT COUNT(*) FROM business_website_pages WHERE site_origin = ?",
-            (origin,),
+            (site_key,),
         ).fetchone()[0]
         success_row = connection.execute(
             "SELECT last_success_at FROM business_website_sync WHERE site_origin = ?",
-            (origin,),
+            (site_key,),
         ).fetchone()
     return {
         "site_origin": origin,
+        "site_key": site_key,
         "pages_indexed": len(pages),
         "stored_pages": int(count),
         "failed_pages": max(0, int(failed_pages)),
@@ -152,7 +162,7 @@ def record_business_website_failure(
     database_path: Path | None = None,
 ) -> None:
     """Record a bounded failure code without storing remote error bodies or secrets."""
-    origin = _site_origin(root_url)
+    origin = _site_key(root_url)
     now = datetime.now(UTC).isoformat()
     allowed_codes = {"website_sync_failed", "robots_disallowed", "fetch_failed"}
     safe_code = error_code if error_code in allowed_codes else "website_sync_failed"
@@ -181,7 +191,7 @@ def get_business_website_status(
     database_path: Path | None = None,
 ) -> dict[str, object]:
     """Return sync metadata only; never return indexed page content."""
-    origin = _site_origin(root_url)
+    origin = _site_key(root_url)
     with _database(database_path or get_database_path()) as connection:
         connection.execute(_BUSINESS_SYNC_SCHEMA)
         connection.execute(_BUSINESS_PAGE_SCHEMA)
