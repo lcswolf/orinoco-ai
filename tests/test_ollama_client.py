@@ -38,7 +38,7 @@ def test_chat_sends_non_streaming_request_and_returns_content(monkeypatch) -> No
     assert seen["path"] == "/api/chat"
     payload = seen["payload"]
     assert isinstance(payload, dict)
-    assert payload["model"] == "qwen3:4b"
+    assert payload["model"] == "qwen3:4b-instruct"
     assert payload["stream"] is False
     assert payload["think"] is False
     assert payload["options"] == {"num_ctx": 2048, "num_predict": 512, "num_thread": 2}
@@ -407,7 +407,7 @@ def test_inference_failures_emit_classified_metadata_without_prompt_content(capl
     assert record.event_code == "llm.request_failed"
     assert record.error_code == "empty_answer"
     assert record.failure_stage == "response_validation"
-    assert record.model == "qwen3:4b"
+    assert record.model == "qwen3:4b-instruct"
     assert "PRIVATE PROMPT MUST NOT BE LOGGED" not in record.getMessage()
     assert "private text" not in record.getMessage()
 
