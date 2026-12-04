@@ -95,16 +95,19 @@ def test_model_downloader_only_allows_curated_models() -> None:
 
 
 def test_compose_passes_master_encryption_key_for_admin_credentials() -> None:
-    """Standalone Compose must supply the persistent master key to Orinoco."""
+    """Standalone Compose must map every documented .env value into the container."""
     compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
     env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
     guide = (ROOT / "docs" / "DOCKER_COMPOSE.md").read_text(encoding="utf-8")
 
-    assert "ORINOCO_HOSTING_ENCRYPTION_KEY: ${ORINOCO_HOSTING_ENCRYPTION_KEY:-}" in compose
-    assert "ENABLE_HOSTING_SUPPORT: ${ENABLE_HOSTING_SUPPORT:-false}" in compose
-    assert "ENABLE_GAME_SERVER_STATUS: ${ENABLE_GAME_SERVER_STATUS:-false}" in compose
-    assert "ORINOCO_PTERODACTYL_URL: ${ORINOCO_PTERODACTYL_URL:-}" in compose
-    assert "ORINOCO_HOSTING_ENCRYPTION_KEY=" in env_example
+    env_names = {
+        line.split("=", 1)[0]
+        for line in env_example.splitlines()
+        if re.match(r"^[A-Z][A-Z0-9_]*=", line)
+    }
+    compose_names = set(re.findall(r"\\$\\{([A-Z][A-Z0-9_]*)", compose))
+    assert env_names <= compose_names
+    assert "ORINOCO_HOSTING_ENCRYPTION_KEY" in compose
     assert "never change" in env_example.lower()
     assert "ORINOCO_HOSTING_ENCRYPTION_KEY" in guide
     assert "losing or changing it makes existing encrypted credentials unreadable" in guide
