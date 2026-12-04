@@ -138,11 +138,7 @@ def build_public_research_query(message: str) -> str:
         prefix_words = prefix.rstrip().rstrip(":=").split()
         final_prefix_word = prefix_words[-1] if prefix_words else ""
         is_version_context = final_prefix_word in {"version", "build", "release", "patch"}
-        is_game_version_context = (
-            final_prefix_word in {"minecraft", "bedrock", "java"}
-            and any(term in suffix for term in ("latest", "current", "up to date", "supported"))
-        )
-        return match.group(0) if is_version_context or is_game_version_context else " "
+        return match.group(0) if is_version_context else " "
 
     value = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", redact_ip_or_keep_version, value)
     value = re.sub(r"\b[0-9a-f]{8}-[0-9a-f-]{27,}\b", " ", value, flags=re.IGNORECASE)
