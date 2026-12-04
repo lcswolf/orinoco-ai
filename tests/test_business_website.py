@@ -100,3 +100,13 @@ def test_crawler_stops_when_robots_blocks_home_page(monkeypatch):
     monkeypatch.setattr(website, "fetch_public_page", fake_fetch)
     with pytest.raises(website.BusinessWebsiteError, match="robots.txt"):
         asyncio.run(website.crawl_business_website("https://business.example.org"))
+
+
+
+def test_crawler_fails_closed_when_robots_rules_cannot_be_checked(monkeypatch):
+    async def fake_fetch(url, *, minimum_text_chars=40, same_origin_as=None):
+        raise SafeFetchError("The webpage could not be fetched safely.")
+
+    monkeypatch.setattr(website, "fetch_public_page", fake_fetch)
+    with pytest.raises(website.BusinessWebsiteError, match="robots.txt rules"):
+        asyncio.run(website.crawl_business_website("https://business.example.org"))
