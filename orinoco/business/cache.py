@@ -37,6 +37,8 @@ _STOPWORDS = {
     "about", "are", "can", "could", "does", "for", "from", "have", "how",
     "into", "is", "our", "please", "that", "the", "their", "this", "what",
     "when", "where", "which", "with", "you", "your",
+    "ac", "am", "ar", "chi", "dan", "dros", "eich", "ein", "fy", "gyda",
+    "i", "mae", "o", "os", "rhwng", "sut", "yn", "yr", "y",
 }
 
 
@@ -128,6 +130,10 @@ def store_business_website_pages(
             "SELECT COUNT(*) FROM business_website_pages WHERE site_origin = ?",
             (origin,),
         ).fetchone()[0]
+        success_row = connection.execute(
+            "SELECT last_success_at FROM business_website_sync WHERE site_origin = ?",
+            (origin,),
+        ).fetchone()
     return {
         "site_origin": origin,
         "pages_indexed": len(pages),
@@ -135,7 +141,7 @@ def store_business_website_pages(
         "failed_pages": max(0, int(failed_pages)),
         "truncated": bool(truncated),
         "complete": bool(complete),
-        "last_success_at": now,
+        "last_success_at": success_row["last_success_at"] if success_row else None,
     }
 
 
@@ -219,7 +225,7 @@ def search_business_website_pages(
 ) -> list[dict[str, str]]:
     """Return a few locally ranked operator-owned public website excerpts."""
     terms = [
-        token for token in re.findall(r"[a-z0-9]{2,}", query.casefold())
+        token for token in re.findall(r"[^\\W_]{2,}", query.casefold())
         if token not in _STOPWORDS
     ]
     terms = list(dict.fromkeys(terms))[:12]
