@@ -112,7 +112,7 @@ class PublicResolver(AbstractResolver):
         return None
 
 
-def _extract_readable_text(content: bytes, content_type: str, charset: str | None, page_url: str) -> tuple[str, str, list[str]]:
+def _extract_readable_text(content: bytes, content_type: str, charset: str | None) -> tuple[str, str, list[str]]:
     """Decode supported text content and remove non-readable HTML elements."""
     encoding = charset or "utf-8"
     try:
@@ -165,7 +165,7 @@ async def fetch_public_page(
     timeout = aiohttp.ClientTimeout(total=15, connect=5, sock_read=8)
     headers = {
         "User-Agent": "Orinoco/0.1 (+self-hosted assistant; webpage summary request)",
-        "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9",
+        "Accept": "text/html,application/xhtml+xml,application/xml,text/xml,text/plain;q=0.9",
     }
 
     try:
@@ -209,7 +209,7 @@ async def fetch_public_page(
                         chunks.append(chunk)
                     body = b"".join(chunks)
                     title, text, links = _extract_readable_text(
-                        body, content_type, response.charset, current
+                        body, content_type, response.charset
                     )
                     if len(text.strip()) < minimum_text_chars:
                         raise SafeFetchError("The webpage did not contain enough readable text to summarise.")
