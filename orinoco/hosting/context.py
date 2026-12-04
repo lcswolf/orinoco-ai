@@ -41,7 +41,8 @@ _PERSONAL_SERVER_LIST_INTENT = re.compile(
 _SERVER_SPECIFIC_SUPPORT_INTENT = re.compile(
     r"\b(?:console|logs?|config(?:uration)?|crash(?:ing)?|"
     r"won't start|doesn't start|not starting|failed to start|error logs?|"
-    r"backup)\b",
+    r"down|unreachable|not responding|won't connect|can't connect|cannot connect|"
+    r"connection failed|lagging|slow|backup)\b",
     re.IGNORECASE,
 )
 _DIRECT_SERVER_ACTION_INTENT = re.compile(
