@@ -350,7 +350,8 @@ class OrinocoDiscordClient(discord.Client):
             str(message.author.id),
             database_path=get_database_path(),
         )
-        if linked_user_id is None and requires_linked_hosting_account(content):
+        private_hosting_request = requires_linked_hosting_account(content)
+        if linked_user_id is None and private_hosting_request:
             if self._should_notify_unlinked(str(message.author.id)):
                 await message.reply(
                     "I can answer general questions without linking. To check or help with a server hosted by us, first link your Orinoco account using /link in a direct message with me.",
@@ -518,9 +519,10 @@ class OrinocoDiscordClient(discord.Client):
                 database_path=get_database_path(),
             )
         )
-        if hosting_reference is not None or manual_minecraft_reference is not None:
-            # Never mix private Panel context into the shared guild-channel
-            # conversation history. Keep this turn in its own unlinked record.
+        if private_hosting_request or hosting_reference is not None or manual_minecraft_reference is not None:
+            # Personal server requests are private even when the hosting module
+            # is disabled or no customer data can be retrieved. Never mix them
+            # into the shared guild-channel conversation history.
             conversation_id = None
 
         # Recheck account linking and channel policy after the Panel round-trip,
@@ -566,6 +568,7 @@ class OrinocoDiscordClient(discord.Client):
             # Live hosting/status data is transient reference data, not personal memory.
             allow_auto_save_memories=(
                 linked_user_id is not None
+                and not private_hosting_request
                 and hosting_reference is None
                 and manual_minecraft_reference is None
             ),
@@ -610,9 +613,10 @@ class OrinocoDiscordClient(discord.Client):
         if current_user != linked_user_id or current_policy is None or not bool(current_policy["enabled"]):
             return
 
-        if hosting_reference is not None or manual_minecraft_reference is not None:
+        if private_hosting_request or hosting_reference is not None or manual_minecraft_reference is not None:
             # Guild channels may be visible to other customers. Keep every
-            # account-specific Panel answer in the linked user's private DMs.
+            # personal hosted-server answer private, even if no Panel data was
+            # available for this turn.
             await self._send_private_hosting_reply(message, turn.answer)
             return
 
