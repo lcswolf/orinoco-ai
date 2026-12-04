@@ -283,6 +283,7 @@ async def build_chat_context(
         )
     web_sources: list[dict[str, str]] = []
     business_sources: list[dict[str, str]] = []
+    business_context_used = False
     explicit_research = is_explicit_research_request(message)
     research_intent = web_search or should_research(message)
     automatic_research = (
@@ -384,6 +385,7 @@ async def build_chat_context(
         if business_context is not None:
             reference_sections.append(business_context.section)
             business_sources = business_context.sources
+            business_context_used = True
 
     memory_facts = select_retrievable_memories(saved_facts)
     if memory_facts:
@@ -481,7 +483,8 @@ async def build_chat_context(
         business_sources=business_sources,
         preferences=preferences,
         answer_cache_eligible=(
-            not business_sources
+            not business_context_used
+            and not business_sources
             and not history
             and not saved_facts
             and not document_hits
