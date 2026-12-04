@@ -70,13 +70,16 @@ def _clean_text(value: object, limit: int) -> str:
 def _safe_decimal(value: object) -> str | None:
     if not isinstance(value, (str, int, float)) or isinstance(value, bool):
         return None
+    raw = str(value).strip()
+    if len(raw) > 32 or not re.fullmatch(r"\\d{1,12}(?:\\.\\d{1,4})?", raw):
+        return None
     try:
-        amount = Decimal(str(value))
+        amount = Decimal(raw)
+        if not amount.is_finite() or amount < 0:
+            return None
+        return format(amount.quantize(Decimal("0.01")), "f")
     except (InvalidOperation, ValueError):
         return None
-    if not amount.is_finite() or amount < 0:
-        return None
-    return format(amount.quantize(Decimal("0.01")), "f")
 
 
 def _normalise_product(item: object, base_url: str) -> dict[str, object] | None:
