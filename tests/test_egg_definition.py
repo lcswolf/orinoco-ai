@@ -420,7 +420,4 @@ def test_pterodactyl_egg_exposes_no_editable_application_settings() -> None:
         if variable["user_viewable"] or variable["user_editable"]
     }
 
-    assert visible == {"ENABLE_VOICE"}
-    voice = next(v for v in egg["variables"] if v["env_variable"] == "ENABLE_VOICE")
-    assert voice["user_viewable"] is True
-    assert voice["user_editable"] is False
+    assert visible == set()
