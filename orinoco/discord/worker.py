@@ -6,13 +6,13 @@ import asyncio
 import hashlib
 import logging
 import re
-from orinoco.research.presentation import format_research_sources
 from collections import OrderedDict
 from typing import Any
 
 import discord
 from discord import app_commands
 
+from orinoco.research.presentation import format_research_sources
 from orinoco.chat.turn import run_chat_turn
 from orinoco.hosting.context import (
     HOSTING_CHAT_GUIDANCE,
