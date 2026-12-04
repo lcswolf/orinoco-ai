@@ -33,6 +33,11 @@ _OUR_HOSTING_INTENT = re.compile(
     r"|\b(?:hosted|rent|pay for)\b.{0,50}\b(?:with us|with you|from us|from you|through us|through you)\b",
     re.IGNORECASE,
 )
+_PERSONAL_SERVER_LIST_INTENT = re.compile(
+    r"\b(?:which|what|list|show|pa|rhestr)\b.{0,50}\b(?:servers?|gweinyddion|gweinydd)\b.{0,35}\b(?:mine|do i have|can i access|gen i)\b"
+    r"|\b(?:my|mine|our|ours|fy|ein)\b.{0,25}\b(?:servers?|gweinyddion|gweinydd)\b",
+    re.IGNORECASE,
+)
 _SERVER_INTENT = re.compile(
     r"\b(?:server|servers|gweinydd|gweinyddion|ngweinydd|ngweinyddion)\b",
     re.IGNORECASE,
@@ -74,7 +79,7 @@ def requires_linked_hosting_account(message: str) -> bool:
     """Identify requests for the speaker's own hosted-server information."""
     has_server_reference = bool(_SERVER_INTENT.search(message) or _PANEL_INTENT.search(message))
     owns_our_hosted_service = bool(
-        _OWNERSHIP_INTENT.search(message) or _OUR_HOSTING_INTENT.search(message)
+        _OWNERSHIP_INTENT.search(message) or _OUR_HOSTING_INTENT.search(message) or _PERSONAL_SERVER_LIST_INTENT.search(message)
     )
     personal_provider_resource = bool(
         _PROVIDER_INTENT.search(message)
