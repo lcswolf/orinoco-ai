@@ -88,12 +88,16 @@ class SearXNGClient:
                 continue
             title = " ".join(str(item.get("title") or "Untitled result").split())[:240]
             content = " ".join(str(item.get("content") or "").split())[:700]
-            results.append({
+            result = {
                 "title": title,
                 "url": url,
                 "content": content,
                 "engine": "SearXNG",
-            })
+            }
+            published_date = item.get("publishedDate") or item.get("published_date")
+            if isinstance(published_date, str) and published_date.strip():
+                result["published_date"] = " ".join(published_date.split())[:80]
+            results.append(result)
             if len(results) >= max(1, min(limit, 8)):
                 break
         return results
