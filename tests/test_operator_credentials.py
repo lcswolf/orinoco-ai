@@ -96,19 +96,31 @@ def test_admin_can_save_read_status_and_remove_write_only_credentials(tmp_path, 
         assert before.status_code == 200
         assert before.json()["master_encryption_key_configured"] is True
         assert before.json()["pastebin_api_key_configured"] is False
+        assert before.json()["whmcs_api_identifier_configured"] is False
+        assert before.json()["whmcs_api_secret_configured"] is False
 
         saved = client.put(
             "/api/admin/credentials",
             headers={"X-CSRF-Token": _csrf(client)},
-            json={"pastebin_api_key": "test-pastebin-api-key"},
+            json={
+                "pastebin_api_key": "test-pastebin-api-key",
+                "whmcs_api_identifier": "test-whmcs-identifier",
+                "whmcs_api_secret": "test-whmcs-secret",
+            },
         )
         assert saved.status_code == 200
         assert saved.json()["saved"] == ["pastebin_api_key"]
         assert "test-pastebin-api-key" not in saved.text
+        assert "test-whmcs-identifier" not in saved.text
+        assert "test-whmcs-secret" not in saved.text
 
         after = client.get("/api/admin/credentials")
         assert after.json()["pastebin_api_key_configured"] is True
+        assert after.json()["whmcs_api_identifier_configured"] is True
+        assert after.json()["whmcs_api_secret_configured"] is True
         assert "test-pastebin-api-key" not in after.text
+        assert "test-whmcs-identifier" not in after.text
+        assert "test-whmcs-secret" not in after.text
 
         removed = client.delete(
             "/api/admin/credentials/pastebin_api_key",
@@ -116,7 +128,17 @@ def test_admin_can_save_read_status_and_remove_write_only_credentials(tmp_path, 
         )
         assert removed.status_code == 200
         assert removed.json()["removed"] is True
-        assert client.get("/api/admin/credentials").json()["pastebin_api_key_configured"] is False
+        final_status = client.get("/api/admin/credentials").json()
+        assert final_status["pastebin_api_key_configured"] is False
+        assert final_status["whmcs_api_identifier_configured"] is True
+        assert final_status["whmcs_api_secret_configured"] is True
+
+        for name in ("whmcs_api_identifier", "whmcs_api_secret"):
+            removed = client.delete(
+                f"/api/admin/credentials/{name}",
+                headers={"X-CSRF-Token": _csrf(client)},
+            )
+            assert removed.status_code == 200
 
 
 def test_operator_credential_api_requires_admin_and_csrf(tmp_path, monkeypatch):
