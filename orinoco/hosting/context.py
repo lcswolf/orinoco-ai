@@ -93,7 +93,7 @@ def requires_linked_hosting_account(message: str) -> bool:
     # when the user explicitly identifies a service hosted by this operator.
     hosted_service_check = bool(
         _OUR_HOSTING_INTENT.search(message)
-        and re.search(r"\\b(?:check|inspect|look at)\\b", message, re.IGNORECASE)
+        and re.search(r"\b(?:check|inspect|look at)\b", message, re.IGNORECASE)
     )
     needs_private_server_context = bool(
         _RESOURCE_INTENT.search(message)
