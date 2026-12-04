@@ -1255,7 +1255,32 @@ async function loadOperatorCredentialStatus() {
       ["WHMCS API secret", result.whmcs_api_secret_configured],
     ];
     status.textContent = states.map(([name, configured]) => name + ": " + (configured ? "configured (hidden)" : "not configured")).join(" · ");
-    document.getElementById("whmcs-catalogue-test").addEventListener("click", async () => {
+    document.getElementById("business-website-sync").addEventListener("click", async () => {
+  const button = document.getElementById("business-website-sync");
+  const resultNode = document.getElementById("business-website-sync-result");
+  button.disabled = true;
+  resultNode.hidden = false;
+  resultNode.textContent = "Indexing public business website pages…";
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/admin/business/website/sync", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.detail || "Website indexing failed.");
+    resultNode.textContent = payload.message
+      + " Indexed " + payload.pages_indexed + " pages."
+      + (payload.failed_pages ? " " + payload.failed_pages + " linked pages could not be read." : "");
+  } catch (error) {
+    resultNode.textContent = error.message || "Could not index the business website.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
+
+document.getElementById("whmcs-catalogue-test").addEventListener("click", async () => {
   const button = document.getElementById("whmcs-catalogue-test");
   const resultNode = document.getElementById("whmcs-catalogue-test-result");
   button.disabled = true;
