@@ -3,7 +3,7 @@
 import hashlib
 from datetime import UTC, datetime, timedelta
 
-from orinoco.discord.worker import format_research_sources
+from orinoco.research.presentation import format_research_sources
 from orinoco.db import (
     consume_discord_link_code,
     create_conversation,
