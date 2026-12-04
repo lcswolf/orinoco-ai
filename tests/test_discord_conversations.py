@@ -61,6 +61,7 @@ def test_discord_research_reply_includes_only_safe_clickable_source_links():
             "url": "https://example.com/releases",
             "content": "Public release notes.",
             "engine": "SearXNG",
+            "published_date": "2026-12-03",
         },
         {
             "title": "Unsafe source",
@@ -76,7 +77,7 @@ def test_discord_research_reply_includes_only_safe_clickable_source_links():
         },
     ])
     assert formatted.startswith(answer + "\\n\\nSources:")
-    assert "Official release notes: <https://example.com/releases>" in formatted
+    assert "Official release notes (published/updated 2026-12-03): <https://example.com/releases>" in formatted
     assert "javascript:" not in formatted
     assert "user:password" not in formatted
     assert format_research_sources(answer, []) == answer
