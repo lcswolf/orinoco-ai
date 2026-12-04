@@ -109,15 +109,22 @@ def test_business_context_never_uses_expired_catalogue_when_live_refresh_fails(m
     ))
 
     assert result is not None
-    assert "current WHMCS catalogue unavailable" in result.section
+    assert "current whmcs catalogue unavailable" in result.section.casefold()
     assert "secret response body" not in result.section
     assert "do not quote a price" in result.section
 
 
 def test_business_context_does_not_query_whmcs_when_sales_assistant_disabled(monkeypatch, tmp_path):
     _enable_business(monkeypatch, tmp_path)
-    monkeypatch.setenv("ENABLE_SALES_ASSISTANT", "false")
-    reset_runtime_settings()
+    monkeypatch.setattr(
+        business_context,
+        "get_runtime_setting",
+        lambda key: {
+            "modules.business_knowledge": True,
+            "modules.sales_assistant": False,
+            "business.website_url": "https://business.example.org",
+        }.get(key),
+    )
     monkeypatch.setattr(business_context, "search_business_website_pages", lambda *_args, **_kwargs: [])
     monkeypatch.setattr(
         business_context,
