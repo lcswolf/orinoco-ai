@@ -34,6 +34,10 @@ def format_research_sources(
         ):
             return None
         safe_title = " ".join(title.split())[:140].replace("[", "(").replace("]", ")")
+        if not business:
+            published_date = source.get("published_date")
+            if isinstance(published_date, str) and published_date.strip():
+                safe_title += " (published/updated " + " ".join(published_date.split())[:80] + ")"
         if business and source.get("source_type") == "whmcs":
             safe_title += " — WHMCS order page"
         return f"- {safe_title}: <{raw_url[:2048]}>"
