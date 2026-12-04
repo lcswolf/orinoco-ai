@@ -483,7 +483,7 @@
         </section>
         <div class="settings-section" aria-labelledby="integration-credentials-heading">
           <h3 id="integration-credentials-heading">Integration credentials</h3>
-          <p class="settings-description">Credentials are encrypted before being stored in Orinoco. Their values are write-only and never returned. The master encryption key remains a protected deployment secret in Pterodactyl; keep an off-server copy.</p>
+          <p class="settings-description">Credentials are encrypted before being stored in Orinoco. Their values are write-only and never returned. WHMCS credentials will be used only for read-only public product catalogue lookups; do not use an administrator account with billing, client, ticket or provisioning permissions. The master encryption key remains a protected deployment secret in Pterodactyl; keep an off-server copy.</p>
           <p id="integration-credentials-master-status" class="settings-feedback" role="status" aria-live="polite">Checking encryption configuration…</p>
           <form class="settings-form" id="integration-credentials-form">
             <label for="credential-backup-key">Encrypted backup key</label>
@@ -510,7 +510,7 @@
             <button class="dialog-cancel" type="button" data-remove-credential="whmcs_api_identifier">Remove WHMCS API identifier</button>
             <button class="dialog-cancel" type="button" data-remove-credential="whmcs_api_secret">Remove WHMCS API secret</button>
           </div>
-          <p class="settings-description">Removing a saved value restores any legacy hidden Egg variable fallback. Credential changes require an Orinoco restart. Configure both S3 keys together before enabling off-site backups.</p>
+          <p class="settings-description">Removing a saved value restores any legacy hidden Egg variable fallback. Credential changes require an Orinoco restart. Configure both S3 keys together before enabling off-site backups. WHMCS integration is being added in stages; saving credentials alone does not enable catalogue lookups yet.</p>
         </div>
         <div class="settings-section" aria-labelledby="backup-key-heading">
           <h3 id="backup-key-heading">Backup encryption key</h3>
