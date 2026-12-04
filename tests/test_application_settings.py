@@ -87,6 +87,7 @@ def test_business_knowledge_settings_validate_public_https_urls():
         ("business.website_url", "https://user:password@example.org"),
         ("business.website_url", "https://example.org/?token=secret"),
         ("business.whmcs_url", "https://example.org:8443"),
+        ("business.whmcs_url", "https://example.org:invalid"),
     ):
         with pytest.raises(ValueError, match="HTTPS"):
             validate_setting_value(definitions[key], value)
