@@ -172,33 +172,7 @@ async def build_hosting_reference_section(
     The caller supplies the authenticated Orinoco user ID. No user/model-provided
     Panel URL, API key or arbitrary server identifier is accepted.
     """
-    has_server_reference = bool(
-        _SERVER_INTENT.search(message) or _PANEL_INTENT.search(message)
-    )
-    has_personal_intent = bool(
-        _OWNERSHIP_INTENT.search(message)
-        or _LIST_INTENT.search(message)
-        or _RESOURCE_INTENT.search(message)
-    )
-    # A bare mention of Minecraft/Pterodactyl is not permission to fetch a
-    # customer's inventory. Require a server-related or personal hosting intent.
-    # A personal resource question such as "Is my Minecraft online?" is
-    # explicit enough even when the user doesn't say the word "server".
-    # Keep generic provider mentions (for example "What is Minecraft?") out.
-    personal_provider_resource = bool(
-        _PROVIDER_INTENT.search(message)
-        and _OWNERSHIP_INTENT.search(message)
-        and _RESOURCE_INTENT.search(message)
-    )
-    if not (
-        _PROVIDER_INTENT.search(message)
-        and has_server_reference
-        and has_personal_intent
-        or has_server_reference
-        and _OWNERSHIP_INTENT.search(message)
-        and has_personal_intent
-        or personal_provider_resource
-    ):
+    if not requires_linked_hosting_account(message):
         return None
 
     if not _enabled():
