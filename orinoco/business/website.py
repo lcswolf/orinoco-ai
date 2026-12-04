@@ -15,7 +15,8 @@ MAX_SITEMAPS = 3
 MAX_LINK_DEPTH = 3
 _BLOCKED_SEGMENTS = {
     "account", "admin", "api", "billing", "cart", "checkout", "clientarea",
-    "invoice", "login", "logout", "order", "payment", "password", "register",
+    "internal", "invoice", "login", "logout", "order", "payment", "password",
+    "private", "register", "staff",
     "ticket", "tickets", "submit-ticket", "support-ticket", "whmcs",
 }
 _BLOCKED_SUFFIXES = (
