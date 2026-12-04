@@ -286,6 +286,8 @@ async def build_chat_context(
         and bool(get_runtime_setting("research.auto_search"))
     )
     research_enabled = bool(get_runtime_setting("modules.web_research"))
+    if web_search and not research_enabled:
+        raise WebSearchUnavailable("Web research is disabled by the administrator.")
     research_not_performed = research_intent and not web_search and (
         not automatic_research or not research_enabled
     )
