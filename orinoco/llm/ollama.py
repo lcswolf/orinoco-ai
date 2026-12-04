@@ -446,7 +446,7 @@ class OllamaClient:
                     })
                 logger.warning(
                     "Retrying local model response after draft validation "
-                    "(event_code=llm.response_retry model=%s)",
+                    "(event_code=llm.response_retry model=%s attempt=2)",
                     self.model[:100],
                     extra={"event_code": "llm.response_retry", "retry_attempt": 2},
                 )
