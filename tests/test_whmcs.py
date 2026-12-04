@@ -1,7 +1,6 @@
 """Tests for the read-only WHMCS product catalogue adapter."""
 
 import asyncio
-import json
 from urllib.parse import parse_qs
 
 import httpx
@@ -11,6 +10,7 @@ from orinoco.business.whmcs import (
     WhmcsError,
     fetch_whmcs_catalogue,
     normalise_catalogue,
+    _safe_decimal,
 )
 
 
@@ -157,3 +157,21 @@ def test_fetch_catalogue_rejects_missing_credentials_without_network_access():
             base_url="https://billing.example.org",
             transport=httpx.MockTransport(lambda request: httpx.Response(200, json={})),
         ))
+
+
+
+def test_price_parser_rejects_sentinels_and_unbounded_numeric_values():
+    assert _safe_decimal("8.50") == "8.50"
+    assert _safe_decimal("0") == "0.00"
+    assert _safe_decimal("-1.00") is None
+    assert _safe_decimal("1e100") is None
+    assert _safe_decimal("9" * 40) is None
+
+
+def test_whmcs_visibility_flags_parse_string_false_correctly():
+    payload = _sample_response()
+    payload["products"]["product"][0]["hidden"] = "0"
+    payload["products"]["product"][0]["retired"] = "false"
+    product = normalise_catalogue(payload, "https://billing.example.org")[0]
+    assert product["hidden"] is False
+    assert product["retired"] is False
