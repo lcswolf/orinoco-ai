@@ -225,3 +225,43 @@ def test_schema_v15_upgrade_adds_operator_credentials_without_losing_accounts(tm
     with sqlite3.connect(database) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert "operator_credentials" in tables
+
+
+
+def test_whmcs_catalogue_test_route_is_admin_and_csrf_protected(tmp_path, monkeypatch):
+    database = tmp_path / "whmcs-admin-route.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
+    initialise_database(database)
+    create_user(
+        "whmcsadmin",
+        "a-long-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+    create_user(
+        "whmcsuser",
+        "a-long-user-password-456",
+        database_path=database,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        anonymous = client.post("/api/admin/business/whmcs/test")
+        _sign_in(client, "whmcsuser", "a-long-user-password-456")
+        ordinary = client.post(
+            "/api/admin/business/whmcs/test",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+        client.post("/api/auth/logout", headers={"X-CSRF-Token": _csrf(client)})
+        _sign_in(client, "whmcsadmin", "a-long-admin-password-123")
+        no_csrf = client.post("/api/admin/business/whmcs/test")
+        missing_credentials = client.post(
+            "/api/admin/business/whmcs/test",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+
+    assert anonymous.status_code in {401, 403}
+    assert ordinary.status_code == 403
+    assert no_csrf.status_code == 403
+    assert missing_credentials.status_code == 503
+    assert "Save both WHMCS API credentials" in missing_credentials.json()["detail"]
