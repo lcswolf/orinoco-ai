@@ -246,7 +246,7 @@ async def test_bedrock_endpoint_approval_request_is_udp_and_game_scoped(tmp_path
         server_id="srvABC123",
         game="minecraft_bedrock",
     )
-    harness = Harness()
+    harness = Harness(allocations=[{"ip": "8.8.8.8", "port": 19132}])
     captured = {}
 
     def create(owner_user_id, intent, **kwargs):
