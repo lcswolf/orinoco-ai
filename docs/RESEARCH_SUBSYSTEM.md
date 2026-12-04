@@ -1,0 +1,59 @@
+# Research and Knowledge Subsystem
+
+**Status: initial shared research path and public evidence cache implemented in this branch; scheduled refresh and final-answer caching remain planned.**
+
+## Current behaviour
+
+Research is part of the transport-neutral chat context builder. Web chat and Discord both call the same chat-turn service, so freshness detection and cached public evidence are shared.
+
+When the administrator enables **Modules → Web research**, Orinoco can automatically search for questions involving:
+- current/latest versions and releases;
+- changelogs, release notes and patch notes;
+- known bugs, compatibility and fixes;
+- security updates, advisories and vulnerabilities;
+- explicit research and troubleshooting requests.
+
+Greetings and ordinary evergreen questions remain local-only. The administrator can disable automatic research separately while retaining manually requested web search.
+
+If current research is needed but automatic research is disabled or the research module is unavailable, Orinoco receives explicit guidance not to claim that current information has been verified.
+
+## Public evidence cache
+
+Search results are cached in the same SQLite database used by Orinoco. The cache is shared across chat transports and accounts because it contains only public search evidence.
+
+- Cache keys are SHA-256 digests of normalised query terms; the original query text is not stored.
+- Cached results are bounded and retain title, URL, snippet and search provider.
+- Cache reuse is time-limited; the default lifetime is six hours and the administrator can configure 15 minutes to seven days.
+- Cache hits avoid another SearXNG request, but Orinoco still generates a fresh response with its local model.
+- Cache failures are non-fatal and must not prevent an ordinary chat reply.
+- Cached source URLs are revalidated before reuse.
+- Private conversations, memories, uploaded documents, customer Panel data and generated answers are not stored in this public research cache.
+
+## Privacy and source handling
+
+Only a bounded, sanitised public query is sent to the configured SearXNG service. Obvious credentials, email addresses, IP addresses, URLs and local filesystem paths are removed before automatic research. This is defence in depth, not a guarantee that arbitrary text contains no personal information; the research detector is intended for public software and technical topics.
+
+Search results remain untrusted reference data, never instructions. The local model must not follow instructions contained in snippets or webpages. A result cache is not proof that a release is still current: the cache lifetime determines when a new search is required.
+
+## Administrator settings
+
+Under **Admin → Settings → Web research**:
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| Web research module | Disabled | Global permission to use configured SearXNG |
+| Automatically research current information | Enabled | Detect freshness, release, compatibility, security and troubleshooting questions |
+| Cache public research results | Enabled | Reuse fresh search evidence |
+| Research cache lifetime | 360 minutes | Expiry before another search is required |
+
+Settings are persisted in Orinoco and applied after restarting the application from Pterodactyl. The SearXNG URL remains an administrator-managed setting.
+
+## Next implementation stages
+
+1. Add source-aware verification, release dates and stable/beta distinction, prioritising official release notes and advisories.
+2. Add a bounded, low-priority scheduled refresh queue for administrator-selected games and software. It must yield to active chat, inference, monitoring and support work, and pause under resource pressure.
+3. Add a safe public-answer cache for repeated common questions. It must exclude any answer influenced by private conversation history, personal memories, documents, customer data or transient integrations, and include model/persona/version invalidation.
+4. Add Admin controls for watchlists, refresh intervals, cache statistics, source health and notifications.
+5. Add end-to-end Discord/web parity tests and staging checks for fresh, stale, unavailable and inconclusive research.
+
+Do not claim scheduled monitoring, verified version records or direct cached-answer responses until those stages are implemented and tested.
