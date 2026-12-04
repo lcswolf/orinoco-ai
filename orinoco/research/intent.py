@@ -61,6 +61,14 @@ _EXPLICIT_RESEARCH_PHRASES = (
 _VERSION_TOKEN = re.compile(r"(?<![a-z0-9])v?\d+(?:\.\d+){1,4}(?![a-z0-9])", re.IGNORECASE)
 
 
+def is_explicit_research_request(message: str) -> bool:
+    """Identify a direct user request to research, search or investigate."""
+    normalized = " ".join(message.casefold().split())[:4000]
+    return bool(normalized) and any(
+        phrase in normalized for phrase in _EXPLICIT_RESEARCH_PHRASES
+    )
+
+
 def should_research(message: str, *, explicitly_requested: bool = False) -> bool:
     """Return whether a turn needs current public evidence.
 
@@ -68,13 +76,11 @@ def should_research(message: str, *, explicitly_requested: bool = False) -> bool
     greetings remain local-only, while explicit research, freshness, release,
     compatibility, security and troubleshooting requests are eligible.
     """
-    if explicitly_requested:
+    if explicitly_requested or is_explicit_research_request(message):
         return True
     normalized = " ".join(message.casefold().split())[:4000]
     if not normalized:
         return False
-    if any(phrase in normalized for phrase in _EXPLICIT_RESEARCH_PHRASES):
-        return True
     if any(phrase in normalized for phrase in _FRESHNESS_PHRASES):
         return True
     has_version = _VERSION_TOKEN.search(normalized) is not None
