@@ -101,6 +101,9 @@ def test_compose_passes_master_encryption_key_for_admin_credentials() -> None:
     guide = (ROOT / "docs" / "DOCKER_COMPOSE.md").read_text(encoding="utf-8")
 
     assert "ORINOCO_HOSTING_ENCRYPTION_KEY: ${ORINOCO_HOSTING_ENCRYPTION_KEY:-}" in compose
+    assert "ENABLE_HOSTING_SUPPORT: ${ENABLE_HOSTING_SUPPORT:-false}" in compose
+    assert "ENABLE_GAME_SERVER_STATUS: ${ENABLE_GAME_SERVER_STATUS:-false}" in compose
+    assert "ORINOCO_PTERODACTYL_URL: ${ORINOCO_PTERODACTYL_URL:-}" in compose
     assert "ORINOCO_HOSTING_ENCRYPTION_KEY=" in env_example
     assert "never change" in env_example.lower()
     assert "ORINOCO_HOSTING_ENCRYPTION_KEY" in guide
