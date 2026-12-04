@@ -667,6 +667,9 @@ def main() -> int:
         if args.command == "generate-key":
             print(generate_key())
         elif args.command == "create":
+            from orinoco.db import initialise_database, get_database_path
+
+            initialise_database(get_database_path())
             print(create_backup())
         elif args.command == "verify":
             print(json.dumps(verify_backup(args.backup), indent=2))
