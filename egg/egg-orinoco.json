@@ -183,7 +183,7 @@
     },
     {
       "name": "Credential Encryption Key",
-      "description": "Persistent Fernet key used by Orinoco\u0027s encrypted credential store for Discord bot tokens and customer Pterodactyl Client API credentials at rest. Generate once, keep a protected off-server copy, and never change or lose it without requiring affected integrations to reconnect.",
+      "description": "Persistent Fernet master key used to encrypt Discord bot tokens, customer Pterodactyl Client API credentials and Admin-managed integration credentials at rest. Generate once, keep a protected off-server copy, and never change or lose it without first re-encrypting all stored credentials or reconnecting affected integrations.",
       "env_variable": "ORINOCO_HOSTING_ENCRYPTION_KEY",
       "default_value": "",
       "user_viewable": false,
