@@ -1,13 +1,9 @@
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
-
-from fastapi.testclient import TestClient
-
 from orinoco.db import initialise_database
 from orinoco.resources import ResourceProfile
-from orinoco.research.cache import get_cached_results, store_cached_results
+from orinoco.research.cache import get_cached_results
 from orinoco.research.refresh import (
     enabled_refresh_topics,
     has_low_priority_headroom,
@@ -101,7 +97,11 @@ def test_refresh_cycle_warms_curated_topic_cache(tmp_path, monkeypatch):
         reset_runtime_settings()
 
 
-def test_refresh_cycle_defers_when_inference_is_busy(tmp_path):
+def test_refresh_cycle_defers_when_inference_is_busy(tmp_path, monkeypatch):
+    database = tmp_path / "busy-refresh.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    reset_runtime_settings()
     topic = ResearchTopic(
         "minecraft_bedrock",
         "research.refresh_minecraft_bedrock",
@@ -117,7 +117,7 @@ def test_refresh_cycle_defers_when_inference_is_busy(tmp_path):
         return False
 
     completed = asyncio.run(run_refresh_cycle(
-        database_path=tmp_path / "busy-refresh.sqlite3",
+        database_path=database,
         search_client_factory=MustNotSearch,
         priority_check=busy,
         delay_seconds=0,
@@ -125,6 +125,7 @@ def test_refresh_cycle_defers_when_inference_is_busy(tmp_path):
     ))
     assert completed is False
     assert called["search"] is False
+    reset_runtime_settings()
 
 
 def test_low_priority_refresh_pauses_for_inference_and_memory_pressure(monkeypatch):
