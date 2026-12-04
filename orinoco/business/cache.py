@@ -119,7 +119,7 @@ def store_business_website_pages(
             (
                 origin,
                 now,
-                now,
+                now if complete else None,
                 len(pages),
                 max(0, int(failed_pages)),
                 int(bool(truncated)),
