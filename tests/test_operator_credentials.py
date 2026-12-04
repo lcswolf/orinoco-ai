@@ -174,6 +174,7 @@ def test_schema_v15_upgrade_adds_operator_credentials_without_losing_accounts(tm
     import sqlite3
 
     with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE operator_credentials")
         connection.execute("PRAGMA user_version = 15")
 
     initialise_database(database)
