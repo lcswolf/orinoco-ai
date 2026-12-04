@@ -19,6 +19,7 @@ from orinoco.research.intent import (
 def test_research_intent_detects_freshness_and_troubleshooting_requests():
     assert should_research("Is Minecraft Bedrock version 1.26.63.1 up to date?")
     assert should_research("What is the latest Pterodactyl release?")
+    assert should_research("What version is Minecraft Bedrock on?")
     assert should_research("Can you check this error: ECONNRESET?")
     assert should_research("Please research this compatibility issue.")
     assert should_research("Can you search for current security advisories?")
@@ -35,6 +36,7 @@ def test_research_intent_leaves_greetings_and_evergreen_questions_local():
 def test_direct_answer_cache_is_limited_to_public_facts_not_personal_troubleshooting():
     assert is_cacheable_public_question("Is Minecraft Bedrock version 1.26.63.1 latest?")
     assert is_cacheable_public_question("What are the latest Pterodactyl release notes?")
+    assert is_cacheable_public_question("What version is Minecraft Bedrock on?")
     assert not is_cacheable_public_question("Why am I getting this error on my server?")
     assert not is_cacheable_public_question("How do I configure my private server?")
     assert not is_cacheable_public_question("I prefer short replies; what is the latest Minecraft version?")
