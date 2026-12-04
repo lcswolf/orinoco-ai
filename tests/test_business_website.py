@@ -28,6 +28,8 @@ def test_crawler_follows_only_public_same_origin_non_private_pages(monkeypatch):
             return _page(url, "Business home", "Welcome to our business and services website with useful information.", [
                 "/services/hosting",
                 "/about",
+                "/support/knowledgebase",
+                "/support/tickets",
                 "/login",
                 "/admin",
                 "https://external.example/offsite",
@@ -38,6 +40,8 @@ def test_crawler_follows_only_public_same_origin_non_private_pages(monkeypatch):
             return _page(url, "Hosting services", "Our hosting services include game server hosting and web hosting.")
         if url.endswith("/about"):
             return _page(url, "About us", "We are a hosting company offering reliable services.")
+        if url.endswith("/support/knowledgebase"):
+            return _page(url, "Support knowledge base", "Public setup guides and troubleshooting documentation.")
         raise SafeFetchError("Not found")
 
     monkeypatch.setattr(website, "fetch_public_page", fake_fetch)
@@ -48,8 +52,9 @@ def test_crawler_follows_only_public_same_origin_non_private_pages(monkeypatch):
         "https://business.example.org",
         "https://business.example.org/services/hosting",
         "https://business.example.org/about",
+        "https://business.example.org/support/knowledgebase",
     }
-    assert not any("/login" in url or "/admin" in url or "/private" in url or "/cart" in url for url in calls)
+    assert not any("/login" in url or "/admin" in url or "/private" in url or "/cart" in url or "/support/tickets" in url for url in calls)
     assert not any("external.example" in url for url in calls)
     assert result.complete is True
     assert result.failed_pages == 0
