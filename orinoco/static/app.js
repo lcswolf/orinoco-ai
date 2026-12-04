@@ -313,7 +313,13 @@ function appendResearchMessage(answer, sources, businessSources = []) {
     } catch {
       continue;
     }
-    if (url.protocol !== "https:" || url.username || url.password) continue;
+    const isBusinessSource = source.source_type === "website" || source.source_type === "whmcs";
+    if (
+      !["https:", "http:"].includes(url.protocol)
+      || (isBusinessSource && url.protocol !== "https:")
+      || url.username
+      || url.password
+    ) continue;
 
     const item = document.createElement("li");
     const link = document.createElement("a");
