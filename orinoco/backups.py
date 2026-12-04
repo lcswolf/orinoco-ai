@@ -54,7 +54,10 @@ def _backup_key() -> bytes:
     """Read the 32-byte URL-safe base64 key from encrypted Admin storage or legacy env."""
     from orinoco.operator_credentials import get_operator_secret
 
-    encoded = get_operator_secret("backup_key")
+    try:
+        encoded = get_operator_secret("backup_key")
+    except RuntimeError:
+        raise BackupError("The stored backup key cannot be decrypted; check the master credential encryption key.") from None
     if not encoded:
         raise BackupError(
             "No backup encryption key is configured. Save one in Orinoco Admin → "
@@ -534,8 +537,11 @@ def _s3_settings() -> dict[str, str]:
     bucket = str(get_runtime_setting("backups.s3_bucket")).strip()
     from orinoco.operator_credentials import get_operator_secret
 
-    access_key = get_operator_secret("backup_s3_access_key_id")
-    secret_key = get_operator_secret("backup_s3_secret_access_key")
+    try:
+        access_key = get_operator_secret("backup_s3_access_key_id")
+        secret_key = get_operator_secret("backup_s3_secret_access_key")
+    except RuntimeError:
+        raise BackupError("Stored S3 credentials cannot be decrypted; check the master credential encryption key.") from None
     region = str(get_runtime_setting("backups.s3_region")).strip()
     prefix = str(get_runtime_setting("backups.s3_prefix")).strip().strip("/")
 
