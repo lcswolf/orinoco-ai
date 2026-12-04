@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
+from orinoco.business.context import build_business_context
 from orinoco.db import (
     get_conversation,
     get_recent_messages,
@@ -172,6 +173,7 @@ class ChatContext:
     web_sources: list[dict[str, str]]
     preferences: dict[str, Any]
     answer_cache_eligible: bool
+    business_sources: list[dict[str, str]]
 
 
 _LOW_VALUE_MEMORY_PHRASES = (
@@ -280,6 +282,7 @@ async def build_chat_context(
             + excerpts
         )
     web_sources: list[dict[str, str]] = []
+    business_sources: list[dict[str, str]] = []
     explicit_research = is_explicit_research_request(message)
     research_intent = web_search or should_research(message)
     automatic_research = (
@@ -367,6 +370,21 @@ async def build_chat_context(
                 "stability, say so:\n" + search_lines
             )
     
+    # Business knowledge is shared operator content, but only retrieve it for
+    # relevant sales/business questions and never mix it into account-private
+    # hosting integration turns.
+    if (
+        not additional_reference_sections
+        and not (isinstance(additional_system_guidance, str) and additional_system_guidance.strip())
+    ):
+        business_context = await build_business_context(
+            message,
+            database_path=database_path,
+        )
+        if business_context is not None:
+            reference_sections.append(business_context.section)
+            business_sources = business_context.sources
+
     memory_facts = select_retrievable_memories(saved_facts)
     if memory_facts:
         memory_lines = "\n".join(f"- {fact}" for fact in memory_facts)
@@ -460,9 +478,11 @@ async def build_chat_context(
         messages=messages,
         history=history,
         web_sources=web_sources,
+        business_sources=business_sources,
         preferences=preferences,
         answer_cache_eligible=(
-            not history
+            not business_sources
+            and not history
             and not saved_facts
             and not document_hits
             and not additional_reference_sections
