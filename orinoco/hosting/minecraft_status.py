@@ -8,7 +8,7 @@ from orinoco.game_servers.contracts import GameServerAdapter, ServerReference
 from orinoco.game_servers.investigation import game_server_status_check
 from orinoco.game_servers.minecraft_adapter import MinecraftJavaAdapter
 from orinoco.game_servers.minecraft_bedrock_adapter import MinecraftBedrockAdapter
-from orinoco.investigation.contracts import CheckResult
+from orinoco.investigation.contracts import CheckContext, CheckResult
 from orinoco.investigation.coordinator import InvestigationCoordinator
 
 
@@ -70,10 +70,7 @@ class MinecraftStatusService:
             server_id=server_id,
             game=game,
         )
-        context = __import__(
-            "orinoco.investigation.contracts",
-            fromlist=["CheckContext"],
-        ).CheckContext(
+        context = CheckContext(
             tenant_id=str(authenticated_user_id),
             resource_id=server.server_id,
         )
