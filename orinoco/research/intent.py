@@ -175,3 +175,17 @@ def is_cacheable_public_question(message: str) -> bool:
         and any(word in normalized for word in ("latest", "current", "newest", "supported"))
         and any(word in normalized for word in ("version", "release", "build", "minecraft", "plugin", "mod"))
     )
+
+
+
+def research_cache_ttl_seconds(message: str, configured_minutes: int) -> int:
+    """Apply shorter freshness windows to high-risk public information."""
+    minutes = max(15, min(int(configured_minutes), 10080))
+    normalized = message.casefold()
+    if any(term in normalized for term in ("security", "vulnerability", "cve", "exploit", "advisory")):
+        minutes = min(minutes, 60)
+    elif any(term in normalized for term in ("latest", "current", "newest", "up to date", "version", "release")):
+        minutes = min(minutes, 360)
+    elif any(term in normalized for term in ("known bug", "known issue", "compatibility", "error", "troubleshoot")):
+        minutes = min(minutes, 180)
+    return minutes * 60
