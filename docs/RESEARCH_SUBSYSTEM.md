@@ -44,17 +44,17 @@ Under **Admin → Settings → Web research**:
 | --- | --- | --- |
 | Web research module | Disabled | Global permission to use configured SearXNG |
 | Automatically research current information | Enabled | Detect freshness, release, compatibility, security and troubleshooting questions |
-| Cache public research results | Enabled | Reuse fresh search evidence |\n| Cache public research answers | Enabled | Skip repeat local inference only for public-only research turns |
+| Cache public research results | Enabled | Reuse fresh search evidence |
+| Cache public research answers | Enabled | Skip repeat local inference only for public-only research turns |
 | Research cache lifetime | 360 minutes | Expiry before another search is required |
 
 Settings are persisted in Orinoco and applied after restarting the application from Pterodactyl. The SearXNG URL remains an administrator-managed setting.
 
 ## Next implementation stages
 
-1. Add source-aware verification, release dates and stable/beta distinction, prioritising official release notes and advisories.
+1. Add source-aware verification, release dates and stable/beta distinction, prioritising official release notes and security advisories.
 2. Add a bounded, low-priority scheduled refresh queue for administrator-selected games and software. It must yield to active chat, inference, monitoring and support work, and pause under resource pressure.
-3. Add a safe public-answer cache for repeated common questions. It must exclude any answer influenced by private conversation history, personal memories, documents, customer data or transient integrations, and include model/persona/version invalidation.
-4. Add Admin controls for watchlists, refresh intervals, cache statistics, source health and notifications.
-5. Add end-to-end Discord/web parity tests and staging checks for fresh, stale, unavailable and inconclusive research.
+3. Add Admin controls for watchlists, refresh intervals, cache statistics, source health and notifications.
+4. Expand Discord/web parity tests and staging checks for fresh, stale, unavailable and inconclusive research.
 
-Do not claim scheduled monitoring, verified version records or direct cached-answer responses until those stages are implemented and tested.
+Do not claim scheduled monitoring or verified version records until those stages are implemented and tested.
