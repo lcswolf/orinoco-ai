@@ -668,7 +668,7 @@ async def sync_business_website(request: Request) -> dict[str, object]:
     except (BusinessWebsiteError, SafeFetchError, ValueError) as exc:
         try:
             record_business_website_failure(website_url, "website_sync_failed")
-        except ValueError:
+        except (ValueError, SafeFetchError):
             pass
         raise HTTPException(status_code=503, detail=str(exc)) from None
     return {
