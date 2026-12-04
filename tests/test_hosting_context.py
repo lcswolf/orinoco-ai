@@ -402,7 +402,7 @@ def test_personal_hosting_requests_are_private_even_without_panel_data():
     assert "if private_hosting_request or hosting_reference is not None or manual_minecraft_reference is not None:" in source
     assert "and not private_hosting_request" in source
     assert "Personal server requests are private even when the hosting module" in source
-    mapping_start = process_source.index("        if (\\n            conversation_id is None")
+    mapping_start = process_source.index("        if (\n            conversation_id is None")
     mapping_end = process_source.index("        # Recheck link and channel policy before emitting a reply", mapping_start)
     assert "and not private_hosting_request" in process_source[mapping_start:mapping_end]
 
