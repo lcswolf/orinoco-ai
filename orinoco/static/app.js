@@ -2166,7 +2166,7 @@ document.getElementById("backup-key-generate").addEventListener("click", () => {
   const key = window.btoa(binary).replace(/\+/g, "-").replace(/\//g, "_");
   value.value = key;
   result.hidden = false;
-  feedback.textContent = "Generated in this browser only. Copy it into the hidden Panel variable and store an off-server copy.";
+  feedback.textContent = "Generated in this browser only. Copy it into Integration credentials → Encrypted backup key, save it, and store an off-server copy.";
 });
 
 document.getElementById("backup-key-copy").addEventListener("click", async () => {
