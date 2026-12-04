@@ -30,7 +30,6 @@ from orinoco.db import (
     get_or_create_discord_guest_user_id,
     get_discord_guest_conversation_id,
     set_discord_guest_conversation_id,
-    is_discord_account_linked,
     list_discord_channel_policies,
     set_discord_conversation_id,
     unlink_discord_account,
