@@ -1255,7 +1255,34 @@ async function loadOperatorCredentialStatus() {
       ["WHMCS API secret", result.whmcs_api_secret_configured],
     ];
     status.textContent = states.map(([name, configured]) => name + ": " + (configured ? "configured (hidden)" : "not configured")).join(" · ");
-    for (const button of document.querySelectorAll("[data-remove-credential]")) {
+    document.getElementById("whmcs-catalogue-test").addEventListener("click", async () => {
+  const button = document.getElementById("whmcs-catalogue-test");
+  const resultNode = document.getElementById("whmcs-catalogue-test-result");
+  button.disabled = true;
+  resultNode.hidden = false;
+  resultNode.textContent = "Checking the read-only WHMCS product catalogue…";
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/admin/business/whmcs/test", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.detail || "WHMCS catalogue check failed.");
+    const products = Array.isArray(payload.products) ? payload.products : [];
+    const names = products.slice(0, 5).map((item) => item.name).filter((name) => typeof name === "string");
+    resultNode.textContent = "Connected. WHMCS returned " + payload.product_count
+      + " products using the read-only GetProducts action."
+      + (names.length ? " Examples: " + names.join(", ") + "." : "");
+  } catch (error) {
+    resultNode.textContent = error.message || "Could not verify the WHMCS connection.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
+
+for (const button of document.querySelectorAll("[data-remove-credential]")) {
       const key = button.dataset.removeCredential;
       const configured = {
         backup_key: result.backup_key_configured,
