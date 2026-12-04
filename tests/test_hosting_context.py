@@ -1,6 +1,7 @@
 """Tests for account-scoped Pterodactyl context supplied to chat."""
 
 import asyncio
+import pathlib
 
 from cryptography.fernet import Fernet
 
@@ -391,7 +392,7 @@ def test_discord_hosting_answers_are_delivered_by_dm_only():
 
 
 def test_personal_hosting_requests_are_private_even_without_panel_data():
-    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    source = pathlib.Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
 
     assert "private_hosting_request = requires_linked_hosting_account(content)" in source
     assert "if private_hosting_request or hosting_reference is not None or manual_minecraft_reference is not None:" in source
