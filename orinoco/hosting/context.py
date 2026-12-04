@@ -91,7 +91,7 @@ def requires_linked_hosting_account(message: str) -> bool:
         and has_server_reference
         and has_personal_intent
         or has_server_reference
-        and _OWNERSHIP_INTENT.search(message)
+        and owns_our_hosted_service
         and has_personal_intent
         or personal_provider_resource
     )
