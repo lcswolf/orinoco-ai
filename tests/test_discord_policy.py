@@ -78,14 +78,21 @@ def test_optional_discord_worker_source_parses_without_importing_discordpy():
 
 
 
-def test_discord_startup_gate_uses_admin_setting_and_encrypted_credential(monkeypatch):
+def test_discord_startup_gate_uses_admin_setting_and_encrypted_credential(monkeypatch, tmp_path):
     from orinoco.discord import startup
 
-    monkeypatch.setattr(startup, "discord_worker_startup_status", lambda: "enabled")
-    assert startup.discord_worker_startup_status() == "enabled"
-
-    monkeypatch.setattr(startup, "discord_worker_startup_status", lambda: "disabled")
+    database = tmp_path / "startup.sqlite3"
+    monkeypatch.setattr("orinoco.db.get_database_path", lambda: database)
+    monkeypatch.setattr("orinoco.db.initialise_database", lambda path: None)
+    monkeypatch.setattr("orinoco.runtime_settings.get_runtime_setting", lambda key: False)
+    monkeypatch.setattr("orinoco.discord.credentials.discord_bot_token_configured", lambda: False)
     assert startup.discord_worker_startup_status() == "disabled"
+
+    monkeypatch.setattr("orinoco.runtime_settings.get_runtime_setting", lambda key: True)
+    assert startup.discord_worker_startup_status() == "missing_credential"
+
+    monkeypatch.setattr("orinoco.discord.credentials.discord_bot_token_configured", lambda: True)
+    assert startup.discord_worker_startup_status() == "enabled"
 
 
 def test_discord_startup_script_checks_database_backed_configuration():
