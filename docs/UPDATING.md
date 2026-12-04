@@ -6,7 +6,7 @@ Orinoco does not update its own application image automatically. Pterodactyl con
 
 ## Before an update
 
-1. Confirm that the backup encryption key is available outside the VPS and configured in the Egg as `ORINOCO_BACKUP_KEY`.
+1. Confirm that the backup encryption key is available outside the VPS and configured in **Orinoco Admin → Integration credentials** (or supplied through the legacy hidden Egg fallback). Also confirm the master `ORINOCO_HOSTING_ENCRYPTION_KEY` is backed up securely.
 2. Confirm that the backup scheduler's status file reports a recent successful backup:
    `/home/container/data/backups/.scheduler-status.json`.
 3. Confirm that the corresponding `.oribak` file exists locally. If S3 upload is configured, confirm the status reports a verified upload and that the object exists in the private bucket.

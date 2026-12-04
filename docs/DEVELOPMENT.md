@@ -112,9 +112,11 @@ python -m orinoco.backups generate-key
 ```
 
 Store that key in a password manager or other secure location **outside the
-VPS**. Set it as `ORINOCO_BACKUP_KEY` for each backup, verification and restore
-operation. Losing this key makes encrypted backups unrecoverable. Never put
-the key in GitHub, a public Egg file or the same backup destination.
+VPS**. In a running Orinoco installation, save it under **Settings → Integration
+credentials → Encrypted backup key**; it is encrypted using the master deployment
+key. The legacy `ORINOCO_BACKUP_KEY` environment variable remains a fallback for
+CLI/test environments and existing installations. Losing this key makes encrypted
+backups unrecoverable. Never put it in GitHub, a public Egg file or the same backup destination.
 
 Create and verify a backup:
 
@@ -123,13 +125,11 @@ python -m orinoco.backups create
 python -m orinoco.backups verify /home/container/data/backups/orinoco-YYYYMMDDTHHMMSSZ.oribak
 ```
 
-Configure an S3-compatible private bucket using the hidden Egg variables
-`ORINOCO_BACKUP_S3_ENDPOINT`, `ORINOCO_BACKUP_S3_BUCKET`,
-`ORINOCO_BACKUP_S3_ACCESS_KEY_ID`, `ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY`,
-and (optionally) `ORINOCO_BACKUP_S3_REGION` and
-`ORINOCO_BACKUP_S3_PREFIX`. The endpoint must use HTTPS. Use a dedicated
-restricted credential that can write and inspect objects only in this backup
-bucket. Do not enable public bucket access.
+Configure the S3 endpoint, bucket, region and prefix in **Orinoco Admin → Backups**.
+Save the access key ID and secret access key under **Integration credentials**.
+The endpoint must use HTTPS. Use a dedicated restricted credential that can write
+and inspect objects only in this backup bucket. Do not enable public bucket access.
+The old hidden Egg variables remain available as migration fallbacks.
 
 After creating and verifying a local backup, upload it:
 

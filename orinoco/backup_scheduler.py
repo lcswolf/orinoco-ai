@@ -209,6 +209,9 @@ def _heartbeat_loop(stop_event: Event) -> None:
 
 def main() -> int:
     """Run the daily scheduler until Supervisor stops the process."""
+    from orinoco.db import get_database_path, initialise_database
+
+    initialise_database(get_database_path())
     if not bool(get_runtime_setting("backups.enabled")):
         print("Orinoco automatic backups are disabled; enable them in Orinoco admin settings or use Pterodactyl backups.", flush=True)
         return 0

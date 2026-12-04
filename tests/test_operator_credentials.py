@@ -1,0 +1,203 @@
+"""Encrypted operator integration credential storage and Admin API tests."""
+
+from __future__ import annotations
+
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+import pytest
+
+from orinoco.db import create_user, get_operator_credential, initialise_database
+from orinoco.main import app
+from orinoco.operator_credentials import (
+    get_operator_secret,
+    operator_secret_configured,
+    remove_operator_secret,
+)
+
+
+def _csrf(client: TestClient) -> str:
+    return client.get("/api/auth/csrf").json()["csrf_token"]
+
+
+def _sign_in(client: TestClient, username: str, password: str) -> None:
+    response = client.post(
+        "/api/auth/login",
+        headers={"X-CSRF-Token": _csrf(client)},
+        json={"username": username, "password": password},
+    )
+    assert response.status_code == 200
+
+
+def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserved(tmp_path, monkeypatch):
+    database = tmp_path / "operator-credentials.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    master_key = Fernet.generate_key().decode("ascii")
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", master_key)
+    monkeypatch.setenv("PASTEBIN_API_KEY", "legacy-pastebin-value")
+    initialise_database(database)
+    admin = create_user(
+        "credentialadmin",
+        "a-long-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+
+    from orinoco.backups import generate_key
+    from orinoco.operator_credentials import save_operator_secret
+
+    backup_key = generate_key()
+    save_operator_secret(
+        "backup_key",
+        backup_key,
+        updated_by_user_id=admin.id,
+        database_path=database,
+    )
+    save_operator_secret(
+        "pastebin_api_key",
+        "new-pastebin-secret-value",
+        updated_by_user_id=admin.id,
+        database_path=database,
+    )
+    record = get_operator_credential("pastebin_api_key", database_path=database)
+    assert record is not None
+    assert "new-pastebin-secret-value" not in record["encrypted_value"]
+    assert get_operator_secret("pastebin_api_key", database_path=database) == "new-pastebin-secret-value"
+    assert operator_secret_configured("pastebin_api_key", database_path=database)
+    assert operator_secret_configured("backup_key", database_path=database)
+
+    monkeypatch.delenv("ORINOCO_HOSTING_ENCRYPTION_KEY")
+    assert not operator_secret_configured("pastebin_api_key", database_path=database)
+    from orinoco.backups import BackupError, _backup_key
+
+    with pytest.raises(BackupError, match="cannot be decrypted"):
+        _backup_key()
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", master_key)
+
+    assert remove_operator_secret("backup_key", database_path=database)
+    assert remove_operator_secret("pastebin_api_key", database_path=database)
+    assert get_operator_secret("pastebin_api_key", database_path=database) == "legacy-pastebin-value"
+
+
+def test_admin_can_save_read_status_and_remove_write_only_credentials(tmp_path, monkeypatch):
+    database = tmp_path / "operator-credentials-api.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
+    initialise_database(database)
+    create_user(
+        "credentialadmin",
+        "a-long-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "credentialadmin", "a-long-admin-password-123")
+        before = client.get("/api/admin/credentials")
+        assert before.status_code == 200
+        assert before.json()["master_encryption_key_configured"] is True
+        assert before.json()["pastebin_api_key_configured"] is False
+
+        saved = client.put(
+            "/api/admin/credentials",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={"pastebin_api_key": "test-pastebin-api-key"},
+        )
+        assert saved.status_code == 200
+        assert saved.json()["saved"] == ["pastebin_api_key"]
+        assert "test-pastebin-api-key" not in saved.text
+
+        after = client.get("/api/admin/credentials")
+        assert after.json()["pastebin_api_key_configured"] is True
+        assert "test-pastebin-api-key" not in after.text
+
+        removed = client.delete(
+            "/api/admin/credentials/pastebin_api_key",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+        assert removed.status_code == 200
+        assert removed.json()["removed"] is True
+        assert client.get("/api/admin/credentials").json()["pastebin_api_key_configured"] is False
+
+
+def test_operator_credential_api_requires_admin_and_csrf(tmp_path, monkeypatch):
+    database = tmp_path / "operator-credentials-permissions.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
+    initialise_database(database)
+    create_user("ordinarycredentialuser", "a-long-user-password-456", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        anonymous = client.get("/api/admin/credentials")
+        _sign_in(client, "ordinarycredentialuser", "a-long-user-password-456")
+        ordinary = client.get("/api/admin/credentials")
+        no_csrf = client.put(
+            "/api/admin/credentials",
+            json={"pastebin_api_key": "test-pastebin-api-key"},
+        )
+
+    assert anonymous.status_code in {401, 403}
+    assert ordinary.status_code == 403
+    assert no_csrf.status_code == 403
+
+
+def test_operator_credential_rejects_unknown_names_and_missing_master_key(tmp_path, monkeypatch):
+    database = tmp_path / "operator-credentials-invalid.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.delenv("ORINOCO_HOSTING_ENCRYPTION_KEY", raising=False)
+    initialise_database(database)
+    admin = create_user(
+        "credentialadmin",
+        "a-long-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+
+    from orinoco.operator_credentials import save_operator_secret
+
+    with pytest.raises(ValueError, match="Unknown operator credential"):
+        save_operator_secret(
+            "arbitrary_name",
+            "secret",
+            updated_by_user_id=admin.id,
+            database_path=database,
+        )
+    with pytest.raises(RuntimeError, match="encryption is not configured"):
+        save_operator_secret(
+            "pastebin_api_key",
+            "secret",
+            updated_by_user_id=admin.id,
+            database_path=database,
+        )
+    with pytest.raises(ValueError, match="decode to exactly 32 bytes"):
+        save_operator_secret(
+            "backup_key",
+            "c2hvcnQ=",
+            updated_by_user_id=admin.id,
+            database_path=database,
+        )
+
+
+def test_schema_v15_upgrade_adds_operator_credentials_without_losing_accounts(tmp_path):
+    """The additive v16 migration preserves existing user rows and adds the secret store."""
+    from orinoco.db import CURRENT_SCHEMA_VERSION, get_user_by_id
+
+    database = tmp_path / "schema-upgrade.sqlite3"
+    initialise_database(database)
+    admin = create_user(
+        "migrationadmin",
+        "a-long-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+    import sqlite3
+
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE operator_credentials")
+        connection.execute("PRAGMA user_version = 15")
+
+    initialise_database(database)
+    assert CURRENT_SCHEMA_VERSION == 16
+    assert get_user_by_id(admin.id, database_path=database).username == "migrationadmin"
+    with sqlite3.connect(database) as connection:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "operator_credentials" in tables

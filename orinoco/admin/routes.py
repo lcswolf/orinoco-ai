@@ -15,7 +15,7 @@ from orinoco.approvals.store import (
     list_pending_endpoint_approval_requests,
     revoke_approval_request,
 )
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 
 from orinoco.identity import get_identity, save_pending_identity
 from orinoco.db import (
@@ -89,6 +89,15 @@ class EndpointApprovalOwnerRequest(BaseModel):
 class ApplicationSettingsRequest(BaseModel):
     """Batch of non-secret administrator settings to stage for a future restart."""
     settings: dict[str, object]
+
+
+class OperatorCredentialsRequest(BaseModel):
+    """Write-only optional integration credentials; omitted fields are unchanged."""
+
+    backup_key: SecretStr | None = None
+    backup_s3_access_key_id: SecretStr | None = None
+    backup_s3_secret_access_key: SecretStr | None = None
+    pastebin_api_key: SecretStr | None = None
 
 
 class AssistantPersonaRequest(BaseModel):
@@ -263,6 +272,8 @@ def _module_status(
 async def read_module_status(request: Request) -> dict[str, object]:
     """Return a secret-free view of optional modules for administrators."""
     _require_admin(request)
+    from orinoco.operator_credentials import operator_secret_configured
+
     modules = [
         _module_status(
             "Web research",
@@ -295,13 +306,13 @@ async def read_module_status(request: Request) -> dict[str, object]:
             "Automatic encrypted backups",
             "Optional local encrypted backup scheduler.",
             bool(get_runtime_setting("backups.enabled")),
-            bool(os.environ.get("ORINOCO_BACKUP_KEY", "").strip())
+            operator_secret_configured("backup_key")
             and (
                 not str(get_runtime_setting("backups.s3_endpoint")).strip()
                 or (
                     bool(str(get_runtime_setting("backups.s3_bucket")).strip())
-                    and bool(os.environ.get("ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "").strip())
-                    and bool(os.environ.get("ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "").strip())
+                    and __import__("orinoco.operator_credentials", fromlist=["operator_secret_configured"]).operator_secret_configured("backup_s3_access_key_id")
+                    and __import__("orinoco.operator_credentials", fromlist=["operator_secret_configured"]).operator_secret_configured("backup_s3_secret_access_key")
                 )
             ),
         ),
@@ -522,6 +533,70 @@ async def revoke_game_server_endpoint_approval(
         raise HTTPException(status_code=404, detail="Active approval request not found.")
     return {"revoked": True}
 
+
+
+@router.get("/credentials")
+async def read_operator_credential_status(request: Request) -> dict[str, object]:
+    """Return credential presence only; never return encrypted or plaintext values."""
+    _require_admin(request)
+    from orinoco.operator_credentials import operator_secret_configured
+
+    return {
+        "backup_key_configured": operator_secret_configured("backup_key"),
+        "s3_access_key_configured": operator_secret_configured("backup_s3_access_key_id"),
+        "s3_secret_key_configured": operator_secret_configured("backup_s3_secret_access_key"),
+        "pastebin_api_key_configured": operator_secret_configured("pastebin_api_key"),
+        "master_encryption_key_configured": bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
+    }
+
+
+@router.put("/credentials")
+async def save_operator_credentials(
+    payload: OperatorCredentialsRequest,
+    request: Request,
+) -> dict[str, object]:
+    """Encrypt and save supplied integration credentials after admin and CSRF checks."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    from orinoco.operator_credentials import save_operator_secrets
+
+    fields = {
+        "backup_key": payload.backup_key,
+        "backup_s3_access_key_id": payload.backup_s3_access_key_id,
+        "backup_s3_secret_access_key": payload.backup_s3_secret_access_key,
+        "pastebin_api_key": payload.pastebin_api_key,
+    }
+    supplied = {name: value for name, value in fields.items() if name in payload.model_fields_set}
+    if not supplied:
+        raise HTTPException(status_code=422, detail="Enter at least one credential to save.")
+    try:
+        if any(value is None for value in supplied.values()):
+            raise ValueError("Credential values cannot be empty; use Remove to delete a saved value.")
+        save_operator_secrets(
+            {name: value.get_secret_value() for name, value in supplied.items() if value is not None},
+            updated_by_user_id=admin.id,
+        )
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"saved": sorted(supplied), "restart_required": True}
+
+
+@router.delete("/credentials/{credential_name}")
+async def delete_operator_credential_route(
+    credential_name: str,
+    request: Request,
+) -> dict[str, object]:
+    """Remove one allowlisted stored integration credential."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.operator_credentials import operator_secret_configured, remove_operator_secret
+
+    try:
+        removed = remove_operator_secret(credential_name)
+        configured = operator_secret_configured(credential_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Unknown integration credential.") from exc
+    return {"removed": removed, "configured": configured, "restart_required": True}
 
 
 @router.get("/settings")

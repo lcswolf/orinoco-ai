@@ -51,12 +51,17 @@ class BackupError(RuntimeError):
 
 
 def _backup_key() -> bytes:
-    """Read the 32-byte URL-safe base64 encryption key from the environment."""
-    encoded = os.environ.get("ORINOCO_BACKUP_KEY", "").strip()
+    """Read the 32-byte URL-safe base64 key from encrypted Admin storage or legacy env."""
+    from orinoco.operator_credentials import get_operator_secret
+
+    try:
+        encoded = get_operator_secret("backup_key")
+    except RuntimeError:
+        raise BackupError("The stored backup key cannot be decrypted; check the master credential encryption key.") from None
     if not encoded:
         raise BackupError(
-            "ORINOCO_BACKUP_KEY is missing. Generate a key with "
-            "'python -m orinoco.backups generate-key' and store it securely."
+            "No backup encryption key is configured. Save one in Orinoco Admin → "
+            "Integration credentials, or use the legacy ORINOCO_BACKUP_KEY environment fallback."
         )
     try:
         key = base64.urlsafe_b64decode(encoded.encode("ascii"))
@@ -530,8 +535,13 @@ def _s3_settings() -> dict[str, str]:
 
     endpoint = str(get_runtime_setting("backups.s3_endpoint")).strip()
     bucket = str(get_runtime_setting("backups.s3_bucket")).strip()
-    access_key = os.environ.get("ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "").strip()
-    secret_key = os.environ.get("ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "").strip()
+    from orinoco.operator_credentials import get_operator_secret
+
+    try:
+        access_key = get_operator_secret("backup_s3_access_key_id")
+        secret_key = get_operator_secret("backup_s3_secret_access_key")
+    except RuntimeError:
+        raise BackupError("Stored S3 credentials cannot be decrypted; check the master credential encryption key.") from None
     region = str(get_runtime_setting("backups.s3_region")).strip()
     prefix = str(get_runtime_setting("backups.s3_prefix")).strip().strip("/")
 
@@ -662,7 +672,11 @@ def main() -> int:
     try:
         if args.command == "generate-key":
             print(generate_key())
-        elif args.command == "create":
+        else:
+            from orinoco.db import initialise_database, get_database_path
+
+            initialise_database(get_database_path())
+        if args.command == "create":
             print(create_backup())
         elif args.command == "verify":
             print(json.dumps(verify_backup(args.backup), indent=2))

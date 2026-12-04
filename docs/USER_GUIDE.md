@@ -81,16 +81,16 @@ A direct request to answer in another language takes precedence for that reply. 
 
 ### Generate and protect the backup key
 
-After signing in as an administrator, open **Account settings → Backup encryption key** and choose **Generate backup key**. Orinoco uses the browser's cryptographically secure random-number generator to create a 256-bit URL-safe base64 key. The key is generated locally in the browser: it is not sent to the Orinoco server, saved in browser storage or written to logs.
+After signing in as an administrator, open **Account settings → Backup encryption key** and choose **Generate backup key**. Orinoco uses the browser's cryptographically secure random-number generator to create a 256-bit URL-safe base64 key. The key is generated locally in the browser and is not sent to the server until you deliberately paste it into the credential form.
 
-1. Use the **Copy key** button and store the key in a password manager or another secure location away from the VPS.
-2. In Pterodactyl, paste it into the hidden `ORINOCO_BACKUP_KEY` server variable.
-3. Restart Orinoco so the service reads the new variable.
-4. Return to the browser and use **Clear key**. Closing the settings dialog also clears the displayed value. Do not leave the key displayed on a shared device.
+1. Use **Copy key** and store an independent copy in a password manager away from the VPS.
+2. Paste it into **Settings → Integration credentials → Encrypted backup key** and choose **Save entered credentials**.
+3. Restart Orinoco so the backup scheduler validates the newly saved key.
+4. Use **Clear key**. Closing the settings dialog also clears the generated value. Do not leave the key displayed on a shared device.
 
-The browser generator requires a modern browser with `crypto.getRandomValues`. It also works when Orinoco is accessed directly by IP and port over HTTP; if automatic clipboard access is unavailable, the key is selected for manual copying. HTTPS is recommended for normal sign-in and use. The older CLI generator still prints to standard output; do not run it through the Panel console or as a Startup Command. If the key is lost, encrypted backups cannot be restored.
+The master `ORINOCO_HOSTING_ENCRYPTION_KEY` is separate from the backup key. Keep it stable and backed up securely outside the VPS: replacing or losing it without a credential re-encryption procedure makes all saved integration credentials unreadable.\n\nThe browser generator requires a modern browser with `crypto.getRandomValues`. It also works when Orinoco is accessed directly by IP and port over HTTP; if automatic clipboard access is unavailable, the key is selected for manual copying. HTTPS is recommended for normal sign-in and use. The older CLI generator still prints to standard output; do not run it through the Panel console or as a Startup Command. If the key is lost, encrypted backups cannot be restored. When rotating the backup key, retain the previous key until all backups encrypted with it have expired or been deleted.
 
-If you configure S3-compatible backup storage, use a private bucket, HTTPS endpoint and a dedicated restricted credential. Configure a bucket lifecycle policy separately; local retention does not automatically delete remote objects.
+For S3-compatible backup storage, set the HTTPS endpoint, bucket, region and prefix in **Settings → Backups**. Enter the access key ID and secret under **Settings → Integration credentials**. Use a private bucket and dedicated restricted credentials. Configure a bucket lifecycle policy separately; local retention does not automatically delete remote objects.
 
 ## 5. Create the first administrator
 

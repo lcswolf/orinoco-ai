@@ -430,3 +430,22 @@ def test_credential_encryption_key_covers_discord_and_hosting_credentials() -> N
     assert "Pterodactyl Client API credentials" in variable["description"]
     assert variable["user_viewable"] is False
     assert variable["user_editable"] is False
+
+
+
+def test_integration_credentials_use_admin_storage_with_hidden_egg_fallbacks() -> None:
+    """Integration secrets stay hidden in Pterodactyl; Admin stores their encrypted values."""
+    egg = json.loads((ROOT / "egg" / "egg-orinoco.json").read_text(encoding="utf-8"))
+    variables = {item["env_variable"]: item for item in egg["variables"]}
+    names = (
+        "ORINOCO_HOSTING_ENCRYPTION_KEY",
+        "ORINOCO_BACKUP_KEY",
+        "ORINOCO_BACKUP_S3_ACCESS_KEY_ID",
+        "ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY",
+        "PASTEBIN_API_KEY",
+    )
+    for name in names:
+        assert variables[name]["default_value"] == ""
+        assert variables[name]["user_viewable"] is False
+        assert variables[name]["user_editable"] is False
+    assert "Admin-managed integration credentials" in variables["ORINOCO_HOSTING_ENCRYPTION_KEY"]["description"]

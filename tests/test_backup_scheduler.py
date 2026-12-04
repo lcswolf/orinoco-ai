@@ -14,6 +14,14 @@ from orinoco import backup_scheduler
 from orinoco.backups import BackupError
 from orinoco.runtime_settings import reset_runtime_settings
 from orinoco.admin.settings_catalog import SETTINGS, validate_setting_value
+from orinoco.db import initialise_database
+
+
+@pytest.fixture(autouse=True)
+def _isolated_operator_credential_database(tmp_path, monkeypatch):
+    database = tmp_path / "backup-scheduler.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
 
 
 @pytest.fixture(autouse=True)
@@ -231,4 +239,4 @@ def test_enabled_scheduler_refuses_to_start_without_encryption_key(monkeypatch, 
     monkeypatch.setenv("ORINOCO_BACKUP_ENABLED", "true")
     monkeypatch.delenv("ORINOCO_BACKUP_KEY", raising=False)
     assert backup_scheduler.main() == 2
-    assert "ORINOCO_BACKUP_KEY is missing" in capsys.readouterr().err
+    assert "No backup encryption key is configured" in capsys.readouterr().err
