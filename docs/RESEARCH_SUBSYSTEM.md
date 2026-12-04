@@ -23,7 +23,7 @@ Search results are cached in the same SQLite database used by Orinoco. The cache
 
 - Cache keys are SHA-256 digests of normalised query terms; the original query text is not stored.
 - Cached results are bounded and retain title, URL, snippet and search provider.
-- Cache reuse is time-limited; the default lifetime is six hours and the administrator can configure 15 minutes to seven days.
+- Cache reuse is time-limited; the administrator configures a general lifetime of 15 minutes to seven days (six hours by default). Security research is capped at one hour, known-bug/compatibility research at three hours, and version/release research at six hours, even if the general setting is longer.
 - Cache hits avoid another SearXNG request. Similar public research questions can also reuse a completed answer without another local inference call.
 - Cache failures are non-fatal and must not prevent an ordinary chat reply.
 - Cached source URLs are revalidated before reuse.
