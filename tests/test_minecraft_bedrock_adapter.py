@@ -101,3 +101,30 @@ def test_adapter_is_optional_and_disabled_by_default():
     assert spec.capabilities.status is True
     assert spec.optional is True
     assert spec.enabled_by_default is False
+
+
+
+@pytest.mark.anyio
+async def test_manual_bedrock_query_builds_authenticated_public_endpoint(monkeypatch):
+    from orinoco.game_servers.minecraft_bedrock import MinecraftBedrockStatus
+
+    client = MinecraftBedrockStatusClient()
+    captured = {}
+
+    async def fake_query(endpoint):
+        captured["endpoint"] = endpoint
+        return MinecraftBedrockStatus(1, 5, "1.21.80")
+
+    monkeypatch.setattr(client, "query", fake_query)
+    result = await client.query_manual(
+        authenticated_user_id=42,
+        hostname="bedrock.example.net",
+        port=19132,
+    )
+    endpoint = captured["endpoint"]
+    assert endpoint.tenant_id == "42"
+    assert endpoint.resource_id == "manual-public-minecraft-bedrock"
+    assert endpoint.hostname == "bedrock.example.net"
+    assert endpoint.port == 19132
+    assert endpoint.approval_id == "authenticated-manual-status-request"
+    assert result.players_online == 1
