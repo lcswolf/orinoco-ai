@@ -47,6 +47,12 @@ _SALES_PHRASES = (
     "gwasanaeth", "gwasanaethau", "pris", "prisiau",
     "faint", "pecyn", "pecynnau", "archebu",
 )
+_PRODUCT_GENERIC_TERMS = {
+    "hosting", "server", "servers", "game", "games", "service", "services",
+    "product", "products", "offer", "offers", "company", "business", "cymru",
+    "plan", "plans", "package", "packages", "price", "prices", "pricing",
+    "cost", "much", "available", "order", "buy", "purchase",
+}
 _STOPWORDS = {
     "about", "are", "can", "could", "does", "for", "from", "have", "how",
     "into", "is", "our", "please", "that", "the", "their", "this", "what",
@@ -108,17 +114,23 @@ def _relevant_products(
         and product.get("hidden") is False
         and product.get("retired") is False
     ]
+    specific_terms = [term for term in terms if term not in _PRODUCT_GENERIC_TERMS]
+    if not specific_terms:
+        return candidates[:_MAX_PRODUCTS]
+
     ranked = []
     for product in candidates:
         name = str(product.get("name") or "")
         description = str(product.get("description") or "")
         haystack = (name + " " + description).casefold()
-        score = sum(haystack.count(term) * (4 if term in name.casefold() else 1) for term in terms)
+        score = sum(
+            haystack.count(term) * (4 if term in name.casefold() else 1)
+            for term in specific_terms
+        )
         if score > 0:
             ranked.append((score, name.casefold(), product))
     ranked.sort(key=lambda item: (-item[0], item[1]))
-    selected = [item[2] for item in ranked[:_MAX_PRODUCTS]]
-    return selected
+    return [item[2] for item in ranked[:_MAX_PRODUCTS]]
 
 
 async def _fresh_catalogue(
