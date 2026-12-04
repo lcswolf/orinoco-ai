@@ -103,7 +103,10 @@ def store_business_website_pages(
             VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
             ON CONFLICT(site_origin) DO UPDATE SET
                 last_attempt_at = excluded.last_attempt_at,
-                last_success_at = excluded.last_success_at,
+                last_success_at = CASE
+                    WHEN excluded.complete = 1 THEN excluded.last_success_at
+                    ELSE business_website_sync.last_success_at
+                END,
                 pages_indexed = excluded.pages_indexed,
                 failed_pages = excluded.failed_pages,
                 truncated = excluded.truncated,
