@@ -116,7 +116,7 @@ def _strip_private_reasoning_blocks(value: str) -> str:
     even when thinking is disabled. Keep only text outside balanced blocks; if
     the tags are malformed, leave the content untouched so validation rejects it.
     """
-    tag_pattern = re.compile(r"<\\s*(/?)\\s*think\\s*>", re.IGNORECASE)
+    tag_pattern = re.compile(r"<\s*(/?)\s*think\s*>", re.IGNORECASE)
     matches = list(tag_pattern.finditer(value))
     if not matches:
         return value
