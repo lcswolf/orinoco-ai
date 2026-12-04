@@ -9,6 +9,7 @@ from orinoco.game_servers.minecraft_java import (
     UnsafeGameEndpoint,
     encode_varint,
 )
+from orinoco.game_servers.query import decode_varint
 
 
 def _address_record(address, port=25565):
@@ -103,8 +104,17 @@ async def test_manual_query_pins_validated_public_dns_address(monkeypatch):
     assert connected["host"] == "8.8.8.8"
     assert connected["port"] == 25570
     assert connected["family"] == socket.AF_INET
-    assert b"play.example.net" in writer.writes[0]
-    assert b"node.example.net" not in writer.writes[0]
+    frame_length, frame_offset = decode_varint(writer.writes[0])
+    handshake = writer.writes[0][frame_offset:frame_offset + frame_length]
+    packet_id, offset = decode_varint(handshake)
+    _protocol_version, offset = decode_varint(handshake, offset)
+    hostname_length, offset = decode_varint(handshake, offset)
+    handshake_hostname = handshake[offset:offset + hostname_length].decode("utf-8")
+    offset += hostname_length
+    handshake_port = int.from_bytes(handshake[offset:offset + 2], "big")
+    assert packet_id == 0
+    assert handshake_hostname == "play.example.net"
+    assert handshake_port == 25570
     assert result.players_online == 3
     assert result.players_max == 20
 
