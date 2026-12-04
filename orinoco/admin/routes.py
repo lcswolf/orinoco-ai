@@ -589,13 +589,14 @@ async def delete_operator_credential_route(
     """Remove one allowlisted stored integration credential."""
     _require_csrf(request)
     _require_admin(request)
-    from orinoco.operator_credentials import remove_operator_secret
+    from orinoco.operator_credentials import operator_secret_configured, remove_operator_secret
 
     try:
         removed = remove_operator_secret(credential_name)
+        configured = operator_secret_configured(credential_name)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail="Unknown integration credential.") from exc
-    return {"removed": removed, "restart_required": True}
+    return {"removed": removed, "configured": configured, "restart_required": True}
 
 
 @router.get("/settings")
