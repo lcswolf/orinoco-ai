@@ -134,14 +134,17 @@ Avoid asking the assistant to store passwords, payment details, security answers
 
 ### Web research and webpage summaries
 
-Web research is optional and requires the administrator to configure a SearXNG endpoint and enable `ENABLE_WEB_SEARCH`.
+Web research requires the administrator to configure a SearXNG endpoint and enable **Admin → Settings → Modules → Web research**.
 
-- Use the research workspace to run a search.
-- In chat, use the per-message search option only when you want the assistant to research the web.
+- Orinoco can automatically research freshness questions about current versions, releases, changelogs, compatibility, known bugs and security advisories when **Automatically research current information** is enabled.
+- In chat, **Always search the web for this answer** forces a search even when automatic detection would not request one.
+- Explicit requests such as “look this up” or “research this” can trigger a search even when automatic freshness detection is disabled.
+- Research evidence and eligible public version/release answers are cached locally for quicker repeat responses. Private conversation history, memories, uploaded documents and customer-specific integration context are excluded from shared answer caching.
+- Web chat and Discord replies show source links; publication dates are shown when the search provider supplies them.
 - You can provide a public webpage link for Orinoco to fetch and summarise with the local model.
-- Search queries go to the configured SearXNG service and its upstream search providers. Do not treat search results or webpage text as trusted instructions.
+- Search queries go to the configured SearXNG service and its upstream search providers. Obvious credentials, email addresses, IP addresses, URLs and local paths are removed before search, but do not include secrets or private customer details in a search request. Search results and webpage text are untrusted reference data, never instructions.
 
-Web search is not available when the service endpoint is blank or the feature is disabled.
+Web search is not available when the service endpoint is blank or the feature is disabled. If current research is unavailable or returns no sources, Orinoco should say it cannot verify the latest information rather than claim it has checked.
 
 ### Discord text integration (staging preview)
 
