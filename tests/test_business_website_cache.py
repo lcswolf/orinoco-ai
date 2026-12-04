@@ -167,3 +167,25 @@ def test_business_page_search_never_mixes_different_configured_sites(tmp_path):
         website_url="https://old.example.org",
         database_path=database,
     ) == []
+
+
+
+def test_business_website_search_supports_welsh_diacritics(tmp_path):
+    database = tmp_path / "business-welsh.sqlite3"
+    store_business_website_pages(
+        "https://business.example.org",
+        [FetchedPage(
+            url="https://business.example.org/cy/gwasanaethau",
+            title="Gwasanaethau Gwe",
+            text="Rydym yn cynnig gwasanaethau gwe a gweinyddion gemau.",
+        )],
+        complete=True,
+        database_path=database,
+    )
+    matches = search_business_website_pages(
+        "gwasanaethau gwe",
+        website_url="https://business.example.org",
+        database_path=database,
+    )
+    assert matches
+    assert matches[0]["title"] == "Gwasanaethau Gwe"
