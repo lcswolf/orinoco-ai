@@ -15,7 +15,7 @@ MAX_SITEMAPS = 3
 _BLOCKED_SEGMENTS = {
     "account", "admin", "api", "billing", "cart", "checkout", "clientarea",
     "invoice", "login", "logout", "order", "payment", "password", "register",
-    "support", "ticket", "whmcs",
+    "ticket", "tickets", "submit-ticket", "support-ticket", "whmcs",
 }
 _BLOCKED_SUFFIXES = (
     ".css", ".csv", ".doc", ".docx", ".exe", ".gif", ".gz", ".ico", ".jpeg",
