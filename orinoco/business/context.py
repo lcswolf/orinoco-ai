@@ -29,14 +29,16 @@ _BUSINESS_PHRASES = (
     "our website", "hosting plans", "hosting packages", "game hosting",
     "minecraft hosting", "web hosting", "dedicated server", "vps hosting",
     "how much", "what does it cost", "what is the price", "pricing",
-    "order link", "buy hosting", "purchase hosting", "gwasanaethau",
+    "order link", "buy hosting", "purchase hosting", "price", "prices",
+    "company", "business", "our company", "your company", "gwasanaethau",
     "gwefan", "prisiau", "faint mae", "beth rydych chi'n cynnig",
     "pecynnau hosting", "archebu",
 )
 _SALES_PHRASES = (
     "price", "pricing", "cost", "how much", "offer", "services", "products",
     "package", "packages", "plan", "plans", "hosting", "order", "buy",
-    "purchase", "available", "gwasanaeth", "gwasanaethau", "pris", "prisiau",
+    "purchase", "available", "price", "prices", "company", "business",
+    "gwasanaeth", "gwasanaethau", "pris", "prisiau",
     "faint", "pecyn", "pecynnau", "archebu",
 )
 _STOPWORDS = {
