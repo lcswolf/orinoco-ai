@@ -94,7 +94,7 @@ def should_research(message: str, *, explicitly_requested: bool = False) -> bool
         return True
     if "what version" in normalized and has_software_subject:
         return True
-    has_version = _VERSION_TOKEN.search(normalized) is not None
+    has_version = has_version_token(normalized)
     has_version_context = any(
         token in normalized
         for token in ("version", "release", "build", "patch", "minecraft", "plugin", "mod")
