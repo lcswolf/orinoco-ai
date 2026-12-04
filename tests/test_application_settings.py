@@ -104,3 +104,19 @@ def test_business_website_page_limit_is_bounded():
         validate_setting_value(definition, 21)
     with pytest.raises(ValueError):
         validate_setting_value(definition, 0)
+
+
+
+def test_business_knowledge_and_sales_settings_are_opt_in_and_cache_ttl_is_bounded():
+    from orinoco.admin.settings_catalog import SETTINGS, validate_setting_value
+
+    definitions = {item.key: item for item in SETTINGS}
+    assert definitions["modules.business_knowledge"].default is False
+    assert definitions["modules.sales_assistant"].default is False
+    ttl = definitions["business.catalogue_cache_ttl_minutes"]
+    assert validate_setting_value(ttl, 1) == 1
+    assert validate_setting_value(ttl, 30) == 30
+    with pytest.raises(ValueError):
+        validate_setting_value(ttl, 0)
+    with pytest.raises(ValueError):
+        validate_setting_value(ttl, 31)
