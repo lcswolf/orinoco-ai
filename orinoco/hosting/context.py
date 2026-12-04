@@ -41,7 +41,7 @@ _PERSONAL_SERVER_LIST_INTENT = re.compile(
 _SERVER_SPECIFIC_SUPPORT_INTENT = re.compile(
     r"\b(?:console|logs?|configuration|config(?:uration)? files?|crash(?:ing)?|"
     r"won't start|doesn't start|not starting|failed to start|error logs?|"
-    r"backup|reboot|restart|stop|start|check)\b",
+    r"backup|reboot|restart|stop|start)\b",
     re.IGNORECASE,
 )
 _SERVER_INTENT = re.compile(
@@ -88,11 +88,19 @@ def requires_linked_hosting_account(message: str) -> bool:
         _OWNERSHIP_INTENT.search(message) or _OUR_HOSTING_INTENT.search(message)
     )
     personal_inventory = bool(_PERSONAL_SERVER_LIST_INTENT.search(message))
+    # A generic "check" often appears in public Minecraft how-to questions
+    # (for example, checking plugin compatibility). Treat it as private only
+    # when the user explicitly identifies a service hosted by this operator.
+    hosted_service_check = bool(
+        _OUR_HOSTING_INTENT.search(message)
+        and re.search(r"\\b(?:check|inspect|look at)\\b", message, re.IGNORECASE)
+    )
     needs_private_server_context = bool(
         _RESOURCE_INTENT.search(message)
         or _SERVER_SPECIFIC_SUPPORT_INTENT.search(message)
         or _PANEL_INTENT.search(message)
         or personal_inventory
+        or hosted_service_check
     )
     personal_provider_resource = bool(
         _PROVIDER_INTENT.search(message)
