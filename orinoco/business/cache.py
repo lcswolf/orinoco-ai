@@ -67,6 +67,10 @@ def store_business_website_pages(
         connection.execute(_BUSINESS_SYNC_SCHEMA)
         if complete:
             connection.execute("DELETE FROM business_website_pages")
+            connection.execute(
+                "DELETE FROM business_website_sync WHERE site_origin != ?",
+                (origin,),
+            )
         for page in pages:
             if _site_origin(page.url) != origin:
                 raise ValueError("A business website page is outside the configured site origin.")
