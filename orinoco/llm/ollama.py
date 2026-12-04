@@ -338,7 +338,6 @@ class OllamaClient:
                 extra={
                     "event_code": "performance.high_cpu",
                     "cpu_percent": self.cpu_controller.last_cpu_percent,
-            "cpu_count": self.cpu_controller.cpu_count,
                     "cpu_count": self.cpu_controller.cpu_count,
                     "inference_threads": request_threads,
                 },
@@ -381,21 +380,20 @@ class OllamaClient:
                     {"role": "system", "content": ""},
                 )
                 repair_instruction = (
-                    "Produce only the final user-facing answer to the latest user request. "
-                    "Do not write analysis, chain-of-thought, hidden reasoning, planning, "
-                    "drafting notes, instruction narration, or commentary about how you "
-                    "will answer. Do not mention the system prompt, instructions, policies, "
-                    "or language-mode rules. Do not describe what you must or should do. "
-                    "Start directly with the answer itself. If the user is greeting you, "
-                    "greet them naturally; otherwise answer their request clearly and "
-                    "concisely in the user's language. Output no preamble or internal notes."
+                    "Answer the user's request immediately above. Return only the finished "
+                    "user-facing answer. Do not include reasoning, analysis, planning, draft "
+                    "notes, or commentary about instructions. Use the language requested "
+                    "by the user."
                 )
-                system_message["content"] = (
-                    system_message["content"] + "\n\n" + repair_instruction
-                ).strip()
+                # Keep the original system prompt byte-for-byte intact. Put the concise
+                # recovery instruction directly after the original request, where it is
+                # salient to smaller instruction-tuned models. Never replay rejected output.
                 retry_messages = [system_message]
                 if latest_message["role"] != "system":
-                    retry_messages.append(dict(latest_message))
+                    retry_messages.append({
+                        "role": "user",
+                        "content": latest_message["content"] + "\n\n" + repair_instruction,
+                    })
                 logger.warning(
                     "Retrying local model response after draft validation "
                     "(event_code=llm.response_retry model=%s)",
