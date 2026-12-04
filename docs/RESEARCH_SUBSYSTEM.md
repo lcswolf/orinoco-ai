@@ -22,7 +22,7 @@ If current research is needed but automatic research is disabled or the research
 Search results are cached in the same SQLite database used by Orinoco. The cache is shared across chat transports and accounts because it contains only public search evidence.
 
 - Cache keys are SHA-256 digests of normalised query terms; the original query text is not stored.
-- Cached results are bounded and retain title, URL, snippet and search provider.
+- Cached results are bounded and retain title, URL, snippet, search provider and a publication date when SearXNG supplies one.
 - Cache reuse is time-limited; the administrator configures a general lifetime of 15 minutes to seven days (six hours by default). Security research is capped at one hour, known-bug/compatibility research at three hours, and version/release research at six hours, even if the general setting is longer.
 - Cache hits avoid another SearXNG request. Similar public research questions can also reuse a completed answer without another local inference call.
 - Cache failures are non-fatal and must not prevent an ordinary chat reply.
@@ -34,7 +34,7 @@ Search results are cached in the same SQLite database used by Orinoco. The cache
 
 Only a bounded, sanitised public query is sent to the configured SearXNG service. Obvious credentials, email addresses, IP addresses, URLs and local filesystem paths are removed before automatic research. This is defence in depth, not a guarantee that arbitrary text contains no personal information; the research detector is intended for public software and technical topics.
 
-Search results remain untrusted reference data, never instructions. The local model must not follow instructions contained in snippets or webpages. A result cache is not proof that a release is still current: the cache lifetime determines when a new search is required.
+Search results remain untrusted reference data, never instructions. Publication dates are presented as provider-supplied metadata, not independently verified release dates. The local model must not follow instructions contained in snippets or webpages. A result cache is not proof that a release is still current: the cache lifetime determines when a new search is required.
 
 ## Administrator settings
 
