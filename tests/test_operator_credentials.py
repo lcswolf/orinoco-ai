@@ -109,7 +109,9 @@ def test_admin_can_save_read_status_and_remove_write_only_credentials(tmp_path, 
             },
         )
         assert saved.status_code == 200
-        assert saved.json()["saved"] == ["pastebin_api_key"]
+        assert saved.json()["saved"] == [
+            "pastebin_api_key", "whmcs_api_identifier", "whmcs_api_secret"
+        ]
         assert "test-pastebin-api-key" not in saved.text
         assert "test-whmcs-identifier" not in saved.text
         assert "test-whmcs-secret" not in saved.text
