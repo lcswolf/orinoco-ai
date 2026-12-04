@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import sqlite3
+
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -16,6 +19,7 @@ from orinoco.chat.service import generate_chat_answer
 from orinoco.db import create_conversation, save_exchange
 from orinoco.llm.ollama import OllamaClient
 from orinoco.llm.runtime import generation_lock
+from orinoco.research.cache import build_answer_cache_key, get_cached_answer, store_cached_answer
 from orinoco.research.searxng import SearXNGClient
 from orinoco.runtime_settings import get_runtime_setting
 
@@ -61,20 +65,59 @@ async def run_chat_turn(
         additional_reference_sections=additional_reference_sections,
         additional_system_guidance=additional_system_guidance,
     )
-    answer, saved_memories = await generate_chat_answer(
-        context.messages,
-        user_id=user_id,
-        history=context.history,
-        latest=message,
-        auto_save_memories=(
-            bool(context.preferences["auto_save_memories"])
-            and allow_auto_save_memories
-            and bool(get_runtime_setting("privacy.auto_save_memories"))
-        ),
-        memory_saver=memory_saver,
-        client_factory=client_factory,
-        lock=lock,
-    )
+    answer_cache_key: str | None = None
+    cached_answer: str | None = None
+    cache_ttl_seconds = int(get_runtime_setting("research.cache_ttl_minutes")) * 60
+    if (
+        context.answer_cache_eligible
+        and context.web_sources
+        and bool(get_runtime_setting("research.answer_cache_enabled"))
+    ):
+        try:
+            answer_cache_key = build_answer_cache_key(
+                message,
+                system_prompt=context.messages[0]["content"],
+                sources=context.web_sources,
+                model=str(get_runtime_setting("ai.model")),
+            )
+            cached_answer = await asyncio.to_thread(
+                get_cached_answer,
+                answer_cache_key,
+                database_path=database_path,
+            )
+        except (OSError, sqlite3.Error, TypeError, ValueError):
+            # A cache fault must never block local inference.
+            answer_cache_key = None
+
+    if cached_answer is not None:
+        answer = cached_answer
+        saved_memories: list[str] = []
+    else:
+        answer, saved_memories = await generate_chat_answer(
+            context.messages,
+            user_id=user_id,
+            history=context.history,
+            latest=message,
+            auto_save_memories=(
+                bool(context.preferences["auto_save_memories"])
+                and allow_auto_save_memories
+                and bool(get_runtime_setting("privacy.auto_save_memories"))
+            ),
+            memory_saver=memory_saver,
+            client_factory=client_factory,
+            lock=lock,
+        )
+        if answer_cache_key is not None:
+            try:
+                await asyncio.to_thread(
+                    store_cached_answer,
+                    answer_cache_key,
+                    answer,
+                    database_path=database_path,
+                    ttl_seconds=cache_ttl_seconds,
+                )
+            except (OSError, sqlite3.Error):
+                pass
 
     if conversation_id is None:
         title = " ".join(message.split())[:60] or "New conversation"
