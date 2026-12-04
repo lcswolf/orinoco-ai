@@ -304,13 +304,13 @@ async def read_module_status(request: Request) -> dict[str, object]:
             "Automatic encrypted backups",
             "Optional local encrypted backup scheduler.",
             bool(get_runtime_setting("backups.enabled")),
-            bool(os.environ.get("ORINOCO_BACKUP_KEY", "").strip())
+            __import__("orinoco.operator_credentials", fromlist=["operator_secret_configured"]).operator_secret_configured("backup_key")
             and (
                 not str(get_runtime_setting("backups.s3_endpoint")).strip()
                 or (
                     bool(str(get_runtime_setting("backups.s3_bucket")).strip())
-                    and bool(os.environ.get("ORINOCO_BACKUP_S3_ACCESS_KEY_ID", "").strip())
-                    and bool(os.environ.get("ORINOCO_BACKUP_S3_SECRET_ACCESS_KEY", "").strip())
+                    and __import__("orinoco.operator_credentials", fromlist=["operator_secret_configured"]).operator_secret_configured("backup_s3_access_key_id")
+                    and __import__("orinoco.operator_credentials", fromlist=["operator_secret_configured"]).operator_secret_configured("backup_s3_secret_access_key")
                 )
             ),
         ),
