@@ -101,7 +101,20 @@ def build_public_research_query(message: str) -> str:
     value = re.sub(r"(?i)\b(?:bearer|token|password|passwd|secret|api[_ -]?key|authorization|cookie|session)\s*[:=]?\s*[^\s,;]+", " ", value)
     value = re.sub(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", " ", value)
     value = re.sub(r"https?://\S+", " ", value)
-    value = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", " ", value)
+    def redact_ip_or_keep_version(match: re.Match[str]) -> str:
+        prefix = value[max(0, match.start() - 32):match.start()].casefold()
+        suffix = value[match.end():match.end() + 32].casefold()
+        is_version_context = (
+            re.search(r"\b(?:version|build|release|patch)\s*[:=]?\s*$", prefix)
+            or (
+                re.search(r"\b(?:minecraft|bedrock|java)\s*$", prefix)
+                and re.search(r"\b(?:latest|current|up to date|supported)\b", suffix)
+            )
+            or re.match(r"\s*(?:is\s+)?(?:the\s+)?(?:latest|current|up to date|supported)", suffix)
+        )
+        return match.group(0) if is_version_context else " "
+
+    value = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", redact_ip_or_keep_version, value)
     value = re.sub(r"\b[0-9a-f]{8}-[0-9a-f-]{27,}\b", " ", value, flags=re.IGNORECASE)
     value = re.sub(r"(?<![A-Za-z0-9])[A-Za-z]:\\[^\s]+", " ", value)
     value = re.sub(r"(?<![A-Za-z0-9])/(?:[^\s/]+/)+[^\s]*", " ", value)
