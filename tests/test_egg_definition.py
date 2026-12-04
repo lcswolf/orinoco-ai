@@ -105,7 +105,7 @@ def test_compose_passes_master_encryption_key_for_admin_credentials() -> None:
         for line in env_example.splitlines()
         if re.match(r"^[A-Z][A-Z0-9_]*=", line)
     }
-    compose_names = set(re.findall(r"\\$\\{([A-Z][A-Z0-9_]*)", compose))
+    compose_names = set(re.findall(r"\$\{([A-Z][A-Z0-9_]*)", compose))
     assert env_names <= compose_names
     assert "ORINOCO_HOSTING_ENCRYPTION_KEY" in compose
     assert "never change" in env_example.lower()
