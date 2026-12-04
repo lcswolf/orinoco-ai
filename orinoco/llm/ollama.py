@@ -197,7 +197,13 @@ def _fit_messages_to_context(
     remaining = prompt_budget - base_bytes
     reference_messages = [
         item for item in middle_messages
-        if item["role"] == "user" and item["content"].startswith("[ORINOCO REFERENCE CONTEXT")
+        if (
+            item["role"] == "user"
+            and item["content"].startswith("[ORINOCO REFERENCE CONTEXT")
+        ) or (
+            item["role"] == "assistant"
+            and item["content"].startswith("[ORINOCO REFERENCE NOTES")
+        )
     ]
     history_messages = [item for item in middle_messages if item not in reference_messages]
 
