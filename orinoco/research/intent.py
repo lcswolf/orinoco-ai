@@ -58,7 +58,16 @@ _EXPLICIT_RESEARCH_PHRASES = (
     "why is this error",
 )
 
-_VERSION_TOKEN = re.compile(r"(?<![a-z0-9])v?\d+(?:\.\d+){1,4}(?![a-z0-9])", re.IGNORECASE)
+def has_version_token(value: str) -> bool:
+    """Recognise dotted numeric versions without a backtracking regex."""
+    for raw_token in value.casefold().replace("=", " ").replace(":", " ").split():
+        candidate = raw_token.strip(".,!?;()[]{}<>\\\"'")
+        candidate = candidate.lstrip("v")
+        candidate = candidate.split("-", 1)[0].split("+", 1)[0]
+        parts = candidate.split(".")
+        if 1 < len(parts) <= 5 and all(part.isdigit() for part in parts):
+            return True
+    return False
 
 
 def is_explicit_research_request(message: str) -> bool:
@@ -116,10 +125,12 @@ def build_public_research_query(message: str) -> str:
     """
     value = message[:4000]
     value = re.sub(r"(?i)\bbearer\s+[^\s,;]+", " ", value)
-    value = re.sub(r"(?i)\b(?:token|password|passwd|secret|api[_ -]?key|authorization|cookie|session)\s*[:=]?\s*[^\s,;]+", " ", value)
+    secret_names = r"(?i)\b(?:token|password|passwd|secret|api[_ -]?key|authorization|cookie|session)"
+    value = re.sub(secret_names + r"\s*[:=]\s*[^\s,;]+", " ", value)
+    value = re.sub(secret_names + r"\s+[^\s,;]+", " ", value)
     value = re.sub(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", " ", value)
     value = re.sub(r"(?i)\b(?:i|me|my|mine|we|us|our|ours|you|your|yours)\b", " ", value)
-    value = re.sub(r"(?i)\b(?:[a-z0-9-]+\.)+(?:com|net|org|co\.uk|uk|io|dev|app|gg|info)\b", " ", value)
+    value = re.sub(r"(?i)\b[a-z0-9-]+\.(?:com|net|org|co\.uk|uk|io|dev|app|gg|info)\b", " ", value)
     value = re.sub(r"https?://\S+", " ", value)
     def redact_ip_or_keep_version(match: re.Match[str]) -> str:
         prefix = value[max(0, match.start() - 32):match.start()].casefold()
@@ -136,7 +147,7 @@ def build_public_research_query(message: str) -> str:
     value = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", redact_ip_or_keep_version, value)
     value = re.sub(r"\b[0-9a-f]{8}-[0-9a-f-]{27,}\b", " ", value, flags=re.IGNORECASE)
     value = re.sub(r"(?<![A-Za-z0-9])[A-Za-z]:\\[^\s]+", " ", value)
-    value = re.sub(r"(?<![A-Za-z0-9])/(?:[^\s/]+/)+[^\s]*", " ", value)
+    value = re.sub(r"(?<![A-Za-z0-9])/[^\s]+", " ", value)
     value = re.sub(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b", " ", value)
     value = re.sub(r"\b[A-Za-z0-9_+/=-]{32,}\b", " ", value)
     value = " ".join(value.split())
@@ -187,7 +198,7 @@ def is_cacheable_public_question(message: str) -> bool:
     ):
         return True
     return (
-        _VERSION_TOKEN.search(normalized) is not None
+        has_version_token(normalized)
         and any(word in normalized for word in ("latest", "current", "newest", "supported"))
         and any(word in normalized for word in ("version", "release", "build", "minecraft", "plugin", "mod"))
     )
