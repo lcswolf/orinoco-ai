@@ -450,8 +450,7 @@ async def build_chat_context(
         web_sources=web_sources,
         preferences=preferences,
         answer_cache_eligible=(
-            conversation_id is None
-            and not history
+            not history
             and not saved_facts
             and not document_hits
             and not additional_reference_sections
