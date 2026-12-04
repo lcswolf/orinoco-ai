@@ -149,7 +149,7 @@ async def build_manual_minecraft_reference(
 ) -> str | None:
     """Perform a bounded public Java or Bedrock status query when explicitly requested."""
     is_bedrock = bool(
-        re.search(r"\\b(?:bedrock|pocket edition|mcpe)\\b", message, re.IGNORECASE)
+        re.search(r"\b(?:bedrock|pocket edition|mcpe)\\b", message, re.IGNORECASE)
     )
     try:
         target = parse_manual_minecraft_target(
