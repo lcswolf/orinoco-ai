@@ -105,3 +105,22 @@ Acceptance should cover mention-only and natural participation, deny-by-default 
 ## Voice is separate and not implemented
 
 The text worker does not provide voice support. A future voice milestone must support explicit activation (never continuous listening), clear listening indicators, Welsh and English speech recognition/output, privacy controls and resource limits. Use a maintained library/version that supports Discord's current voice protocol, including DAVE. Do not enable or advertise voice as available.
+
+
+## Public questions and account linking
+
+Configured Discord channels can answer general questions without requiring
+members to link an Orinoco account. This includes general technical help,
+Minecraft questions, hosting advice and public product questions.
+
+Account linking is required only when a member asks Orinoco to access or help
+with their own hosted server, such as listing their servers or checking a
+server's status, resources or configuration. The bot must not query customer
+Panel data for an unlinked Discord identity.
+
+Unlinked members receive isolated guest chat identities so conversation history
+cannot be shared with other Discord members. Guest identities are service-owned,
+cannot be used to sign in, are hidden from the normal account list, and do not
+save personal memories. Linking later switches that member to their own Orinoco
+account. Customer-specific server status and Panel replies are sent by DM only;
+they must never be posted in a shared guild channel.
