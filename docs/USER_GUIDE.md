@@ -16,7 +16,7 @@ For the planned first installation:
 - A provisioned Pterodactyl host and node. Initial Ubuntu, Panel/Wings and host-network provisioning may still require infrastructure-level access; routine Orinoco management is intended to use the Panel.
 - A secure place away from the VPS to store the backup encryption key.
 
-Orinoco runs its language model locally through Ollama. The first launch downloads the selected model, so allow time and disk space for the model and its cache. The curated choices include Qwen 2.5 0.5B, 1.5B and 3B, plus Qwen3 4B. The current Pterodactyl test baseline selects `qwen3:4b` with a 2048-token context and one concurrent generation. This is a test configuration, not a claim that Welsh/English quality, peak-memory use or response speed have passed acceptance on the target VPS.
+Orinoco runs its language model locally through Ollama. The first launch downloads the selected model, so allow time and disk space for the model and its cache. The curated choices include Qwen 2.5 0.5B, 1.5B and 3B, plus Qwen3 4B thinking and Qwen3 4B Instruct. The current Pterodactyl test baseline selects `qwen3:4b-instruct` with a 2048-token context and one concurrent generation. The Instruct variant is the non-thinking model and is preferred for direct user-facing replies; the `qwen3:4b` tag is the thinking variant and may emit reasoning despite a `think: false` request. This is a test configuration, not a claim that Welsh/English quality, peak-memory use or response speed have passed acceptance on the target VPS.
 
 ## 2. Prepare the host and network
 
@@ -51,7 +51,7 @@ The following are the main settings currently exposed by the preview Egg.
 
 | Setting | What it does | Suggested initial value |
 |---|---|---|
-| AI Model | Local Ollama model | `qwen3:4b` (default for the next test); `qwen2.5:1.5b` as the lightweight baseline |
+| AI Model | Local Ollama model | `qwen3:4b-instruct` (default for the next test); `qwen2.5:1.5b` as the lightweight baseline |
 | Automatically Download Model | Pull model into persistent storage on first start | `true` |
 | Model Context | Context length used for requests | `2048` |
 | Automatically Save Memories | Allow extraction of useful non-sensitive memories; users can manage their own memories | `true` |
