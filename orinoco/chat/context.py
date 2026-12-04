@@ -171,6 +171,7 @@ class ChatContext:
     history: list[dict[str, str]]
     web_sources: list[dict[str, str]]
     preferences: dict[str, Any]
+    answer_cache_eligible: bool
 
 
 _LOW_VALUE_MEMORY_PHRASES = (
@@ -444,4 +445,12 @@ async def build_chat_context(
         history=history,
         web_sources=web_sources,
         preferences=preferences,
+        answer_cache_eligible=(
+            conversation_id is None
+            and not history
+            and not saved_facts
+            and not document_hits
+            and not additional_reference_sections
+            and not (isinstance(additional_system_guidance, str) and additional_system_guidance.strip())
+        ),
     )
