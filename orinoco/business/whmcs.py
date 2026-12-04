@@ -183,7 +183,9 @@ def normalise_catalogue(payload: object, base_url: str) -> list[dict[str, object
     if not isinstance(raw_products, list):
         raise WhmcsError("WHMCS returned an unexpected product catalogue format.")
     products: list[dict[str, object]] = []
-    for item in raw_products[:MAX_PRODUCTS]:
+    for item in raw_products:
+        if len(products) >= MAX_PRODUCTS:
+            break
         product = _normalise_product(item, base_url)
         if product is not None:
             products.append(product)
