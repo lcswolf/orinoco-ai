@@ -225,7 +225,7 @@ def search_business_website_pages(
 ) -> list[dict[str, str]]:
     """Return a few locally ranked operator-owned public website excerpts."""
     terms = [
-        token for token in re.findall(r"[^\\W_]{2,}", query.casefold())
+        token for token in re.findall(r"[^\W_]{2,}", query.casefold())
         if token not in _STOPWORDS
     ]
     terms = list(dict.fromkeys(terms))[:12]
