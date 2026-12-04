@@ -115,6 +115,8 @@ def test_explicit_request_not_triggered_by_negative_instruction() -> None:
 def test_base_system_prompt_is_direct_and_keeps_language_and_identity_rules() -> None:
     assert "Welsh and English" in SYSTEM_PROMPT
     assert "active administrator identity settings" in SYSTEM_PROMPT
-    assert "finished, user-facing answer" in SYSTEM_PROMPT
-    assert "let me craft" not in SYSTEM_PROMPT.casefold()
+    assert "finished answer" in SYSTEM_PROMPT
+    assert "Never narrate your response-writing process" in SYSTEM_PROMPT
+    assert "I should respond" in SYSTEM_PROMPT
+    assert "one short, natural sentence" in SYSTEM_PROMPT
     assert "current turn language requirement" not in SYSTEM_PROMPT.casefold()
