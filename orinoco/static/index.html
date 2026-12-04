@@ -481,6 +481,31 @@
             <p class="settings-feedback" id="diagnostics-pastebin-link" hidden></p>
           </div>
         </section>
+        <div class="settings-section" aria-labelledby="integration-credentials-heading">
+          <h3 id="integration-credentials-heading">Integration credentials</h3>
+          <p class="settings-description">Credentials are encrypted before being stored in Orinoco. Their values are write-only and never returned. The master encryption key remains a protected deployment secret in Pterodactyl; keep an off-server copy.</p>
+          <p id="integration-credentials-master-status" class="settings-feedback" role="status" aria-live="polite">Checking encryption configuration…</p>
+          <form class="settings-form" id="integration-credentials-form">
+            <label for="credential-backup-key">Encrypted backup key</label>
+            <input id="credential-backup-key" type="password" autocomplete="new-password" maxlength="128" placeholder="Paste a new backup encryption key">
+            <label for="credential-s3-access">S3 access key ID</label>
+            <input id="credential-s3-access" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the restricted bucket access key">
+            <label for="credential-s3-secret">S3 secret access key</label>
+            <input id="credential-s3-secret" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the restricted bucket secret">
+            <label for="credential-pastebin">Pastebin developer API key</label>
+            <input id="credential-pastebin" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the Pastebin API key">
+            <button class="login-submit" id="integration-credentials-save" type="submit">Save entered credentials</button>
+            <p id="integration-credentials-status" class="settings-feedback" role="status" aria-live="polite"></p>
+            <p id="integration-credentials-feedback" class="settings-feedback" role="status" aria-live="polite" hidden></p>
+          </form>
+          <div class="settings-actions">
+            <button class="dialog-cancel" type="button" data-remove-credential="backup_key">Remove saved backup key</button>
+            <button class="dialog-cancel" type="button" data-remove-credential="backup_s3_access_key_id">Remove S3 access key</button>
+            <button class="dialog-cancel" type="button" data-remove-credential="backup_s3_secret_access_key">Remove S3 secret key</button>
+            <button class="dialog-cancel" type="button" data-remove-credential="pastebin_api_key">Remove Pastebin API key</button>
+          </div>
+          <p class="settings-description">Removing a saved value restores any legacy hidden Egg variable fallback. Credential changes require an Orinoco restart. Configure both S3 keys together before enabling off-site backups.</p>
+        </div>
         <div class="settings-section" aria-labelledby="backup-key-heading">
           <h3 id="backup-key-heading">Backup encryption key</h3>
           <p class="settings-description">Generate a new 256-bit key in this browser. It is not sent to Orinoco or stored on the server. Copy it into the hidden ORINOCO_BACKUP_KEY variable in Pterodactyl and keep an independent copy in a password manager. Losing this key means encrypted backups cannot be restored.</p>
