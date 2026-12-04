@@ -19,6 +19,7 @@ from orinoco.hosting.context import (
     build_hosting_reference_section,
 )
 from orinoco.hosting.manual_minecraft import build_manual_minecraft_reference
+from orinoco.hosting.context import requires_linked_hosting_account
 from orinoco.db import (
     consume_discord_link_code,
     delete_discord_channel_policy,
@@ -26,6 +27,9 @@ from orinoco.db import (
     get_discord_channel_policy,
     get_discord_conversation_id,
     get_discord_linked_user_id,
+    get_or_create_discord_guest_user_id,
+    get_discord_guest_conversation_id,
+    set_discord_guest_conversation_id,
     is_discord_account_linked,
     list_discord_channel_policies,
     set_discord_conversation_id,
@@ -273,12 +277,10 @@ class OrinocoDiscordClient(discord.Client):
             return False
         if policy["mode"] == "mention_only" and self.user not in message.mentions:
             return False
-        linked_user_id = await asyncio.to_thread(
-            get_discord_linked_user_id,
-            str(message.author.id),
-            database_path=get_database_path(),
-        )
-        return linked_user_id is not None
+        # General public questions do not require an Orinoco account link.
+        # Channel policy is the access boundary; private server data is gated
+        # separately in the message processor.
+        return True
 
     async def _delayed_ack(self, message: discord.Message) -> None:
         """Acknowledge only if generation takes longer than the configured grace period."""
@@ -349,10 +351,10 @@ class OrinocoDiscordClient(discord.Client):
             str(message.author.id),
             database_path=get_database_path(),
         )
-        if linked_user_id is None:
+        if linked_user_id is None and requires_linked_hosting_account(content):
             if self._should_notify_unlinked(str(message.author.id)):
                 await message.reply(
-                    "Link your Orinoco account first using /link in a direct message with Orinoco.",
+                    "I can answer general questions without linking. To check or help with your own hosted server, first link your Orinoco account using /link in a direct message with me.",
                     mention_author=False,
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
@@ -465,29 +467,54 @@ class OrinocoDiscordClient(discord.Client):
             str(message.author.id),
             database_path=get_database_path(),
         )
-        if linked_user_id is None:
-            return
 
         content = re.sub(rf"<@!?{self.user.id}>", "", message.content).strip()
         if not content or len(content) > MAX_MESSAGE_CHARS:
             return
+        if linked_user_id is None and requires_linked_hosting_account(content):
+            if self._should_notify_unlinked(str(message.author.id)):
+                await self._send_ack(
+                    message,
+                    "I can answer general questions without linking. To check or help with your own hosted server, first link your Orinoco account using /link in a direct message with me.",
+                )
+            return
 
-        conversation_id = await asyncio.to_thread(
-            get_discord_conversation_id,
-            str(message.author.id),
-            str(message.guild.id),
-            str(message.channel.id),
-            linked_user_id,
-            database_path=get_database_path(),
-        )
-        manual_minecraft_reference = await build_manual_minecraft_reference(
-            message=content,
-            authenticated_user_id=linked_user_id,
+        chat_user_id = linked_user_id
+        if chat_user_id is None:
+            chat_user_id = await asyncio.to_thread(
+                get_or_create_discord_guest_user_id,
+                str(message.author.id),
+                database_path=get_database_path(),
+            )
+            conversation_id = await asyncio.to_thread(
+                get_discord_guest_conversation_id,
+                str(message.author.id),
+                str(message.guild.id),
+                str(message.channel.id),
+                chat_user_id,
+                database_path=get_database_path(),
+            )
+        else:
+            conversation_id = await asyncio.to_thread(
+                get_discord_conversation_id,
+                str(message.author.id),
+                str(message.guild.id),
+                str(message.channel.id),
+                chat_user_id,
+                database_path=get_database_path(),
+            )
+
+        manual_minecraft_reference = (
+            await build_manual_minecraft_reference(
+                message=content,
+                authenticated_user_id=chat_user_id,
+            )
+            if linked_user_id is not None else None
         )
         hosting_reference = (
-            None if manual_minecraft_reference is not None
+            None if linked_user_id is None or manual_minecraft_reference is not None
             else await build_hosting_reference_section(
-                user_id=linked_user_id,
+                user_id=chat_user_id,
                 message=content,
                 database_path=get_database_path(),
             )
@@ -518,7 +545,7 @@ class OrinocoDiscordClient(discord.Client):
             return
 
         turn = await run_chat_turn(
-            user_id=linked_user_id,
+            user_id=chat_user_id,
             message=content,
             conversation_id=conversation_id,
             web_search=False,
@@ -539,19 +566,32 @@ class OrinocoDiscordClient(discord.Client):
             ),
             # Live hosting/status data is transient reference data, not personal memory.
             allow_auto_save_memories=(
-                hosting_reference is None and manual_minecraft_reference is None
+                linked_user_id is not None
+                and hosting_reference is None
+                and manual_minecraft_reference is None
             ),
         )
         if conversation_id is None and hosting_reference is None:
-            mapped = await asyncio.to_thread(
-                set_discord_conversation_id,
-                str(message.author.id),
-                str(message.guild.id),
-                str(message.channel.id),
-                turn.conversation_id,
-                linked_user_id,
-                database_path=get_database_path(),
-            )
+            if linked_user_id is None:
+                mapped = await asyncio.to_thread(
+                    set_discord_guest_conversation_id,
+                    str(message.author.id),
+                    str(message.guild.id),
+                    str(message.channel.id),
+                    turn.conversation_id,
+                    chat_user_id,
+                    database_path=get_database_path(),
+                )
+            else:
+                mapped = await asyncio.to_thread(
+                    set_discord_conversation_id,
+                    str(message.author.id),
+                    str(message.guild.id),
+                    str(message.channel.id),
+                    turn.conversation_id,
+                    chat_user_id,
+                    database_path=get_database_path(),
+                )
             if not mapped:
                 return
 
