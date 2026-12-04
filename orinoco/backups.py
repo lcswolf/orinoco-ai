@@ -51,14 +51,14 @@ class BackupError(RuntimeError):
 
 
 def _backup_key() -> bytes:
-    """Read the 32-byte URL-safe base64 encryption key from the environment."""
+    """Read the 32-byte URL-safe base64 key from encrypted Admin storage or legacy env."""
     from orinoco.operator_credentials import get_operator_secret
 
     encoded = get_operator_secret("backup_key")
     if not encoded:
         raise BackupError(
-            "ORINOCO_BACKUP_KEY is missing. Generate a key with "
-            "'python -m orinoco.backups generate-key' and store it securely."
+            "No backup encryption key is configured. Save one in Orinoco Admin → "
+            "Integration credentials, or use the legacy ORINOCO_BACKUP_KEY environment fallback."
         )
     try:
         key = base64.urlsafe_b64decode(encoded.encode("ascii"))
