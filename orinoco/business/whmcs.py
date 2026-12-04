@@ -67,6 +67,20 @@ def _clean_text(value: object, limit: int) -> str:
     return " ".join(unescape(soup.get_text(" ", strip=True)).split())[:limit]
 
 
+def _optional_bool(value: object) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in {0, 1}:
+        return bool(value)
+    if isinstance(value, str):
+        normalized = value.strip().casefold()
+        if normalized in {"1", "true", "yes"}:
+            return True
+        if normalized in {"0", "false", "no", ""}:
+            return False
+    return None
+
+
 def _safe_decimal(value: object) -> str | None:
     if not isinstance(value, (str, int, float)) or isinstance(value, bool):
         return None
@@ -151,8 +165,8 @@ def _normalise_product(item: object, base_url: str) -> dict[str, object] | None:
         "description": _clean_text(item.get("description"), 4000),
         "product_type": _clean_text(item.get("type"), 80),
         "pay_type": _clean_text(item.get("paytype"), 40),
-        "hidden": bool(item.get("hidden")) if "hidden" in item else None,
-        "retired": bool(item.get("retired")) if "retired" in item else None,
+        "hidden": _optional_bool(item.get("hidden")),
+        "retired": _optional_bool(item.get("retired")),
         "pricing": pricing,
         "order_url": product_url,
     }
