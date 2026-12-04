@@ -965,7 +965,7 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     await loadAdminIdentity();
     await loadDiscordChannelPolicies();
     await loadAdminUsers();
-    if (panelId === "admin-app-settings") { await loadApplicationSettings(); await loadOperatorCredentialStatus(); }
+    if (panelId === "admin-app-settings") { await loadApplicationSettings(); await loadOperatorCredentialStatus(); await loadBusinessWebsiteStatus(); }
     if (panelId === "admin-tools") await loadAdminUsers();
     if (target.id === "admin-diagnostics") target.scrollIntoView({ behavior: "smooth", block: "start" });
   });
@@ -1295,7 +1295,60 @@ async function loadOperatorCredentialStatus() {
       ["WHMCS API secret", result.whmcs_api_secret_configured],
     ];
     status.textContent = states.map(([name, configured]) => name + ": " + (configured ? "configured (hidden)" : "not configured")).join(" · ");
-    document.getElementById("whmcs-catalogue-test").addEventListener("click", async () => {
+    async function loadBusinessWebsiteStatus() {
+  const resultNode = document.getElementById("business-website-sync-result");
+  try {
+    const response = await fetch("/api/admin/business/website/status", {
+      headers: { Accept: "application/json" },
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.detail || "Could not load website indexing status.");
+    resultNode.hidden = false;
+    if (!payload.configured) {
+      resultNode.textContent = "Set the Business website URL in Admin settings to begin indexing.";
+    } else if (!payload.indexed_pages) {
+      resultNode.textContent = "No business website pages have been indexed yet.";
+    } else {
+      const when = payload.last_success_at
+        ? new Date(payload.last_success_at).toLocaleString()
+        : "no complete crawl recorded";
+      resultNode.textContent = payload.indexed_pages + " pages currently indexed. Last complete crawl: " + when + "."
+        + (payload.last_error_code ? " The latest indexing attempt failed; previously indexed pages were retained."
+          : payload.complete === false ? " The most recent crawl was partial." : "");
+    }
+  } catch (error) {
+    resultNode.hidden = false;
+    resultNode.textContent = error.message || "Could not load website indexing status.";
+  }
+}
+
+
+document.getElementById("business-website-sync").addEventListener("click", async () => {
+  const button = document.getElementById("business-website-sync");
+  const resultNode = document.getElementById("business-website-sync-result");
+  button.disabled = true;
+  resultNode.hidden = false;
+  resultNode.textContent = "Indexing public business website pages…";
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/admin/business/website/sync", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.detail || "Website indexing failed.");
+    resultNode.textContent = payload.message
+      + " Indexed " + payload.pages_indexed + " pages."
+      + (payload.failed_pages ? " " + payload.failed_pages + " linked pages could not be read." : "");
+  } catch (error) {
+    resultNode.textContent = error.message || "Could not index the business website.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
+
+document.getElementById("whmcs-catalogue-test").addEventListener("click", async () => {
   const button = document.getElementById("whmcs-catalogue-test");
   const resultNode = document.getElementById("whmcs-catalogue-test-result");
   button.disabled = true;

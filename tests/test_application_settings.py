@@ -91,3 +91,16 @@ def test_business_knowledge_settings_validate_public_https_urls():
     ):
         with pytest.raises(ValueError, match="HTTPS"):
             validate_setting_value(definitions[key], value)
+
+
+
+def test_business_website_page_limit_is_bounded():
+    from orinoco.admin.settings_catalog import SETTINGS, validate_setting_value
+
+    definition = next(item for item in SETTINGS if item.key == "business.website_max_pages")
+    assert validate_setting_value(definition, 20) == 20
+    assert validate_setting_value(definition, 1) == 1
+    with pytest.raises(ValueError):
+        validate_setting_value(definition, 21)
+    with pytest.raises(ValueError):
+        validate_setting_value(definition, 0)

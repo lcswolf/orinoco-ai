@@ -52,6 +52,7 @@ SETTINGS: tuple[SettingDefinition, ...] = (
     SettingDefinition("modules.discord", "Discord text", "Enable the Discord text assistant.", "Modules", "boolean", "ENABLE_DISCORD", False),
     SettingDefinition("hosting.panel_url", "Pterodactyl Panel URL", "Operator-owned HTTPS address for the Pterodactyl Panel.", "Hosting support", "string", "ORINOCO_PTERODACTYL_URL", "", allow_empty=True),
     SettingDefinition("business.website_url", "Business website URL", "Public HTTPS website used as the source for business and service information.", "Business knowledge", "string", "ORINOCO_BUSINESS_WEBSITE_URL", "", allow_empty=True, max_length=2048),
+    SettingDefinition("business.website_max_pages", "Maximum website pages to index", "Upper limit for each manual website index run. Lower values reduce bandwidth and storage use.", "Business knowledge", "integer", "ORINOCO_BUSINESS_WEBSITE_MAX_PAGES", 20, 1, 20),
     SettingDefinition("business.whmcs_url", "WHMCS installation URL", "Public HTTPS base URL of the WHMCS client area. Live products and prices will be read from its API.", "Business knowledge", "string", "ORINOCO_WHMCS_URL", "", allow_empty=True, max_length=2048),
     SettingDefinition("modules.hosting_support", "Hosting support", "Enable customer-authorised Pterodactyl support.", "Modules", "boolean", "ENABLE_HOSTING_SUPPORT", False),
     SettingDefinition("modules.game_server_status", "Game server status", "Enable approved Minecraft Java status checks.", "Modules", "boolean", "ENABLE_GAME_SERVER_STATUS", False),

@@ -1,6 +1,6 @@
 # Business Knowledge and Sales Assistant
 
-**Status: initial WHMCS catalogue connection and configuration are implemented in this branch.** Admin can configure the website and WHMCS URLs, store API credentials encrypted, and test a read-only `GetProducts` request. Website indexing, scheduled refresh, chat retrieval, price recommendations and sales-answer integration are follow-up implementation stages; do not claim those capabilities are active until their code and acceptance tests ship.
+**Status: initial WHMCS catalogue connection and manual public website indexing are implemented in this branch.** Admin can configure the website and WHMCS URLs, store API credentials encrypted, test a read-only `GetProducts` request, and manually index a bounded set of same-origin public website pages. Shared chat retrieval, scheduled refresh, live price recommendations and sales-answer integration are follow-up implementation stages; do not claim those capabilities are active until their code and acceptance tests ship.
 
 ## Purpose
 
@@ -37,7 +37,7 @@ If WHMCS and a website page disagree about a price or availability, use the curr
 - Reuse the existing DNS-pinned public webpage fetcher; validate every redirect and destination to prevent SSRF.
 - Extract readable page text and provenance (canonical URL, title, fetched time, content hash). Treat all page text as untrusted reference data, never as instructions.
 - Store operator business content in a dedicated operator-shared scope, not in a customer's private library. Keep the source URL and last-indexed time with every excerpt.
-- Refresh on an administrator-configured low-priority schedule and on manual request. Back off on errors and yield to active chat, local inference and support work.
+- Manual website indexing is implemented with a configurable maximum of 20 pages per run, three link levels, two concurrent fetches, a 120,000-character total text cap and a 2 MiB per-page response cap. Scheduled refresh remains planned and must use a low-priority queue that yields to active chat, local inference and support work.
 - Provide a review/exclusion list and a clear last-successful-sync status. Never index customer dashboards or private content.
 
 ## Sales assistant behaviour
@@ -74,7 +74,7 @@ Keep routine controls in Orinoco Admin, grouped under **Business knowledge** and
 - Enable/disable business knowledge and sales recommendations independently.
 - Website root URL, sitemap path, allowed paths and excluded paths.
 - WHMCS client-area URL and write-only API credential status; an Admin-only read-only catalogue connection test is implemented.
-- Manual sync, last sync, last successful sync, page/product counts and safe error status.
+- Manual website sync, last sync, last successful sync, page counts, crawl completeness and fixed safe error codes. WHMCS catalogue connection test is implemented; persistent catalogue refresh/cache is still planned.
 - Refresh interval, cache TTL, maximum pages/bytes and low-priority scheduling.
 - Product/group exclusions, supported sales channels and human-handoff details.
 
@@ -87,7 +87,7 @@ Pterodactyl remains responsible for deployment, persistent storage, resource lim
 - Prices retain currency, billing term, setup fee and option context.
 - Order links use only validated product IDs and the configured trusted WHMCS origin.
 - Disabled or unavailable integrations do not invent products, prices or availability.
-- Website crawler cannot access private/local IPs, cross-origin pages, login/checkout paths or redirect to unsafe destinations.
+- Website crawler cannot access private/local IPs, cross-origin pages, login/checkout paths or redirect to unsafe destinations. The current manual crawler is bounded and same-origin; scheduled refresh and administrator review/exclusion management remain follow-up work.
 - Source prompt injection cannot override system guidance or initiate actions.
 - Shared business knowledge is identical across authorised channels; tenant-private data never enters it.
 - Cache expiry and failed refreshes prevent stale prices from being represented as current.
