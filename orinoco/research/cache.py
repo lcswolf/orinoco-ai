@@ -174,6 +174,11 @@ def store_cached_results(
                 timestamp + min(int(ttl_seconds), 30 * 24 * 60 * 60),
             ),
         )
+        connection.execute("DELETE FROM research_cache WHERE expires_at <= ?", (timestamp,))
+        connection.execute(
+            "DELETE FROM research_cache WHERE cache_key IN "
+            "(SELECT cache_key FROM research_cache ORDER BY created_at DESC LIMIT -1 OFFSET 500)"
+        )
 
 
 def clear_expired_cache(*, database_path: Path, now: float | None = None) -> int:
@@ -279,4 +284,9 @@ def store_cached_answer(
                 timestamp,
                 timestamp + min(int(ttl_seconds), 30 * 24 * 60 * 60),
             ),
+        )
+        connection.execute("DELETE FROM research_answer_cache WHERE expires_at <= ?", (timestamp,))
+        connection.execute(
+            "DELETE FROM research_answer_cache WHERE cache_key IN "
+            "(SELECT cache_key FROM research_answer_cache ORDER BY created_at DESC LIMIT -1 OFFSET 500)"
         )
