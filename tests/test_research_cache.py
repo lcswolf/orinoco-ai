@@ -8,7 +8,7 @@ from orinoco.research.cache import (
     store_cached_answer,
     store_cached_results,
 )
-from orinoco.research.intent import build_public_research_query, should_research
+from orinoco.research.intent import build_public_research_query, is_cacheable_public_question, should_research
 
 
 def test_research_intent_detects_freshness_and_troubleshooting_requests():
@@ -25,6 +25,13 @@ def test_research_intent_leaves_greetings_and_evergreen_questions_local():
     assert not should_research("How do I make a Minecraft crafting table?")
     assert not should_research("Explain what a reverse proxy is.")
     assert not should_research("Thanks, that helped.")
+
+
+def test_direct_answer_cache_is_limited_to_public_facts_not_personal_troubleshooting():
+    assert is_cacheable_public_question("Is Minecraft Bedrock version 1.26.63.1 latest?")
+    assert is_cacheable_public_question("What are the latest Pterodactyl release notes?")
+    assert not is_cacheable_public_question("Why am I getting this error on my server?")
+    assert not is_cacheable_public_question("How do I configure my private server?")
 
 
 def test_public_query_removes_obvious_private_values_and_is_bounded():
