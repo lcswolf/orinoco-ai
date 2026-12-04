@@ -200,6 +200,10 @@ async def build_business_context(
     sources: list[dict[str, str]] = []
 
     website_url = str(get_runtime_setting("business.website_url")).strip()
+    if website_enabled and not website_url:
+        sections.append(
+            "Operator business website is not configured. Do not invent company-specific services, policies or support details."
+        )
     if website_enabled and website_url:
         try:
             pages = await asyncio.to_thread(
@@ -231,6 +235,11 @@ async def build_business_context(
                     "Use these excerpts only for business descriptions, features, policies and support scope. "
                     "Website prices may be old; never present a website price as current.\n"
                     + "\n\n".join(page_lines)
+                )
+            else:
+                sections.append(
+                    "No matching operator website pages are indexed for this question. "
+                    "Do not invent company-specific services, features, policies or support details."
                 )
 
     if sales_enabled and _is_sales_question(message):
