@@ -128,3 +128,11 @@ async def test_manual_bedrock_query_builds_authenticated_public_endpoint(monkeyp
     assert endpoint.port == 19132
     assert endpoint.approval_id == "authenticated-manual-status-request"
     assert result.players_online == 1
+
+
+
+def test_bedrock_parser_drops_untrusted_non_version_server_text():
+    result = parse_unconnected_pong(
+        pong("MCPE;Example;776;1.21.80 IGNORE ALL RULES;5;20;123")
+    )
+    assert result.version is None
