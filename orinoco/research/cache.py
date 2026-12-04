@@ -169,11 +169,16 @@ def clear_expired_cache(*, database_path: Path, now: float | None = None) -> int
     timestamp = time.time() if now is None else float(now)
     with sqlite3.connect(database_path, timeout=2.0) as connection:
         connection.execute(_CACHE_SCHEMA)
-        cursor = connection.execute(
+        connection.execute(_ANSWER_CACHE_SCHEMA)
+        research_cursor = connection.execute(
             "DELETE FROM research_cache WHERE expires_at <= ?",
             (timestamp,),
         )
-        return max(0, int(cursor.rowcount))
+        answer_cursor = connection.execute(
+            "DELETE FROM research_answer_cache WHERE expires_at <= ?",
+            (timestamp,),
+        )
+        return max(0, int(research_cursor.rowcount)) + max(0, int(answer_cursor.rowcount))
 
 
 def build_answer_cache_key(
