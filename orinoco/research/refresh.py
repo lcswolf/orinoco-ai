@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sqlite3
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -89,7 +90,7 @@ async def run_refresh_cycle(
                 max_age_seconds=ttl_seconds,
                 namespace=f"topic:{topic.key}",
             )
-        except (OSError, TypeError, ValueError):
+        except (OSError, sqlite3.Error, TypeError, ValueError):
             cached = None
         if cached:
             continue
@@ -151,7 +152,7 @@ async def run_refresh_cycle(
                         "source_count": len(results),
                     },
                 )
-            except (OSError, TypeError, ValueError) as exc:
+            except (OSError, sqlite3.Error, TypeError, ValueError) as exc:
                 logger.warning(
                     "Background research cache write failed for topic %s (%s)",
                     topic.key,
