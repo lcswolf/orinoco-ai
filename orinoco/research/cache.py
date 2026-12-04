@@ -34,8 +34,14 @@ CREATE TABLE IF NOT EXISTS research_answer_cache (
 """
 
 
-def _cache_key(query: str) -> str:
-    """Build a phrase-tolerant key without storing the original search query."""
+def _cache_key(query: str, namespace: str = "query") -> str:
+    """Build a namespaced digest without storing the original search query."""
+    if namespace != "query":
+        if not namespace.startswith("topic:") or not namespace[6:] or any(
+            character not in "abcdefghijklmnopqrstuvwxyz0123456789_" for character in namespace[6:]
+        ):
+            raise ValueError("Invalid research cache namespace.")
+        return hashlib.sha256(namespace.encode("utf-8")).hexdigest()
     import re
 
     ignored = {
@@ -63,6 +69,7 @@ def get_cached_results(
     database_path: Path,
     now: float | None = None,
     max_age_seconds: int | None = None,
+    namespace: str = "query",
 ) -> list[dict[str, str]] | None:
     """Return fresh, structurally valid public search results, if present."""
     if not query.strip():
@@ -72,7 +79,7 @@ def get_cached_results(
         connection.execute(_CACHE_SCHEMA)
         row = connection.execute(
             "SELECT results_json, expires_at, created_at FROM research_cache WHERE cache_key = ?",
-            (_cache_key(query),),
+            (_cache_key(query, namespace),),
         ).fetchone()
         if row is None:
             return None
@@ -139,6 +146,7 @@ def store_cached_results(
     database_path: Path,
     ttl_seconds: int,
     now: float | None = None,
+    namespace: str = "query",
 ) -> None:
     """Store bounded public search evidence without retaining its query text."""
     if not query.strip() or not results or ttl_seconds <= 0:
