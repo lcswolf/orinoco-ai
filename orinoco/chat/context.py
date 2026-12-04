@@ -19,7 +19,7 @@ from orinoco.db import (
 )
 from orinoco.identity import get_active_identity
 from orinoco.research.cache import get_cached_results, store_cached_results
-from orinoco.research.intent import build_public_research_query, is_cacheable_public_question, is_explicit_research_request, should_research
+from orinoco.research.intent import build_public_research_query, is_cacheable_public_question, is_explicit_research_request, research_cache_ttl_seconds, should_research
 from orinoco.research.searxng import SearchUnavailable, SearXNGClient
 from orinoco.runtime_settings import get_runtime_setting
 
@@ -302,7 +302,9 @@ async def build_chat_context(
             research_not_performed = True
         else:
             cache_enabled = bool(get_runtime_setting("research.cache_enabled"))
-            cache_ttl_seconds = int(get_runtime_setting("research.cache_ttl_minutes")) * 60
+            cache_ttl_seconds = research_cache_ttl_seconds(
+                message, int(get_runtime_setting("research.cache_ttl_minutes"))
+            )
             cache_hit = False
             if cache_enabled:
                 try:
