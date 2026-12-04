@@ -264,7 +264,7 @@ class OrinocoDiscordClient(discord.Client):
             logger.info("Discord acknowledgement delivery failed (%s).", type(exc).__name__)
 
     async def _message_is_authorised(self, message: discord.Message) -> bool:
-        """Recheck the link and channel policy before sending any queued notice."""
+        """Recheck the current channel policy before sending a generic queued notice."""
         if message.guild is None or self.user is None or not discord_integration_enabled():
             return False
         policy = await asyncio.to_thread(
