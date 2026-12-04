@@ -131,7 +131,12 @@ def _normalise_product(item: object, base_url: str) -> dict[str, object] | None:
                 amount = _safe_decimal(values.get(field))
                 if amount is None:
                     continue
-                setup_fee = _safe_decimal(values.get(_SETUP_FIELDS[field])) or "0.00"
+                raw_setup_fee = values.get(_SETUP_FIELDS[field])
+                setup_fee = (
+                    "0.00" if raw_setup_fee is None else _safe_decimal(raw_setup_fee)
+                )
+                if setup_fee is None:
+                    continue
                 pricing.append({
                     "currency": currency,
                     "billing_period": label,
