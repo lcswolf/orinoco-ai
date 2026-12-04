@@ -369,11 +369,9 @@ class OllamaClient:
             if not _draft_retry:
                 # Never feed the rejected model output back into context: it may
                 # contain private reasoning. Retry the original conversation
-                # once with a strengthened system instruction instead.
-                # Retry with only the essential system instructions and the
-                # latest user request. Replaying the fitted history/reference
-                # context leaves no room for the repair instruction on small
-                # contexts (notably the default 2048-token configuration).
+                # once with the original system instructions and latest request.
+                # Replaying fitted history/reference context is unnecessary and
+                # can crowd out the short recovery instruction on small contexts.
                 latest_message = fitted_messages[-1]
                 system_message = next(
                     (dict(item) for item in fitted_messages if item["role"] == "system"),
