@@ -19,7 +19,7 @@ from orinoco.db import (
 )
 from orinoco.identity import get_active_identity
 from orinoco.research.cache import get_cached_results, store_cached_results
-from orinoco.research.intent import build_public_research_query, is_cacheable_public_question, should_research
+from orinoco.research.intent import build_public_research_query, is_cacheable_public_question, is_explicit_research_request, should_research
 from orinoco.research.searxng import SearchUnavailable, SearXNGClient
 from orinoco.runtime_settings import get_runtime_setting
 
@@ -280,11 +280,13 @@ async def build_chat_context(
             + excerpts
         )
     web_sources: list[dict[str, str]] = []
-    research_intent = should_research(message, explicitly_requested=web_search)
+    explicit_research = is_explicit_research_request(message)
+    research_intent = web_search or should_research(message)
     automatic_research = (
         not web_search
-        and research_intent
-        and bool(get_runtime_setting("research.auto_search"))
+        and (explicit_research or (
+            research_intent and bool(get_runtime_setting("research.auto_search"))
+        ))
         and not additional_reference_sections
         and not (isinstance(additional_system_guidance, str) and additional_system_guidance.strip())
     )
