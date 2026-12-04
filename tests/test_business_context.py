@@ -163,3 +163,35 @@ def test_business_context_warns_when_operator_website_is_not_configured(monkeypa
     assert result is not None
     assert "website is not configured" in result.section
     assert "Do not invent company-specific services" in result.section
+
+
+
+def test_failed_whmcs_refresh_uses_short_backoff_to_avoid_repeated_api_calls(monkeypatch, tmp_path):
+    _enable_business(monkeypatch, tmp_path)
+    monkeypatch.setattr(business_context, "search_business_website_pages", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(business_context, "get_business_catalogue", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(business_context, "get_operator_secret", lambda *_args, **_kwargs: "configured")
+    business_context._CATALOGUE_FAILURE_UNTIL.clear()
+    calls = 0
+
+    async def failed_fetch(*_args, **_kwargs):
+        nonlocal calls
+        calls += 1
+        raise business_context.WhmcsError("catalogue unavailable")
+
+    monkeypatch.setattr(business_context, "fetch_whmcs_catalogue", failed_fetch)
+
+    async def exercise():
+        first = await business_context.build_business_context(
+            "How much is Minecraft hosting?",
+            database_path=tmp_path / "business-context.sqlite3",
+        )
+        second = await business_context.build_business_context(
+            "How much is Minecraft hosting?",
+            database_path=tmp_path / "business-context.sqlite3",
+        )
+        return first, second
+
+    first, second = asyncio.run(exercise())
+    assert first is not None and second is not None
+    assert calls == 1
