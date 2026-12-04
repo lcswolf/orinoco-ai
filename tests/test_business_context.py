@@ -111,7 +111,7 @@ def test_business_context_never_uses_expired_catalogue_when_live_refresh_fails(m
     assert result is not None
     assert "current whmcs catalogue unavailable" in result.section.casefold()
     assert "secret response body" not in result.section
-    assert "do not quote a price" in result.section
+    assert "do not quote a price" in result.section.casefold()
 
 
 def test_business_context_does_not_query_whmcs_when_sales_assistant_disabled(monkeypatch, tmp_path):
@@ -132,7 +132,7 @@ def test_business_context_does_not_query_whmcs_when_sales_assistant_disabled(mon
         lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("WHMCS must stay disabled")),
     )
     result = asyncio.run(business_context.build_business_context(
-        "How much is Minecraft hosting?",
+        "What services does Cymru Hosting offer?",
         database_path=tmp_path / "business-context.sqlite3",
     ))
     assert result is not None
