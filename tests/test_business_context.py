@@ -86,7 +86,7 @@ def test_business_context_combines_indexed_website_and_fresh_whmcs_products(monk
 
     assert result is not None
     assert "Managed Minecraft hosting with DDoS protection" in result.section
-    assert "GBP 8.50 per monthly; setup fee GBP 2.00" in result.section
+    assert "GBP 8.50 per month; setup fee GBP 2.00" in result.section
     assert "https://billing.example.org/cart.php?a=add&pid=12" in result.section
     assert fetched == [("api-id", "api-secret", "https://billing.example.org")]
     assert [source["source_type"] for source in result.sources] == ["website", "whmcs"]
