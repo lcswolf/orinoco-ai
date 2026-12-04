@@ -19,7 +19,7 @@ from orinoco.db import (
 )
 from orinoco.identity import get_active_identity
 from orinoco.research.cache import get_cached_results, store_cached_results
-from orinoco.research.intent import build_public_research_query, should_research
+from orinoco.research.intent import build_public_research_query, is_cacheable_public_question, should_research
 from orinoco.research.searxng import SearchUnavailable, SearXNGClient
 from orinoco.runtime_settings import get_runtime_setting
 
@@ -454,6 +454,7 @@ async def build_chat_context(
             and not document_hits
             and not additional_reference_sections
             and not (isinstance(additional_system_guidance, str) and additional_system_guidance.strip())
+            and is_cacheable_public_question(message)
             and len(message) <= 300
             and build_public_research_query(message) == " ".join(message.split())
         ),
