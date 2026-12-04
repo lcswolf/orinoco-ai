@@ -8,10 +8,13 @@ from orinoco.hosting.minecraft_resolver import (
     EndpointApproval,
     MINECRAFT_JAVA_PROTOCOL,
     MINECRAFT_JAVA_TRANSPORT,
+    MINECRAFT_BEDROCK_PROTOCOL,
+    MINECRAFT_BEDROCK_TRANSPORT,
     PterodactylMinecraftEndpointResolver,
 )
 
 SERVER = ServerReference(customer_id=42, server_id="srvABC123", game="minecraft_java")
+BEDROCK_SERVER = ServerReference(customer_id=42, server_id="srvABC123", game="minecraft_bedrock")
 CREDENTIAL = {"panel_origin": "https://panel.example.test", "encrypted_token": "encrypted-test-token"}
 ALLOCATION = {"ip": "8.8.8.8", "port": 25565, "is_default": True, "operator_approval_required": True}
 
@@ -90,6 +93,34 @@ async def test_resolves_only_exact_fresh_server_allocation_and_approval():
         "transport": MINECRAFT_JAVA_TRANSPORT,
         "hostname": "8.8.8.8",
         "port": 25565,
+    }]
+
+
+@pytest.mark.anyio
+async def test_resolves_only_exact_approved_bedrock_udp_allocation():
+    bedrock_allocation = {"ip": "8.8.8.8", "port": 19132}
+    approval = make_approval(
+        protocol=MINECRAFT_BEDROCK_PROTOCOL,
+        transport=MINECRAFT_BEDROCK_TRANSPORT,
+        port=19132,
+    )
+    harness = Harness(approval=approval, allocations=[bedrock_allocation])
+    resolver = harness.build()
+
+    endpoint = await resolver(BEDROCK_SERVER)
+
+    assert endpoint.tenant_id == "42"
+    assert endpoint.resource_id == "srvABC123"
+    assert endpoint.hostname == "8.8.8.8"
+    assert endpoint.port == 19132
+    assert endpoint.approval_id == "operator-approval-1"
+    assert harness.approval_calls == [{
+        "tenant_id": "42",
+        "resource_id": "srvABC123",
+        "protocol": MINECRAFT_BEDROCK_PROTOCOL,
+        "transport": MINECRAFT_BEDROCK_TRANSPORT,
+        "hostname": "8.8.8.8",
+        "port": 19132,
     }]
 
 
