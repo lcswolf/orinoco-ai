@@ -306,21 +306,21 @@ async def read_module_status(request: Request) -> dict[str, object]:
         ),
         _module_status(
             "Business knowledge",
-            "Operator-owned website and business service information; implementation is in progress.",
-            False,
-            configured=False,
-            implemented=False,
+            "Use operator-indexed public website content as factual context in web chat and Discord.",
+            bool(get_runtime_setting("modules.business_knowledge")),
+            bool(str(get_runtime_setting("business.website_url")).strip()),
         ),
         _module_status(
             "Sales assistant",
-            "Verified WHMCS product, price and order-link recommendations; implementation is in progress.",
-            False,
-            configured=False,
-            implemented=False,
+            "Recommend verified active WHMCS products with current prices and order links; read-only, with no order or ticket creation.",
+            bool(get_runtime_setting("modules.sales_assistant")),
+            bool(str(get_runtime_setting("business.whmcs_url")).strip())
+            and operator_secret_configured("whmcs_api_identifier")
+            and operator_secret_configured("whmcs_api_secret"),
         ),
         _module_status(
-            "Minecraft Java status checks",
-            "Read-only Minecraft Java Server List Ping through customer-owned Pterodactyl allocations and separate administrator approval.",
+            "Minecraft Java and Bedrock status checks",
+            "Read-only Java Server List Ping over TCP or Bedrock RakNet status over UDP, scoped to customer-owned Pterodactyl allocations and exact administrator approval.",
             bool(get_runtime_setting("modules.game_server_status")),
             bool(get_runtime_setting("modules.hosting_support"))
             and bool(str(get_runtime_setting("hosting.panel_url")).strip())
