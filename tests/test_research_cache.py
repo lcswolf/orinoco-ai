@@ -8,7 +8,12 @@ from orinoco.research.cache import (
     store_cached_answer,
     store_cached_results,
 )
-from orinoco.research.intent import (\n    build_public_research_query,\n    is_cacheable_public_question,\n    research_cache_ttl_seconds,\n    should_research,\n)
+from orinoco.research.intent import (
+    build_public_research_query,
+    is_cacheable_public_question,
+    research_cache_ttl_seconds,
+    should_research,
+)
 
 
 def test_research_intent_detects_freshness_and_troubleshooting_requests():
