@@ -561,3 +561,49 @@ def test_inconclusive_minecraft_ping_falls_back_to_panel_telemetry(
     assert "timed out" in result
     assert "does not prove" in result
     assert '"current_state": "running"' in result
+
+
+
+def test_bedrock_question_uses_udp_status_service_and_not_java(tmp_path, monkeypatch):
+    database, user = _connected_customer(
+        tmp_path, monkeypatch, "bedrockstatuscustomer"
+    )
+    service_calls = []
+
+    async def list_servers(_origin, _token):
+        return [{"identifier": "bedrock1", "name": "My Bedrock server", "limits": {}}]
+
+    class FakeBedrockStatusService:
+        async def check(self, *, authenticated_user_id, server_id):
+            from orinoco.investigation.contracts import CheckResult
+            service_calls.append((authenticated_user_id, server_id))
+            return CheckResult(
+                status="healthy",
+                details={"players_online": 4, "players_max": 20, "version": "1.21.80"},
+            )
+
+    def unexpected_java_service(**_kwargs):
+        raise AssertionError("Bedrock requests must not use the Java TCP service")
+
+    monkeypatch.setattr(hosting_context, "configured_panel_origin", lambda: "https://panel.example.test")
+    monkeypatch.setattr(hosting_context, "list_accessible_servers", list_servers)
+    monkeypatch.setattr(
+        "orinoco.hosting.minecraft_status.build_pterodactyl_minecraft_bedrock_status_service",
+        lambda **_kwargs: FakeBedrockStatusService(),
+    )
+    monkeypatch.setattr(
+        "orinoco.hosting.minecraft_status.build_pterodactyl_minecraft_status_service",
+        unexpected_java_service,
+    )
+
+    result = asyncio.run(
+        hosting_context.build_hosting_reference_section(
+            user_id=user.id,
+            message="Is my Minecraft Bedrock server online?",
+            database_path=database,
+        )
+    )
+    assert service_calls == [(user.id, "bedrock1")]
+    assert "Minecraft Bedrock RakNet Unconnected Pong response" in result
+    assert "players 4 of 20" in result
+    assert "version 1.21.80" in result
