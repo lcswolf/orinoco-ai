@@ -454,5 +454,7 @@ async def build_chat_context(
             and not document_hits
             and not additional_reference_sections
             and not (isinstance(additional_system_guidance, str) and additional_system_guidance.strip())
+            and len(message) <= 300
+            and build_public_research_query(message) == " ".join(message.split())
         ),
     )
