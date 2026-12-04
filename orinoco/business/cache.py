@@ -176,6 +176,7 @@ def get_business_website_status(
     origin = _site_origin(root_url)
     with _database(database_path or get_database_path()) as connection:
         connection.execute(_BUSINESS_SYNC_SCHEMA)
+        connection.execute(_BUSINESS_PAGE_SCHEMA)
         row = connection.execute(
             """
             SELECT last_attempt_at, last_success_at, pages_indexed, failed_pages,
