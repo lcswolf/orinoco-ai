@@ -1202,34 +1202,50 @@ async function loadHostingServers(gameStatusEnabled = false) {
             return;
           }
           for (const allocation of allocationResult.allocations) {
-            const requestButton = document.createElement("button");
-            requestButton.type = "button";
-            requestButton.className = "dialog-cancel";
-            requestButton.textContent = "Request approval · " + allocation.ip + ":" + allocation.port
-              + (allocation.is_default ? " (default)" : "");
-            requestButton.addEventListener("click", async () => {
-              requestButton.disabled = true;
-              try {
-                const csrf = await getCsrfToken();
-                const approvalResponse = await fetch(
-                  "/api/hosting/servers/" + encodeURIComponent(server.identifier) + "/minecraft-java-approval",
-                  {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
-                    body: JSON.stringify({ allocation_ip: allocation.ip, allocation_port: allocation.port }),
-                  }
-                );
-                const approvalResult = await approvalResponse.json();
-                if (!approvalResponse.ok) throw new Error(approvalResult.detail || "Could not request ping approval.");
-                requestButton.textContent = "Approval requested · " + allocation.ip + ":" + allocation.port;
-                const feedback = document.getElementById("hosting-support-feedback");
-                showFeedback(feedback, "Your request has been sent to the Orinoco administrator. No ping will run until it is approved.");
-              } catch (error) {
-                requestButton.disabled = false;
-                showFeedback(document.getElementById("hosting-support-feedback"), error.message || "Could not request ping approval.", true);
-              }
-            });
-            allocationList.appendChild(requestButton);
+            const requestOptions = [
+              {
+                label: "Java TCP",
+                path: "/minecraft-java-approval",
+                edition: "Java",
+              },
+              {
+                label: "Bedrock UDP",
+                path: "/minecraft-bedrock-approval",
+                edition: "Bedrock",
+              },
+            ];
+            for (const option of requestOptions) {
+              const requestButton = document.createElement("button");
+              requestButton.type = "button";
+              requestButton.className = "dialog-cancel";
+              requestButton.textContent = "Request " + option.label + " approval · "
+                + allocation.ip + ":" + allocation.port
+                + (allocation.is_default ? " (default)" : "");
+              requestButton.addEventListener("click", async () => {
+                requestButton.disabled = true;
+                try {
+                  const csrf = await getCsrfToken();
+                  const approvalResponse = await fetch(
+                    "/api/hosting/servers/" + encodeURIComponent(server.identifier) + option.path,
+                    {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
+                      body: JSON.stringify({ allocation_ip: allocation.ip, allocation_port: allocation.port }),
+                    }
+                  );
+                  const approvalResult = await approvalResponse.json();
+                  if (!approvalResponse.ok) throw new Error(approvalResult.detail || "Could not request ping approval.");
+                  requestButton.textContent = option.edition + " approval requested · "
+                    + allocation.ip + ":" + allocation.port;
+                  const feedback = document.getElementById("hosting-support-feedback");
+                  showFeedback(feedback, "Your " + option.edition + " request has been sent to the Orinoco administrator. No ping will run until it is approved.");
+                } catch (error) {
+                  requestButton.disabled = false;
+                  showFeedback(document.getElementById("hosting-support-feedback"), error.message || "Could not request ping approval.", true);
+                }
+              });
+              allocationList.appendChild(requestButton);
+            }
           }
         } catch (error) {
           const note = document.createElement("p");
@@ -1273,8 +1289,10 @@ async function loadGameServerApprovals() {
       const item = document.createElement("div");
       item.className = "discord-channel-policy";
       const summary = document.createElement("p");
+      const protocolLabel = payload.protocol === "minecraft-bedrock-status" ? "Bedrock UDP" : "Java TCP";
       summary.textContent = "Account " + approval.owner_user_id + " · server " + approval.intent.resource_id
-        + " · " + payload.hostname + ":" + payload.port + " · expires " + new Date(approval.expires_at).toLocaleString();
+        + " · " + protocolLabel + " · " + payload.hostname + ":" + payload.port
+        + " · expires " + new Date(approval.expires_at).toLocaleString();
       item.appendChild(summary);
       for (const decision of [{ approve: true, label: "Approve ping" }, { approve: false, label: "Reject" }]) {
         const button = document.createElement("button");
