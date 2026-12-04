@@ -256,11 +256,11 @@ def test_chat_retries_draft_like_output_once_without_replaying_rejected_text() -
     assert calls == 2
     retry_messages = second_payload["messages"]
     assert isinstance(retry_messages, list)
-    assert retry_messages[0]["content"] == ""
-    assert retry_messages[1]["role"] == "user"
-    assert retry_messages[1]["content"].startswith("Hello")
-    assert "finished user-facing answer" in retry_messages[1]["content"]
-    assert "Use the language requested by the user" in retry_messages[1]["content"]
+    assert len(retry_messages) == 1
+    assert retry_messages[0]["role"] == "user"
+    assert retry_messages[0]["content"].startswith("Hello")
+    assert "finished user-facing answer" in retry_messages[0]["content"]
+    assert "Use the language requested by the user" in retry_messages[0]["content"]
     assert "PRIVATE DRAFT MARKER" not in json.dumps(second_payload)
     assert second_payload["options"]["num_predict"] == 384
     assert second_payload["options"]["temperature"] == 0.2
