@@ -29,11 +29,16 @@ def _cache_key(query: str) -> str:
 
     ignored = {
         "a", "an", "and", "are", "as", "at", "be", "does", "do", "for",
-        "how", "i", "in", "is", "it", "latest", "me", "of", "on", "or",
+        "how", "i", "in", "is", "it", "me", "of", "on", "or",
         "please", "the", "this", "to", "up", "what", "when", "where",
         "which", "who", "why", "with",
     }
-    tokens = re.findall(r"[a-z0-9]+(?:\.[a-z0-9]+){0,4}", query.casefold()[:300])
+    normalized = re.sub(
+        r"\b(?:latest|current|newest|up to date|up-to-date)\b",
+        "freshness",
+        query.casefold()[:300],
+    )
+    tokens = re.findall(r"[a-z0-9]+(?:\.[a-z0-9]+){0,4}", normalized)
     canonical = " ".join(sorted(set(token for token in tokens if token not in ignored)))
     if not canonical:
         canonical = " ".join(query.casefold().split())[:300]
