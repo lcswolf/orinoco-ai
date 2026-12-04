@@ -29,8 +29,8 @@ _OWNERSHIP_INTENT = re.compile(
     re.IGNORECASE,
 )
 _OUR_HOSTING_INTENT = re.compile(
-    r"\b(?:server|hosting)\b.{0,50}\b(?:with us|with you|from us|from you|through us|through you)\b"
-    r"|\b(?:hosted|rent|pay for)\b.{0,50}\b(?:with us|with you|from us|from you|through us|through you)\b",
+    r"\b(?:server|hosting)\b.{0,50}\b(?:with us|with you|by us|by you|from us|from you|through us|through you)\b"
+    r"|\b(?:hosted|rent|pay for)\b.{0,50}\b(?:with us|with you|by us|by you|from us|from you|through us|through you)\b",
     re.IGNORECASE,
 )
 _PERSONAL_SERVER_LIST_INTENT = re.compile(
