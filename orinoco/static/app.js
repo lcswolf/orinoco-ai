@@ -1179,7 +1179,7 @@ async function loadHostingServers(gameStatusEnabled = false) {
       allocationButton.disabled = !gameStatusEnabled;
       allocationButton.title = gameStatusEnabled
         ? "Select the public allocation used by Java TCP or Bedrock UDP."
-        : "Minecraft Java ping checks are disabled by the administrator.";
+        : "Minecraft Java and Bedrock status checks are disabled by the administrator.";
       item.appendChild(allocationButton);
       const allocationList = document.createElement("div");
       allocationList.className = "settings-actions";
