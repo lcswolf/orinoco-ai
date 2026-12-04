@@ -49,12 +49,13 @@ def test_discord_reply_splitter_respects_message_limit():
     assert "paragraph one" in chunks[0]
 
 
-def test_optional_discord_startup_is_a_noop_when_disabled():
+def test_optional_discord_startup_is_a_noop_when_disabled(tmp_path):
     import os
     import subprocess
 
     environment = os.environ.copy()
     environment["ENABLE_DISCORD"] = "false"
+    environment["ORINOCO_DATABASE_PATH"] = str(tmp_path / "discord-startup.sqlite3")
     environment.pop("DISCORD_TOKEN", None)
     result = subprocess.run(
         ["sh", "docker/discord-start.sh"],
@@ -75,3 +76,31 @@ def test_optional_discord_worker_source_parses_without_importing_discordpy():
 
     source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
     ast.parse(source)
+
+
+
+def test_discord_startup_gate_uses_admin_setting_and_encrypted_credential(monkeypatch, tmp_path):
+    from orinoco.discord import startup
+
+    database = tmp_path / "startup.sqlite3"
+    monkeypatch.setattr("orinoco.db.get_database_path", lambda: database)
+    monkeypatch.setattr("orinoco.db.initialise_database", lambda path: None)
+    monkeypatch.setattr("orinoco.runtime_settings.get_runtime_setting", lambda key: False)
+    monkeypatch.setattr("orinoco.discord.credentials.discord_bot_token_configured", lambda: False)
+    assert startup.discord_worker_startup_status() == "disabled"
+
+    monkeypatch.setattr("orinoco.runtime_settings.get_runtime_setting", lambda key: True)
+    assert startup.discord_worker_startup_status() == "missing_credential"
+
+    monkeypatch.setattr("orinoco.discord.credentials.discord_bot_token_configured", lambda: True)
+    assert startup.discord_worker_startup_status() == "enabled"
+
+
+def test_discord_startup_script_checks_database_backed_configuration():
+    from pathlib import Path
+
+    source = Path("docker/discord-start.sh").read_text(encoding="utf-8")
+    assert "python -m orinoco.discord.startup" in source
+    assert 'case "$STARTUP_STATUS" in' in source
+    assert 'DISCORD_TOKEN:-' not in source
+    assert 'ENABLE_DISCORD:-' not in source
