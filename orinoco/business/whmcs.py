@@ -63,7 +63,9 @@ def configured_whmcs_base_url() -> str:
 def _clean_text(value: object, limit: int) -> str:
     if not isinstance(value, str):
         return ""
-    soup = BeautifulSoup(value, "html.parser")
+    soup = BeautifulSoup(value[: max(limit * 4, 512)], "html.parser")
+    for element in soup(["script", "style", "noscript", "iframe", "svg"]):
+        element.decompose()
     return " ".join(unescape(soup.get_text(" ", strip=True)).split())[:limit]
 
 
@@ -113,8 +115,10 @@ def _normalise_product(item: object, base_url: str) -> dict[str, object] | None:
         return None
 
     raw_url = item.get("product-url")
-    candidate = raw_url if isinstance(raw_url, str) and raw_url.strip() else (
-        f"cart.php?a=add&pid={product_id}"
+    candidate = (
+        raw_url.strip()
+        if isinstance(raw_url, str) and raw_url.strip() and len(raw_url) <= 2048
+        else f"cart.php?a=add&pid={product_id}"
     )
     product_url = urljoin(base_url.rstrip("/") + "/", candidate)
     try:
