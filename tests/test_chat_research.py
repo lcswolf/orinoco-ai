@@ -31,6 +31,7 @@ def test_freshness_question_automatically_researches_and_reuses_cache(tmp_path, 
     create_user("researchuser", "a-long-test-password-123", database_path=database)
 
     search_calls = 0
+    model_calls = 0
 
     class FakeSearchClient:
         async def search(self, query: str, *, limit: int = 5) -> list[dict[str, str]]:
@@ -51,6 +52,8 @@ def test_freshness_question_automatically_researches_and_reuses_cache(tmp_path, 
 
     class FakeOllamaClient:
         async def chat(self, messages: list[dict[str, str]]) -> str:
+            nonlocal model_calls
+            model_calls += 1
             assert any("Web search results" in item["content"] for item in messages)
             return "I checked the available release information."
 
@@ -78,6 +81,7 @@ def test_freshness_question_automatically_researches_and_reuses_cache(tmp_path, 
         assert first.json()["web_sources"][0]["url"] == "https://example.com/minecraft/releases"
         assert second.json()["web_sources"][0]["url"] == "https://example.com/minecraft/releases"
         assert search_calls == 1
+        assert model_calls == 1
     finally:
         reset_runtime_settings()
 
