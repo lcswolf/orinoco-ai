@@ -88,6 +88,7 @@ def test_discord_guest_identity_and_conversation_are_private_per_user(tmp_path):
     from orinoco.db import (
         get_discord_guest_conversation_id,
         get_or_create_discord_guest_user_id,
+        create_first_admin,
         list_users,
         set_discord_guest_conversation_id,
     )
@@ -105,6 +106,12 @@ def test_discord_guest_identity_and_conversation_are_private_per_user(tmp_path):
     )
     assert second_id != first_id
     assert first_id not in {user.id for user in list_users(database_path=database)}
+
+    # Guest activity must not prevent the first real administrator being created.
+    admin = create_first_admin(
+        "discordsetupadmin", "a-long-test-password-123", database_path=database
+    )
+    assert admin.role == "admin"
 
     conversation_id = create_conversation(
         first_id, title="Public Discord chat", database_path=database
