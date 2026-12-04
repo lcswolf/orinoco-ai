@@ -140,13 +140,13 @@ def test_operator_credential_rejects_unknown_names_and_missing_master_key(tmp_pa
         save_operator_secret(
             "arbitrary_name",
             "secret",
-            updated_by_user_id=admin_id,
+            updated_by_user_id=admin.id,
             database_path=database,
         )
     with pytest.raises(RuntimeError, match="encryption is not configured"):
         save_operator_secret(
             "pastebin_api_key",
             "secret",
-            updated_by_user_id=admin_id,
+            updated_by_user_id=admin.id,
             database_path=database,
         )
