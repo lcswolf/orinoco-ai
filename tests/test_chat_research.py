@@ -197,3 +197,52 @@ def test_empty_research_results_do_not_claim_current_verification(tmp_path, monk
         assert "CURRENT INFORMATION LIMITATION" in context.messages[0]["content"]
     finally:
         reset_runtime_settings()
+
+
+
+def test_chat_reuses_curated_topic_cache_for_different_question_wording(tmp_path, monkeypatch):
+    import asyncio
+
+    from orinoco.chat.context import build_chat_context
+    from orinoco.research.cache import store_cached_results
+
+    database = tmp_path / "topic-context-cache.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_WEB_SEARCH", "true")
+    monkeypatch.setenv("ORINOCO_RESEARCH_AUTO_SEARCH", "true")
+    monkeypatch.setenv("ORINOCO_RESEARCH_BACKGROUND_REFRESH_ENABLED", "true")
+    monkeypatch.setenv("AUTO_SAVE_MEMORIES", "false")
+    initialise_database(database)
+    user = create_user("topiccacheuser", "a-long-test-password-987", database_path=database)
+    reset_runtime_settings()
+    sources = [{
+        "title": "Official Bedrock stable release",
+        "url": "https://example.com/bedrock",
+        "content": "Stable release information.",
+        "engine": "SearXNG",
+    }]
+    store_cached_results(
+        "Minecraft Bedrock latest stable release",
+        sources,
+        database_path=database,
+        ttl_seconds=6 * 60 * 60,
+        namespace="topic:minecraft_bedrock",
+    )
+
+    class MustNotSearch:
+        def __init__(self):
+            raise AssertionError("Fresh curated topic evidence should avoid another web search.")
+
+    try:
+        context = asyncio.run(build_chat_context(
+            user_id=user.id,
+            message="Is Minecraft Bedrock version 1.26.63.1 up to date?",
+            conversation_id=None,
+            web_search=False,
+            database_path=database,
+            search_client_factory=MustNotSearch,
+        ))
+        assert context.web_sources == sources
+        assert "Official Bedrock stable release" in context.messages[0]["content"]
+    finally:
+        reset_runtime_settings()
