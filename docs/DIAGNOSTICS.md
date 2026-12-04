@@ -100,7 +100,7 @@ This is not a byte-for-byte export of the Pterodactyl Console. The application c
 
 ## Optional Pastebin sharing
 
-Pastebin publishing is disabled until an administrator supplies the hidden `PASTEBIN_API_KEY` Egg variable. Leave it blank to disable external sharing. The key is never returned by the admin API, displayed in the interface, written to diagnostics, or included in the support ZIP.
+Pastebin publishing is disabled until an administrator saves a developer API key under **Settings → Integration credentials**. Leave it unconfigured to disable external sharing. The key is encrypted at rest and write-only: it is never returned by the admin API, displayed again in the interface, written to diagnostics, or included in the support ZIP. The hidden Egg variable remains a backwards-compatible fallback.
 
 The administrator workflow is deliberately two-step:
 
