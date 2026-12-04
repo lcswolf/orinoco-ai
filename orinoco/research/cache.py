@@ -6,13 +6,13 @@ are never persisted by this cache.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import sqlite3
 import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
-import ipaddress
 
 
 _CACHE_SCHEMA = """
@@ -97,11 +97,23 @@ def get_cached_results(
                 return None
             if any(not isinstance(item[key], str) for key in required):
                 return None
-            url = urlparse(item["url"])
-            if url.scheme not in {"http", "https"} or not url.hostname or url.username or url.password:
+            try:
+                url = urlparse(item["url"])
+                hostname = url.hostname
+                _ = url.port
+            except ValueError:
+                return None
+            if (
+                url.scheme not in {"http", "https"}
+                or not hostname
+                or url.username
+                or url.password
+                or hostname.lower() == "localhost"
+                or hostname.lower().endswith((".localhost", ".local", ".internal", ".lan", ".home.arpa", ".test", ".example", ".invalid"))
+            ):
                 return None
             try:
-                address = ipaddress.ip_address(url.hostname)
+                address = ipaddress.ip_address(hostname)
             except ValueError:
                 address = None
             if address is not None and not address.is_global:
@@ -189,8 +201,6 @@ def build_answer_cache_key(
     model: str,
 ) -> str:
     """Bind a public answer to its question, prompt/persona, evidence and model."""
-    import json
-
     material = json.dumps(
         {
             "version": 1,
