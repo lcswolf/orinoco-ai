@@ -111,7 +111,6 @@ def build_public_research_query(message: str) -> str:
                 re.search(r"\b(?:minecraft|bedrock|java)\s*$", prefix)
                 and re.search(r"\b(?:latest|current|up to date|supported)\b", suffix)
             )
-            or re.match(r"\s*(?:is\s+)?(?:the\s+)?(?:latest|current|up to date|supported)", suffix)
         )
         return match.group(0) if is_version_context else " "
 
