@@ -176,7 +176,7 @@ def test_resource_question_resolves_server_only_from_customer_list(
     )
 
     class FakeStatusService:
-        async def check(self, *, authenticated_user_id, server_id):
+        async def check(self, *, authenticated_user_id, server_id, game="minecraft_java"):
             from orinoco.investigation.contracts import CheckResult
             return CheckResult(status="healthy", details={"players_online": 2, "players_max": 10})
 
@@ -508,8 +508,8 @@ def test_minecraft_status_chat_uses_authenticated_pterodactyl_server_reference(
         return [{"identifier": "mine123", "name": "My Minecraft", "limits": {}}]
 
     class FakeService:
-        async def check(self, *, authenticated_user_id, server_id):
-            calls.append((authenticated_user_id, server_id))
+        async def check(self, *, authenticated_user_id, server_id, game="minecraft_java"):
+            calls.append((authenticated_user_id, server_id, game))
             from orinoco.investigation.contracts import CheckResult
             return CheckResult(
                 status="healthy",
@@ -539,7 +539,7 @@ def test_minecraft_status_chat_uses_authenticated_pterodactyl_server_reference(
         )
     )
 
-    assert calls == [(user.id, "mine123")]
+    assert calls == [(user.id, "mine123", "minecraft_java")]
     assert "Verified Minecraft Java Server List Ping response" in result
     assert "players 3 of 20" in result
 
@@ -555,7 +555,7 @@ def test_inconclusive_minecraft_ping_falls_back_to_panel_telemetry(
         return [{"identifier": "mine123", "name": "My Minecraft", "limits": {}}]
 
     class FakeStatusService:
-        async def check(self, *, authenticated_user_id, server_id):
+        async def check(self, *, authenticated_user_id, server_id, game="minecraft_java"):
             from orinoco.investigation.contracts import CheckResult
             return CheckResult(status="timed_out")
 
