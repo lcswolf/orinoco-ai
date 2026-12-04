@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import sqlite3
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
@@ -33,6 +33,7 @@ class ChatTurnResult:
     answer: str
     saved_memories: list[str]
     web_sources: list[dict[str, str]]
+    business_sources: list[dict[str, str]] = field(default_factory=list)
 
 
 async def run_chat_turn(
@@ -146,4 +147,5 @@ async def run_chat_turn(
         answer=answer,
         saved_memories=saved_memories,
         web_sources=context.web_sources,
+        business_sources=context.business_sources,
     )
