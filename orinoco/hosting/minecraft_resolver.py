@@ -19,6 +19,20 @@ from orinoco.game_servers.minecraft_java import ApprovedGameEndpoint
 
 MINECRAFT_JAVA_PROTOCOL = "minecraft-java-status"
 MINECRAFT_JAVA_TRANSPORT = "tcp"
+MINECRAFT_BEDROCK_PROTOCOL = "raknet-unconnected-ping"
+MINECRAFT_BEDROCK_TRANSPORT = "udp"
+
+_GAME_PROTOCOLS = {
+    "minecraft_java": (MINECRAFT_JAVA_PROTOCOL, MINECRAFT_JAVA_TRANSPORT),
+    "minecraft_bedrock": (MINECRAFT_BEDROCK_PROTOCOL, MINECRAFT_BEDROCK_TRANSPORT),
+}
+
+
+def _protocol_for_game(game: str) -> tuple[str, str]:
+    try:
+        return _GAME_PROTOCOLS[game]
+    except (KeyError, TypeError):
+        raise PermissionError("A customer-owned Minecraft Java or Bedrock server is required.") from None
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,8 +123,9 @@ class PterodactylMinecraftEndpointResolver:
         from orinoco.approvals.policy import OperationClass, OperationIntent
         from orinoco.approvals.store import create_approval_request
 
-        if not isinstance(server, ServerReference) or server.game != "minecraft_java":
-            raise PermissionError("A customer-owned Minecraft Java server is required.")
+        if not isinstance(server, ServerReference):
+            raise PermissionError("A customer-owned Minecraft Java or Bedrock server is required.")
+        protocol, transport = _protocol_for_game(server.game)
         if not isinstance(hostname, str) or not hostname or len(hostname) > 64:
             raise ValueError("A valid allocation IP address is required.")
         if (
@@ -173,8 +188,8 @@ class PterodactylMinecraftEndpointResolver:
             operation_class=OperationClass.REVERSIBLE,
             required_capability="game_server_status",
             payload={
-                "protocol": MINECRAFT_JAVA_PROTOCOL,
-                "transport": MINECRAFT_JAVA_TRANSPORT,
+                "protocol": protocol,
+                "transport": transport,
                 "hostname": str(address),
                 "port": port,
             },
@@ -190,8 +205,7 @@ class PterodactylMinecraftEndpointResolver:
     async def __call__(self, server: ServerReference) -> ApprovedGameEndpoint:
         if not isinstance(server, ServerReference):
             raise TypeError("A validated server reference is required.")
-        if server.game != "minecraft_java":
-            raise PermissionError("This resolver supports Minecraft Java only.")
+        protocol, transport = _protocol_for_game(server.game)
 
         # The customer ID is supplied by the authenticated Orinoco service layer,
         # never by chat or model-generated endpoint fields.
@@ -262,8 +276,8 @@ class PterodactylMinecraftEndpointResolver:
             record = await self._approval_lookup(
                 tenant_id=str(server.customer_id),
                 resource_id=server.server_id,
-                protocol=MINECRAFT_JAVA_PROTOCOL,
-                transport=MINECRAFT_JAVA_TRANSPORT,
+                protocol=protocol,
+                transport=transport,
                 hostname=target[0],
                 port=target[1],
             )
@@ -275,8 +289,8 @@ class PterodactylMinecraftEndpointResolver:
                 and record.approval_id
                 and record.tenant_id == str(server.customer_id)
                 and record.resource_id == server.server_id
-                and record.protocol == MINECRAFT_JAVA_PROTOCOL
-                and record.transport == MINECRAFT_JAVA_TRANSPORT
+                and record.protocol == protocol
+                and record.transport == transport
                 and record.hostname == target[0]
                 and record.port == target[1]
                 and record.expires_at.tzinfo is not None
