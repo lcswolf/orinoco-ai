@@ -1216,6 +1216,23 @@ async function loadDiscordChannelPolicies() {
   }
 }
 
+async function loadDiscordBotCredentialStatus() {
+  const status = document.getElementById("discord-credential-status");
+  const remove = document.getElementById("discord-credential-remove");
+  try {
+    const response = await fetch("/api/discord/admin/credential", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load Discord credential status.");
+    status.textContent = result.configured
+      ? "A Discord bot token is configured. The saved value is hidden."
+      : "No Discord bot token is configured.";
+    remove.disabled = !result.configured;
+  } catch (error) {
+    status.textContent = error.message || "Could not load Discord credential status.";
+    remove.disabled = true;
+  }
+}
+
 let applicationSettings = [];
 let applicationSettingsOriginal = new Map();
 
@@ -1379,7 +1396,7 @@ document.querySelectorAll("[data-settings-open]").forEach(button => {
     if (panelId === "discord-settings") await loadDiscordStatus();
     if (panelId === "hosting-settings") await loadHostingStatus();
     if (panelId === "admin-tools") { await loadAdminUsers(); await loadAdminModules(); }
-    if (panelId === "admin-discord-tools") await loadDiscordChannelPolicies();
+    if (panelId === "admin-discord-tools") { await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); }
     if (panelId === "admin-app-settings") await loadApplicationSettings();
     if (panelId === "admin-identity-tools") await loadAdminIdentity();
     if (panelId === "admin-persona-tools") await loadAdminPersona();
@@ -1400,7 +1417,7 @@ settingsButton.addEventListener("click", async () => {
   await loadPreferences();
   await loadDiscordStatus();
   await loadHostingStatus();
-  if (currentUser.role === "admin") { await loadAdminPersona(); await loadAdminIdentity(); await loadDiscordChannelPolicies(); await loadApplicationSettings(); }
+  if (currentUser.role === "admin") { await loadAdminPersona(); await loadAdminIdentity(); await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); await loadApplicationSettings(); }
   if (currentUser.role === "admin") {
     await loadAdminUsers();
   }
@@ -1521,6 +1538,56 @@ document.getElementById("discord-link-unlink").addEventListener("click", async (
     await loadDiscordStatus();
   } catch (error) {
     showFeedback(feedback, error.message || "Could not unlink Discord.", true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.getElementById("discord-credential-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = document.getElementById("discord-credential-save");
+  const input = document.getElementById("discord-bot-token");
+  const feedback = document.getElementById("discord-credential-feedback");
+  button.disabled = true;
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/discord/admin/credential", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
+      body: JSON.stringify({ bot_token: input.value }),
+    });
+    input.value = "";
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not save the Discord bot token.");
+    showFeedback(feedback, "Bot token encrypted and saved. Restart Orinoco in Pterodactyl to reconnect Discord.");
+    await loadDiscordBotCredentialStatus();
+  } catch (error) {
+    input.value = "";
+    showFeedback(feedback, error.message || "Could not save the Discord bot token.", true);
+  } finally {
+    input.value = "";
+    button.disabled = false;
+  }
+});
+
+document.getElementById("discord-credential-remove").addEventListener("click", async () => {
+  const button = document.getElementById("discord-credential-remove");
+  const feedback = document.getElementById("discord-credential-feedback");
+  button.disabled = true;
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/discord/admin/credential", {
+      method: "DELETE",
+      headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not remove the Discord bot token.");
+    showFeedback(feedback, result.configured
+      ? "Saved token removed. The legacy deployment token is still available; restart Orinoco to apply."
+      : "Saved token removed. Discord will not connect until a bot token is configured; restart Orinoco.");
+    await loadDiscordBotCredentialStatus();
+  } catch (error) {
+    showFeedback(feedback, error.message || "Could not remove the Discord bot token.", true);
   } finally {
     button.disabled = false;
   }

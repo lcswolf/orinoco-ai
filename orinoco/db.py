@@ -27,7 +27,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 14
+CURRENT_SCHEMA_VERSION = 15
 
 
 class MemoryLimitExceeded(ValueError):
@@ -347,6 +347,17 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 PRIMARY KEY (guild_id, channel_id),
                 CHECK (length(guild_id) BETWEEN 1 AND 20),
                 CHECK (length(channel_id) BETWEEN 1 AND 20)
+            )
+            """
+        )
+        # v15 adds one encrypted operator-owned Discord bot credential.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS discord_bot_credentials (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                encrypted_token TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                updated_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL
             )
             """
         )
@@ -1933,6 +1944,62 @@ def delete_hosting_client_credential(
         )
         if cursor.rowcount:
             _invalidate_account_approvals(connection, user_id, "credential_revoked")
+    return cursor.rowcount == 1
+
+
+class DiscordCredentialError(ValueError):
+    """Raised when the operator-owned Discord bot credential cannot be stored."""
+
+
+def save_discord_bot_credential(
+    encrypted_token: str,
+    *,
+    updated_by_user_id: int,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> None:
+    """Store an encrypted Discord bot token for the active administrator-owned bot."""
+    if not isinstance(encrypted_token, str) or not encrypted_token or len(encrypted_token) > 4096:
+        raise DiscordCredentialError("Invalid Discord credential data.")
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        admin = connection.execute(
+            "SELECT id FROM users WHERE id = ? AND role = 'admin' AND active = 1",
+            (updated_by_user_id,),
+        ).fetchone()
+        if admin is None:
+            raise DiscordCredentialError("The settings editor must be an active administrator.")
+        connection.execute(
+            """
+            INSERT INTO discord_bot_credentials (id, encrypted_token, updated_at, updated_by_user_id)
+            VALUES (1, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                encrypted_token = excluded.encrypted_token,
+                updated_at = excluded.updated_at,
+                updated_by_user_id = excluded.updated_by_user_id
+            """,
+            (encrypted_token, now, updated_by_user_id),
+        )
+
+
+def get_discord_bot_credential(
+    *, database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, str] | None:
+    """Return the encrypted operator credential to trusted server-side callers only."""
+    with _database(database_path) as connection:
+        row = connection.execute(
+            "SELECT encrypted_token, updated_at FROM discord_bot_credentials WHERE id = 1"
+        ).fetchone()
+    if row is None:
+        return None
+    return {"encrypted_token": str(row["encrypted_token"]), "updated_at": str(row["updated_at"])}
+
+
+def delete_discord_bot_credential(
+    *, database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Remove the stored Discord bot token, reverting to the legacy environment fallback."""
+    with _database(database_path) as connection:
+        cursor = connection.execute("DELETE FROM discord_bot_credentials WHERE id = 1")
     return cursor.rowcount == 1
 
 

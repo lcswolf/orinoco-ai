@@ -41,6 +41,7 @@ The administrator area should provide:
 2. The database is the source of truth for administrator-managed application settings. Environment variables provide deployment/bootstrap defaults or hard infrastructure constraints, not a competing day-to-day settings store.
 3. On first boot or upgrade, missing database settings may be seeded from supported environment defaults. Existing administrator choices must not be silently overwritten on later restarts or upgrades.
 4. Secrets entered through Orinoco (such as integration tokens) must be encrypted at rest using a deployment-provided root key. APIs must return only presence/configuration status and never return secret values. The root encryption key itself remains a deployment secret and must never be editable or displayed in the ordinary settings UI.
+   The Discord bot token follows this separate credential path: it is stored in a dedicated encrypted credential table, managed through an administrator-only write-only API, and loaded by the isolated Discord worker. The legacy hidden `DISCORD_TOKEN` environment variable remains a fallback during migration; an explicitly saved credential takes precedence. Credential replacement/removal requires an Orinoco restart.
 5. Never log secret values, prompts, generated responses, personal memories or document contents while applying or diagnosing configuration.
 
 ## Change and restart lifecycle
