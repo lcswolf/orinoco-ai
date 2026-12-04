@@ -158,3 +158,54 @@ def test_transport_neutral_turn_automatically_researches_when_web_search_flag_is
         assert result.web_sources[0]["url"] == "https://example.com/pterodactyl/releases"
     finally:
         reset_runtime_settings()
+
+
+
+def test_explicit_research_request_works_when_automatic_research_is_disabled(tmp_path, monkeypatch):
+    database = tmp_path / "turn-explicit-research.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_WEB_SEARCH", "true")
+    monkeypatch.setenv("ORINOCO_RESEARCH_AUTO_SEARCH", "false")
+    monkeypatch.setenv("AUTO_SAVE_MEMORIES", "false")
+    initialise_database(database)
+    user = create_user("turnexplicitresearch", "a-long-test-password-123", database_path=database)
+    reset_runtime_settings()
+
+    class FakeSearchClient:
+        async def search(self, query, *, limit=5):
+            assert query == "Please look this up: What is the latest Pterodactyl release?"
+            return [{
+                "title": "Official release information",
+                "url": "https://example.com/releases",
+                "content": "Release details.",
+                "engine": "SearXNG",
+            }]
+
+        async def aclose(self):
+            return None
+
+    class CapturingClient:
+        async def chat(self, messages):
+            assert any("Web search results" in item["content"] for item in messages)
+            return "I found the release information."
+
+        async def aclose(self):
+            return None
+
+    async def exercise():
+        return await run_chat_turn(
+            user_id=user.id,
+            message="Please look this up: What is the latest Pterodactyl release?",
+            conversation_id=None,
+            web_search=False,
+            database_path=database,
+            search_client_factory=FakeSearchClient,
+            client_factory=CapturingClient,
+            lock=asyncio.Lock(),
+        )
+
+    try:
+        result = asyncio.run(exercise())
+        assert result.web_sources[0]["url"] == "https://example.com/releases"
+    finally:
+        reset_runtime_settings()
