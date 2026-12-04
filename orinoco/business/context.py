@@ -158,6 +158,8 @@ async def _fresh_catalogue(
             cached = None
         if cached is not None:
             return cached
+        if _CATALOGUE_FAILURE_UNTIL.get(base_url, 0.0) > time.monotonic():
+            return None
 
         try:
             identifier, secret = await asyncio.gather(
