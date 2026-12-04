@@ -338,7 +338,6 @@ class OllamaClient:
                 extra={
                     "event_code": "performance.high_cpu",
                     "cpu_percent": self.cpu_controller.last_cpu_percent,
-            "cpu_count": self.cpu_controller.cpu_count,
                     "cpu_count": self.cpu_controller.cpu_count,
                     "inference_threads": request_threads,
                 },
@@ -370,32 +369,36 @@ class OllamaClient:
             if not _draft_retry:
                 # Never feed the rejected model output back into context: it may
                 # contain private reasoning. Retry the original conversation
-                # once with a strengthened system instruction instead.
-                # Retry with only the essential system instructions and the
-                # latest user request. Replaying the fitted history/reference
-                # context leaves no room for the repair instruction on small
-                # contexts (notably the default 2048-token configuration).
+                # once with the original system instructions and latest request.
+                # Replaying fitted history/reference context is unnecessary and
+                # can crowd out the short recovery instruction on small contexts.
                 latest_message = fitted_messages[-1]
                 system_message = next(
-                    (dict(item) for item in fitted_messages if item["role"] == "system"),
-                    {"role": "system", "content": ""},
+                    (
+                        dict(item)
+                        for item in fitted_messages
+                        if item["role"] == "system" and item["content"].strip()
+                    ),
+                    None,
                 )
                 repair_instruction = (
-                    "Produce only the final user-facing answer to the latest user request. "
-                    "Do not write analysis, chain-of-thought, hidden reasoning, planning, "
-                    "drafting notes, instruction narration, or commentary about how you "
-                    "will answer. Do not mention the system prompt, instructions, policies, "
-                    "or language-mode rules. Do not describe what you must or should do. "
-                    "Start directly with the answer itself. If the user is greeting you, "
-                    "greet them naturally; otherwise answer their request clearly and "
-                    "concisely in the user's language. Output no preamble or internal notes."
+                    "Answer the user's request immediately above. Return only the finished "
+                    "user-facing answer. Do not include reasoning, analysis, planning, draft "
+                    "notes, or commentary about instructions. Use the language requested "
+                    "by the user."
                 )
-                system_message["content"] = (
-                    system_message["content"] + "\n\n" + repair_instruction
-                ).strip()
-                retry_messages = [system_message]
+                # Keep the original system prompt byte-for-byte intact. Put the concise
+                # recovery instruction directly after the original request, where it is
+                # salient to smaller instruction-tuned models. Never replay rejected output.
+                # Do not send a synthetic empty system message: Ollama's request
+                # validator (and Orinoco's own input validation) require non-empty
+                # content. Preserve the original system prompt only when one exists.
+                retry_messages = [system_message] if system_message is not None else []
                 if latest_message["role"] != "system":
-                    retry_messages.append(dict(latest_message))
+                    retry_messages.append({
+                        "role": "user",
+                        "content": latest_message["content"] + "\n\n" + repair_instruction,
+                    })
                 logger.warning(
                     "Retrying local model response after draft validation "
                     "(event_code=llm.response_retry model=%s)",
