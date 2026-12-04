@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import os
+import sqlite3
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import Response
@@ -719,7 +720,7 @@ async def test_whmcs_catalogue_connection(request: Request) -> dict[str, object]
             products,
             database_path=get_database_path(),
         )
-    except (RuntimeError, ValueError) as exc:
+    except (RuntimeError, ValueError, sqlite3.Error) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
     return {
         "connected": True,
