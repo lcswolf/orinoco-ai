@@ -561,3 +561,16 @@ def test_inconclusive_minecraft_ping_falls_back_to_panel_telemetry(
     assert "timed out" in result
     assert "does not prove" in result
     assert '"current_state": "running"' in result
+
+
+
+def test_only_personal_hosted_server_requests_require_account_linking():
+    requires_link = hosting_context.requires_linked_hosting_account
+
+    assert requires_link("Is my Minecraft server online?")
+    assert requires_link("Can you show me my server CPU usage?")
+    assert requires_link("Which servers are mine?")
+    assert not requires_link("How do I install a Minecraft server?")
+    assert not requires_link("What is a Pterodactyl panel?")
+    assert not requires_link("Can you explain server hosting?")
+    assert not requires_link("How do I fix a Minecraft plugin?")
