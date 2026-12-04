@@ -49,7 +49,7 @@ def format_research_sources(
 
     sections = []
     if research_lines:
-        sections.append("Sources:\\n" + "\\n".join(research_lines))
+        sections.append("Sources:\n" + "\n".join(research_lines))
     if business_lines:
-        sections.append("Business links:\\n" + "\\n".join(business_lines))
-    return answer.rstrip() + ("\\n\\n" + "\\n\\n".join(sections) if sections else "")
+        sections.append("Business links:\n" + "\n".join(business_lines))
+    return answer.rstrip() + ("\n\n" + "\n\n".join(sections) if sections else "")
