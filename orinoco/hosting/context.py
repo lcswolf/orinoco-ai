@@ -41,7 +41,13 @@ _PERSONAL_SERVER_LIST_INTENT = re.compile(
 _SERVER_SPECIFIC_SUPPORT_INTENT = re.compile(
     r"\b(?:console|logs?|configuration|config(?:uration)? files?|crash(?:ing)?|"
     r"won't start|doesn't start|not starting|failed to start|error logs?|"
-    r"backup|reboot|restart|stop|start)\b",
+    r"backup)\b",
+    re.IGNORECASE,
+)
+_DIRECT_SERVER_ACTION_INTENT = re.compile(
+    r"^\\s*(?:(?:can|could) you\\s+|please\\s+)?"
+    r"(?:start|stop|restart|reboot)\\s+(?:my|our|the|fy|ein)\\s+"
+    r"(?:minecraft\\s+)?(?:server|gweinydd)\\b",
     re.IGNORECASE,
 )
 _SERVER_INTENT = re.compile(
@@ -98,6 +104,7 @@ def requires_linked_hosting_account(message: str) -> bool:
     needs_private_server_context = bool(
         _RESOURCE_INTENT.search(message)
         or _SERVER_SPECIFIC_SUPPORT_INTENT.search(message)
+        or _DIRECT_SERVER_ACTION_INTENT.search(message)
         or _PANEL_INTENT.search(message)
         or personal_inventory
         or hosted_service_check
