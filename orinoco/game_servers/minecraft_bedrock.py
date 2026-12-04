@@ -74,7 +74,12 @@ def parse_unconnected_pong(packet: bytes) -> MinecraftBedrockStatus:
     maximum = parse_count(fields[5])
     if online is not None and maximum is not None and online > maximum:
         raise MinecraftBedrockProtocolError("Bedrock player counts are inconsistent.")
-    version = fields[3][:64] if len(fields[3]) <= 64 and fields[3].strip() else None
+    raw_version = fields[3].strip()
+    version = (
+        raw_version
+        if re.fullmatch(r"[0-9][A-Za-z0-9._+-]{0,31}", raw_version)
+        else None
+    )
     return MinecraftBedrockStatus(online, maximum, version)
 
 
