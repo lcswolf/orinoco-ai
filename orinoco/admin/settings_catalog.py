@@ -37,7 +37,7 @@ class SettingDefinition:
 
 
 SETTINGS: tuple[SettingDefinition, ...] = (
-    SettingDefinition("ai.model", "AI model", "Local Ollama model used for replies.", "AI & performance", "string", "AI_MODEL", "qwen3:4b", choices=("qwen2.5:0.5b", "qwen2.5:1.5b", "qwen2.5:3b", "qwen3:4b"), allow_custom_choices=True),
+    SettingDefinition("ai.model", "AI model", "Local Ollama model used for replies.", "AI & performance", "string", "AI_MODEL", "qwen3:4b-instruct", choices=("qwen2.5:0.5b", "qwen2.5:1.5b", "qwen2.5:3b", "qwen3:4b", "qwen3:4b-instruct"), allow_custom_choices=True),
     SettingDefinition("ai.auto_download_model", "Download selected model automatically", "Download the selected supported model on restart when it is not already installed.", "AI & performance", "boolean", "AUTO_DOWNLOAD_MODEL", True),
     SettingDefinition("ai.context", "Context length", "Maximum model context tokens.", "AI & performance", "integer", "MODEL_CONTEXT", 2048, 1024, 8192),
     SettingDefinition("ai.threads", "Inference threads", "Zero selects automatic resource-aware detection.", "AI & performance", "integer", "AI_THREADS", 0, 0, 64),

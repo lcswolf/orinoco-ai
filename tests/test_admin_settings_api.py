@@ -35,7 +35,7 @@ def test_admin_can_read_and_save_typed_settings_for_restart(tmp_path, monkeypatc
         model = next(item for item in body["settings"] if item["key"] == "ai.model")
         assert model["current_value"] == "qwen3:4b"
         assert model["activation"] == "active"
-        assert model["choices"] == ["qwen2.5:0.5b", "qwen2.5:1.5b", "qwen2.5:3b", "qwen3:4b"]
+        assert model["choices"] == ["qwen2.5:0.5b", "qwen2.5:1.5b", "qwen2.5:3b", "qwen3:4b", "qwen3:4b-instruct"]
         catalogue_by_key = {item["key"]: item for item in body["settings"]}
         assert catalogue_by_key["limits.memories_per_user"]["group"] == "Capacity & storage"
         assert catalogue_by_key["limits.memories_per_user"]["minimum"] == 1

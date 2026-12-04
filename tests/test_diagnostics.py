@@ -264,7 +264,7 @@ def test_diagnostics_omits_malformed_or_secret_like_environment_values(monkeypat
     exported = json.dumps(report)
 
     assert report["runtime"]["commit"] is None
-    assert report["configuration"]["selected_model"] == "qwen3:4b"
+    assert report["configuration"]["selected_model"] == "qwen3:4b-instruct"
     assert report["configuration"]["model_context"] == 2048
     assert report["configuration"]["timezone"] == "Europe/London"
     assert report["configuration"]["auto_download_model"] is None

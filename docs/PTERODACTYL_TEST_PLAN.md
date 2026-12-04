@@ -27,11 +27,11 @@ If the Panel, Wings or image is not ready, stop here. Do not work around an unav
 
 1. Record the Panel version and Wings version.
 2. Import `egg/egg-orinoco.json` into a dedicated test Nest.
-3. Confirm the Egg is recognised as PTDL_v1 and that all variables render with the intended defaults and descriptions.
+3. Confirm the Egg is recognised as PTDL_v1, imports successfully and routine application variables are hidden and non-editable on the server Startup page; verify the hidden defaults and descriptions in the imported Egg definition.
 4. Check that the image reference matches the exact image digest selected for this rehearsal.
 5. Create a disposable server using the Egg and assign one available allocation.
 6. For the initial app smoke test, leave backup features disabled and the backup key blank. Configure a unique backup key only when the backup/restore portion is explicitly being tested; never place it in startup commands or public notes.
-7. Use the intended baseline model settings for the current test: `AI_MODEL=qwen3:4b`, `AUTO_DOWNLOAD_MODEL=true`, `MODEL_CONTEXT=2048` and `AI_CONCURRENCY=1`. The model weights are downloaded separately from the application image into `/home/container/data/models`; the first download can take several minutes and requires outbound access to the Ollama model registry. Do not disable automatic download for the normal end-to-end test. If deliberately running an app-only diagnostic, set `AUTO_DOWNLOAD_MODEL=false` only for that isolated test and restore it to `true` afterwards.
+7. Use the intended baseline: the hidden Egg bootstrap defaults should select `qwen3:4b-instruct`, automatically download it, use a 2048-token context and keep one model generation at a time. Routine application values are not set in Pterodactyl Startup; after first-admin setup, verify and change them in Orinoco Admin → AI & performance. The model weights are downloaded separately from the application image into `/home/container/data/models`; the first download can take several minutes and requires outbound access to the Ollama model registry. Do not disable automatic download for the normal end-to-end test. For an isolated app-only diagnostic, change automatic download in Orinoco Admin, restart, and restore it afterwards.
 8. Record the server UUID, allocation, image digest and configuration with secrets redacted.
 
 **Pass condition:** Egg imports without schema errors; server is created with the intended image, startup command, variables and allocation. No secret is exposed in the normal user-visible variable list or logs.
@@ -52,7 +52,7 @@ Record the exact allocation and the externally observed URL. Direct IP-and-port 
 
 ## 4. Model download and failure recovery
 
-- [ ] With `AI_MODEL=qwen3:4b` and `AUTO_DOWNLOAD_MODEL=true`, observe `Waiting for the local Ollama API...`, then `Downloading model qwen3:4b into persistent storage...` and `Model qwen3:4b downloaded successfully.` (or the already-present message on later starts).
+- [ ] With the effective Orinoco model set to `qwen3:4b-instruct` and automatic download enabled, observe `Waiting for the local Ollama API...`, then `Downloading model qwen3:4b-instruct into persistent storage...` and `Model qwen3:4b-instruct downloaded successfully.` (or the already-present message on later starts).
 - [ ] Confirm Ollama listens only on container loopback at `127.0.0.1:11434`; it must not be exposed through the Pterodactyl allocation.
 - [ ] Confirm cloud features are disabled and no external inference provider is contacted.
 - [ ] Complete a short chat prompt and verify a response is generated locally.

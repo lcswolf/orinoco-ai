@@ -32,9 +32,9 @@ if /usr/local/bin/ollama show "$MODEL" >/dev/null 2>&1; then
     echo "Model $MODEL is already present; no download needed."
 else
     # Custom model tags may be used when already installed, but startup downloads
-    # remain restricted to the curated, tested model list.
+    # remain restricted to the curated, supported model list.
     case "$MODEL" in
-        qwen2.5:0.5b|qwen2.5:1.5b|qwen2.5:3b|qwen3:4b) ;;
+        qwen2.5:0.5b|qwen2.5:1.5b|qwen2.5:3b|qwen3:4b|qwen3:4b-instruct) ;;
         *) echo "ERROR: Unsupported selected model '$MODEL'; only curated models can be downloaded automatically." >&2; exit 2 ;;
     esac
     echo "Downloading model $MODEL into persistent storage. This may take a while."
