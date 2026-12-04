@@ -508,6 +508,11 @@
           <p id="whmcs-catalogue-test-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
           <p class="settings-description">The test reads the public product catalogue only. Create a dedicated WHMCS API role limited to Products → GetProducts, grant the associated admin role group the API Access permission, and use a dedicated API credential pair.</p>
           <div class="settings-actions">
+            <button class="dialog-cancel" id="business-website-sync" type="button">Index business website now</button>
+          </div>
+          <p id="business-website-sync-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
+          <p class="settings-description">Website indexing is manual in this stage. Orinoco follows public same-domain links only, respects robots.txt, skips account, checkout, support and admin areas, and caps each run at the configured page limit.</p>
+          <div class="settings-actions">
             <button class="dialog-cancel" type="button" data-remove-credential="backup_key">Remove saved backup key</button>
             <button class="dialog-cancel" type="button" data-remove-credential="backup_s3_access_key_id">Remove S3 access key</button>
             <button class="dialog-cancel" type="button" data-remove-credential="backup_s3_secret_access_key">Remove S3 secret key</button>
