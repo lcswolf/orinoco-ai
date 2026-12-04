@@ -147,5 +147,17 @@ def test_private_integration_turn_does_not_trigger_public_auto_research_or_answe
         assert context.web_sources == []
         assert context.answer_cache_eligible is False
         assert "CURRENT INFORMATION LIMITATION" in context.messages[0]["content"]
+
+        monkeypatch.setenv("ENABLE_WEB_SEARCH", "false")
+        monkeypatch.setenv("ORINOCO_RESEARCH_AUTO_SEARCH", "false")
+        reset_runtime_settings()
+        private_text = asyncio.run(build_chat_context(
+            user_id=user.id,
+            message="Is my server at 192.168.1.20 up to date?",
+            conversation_id=None,
+            web_search=False,
+            database_path=database,
+        ))
+        assert private_text.answer_cache_eligible is False
     finally:
         reset_runtime_settings()
