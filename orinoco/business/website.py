@@ -146,6 +146,8 @@ async def crawl_business_website(
 ) -> BusinessWebsiteCrawl:
     """Index at most 20 readable pages from one public HTTPS origin."""
     root, origin = _canonical_root(root_url)
+    if _allowed_page_url(root, base_url=root, origin=origin) is None:
+        raise BusinessWebsiteError("The configured business website root points to an excluded private or administrative path.")
     page_limit = max(1, min(int(max_pages), MAX_BUSINESS_PAGES))
     robots = await _read_robots(root)
     if robots is not None and not robots.can_fetch("OrinocoBot", root):
