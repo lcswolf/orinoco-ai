@@ -5,6 +5,8 @@ integration credentials are encrypted with that key before entering SQLite.
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import os
 from pathlib import Path
 
@@ -64,7 +66,15 @@ def save_operator_secrets(
             raise ValueError("Unknown operator credential.")
         if not isinstance(value, str) or not value.strip() or len(value) > 512:
             raise ValueError("Enter a valid credential value (1–512 characters).")
-        encrypted[name] = encrypt_client_token(value.strip())
+        normalized = value.strip()
+        if name == "backup_key":
+            try:
+                decoded = base64.b64decode(normalized.encode("ascii"), altchars=b"-_", validate=True)
+            except (binascii.Error, UnicodeEncodeError, ValueError) as exc:
+                raise ValueError("The backup encryption key must be a valid URL-safe base64 key.") from exc
+            if len(decoded) != 32:
+                raise ValueError("The backup encryption key must decode to exactly 32 bytes.")
+        encrypted[name] = encrypt_client_token(normalized)
     save_operator_credentials(
         encrypted,
         updated_by_user_id=updated_by_user_id,
