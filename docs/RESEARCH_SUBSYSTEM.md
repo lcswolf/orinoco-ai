@@ -1,6 +1,6 @@
 # Research and Knowledge Subsystem
 
-**Status: initial shared research path and public evidence cache implemented in this branch; scheduled refresh and final-answer caching remain planned.**
+**Status: automatic shared research, public evidence caching and guarded public-answer caching implemented in this branch; scheduled knowledge refresh remains planned.**
 
 ## Current behaviour
 
@@ -24,10 +24,11 @@ Search results are cached in the same SQLite database used by Orinoco. The cache
 - Cache keys are SHA-256 digests of normalised query terms; the original query text is not stored.
 - Cached results are bounded and retain title, URL, snippet and search provider.
 - Cache reuse is time-limited; the default lifetime is six hours and the administrator can configure 15 minutes to seven days.
-- Cache hits avoid another SearXNG request, but Orinoco still generates a fresh response with its local model.
+- Cache hits avoid another SearXNG request. Similar public research questions can also reuse a completed answer without another local inference call.
 - Cache failures are non-fatal and must not prevent an ordinary chat reply.
 - Cached source URLs are revalidated before reuse.
-- Private conversations, memories, uploaded documents, customer Panel data and generated answers are not stored in this public research cache.
+- Private conversations, memories, uploaded documents and customer Panel data are never eligible for shared answer caching. Research answers are cached only for a new turn with no conversation history or private references; the cache key binds the answer to the exact system/persona prompt, source evidence and local model.
+- Answer cache entries are bounded and expire using the configured research cache lifetime.
 
 ## Privacy and source handling
 
@@ -43,7 +44,7 @@ Under **Admin → Settings → Web research**:
 | --- | --- | --- |
 | Web research module | Disabled | Global permission to use configured SearXNG |
 | Automatically research current information | Enabled | Detect freshness, release, compatibility, security and troubleshooting questions |
-| Cache public research results | Enabled | Reuse fresh search evidence |
+| Cache public research results | Enabled | Reuse fresh search evidence |\n| Cache public research answers | Enabled | Skip repeat local inference only for public-only research turns |
 | Research cache lifetime | 360 minutes | Expiry before another search is required |
 
 Settings are persisted in Orinoco and applied after restarting the application from Pterodactyl. The SearXNG URL remains an administrator-managed setting.
