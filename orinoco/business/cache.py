@@ -166,7 +166,9 @@ def record_business_website_failure(
             VALUES (?, ?, 0, 1, 0, 0, ?)
             ON CONFLICT(site_origin) DO UPDATE SET
                 last_attempt_at = excluded.last_attempt_at,
-                failed_pages = failed_pages + 1,
+                failed_pages = 1,
+                truncated = 0,
+                complete = 0,
                 last_error_code = excluded.last_error_code
             """,
             (origin, now, safe_code),
