@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
+import pytest
 
 from orinoco.db import create_user, get_operator_credential, initialise_database
 from orinoco.main import app
@@ -142,8 +143,6 @@ def test_operator_credential_rejects_unknown_names_and_missing_master_key(tmp_pa
     )
 
     from orinoco.operator_credentials import save_operator_secret
-
-    import pytest
 
     with pytest.raises(ValueError, match="Unknown operator credential"):
         save_operator_secret(
