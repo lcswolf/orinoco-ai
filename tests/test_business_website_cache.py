@@ -1,0 +1,124 @@
+"""Tests for persistent operator-shared business website knowledge."""
+
+import pytest
+
+from orinoco.business.cache import (
+    get_business_website_status,
+    record_business_website_failure,
+    search_business_website_pages,
+    store_business_website_pages,
+)
+from orinoco.research.webpage import FetchedPage
+
+
+def test_business_website_pages_are_stored_and_searchable(tmp_path):
+    database = tmp_path / "business-pages.sqlite3"
+    pages = [
+        FetchedPage(
+            url="https://business.example.org/",
+            title="Home",
+            text="Welcome to the business website.",
+        ),
+        FetchedPage(
+            url="https://business.example.org/services/minecraft",
+            title="Minecraft Game Server Hosting",
+            text="Our Minecraft hosting plans include fast storage, backups and support.",
+        ),
+    ]
+    result = store_business_website_pages(
+        "https://business.example.org",
+        pages,
+        complete=True,
+        database_path=database,
+    )
+    assert result["stored_pages"] == 2
+    matches = search_business_website_pages(
+        "Minecraft hosting plans",
+        database_path=database,
+    )
+    assert matches[0]["title"] == "Minecraft Game Server Hosting"
+    assert matches[0]["url"].endswith("/services/minecraft")
+    assert "fast storage" in matches[0]["content"]
+    status = get_business_website_status(
+        "https://business.example.org",
+        database_path=database,
+    )
+    assert status["indexed_pages"] == 2
+    assert status["complete"] is True
+
+
+def test_partial_website_sync_does_not_delete_previously_indexed_pages(tmp_path):
+    database = tmp_path / "business-partial.sqlite3"
+    store_business_website_pages(
+        "https://business.example.org",
+        [
+            FetchedPage(
+                url="https://business.example.org/services/vps",
+                title="VPS hosting",
+                text="Virtual private server hosting packages and specifications.",
+            ),
+            FetchedPage(
+                url="https://business.example.org/services/game",
+                title="Game hosting",
+                text="Game server hosting packages and supported games.",
+            ),
+        ],
+        complete=True,
+        database_path=database,
+    )
+    store_business_website_pages(
+        "https://business.example.org",
+        [
+            FetchedPage(
+                url="https://business.example.org/services/vps",
+                title="Updated VPS hosting",
+                text="Updated virtual private server hosting packages.",
+            )
+        ],
+        complete=False,
+        failed_pages=1,
+        database_path=database,
+    )
+    matches = search_business_website_pages(
+        "game server hosting",
+        database_path=database,
+    )
+    assert matches
+    assert matches[0]["title"] == "Game hosting"
+    status = get_business_website_status(
+        "https://business.example.org",
+        database_path=database,
+    )
+    assert status["indexed_pages"] == 2
+    assert status["complete"] is False
+
+
+def test_business_website_cache_rejects_cross_origin_page(tmp_path):
+    with pytest.raises(ValueError, match="outside"):
+        store_business_website_pages(
+            "https://business.example.org",
+            [
+                FetchedPage(
+                    url="https://other.example/private",
+                    title="Not allowed",
+                    text="This page must not enter operator business knowledge.",
+                )
+            ],
+            complete=True,
+            database_path=tmp_path / "business-origin.sqlite3",
+        )
+
+
+def test_business_website_failure_status_does_not_store_remote_error_text(tmp_path):
+    database = tmp_path / "business-failure.sqlite3"
+    record_business_website_failure(
+        "https://business.example.org",
+        "Website sync failed: api-secret=do-not-store",
+        database_path=database,
+    )
+    status = get_business_website_status(
+        "https://business.example.org",
+        database_path=database,
+    )
+    assert status["last_error_code"] == "websitesyncfailedapisecretdonotstore"
+    assert "do-not-store" not in str(status)
