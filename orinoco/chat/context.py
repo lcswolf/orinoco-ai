@@ -312,6 +312,7 @@ async def build_chat_context(
                         get_cached_results,
                         research_query,
                         database_path=database_path,
+                        max_age_seconds=cache_ttl_seconds,
                     )
                     if cached is not None:
                         web_sources = cached
