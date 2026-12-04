@@ -572,6 +572,7 @@ def test_only_personal_hosted_server_requests_require_account_linking():
     assert requires_link("Which servers are mine?")
     assert requires_link("What servers do I have?")
     assert requires_link("Can you check the server I host with you?")
+    assert requires_link("Can you check my server hosted by you?")
     assert requires_link("Can you restart my Minecraft server?")
     assert requires_link("Restart my server")
     assert requires_link("Can you show me my server console?")
