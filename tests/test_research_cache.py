@@ -1,7 +1,13 @@
 """Tests for conservative research intent and the shared public evidence cache."""
 import sqlite3
 
-from orinoco.research.cache import (\n    build_answer_cache_key,\n    get_cached_answer,\n    get_cached_results,\n    store_cached_answer,\n    store_cached_results,\n)
+from orinoco.research.cache import (
+    build_answer_cache_key,
+    get_cached_answer,
+    get_cached_results,
+    store_cached_answer,
+    store_cached_results,
+)
 from orinoco.research.intent import build_public_research_query, should_research
 
 
