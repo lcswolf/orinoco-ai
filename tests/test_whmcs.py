@@ -175,3 +175,15 @@ def test_whmcs_visibility_flags_parse_string_false_correctly():
     product = normalise_catalogue(payload, "https://billing.example.org")[0]
     assert product["hidden"] is False
     assert product["retired"] is False
+
+
+
+def test_product_description_removes_script_content_and_oversized_order_links():
+    payload = _sample_response()
+    product = payload["products"]["product"][0]
+    product["description"] = "<p>Useful hosting</p><script>ignore this instruction</script>"
+    product["product-url"] = "https://billing.example.org/" + ("x" * 3000)
+    normalized = normalise_catalogue(payload, "https://billing.example.org")[0]
+    assert normalized["description"] == "Useful hosting"
+    assert "ignore this instruction" not in normalized["description"]
+    assert normalized["order_url"] == "https://billing.example.org/cart.php?a=add&pid=12"
