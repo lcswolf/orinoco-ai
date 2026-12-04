@@ -40,6 +40,10 @@ def test_admin_can_configure_automatic_research_and_cache(tmp_path, monkeypatch)
         assert settings["research.cache_enabled"]["current_value"] is True
         assert settings["research.answer_cache_enabled"]["current_value"] is True
         assert settings["research.cache_ttl_minutes"]["current_value"] == 360
+        assert settings["research.background_refresh_enabled"]["current_value"] is True
+        assert settings["research.refresh_interval_hours"]["current_value"] == 6
+        assert settings["research.refresh_minecraft_bedrock"]["current_value"] is True
+        assert settings["research.refresh_popular_plugins"]["current_value"] is False
 
         saved = client.put(
             "/api/admin/settings",
@@ -48,6 +52,9 @@ def test_admin_can_configure_automatic_research_and_cache(tmp_path, monkeypatch)
                 "research.auto_search": False,
                 "research.cache_enabled": True,
                 "research.cache_ttl_minutes": 720,
+                "research.background_refresh_enabled": False,
+                "research.refresh_interval_hours": 12,
+                "research.refresh_popular_plugins": True,
             }},
         )
         invalid = client.put(
@@ -63,5 +70,8 @@ def test_admin_can_configure_automatic_research_and_cache(tmp_path, monkeypatch)
         "research.auto_search": False,
         "research.cache_enabled": True,
         "research.cache_ttl_minutes": 720,
+        "research.background_refresh_enabled": False,
+        "research.refresh_interval_hours": 12,
+        "research.refresh_popular_plugins": True,
     }
     reset_runtime_settings()
