@@ -48,7 +48,8 @@ async def test_manual_query_rejects_mixed_public_and_private_dns_answers(monkeyp
 @pytest.mark.anyio
 async def test_manual_query_pins_validated_public_dns_address(monkeypatch):
     client = MinecraftJavaStatusClient(min_interval_seconds=0)
-    async def resolve(_hostname, _port):
+    async def resolve(hostname, _port):
+        assert hostname == "node.example.net"
         return [_address_record("8.8.8.8")]
     monkeypatch.setattr(client, "_getaddrinfo", resolve)
 
@@ -93,12 +94,17 @@ async def test_manual_query_pins_validated_public_dns_address(monkeypatch):
     )
 
     result = await client.query_manual(
-        authenticated_user_id=42, hostname="play.example.net", port=25570
+        authenticated_user_id=42,
+        hostname="play.example.net",
+        port=25570,
+        connect_hostname="node.example.net",
     )
 
     assert connected["host"] == "8.8.8.8"
     assert connected["port"] == 25570
     assert connected["family"] == socket.AF_INET
+    assert b"play.example.net" in writer.writes[0]
+    assert b"node.example.net" not in writer.writes[0]
     assert result.players_online == 3
     assert result.players_max == 20
 
