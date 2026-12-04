@@ -48,12 +48,16 @@ def test_run_chat_turn_builds_context_and_persists_exchange(tmp_path):
     assert memory_calls == [(user.id, "Hello from a transport.")]
 
 
-def test_run_chat_turn_includes_bounded_integration_reference_data(tmp_path):
+def test_run_chat_turn_includes_bounded_integration_reference_data(tmp_path, monkeypatch):
     database = tmp_path / "turn-integration.sqlite3"
     initialise_database(database)
     user = create_user(
         "turnintegration", "a-long-test-password-123", database_path=database
     )
+    from orinoco.chat import context as chat_context
+    async def unexpected_business_lookup(*_args, **_kwargs):
+        raise AssertionError("Private hosting turns must not load shared business context")
+    monkeypatch.setattr(chat_context, "build_business_context", unexpected_business_lookup)
     captured = {}
 
     class CapturingClient:
