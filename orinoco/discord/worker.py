@@ -471,7 +471,8 @@ class OrinocoDiscordClient(discord.Client):
         content = re.sub(rf"<@!?{self.user.id}>", "", message.content).strip()
         if not content or len(content) > MAX_MESSAGE_CHARS:
             return
-        if linked_user_id is None and requires_linked_hosting_account(content):
+        private_hosting_request = requires_linked_hosting_account(content)
+        if linked_user_id is None and private_hosting_request:
             if self._should_notify_unlinked(str(message.author.id)):
                 await self._send_ack(
                     message,
