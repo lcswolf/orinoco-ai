@@ -1,6 +1,6 @@
 # Research and Knowledge Subsystem
 
-**Status: automatic shared research, public evidence caching and guarded public-answer caching implemented in this branch; scheduled knowledge refresh remains planned.**
+**Status: automatic shared research, public evidence caching, guarded public-answer caching and low-priority scheduled knowledge refresh implemented.**
 
 ## Current behaviour
 
@@ -29,6 +29,31 @@ Search results are cached in the same SQLite database used by Orinoco. The cache
 - Cached source URLs are revalidated before reuse.
 - Private conversations, memories, uploaded documents and customer Panel data are never eligible for shared answer caching. Research answers are cached only for clearly reusable public facts (such as versions and releases), on a new turn with no conversation history or private references. Troubleshooting answers are not directly cached. The cache key binds the answer to the exact system/persona prompt, source evidence and local model.
 - Answer cache entries are bounded and expire using the configured research cache lifetime.
+- Curated topic caches are separate from question-wording caches, so a scheduled Minecraft Bedrock refresh can serve differently phrased version questions without another search.
+- Successful on-demand research also warms its matching curated topic cache.
+- Background refresh performs search retrieval only; it never invokes the local model or occupies the generation semaphore.
+
+## Low-priority background refresh
+
+When **Refresh common knowledge in the background** and the global Web research module are enabled, Orinoco waits five minutes after startup, then refreshes stale selected topics sequentially. The default interval is six hours. Security topics use a one-hour maximum cache lifetime; version/release topics use a six-hour maximum.
+
+Default topics:
+- Minecraft Bedrock stable releases
+- Minecraft Java stable releases
+- Pterodactyl Panel releases
+- Pterodactyl Wings releases
+- Minecraft and Pterodactyl security advisories
+
+Popular Minecraft plugin and mod refreshes are optional and disabled by default.
+
+The scheduler is deliberately low priority:
+- It yields whenever local inference is active or the bounded chat queue is full.
+- It pauses when measured cgroup CPU pressure reaches 80% or available container memory falls below a 512 MiB / 10% reserve.
+- It refreshes one topic at a time with a 20-second gap between requests.
+- If work is busy, it defers for five minutes and retries later.
+- It never invokes the local model. User conversations always take priority.
+
+A postponed refresh does not block a user question: an on-demand freshness request can still search normally, while a stale cache entry is never presented as current.
 
 ## Privacy and source handling
 
@@ -47,14 +72,19 @@ Under **Admin → Settings → Web research**:
 | Cache public research results | Enabled | Reuse fresh search evidence |
 | Cache public research answers | Enabled | Skip repeat local inference only for public-only research turns |
 | Research cache lifetime | 360 minutes | Expiry before another search is required |
+| Refresh common knowledge in the background | Enabled | Low-priority scheduled refresh when web research is enabled |
+| Background refresh interval (hours) | 6 | Interval between refresh cycles |
+| Minecraft Bedrock / Java | Enabled | Select game-version topics |
+| Pterodactyl Panel / Wings | Enabled | Select hosting-platform release topics |
+| Security advisories | Enabled | Refresh public security advisories |
+| Popular plugins / mods | Disabled | Optional wider game ecosystem coverage |
 
 Settings are persisted in Orinoco and applied after restarting the application from Pterodactyl. The SearXNG URL remains an administrator-managed setting.
 
-## Next implementation stages
+## Remaining improvements
 
-1. Add source-aware verification, release dates and stable/beta distinction, prioritising official release notes and security advisories.
-2. Add a bounded, low-priority scheduled refresh queue for administrator-selected games and software. It must yield to active chat, inference, monitoring and support work, and pause under resource pressure.
-3. Add Admin controls for watchlists, refresh intervals, cache statistics, source health and notifications.
-4. Expand Discord/web parity tests and staging checks for fresh, stale, unavailable and inconclusive research.
+1. Add richer source verification and structured release records so official stable releases can be distinguished from previews with greater confidence.
+2. Add cache/source-health statistics and optional update notifications in Admin.
+3. Expand staging checks for long-running refresh behaviour, resource pressure and multiple application workers.
 
-Do not claim scheduled monitoring or verified version records until those stages are implemented and tested.
+Scheduled refresh keeps public search evidence fresh; it is not yet a guarantee of independently verified version records or proactive customer-server monitoring.
