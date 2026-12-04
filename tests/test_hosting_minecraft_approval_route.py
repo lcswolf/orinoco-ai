@@ -223,3 +223,37 @@ def test_customer_cannot_list_allocations_for_another_account_server(tmp_path, m
         response = client.get("/api/hosting/servers/srvOTHER/allocations")
 
     assert response.status_code == 404
+
+
+
+def test_authenticated_customer_can_request_bedrock_udp_approval(tmp_path, monkeypatch):
+    from orinoco.hosting import routes
+
+    database = tmp_path / "orinoco-bedrock.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+    monkeypatch.setenv("ENABLE_GAME_SERVER_STATUS", "true")
+    initialise_database(database)
+    user = create_user("bedrockowner", "a-long-bedrock-password-123", database_path=database)
+    resolver = FakeResolver()
+    monkeypatch.setattr(
+        routes,
+        "build_pterodactyl_minecraft_endpoint_resolver",
+        lambda **_kwargs: resolver,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "bedrockowner", "a-long-bedrock-password-123")
+        response = client.post(
+            "/api/hosting/servers/srvBED123/minecraft-bedrock-approval",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"allocation_ip": "8.8.8.8", "allocation_port": 19132},
+        )
+
+    assert response.status_code == 200
+    assert "Bedrock UDP" in response.json()["message"]
+    assert resolver.calls[0]["server"].customer_id == user.id
+    assert resolver.calls[0]["server"].server_id == "srvBED123"
+    assert resolver.calls[0]["server"].game == "minecraft_bedrock"
+    assert resolver.calls[0]["hostname"] == "8.8.8.8"
+    assert resolver.calls[0]["port"] == 19132
