@@ -27,7 +27,7 @@ If the Panel, Wings or image is not ready, stop here. Do not work around an unav
 
 1. Record the Panel version and Wings version.
 2. Import `egg/egg-orinoco.json` into a dedicated test Nest.
-3. Confirm the Egg is recognised as PTDL_v1 and that all variables render with the intended defaults and descriptions.
+3. Confirm the Egg is recognised as PTDL_v1, imports successfully and routine application variables are hidden and non-editable on the server Startup page; verify the hidden defaults and descriptions in the imported Egg definition.
 4. Check that the image reference matches the exact image digest selected for this rehearsal.
 5. Create a disposable server using the Egg and assign one available allocation.
 6. For the initial app smoke test, leave backup features disabled and the backup key blank. Configure a unique backup key only when the backup/restore portion is explicitly being tested; never place it in startup commands or public notes.
