@@ -24,7 +24,13 @@ def sign_in(client: TestClient, username: str, password: str) -> None:
     assert response.status_code == 200
 
 
-def make_endpoint_intent(owner_id: int) -> OperationIntent:
+def make_endpoint_intent(
+    owner_id: int,
+    *,
+    protocol: str = "minecraft-java-status",
+    transport: str = "tcp",
+    port: int = 25565,
+) -> OperationIntent:
     return OperationIntent(
         requester_id=str(owner_id),
         tenant_id=str(owner_id),
@@ -34,10 +40,10 @@ def make_endpoint_intent(owner_id: int) -> OperationIntent:
         operation_class=OperationClass.REVERSIBLE,
         required_capability="game_server_status",
         payload={
-            "protocol": "minecraft-java-status",
-            "transport": "tcp",
+            "protocol": protocol,
+            "transport": transport,
             "hostname": "8.8.8.8",
-            "port": 25565,
+            "port": port,
         },
         policy_version="game-server-endpoint-v1",
     )
@@ -97,6 +103,49 @@ def test_admin_can_review_approve_and_revoke_customer_endpoint_request(tmp_path,
     stored = get_approval_request(request.approval_id, owner.id, database_path=database)
     assert stored.status is ApprovalStatus.REVOKED
     assert stored.decided_by_user_id == admin.id
+
+
+def test_admin_queue_preserves_bedrock_udp_protocol_details(tmp_path, monkeypatch):
+    database = tmp_path / "bedrock-approval-admin.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    owner = create_user(
+        "bedrockapprovalowner",
+        "a-long-bedrock-owner-password-123",
+        database_path=database,
+    )
+    create_user(
+        "bedrockapprovaladmin",
+        "a-long-bedrock-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+    request = create_approval_request(
+        owner.id,
+        make_endpoint_intent(
+            owner.id,
+            protocol="raknet-unconnected-ping",
+            transport="udp",
+            port=19132,
+        ),
+        database_path=database,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "bedrockapprovaladmin", "a-long-bedrock-admin-password-123")
+        listing = client.get("/api/admin/approvals/game-servers")
+
+    assert listing.status_code == 200
+    approval = next(
+        item for item in listing.json()["approvals"]
+        if item["approval_id"] == request.approval_id
+    )
+    assert approval["intent"]["payload"] == {
+        "protocol": "raknet-unconnected-ping",
+        "transport": "udp",
+        "hostname": "8.8.8.8",
+        "port": 19132,
+    }
 
 
 def test_standard_user_cannot_review_or_decide_endpoint_requests(tmp_path, monkeypatch):
