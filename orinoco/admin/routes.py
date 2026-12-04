@@ -619,6 +619,30 @@ async def delete_operator_credential_route(
     return {"removed": removed, "configured": configured, "restart_required": True}
 
 
+@router.post("/business/whmcs/test")
+async def test_whmcs_catalogue_connection(request: Request) -> dict[str, object]:
+    """Verify the configured read-only WHMCS catalogue connection for an admin."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.business.whmcs import WhmcsError, fetch_whmcs_catalogue
+    from orinoco.operator_credentials import get_operator_secret
+
+    try:
+        identifier = get_operator_secret("whmcs_api_identifier")
+        secret = get_operator_secret("whmcs_api_secret")
+        if not identifier or not secret:
+            raise WhmcsError("Save both WHMCS API credentials in Integration credentials first.")
+        products = await fetch_whmcs_catalogue(identifier, secret)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    return {
+        "connected": True,
+        "source": "WHMCS GetProducts (read-only)",
+        "product_count": len(products),
+        "products": products[:50],
+    }
+
+
 @router.get("/settings")
 async def read_application_settings_catalogue(request: Request) -> dict[str, object]:
     """Return the typed, secret-free settings catalogue to administrators."""
