@@ -143,7 +143,8 @@ def record_business_website_failure(
     """Record a bounded failure code without storing remote error bodies or secrets."""
     origin = _site_origin(root_url)
     now = datetime.now(UTC).isoformat()
-    safe_code = re.sub(r"[^a-z0-9_]", "", error_code.casefold())[:40] or "fetch_failed"
+    allowed_codes = {"website_sync_failed", "robots_disallowed", "fetch_failed"}
+    safe_code = error_code if error_code in allowed_codes else "website_sync_failed"
     with _database(database_path or get_database_path()) as connection:
         connection.execute(_BUSINESS_SYNC_SCHEMA)
         connection.execute(
