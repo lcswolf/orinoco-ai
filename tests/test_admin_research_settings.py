@@ -38,6 +38,7 @@ def test_admin_can_configure_automatic_research_and_cache(tmp_path, monkeypatch)
         settings = {item["key"]: item for item in catalogue.json()["settings"]}
         assert settings["research.auto_search"]["group"] == "Web research"
         assert settings["research.cache_enabled"]["current_value"] is True
+        assert settings["research.answer_cache_enabled"]["current_value"] is True
         assert settings["research.cache_ttl_minutes"]["current_value"] == 360
 
         saved = client.put(
