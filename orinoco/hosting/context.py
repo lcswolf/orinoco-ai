@@ -89,6 +89,18 @@ _DETAILED_RESOURCE_INTENT = re.compile(
 
 def requires_linked_hosting_account(message: str) -> bool:
     """Identify requests that need access to the speaker's own hosted service."""
+    # Instructional Minecraft/Pterodactyl questions are public even when the
+    # user says "my server". Only explicit operator-hosted service wording
+    # overrides this guard and signals a request about their hosted account.
+    if (
+        not _OUR_HOSTING_INTENT.search(message)
+        and re.match(
+            r"^\\s*(?:how do i|how can i|how to|what is|what are|explain)\\b",
+            message,
+            re.IGNORECASE,
+        )
+    ):
+        return False
     has_server_reference = bool(_SERVER_INTENT.search(message) or _PANEL_INTENT.search(message))
     owns_our_hosted_service = bool(
         _OWNERSHIP_INTENT.search(message) or _OUR_HOSTING_INTENT.search(message)
