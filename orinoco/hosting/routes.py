@@ -317,21 +317,22 @@ async def hosting_server_resources(identifier: str, request: Request) -> dict[st
     if not identifier.isascii() or not identifier.isalnum() or not 1 <= len(identifier) <= 64:
         raise HTTPException(status_code=422, detail="That server identifier is invalid.")
 
-    capacity_token = None
-    if hosting_monitoring_enabled():
-        capacity_token = acquire_hosting_monitoring_capacity_lease(
-            user.id,
-            identifier,
-            max_concurrency=int(get_runtime_setting("hosting.monitoring_max_concurrency")),
-            lease_seconds=120,
-            database_path=get_database_path(),
+    # User-triggered refreshes share the global Panel budget even when
+    # proactive monitoring is disabled. This also enforces provider Retry-After
+    # backoff for manual refreshes without requiring monitoring consent/module opt-in.
+    capacity_token = acquire_hosting_monitoring_capacity_lease(
+        user.id,
+        identifier,
+        max_concurrency=int(get_runtime_setting("hosting.monitoring_max_concurrency")),
+        lease_seconds=120,
+        database_path=get_database_path(),
+    )
+    if capacity_token is None:
+        raise HTTPException(
+            status_code=429,
+            detail="Hosting checks are at capacity or the Panel has asked Orinoco to pause. Please retry shortly.",
+            headers={"Retry-After": "5"},
         )
-        if capacity_token is None:
-            raise HTTPException(
-                status_code=429,
-                detail="Hosting checks are at capacity. Please retry shortly.",
-                headers={"Retry-After": "5"},
-            )
     try:
         token = decrypt_client_token(record["encrypted_token"])
         origin = configured_panel_origin()
