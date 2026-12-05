@@ -2,7 +2,7 @@
 
 ## Latest follow-up (5 December 2026)
 
-PRs #174–#185 have now been merged into main. The latest merged source commit is c09eb9ef0d7fc2a8e370f59b250490cbd38a3409.
+PRs #174–#187 have now been merged into main. The latest merged code commit is `ad89172dde9024be19b1c461625ed73d3866aa51`.
 
 - PR #174 sanitises remote Bedrock/RakNet version metadata.
 - PR #175 permits public Discord Minecraft status checks without account linking while keeping linked customer hosting support private.
@@ -16,9 +16,11 @@ PRs #174–#185 have now been merged into main. The latest merged source commit 
 - PR #183 adds the default-off supervised monitoring worker: durable leases, fair customer rotation, deterministic staggering, incident priority with routine capacity reserved, adaptive cadence, provider-wide rate-limit backoff and aggregate scheduler health.
 - PR #184 shares one global capacity budget between scheduled monitoring and user-triggered resource refreshes, and applies Panel Retry-After backoff to both.
 - PR #185 adds explicit per-server private inbox alert preferences, deduplicated incident/recovery notifications, account-scoped inbox/read routes and customer UI.
-- Main Python tests after #185: **883 passed, 6 warnings** ([run 47497858164](https://github.com/lcswolf/orinoco-ai/actions/runs/47497858164)).
-- CodeQL Python, JavaScript/TypeScript and Actions: **all passed** ([run 47497857895](https://github.com/lcswolf/orinoco-ai/actions/runs/47497857895)).
-- Container build and startup/service smoke test: **passed** ([run 47497858187](https://github.com/lcswolf/orinoco-ai/actions/runs/47497858187)).
+- PR #186 corrects the adaptive scheduler's CPU pressure calculation to use effective cgroup/affinity CPUs, adds regression tests, updates the architecture schema reference to v21 and refreshes the Discord/Pterodactyl staging runbooks.
+- PR #187 fixes an on-demand refresh capacity bypass when proactive monitoring is disabled and adds a regression test.
+- Main Python tests after #187: **886 passed, 6 warnings** ([run 47504921586](https://github.com/lcswolf/orinoco-ai/actions/runs/47504921586)).
+- CodeQL Python, JavaScript/TypeScript and Actions: **all passed** ([run 47504921661](https://github.com/lcswolf/orinoco-ai/actions/runs/47504921661)).
+- Container build and startup/service smoke test: **passed** ([run 47504921578](https://github.com/lcswolf/orinoco-ai/actions/runs/47504921578)).
 - No pull requests are currently open.
 
 Monitoring and inbox alerts remain disabled by default. Alerts are private to the signed-in Orinoco account and require a separate per-server opt-in. Optional Discord DM delivery is not implemented; public Discord questions still do not require account linking. These automated results do not establish live Panel/Wings, Discord gateway, WHMCS or website acceptance. No new beta image was published or deployed. The next safe step remains a separate disposable staging host when the project owner is ready; do not alter the existing game server.
