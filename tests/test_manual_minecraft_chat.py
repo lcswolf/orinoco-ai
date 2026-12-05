@@ -289,3 +289,71 @@ async def test_manual_ipv6_ping_skips_srv_lookup(monkeypatch):
     assert client.calls[0]["hostname"] == "2001:4860:4860::8888"
     assert client.calls[0]["port"] == 25565
     assert client.calls[0]["connect_hostname"] is None
+
+
+
+@pytest.mark.anyio
+async def test_manual_bedrock_ping_uses_raknet_udp_and_default_port(monkeypatch):
+    from orinoco.game_servers.minecraft_bedrock import MinecraftBedrockStatus
+
+    class FakeBedrockClient:
+        def __init__(self):
+            self.calls = []
+
+        async def query_manual(self, **kwargs):
+            self.calls.append(kwargs)
+            return MinecraftBedrockStatus(
+                players_online=3,
+                players_max=20,
+                version="1.21.80",
+            )
+
+    client = FakeBedrockClient()
+    monkeypatch.setattr(manual_minecraft, "_BEDROCK_CLIENT", client)
+    monkeypatch.setattr(manual_minecraft, "_enabled", lambda: True)
+    result = await manual_minecraft.build_manual_minecraft_reference(
+        message="Ping my Minecraft Bedrock server bedrock.example.net",
+        authenticated_user_id=42,
+    )
+    assert client.calls == [{
+        "authenticated_user_id": 42,
+        "hostname": "bedrock.example.net",
+        "port": 19132,
+    }]
+    assert "RakNet Unconnected Ping" in result
+    assert "UDP port 19132" in result
+    assert "players online 3 of 20" in result
+    assert "1.21.80" in result
+
+
+@pytest.mark.anyio
+async def test_manual_bedrock_ping_respects_explicit_udp_port(monkeypatch):
+    from orinoco.game_servers.minecraft_bedrock import MinecraftBedrockStatus
+
+    class FakeBedrockClient:
+        def __init__(self):
+            self.calls = []
+
+        async def query_manual(self, **kwargs):
+            self.calls.append(kwargs)
+            return MinecraftBedrockStatus(None, None, None)
+
+    client = FakeBedrockClient()
+    monkeypatch.setattr(manual_minecraft, "_BEDROCK_CLIENT", client)
+    monkeypatch.setattr(manual_minecraft, "_enabled", lambda: True)
+    await manual_minecraft.build_manual_minecraft_reference(
+        message="Check Bedrock server bedrock.example.net:19140",
+        authenticated_user_id=42,
+    )
+    assert client.calls[0]["port"] == 19140
+
+
+def test_manual_minecraft_target_parser_supports_bedrock_default_port():
+    target = manual_minecraft.parse_manual_minecraft_target(
+        "Ping Bedrock server bedrock.example.net",
+        default_port=19132,
+    )
+    assert target is not None
+    assert target.hostname == "bedrock.example.net"
+    assert target.port == 19132
+    assert target.explicit_port is False
