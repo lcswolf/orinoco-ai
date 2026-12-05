@@ -4,7 +4,7 @@
 
 This runbook is for live validation of the Orinoco PTDL_v1 Egg, using Panel 1.13.0 as the current project test baseline. It is not the latest upstream 1.x release; see the version note in [Pterodactyl Egg](PTERODACTYL_EGG.md) and repeat compatibility checks on the latest stable 1.x before production. It is deliberately separate from the automated container smoke test: CI can validate the image and scripts, but it cannot prove that a real Panel, Wings daemon, allocation, server volume, proxy or host behaves correctly.
 
-> **Current source baseline (not yet published):** `main` commit `59368ab0e470d4c2262bf3c3272995b89645ad3b` (5 December 2026). The post-merge container build/startup smoke test passed in [run 47538048516](https://github.com/lcswolf/orinoco-ai/actions/runs/47538048516), and Python tests/dependency audits passed in [run 47538048625](https://github.com/lcswolf/orinoco-ai/actions/runs/47538048625). **There is not yet a beta image for this commit.** Publish a fresh beta from `main`, then record its immutable SHA tag and OCI digest here. The previously recorded beta image is stale for this source and must not be used for current acceptance. CI and publication do not prove live Panel/Wings behaviour.
+> **Current published beta:** version `0.1.0-beta.25`, source commit `59368ab0e470d4c2262bf3c3272995b89645ad3b`, published successfully by [workflow run 47548382884](https://github.com/lcswolf/orinoco-ai/actions/runs/47548382884). Immutable image: `ghcr.io/lcswolf/orinoco-ai:sha-59368ab0e470d4c2262bf3c3272995b89645ad3b`. OCI index digest: `sha256:61d03b0ca1431317e0a029abcb4808fa04c650f31bc1fa97fb2df42c00eccd0d`. Moving beta tags are `ghcr.io/lcswolf/orinoco-ai:latest-beta` and `:beta`. Verify the immutable image digest on the disposable test node before acceptance. CI and publication do not prove live Panel/Wings behaviour.
 
 Do not use a production server or real personal data for this rehearsal. Do not publish an image or deploy to a public VPS as part of repository preparation.
 
@@ -263,7 +263,7 @@ Pterodactyl resource telemetry is customer-scoped Client API data. Do not claim 
 
 ## Read-only customer API acceptance (merged; live acceptance outstanding)
 
-The customer-scoped resource endpoint and natural-language chat integration are merged into `main`. The current beta image recorded above contains the merged implementation. Perform these tests only on the disposable staging server after its immutable image pull is verified by digest.
+The customer-scoped resource endpoint and natural-language chat integration are merged into `main`. Beta `0.1.0-beta.25` recorded above contains the merged implementation. Perform these tests only on the disposable staging server after its immutable image pull is verified by digest.
 
 - [ ] Use a disposable Panel and two synthetic customer accounts with deliberately different server permissions.
 - [ ] Link each Orinoco account with its own Pterodactyl Client API credential and verify credentials are never displayed in chat, logs or Discord messages.
