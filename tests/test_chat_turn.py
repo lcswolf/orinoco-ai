@@ -359,3 +359,82 @@ def test_simple_group_greeting_is_deterministic_and_respects_language_preference
 
     exercise("auto", "Hello everyone! 👋")
     exercise("cy", "Helo bawb! 👋")
+
+
+def test_casual_chat_suppresses_unrequested_operator_promotion(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from orinoco.chat import turn as chat_turn
+
+    database = tmp_path / "turn-no-promotion.sqlite3"
+    initialise_database(database)
+    user = create_user("turnnopromotion", "a-long-test-password-123", database_path=database)
+
+    async def fake_context(**_kwargs):
+        return SimpleNamespace(
+            preferences={"language": "auto", "auto_save_memories": False},
+            answer_cache_eligible=False, web_sources=[], business_sources=[], history=[],
+            messages=[{"role": "system", "content": "test"}],
+        )
+
+    monkeypatch.setattr(chat_turn, "build_chat_context", fake_context)
+    monkeypatch.setattr(chat_turn, "get_active_identity", lambda **_kwargs: {"organisation": "Cymru Hosting"})
+
+    class PromotionalClient:
+        async def chat(self, _messages):
+            return "A chyfrifau, nuggies, a gweithredu — yn gynnal! Cymru Hosting yw y gweithredu ar gyfer eich gweithredu!"
+        async def aclose(self):
+            return None
+
+    async def exercise():
+        return await run_chat_turn(
+            user_id=user.id, message="want some nuggies?", conversation_id=None,
+            web_search=False, database_path=database, client_factory=PromotionalClient,
+            lock=asyncio.Lock(),
+        )
+
+    result = asyncio.run(exercise())
+    assert result.answer == "Haha, absolutely! What are we having? 😄"
+
+
+def test_casual_chat_promotion_fallback_respects_welsh_preference(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from orinoco.chat import turn as chat_turn
+
+    database = tmp_path / "turn-no-promotion-welsh.sqlite3"
+    initialise_database(database)
+    user = create_user("turnnopromotioncy", "a-long-test-password-123", database_path=database)
+
+    async def fake_context(**_kwargs):
+        return SimpleNamespace(
+            preferences={"language": "cy", "auto_save_memories": False},
+            answer_cache_eligible=False, web_sources=[], business_sources=[], history=[],
+            messages=[{"role": "system", "content": "test"}],
+        )
+
+    monkeypatch.setattr(chat_turn, "build_chat_context", fake_context)
+    monkeypatch.setattr(chat_turn, "get_active_identity", lambda **_kwargs: {"organisation": "Cymru Hosting"})
+
+    class PromotionalClient:
+        async def chat(self, _messages):
+            return "Cymru Hosting yw'r ateb gorau! 🚀"
+        async def aclose(self):
+            return None
+
+    async def exercise():
+        return await run_chat_turn(
+            user_id=user.id, message="want some nuggies?", conversation_id=None,
+            web_search=False, database_path=database, client_factory=PromotionalClient,
+            lock=asyncio.Lock(),
+        )
+
+    result = asyncio.run(exercise())
+    assert result.answer == "Haha, wrth gwrs! Beth sydd ar y fwydlen? 😄"
+
+
+def test_requested_business_question_keeps_operator_context_answer():
+    from orinoco.chat.turn import _suppress_unrequested_business_promotion
+    answer = "Cymru Hosting currently lists website hosting plans."
+    assert _suppress_unrequested_business_promotion(
+        answer, "What services does Cymru Hosting offer?",
+        identity={"organisation": "Cymru Hosting"}, language_preference="auto",
+    ) == answer
