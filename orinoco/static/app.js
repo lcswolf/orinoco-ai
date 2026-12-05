@@ -698,7 +698,10 @@ chatForm.addEventListener("submit", async (event) => {
     await refreshConversations();
   } catch (error) {
     pending.remove();
-    appendMessage("assistant", error.message || "Something went wrong. Please try again.", "error");
+    const message = error instanceof TypeError
+      ? "The connection to Orinoco was interrupted before the reply arrived. Check Recent chats before retrying, as your message may not have been saved."
+      : (error.message || "Something went wrong. Please try again.");
+    appendMessage("assistant", message, "error");
   } finally {
     sendingMessage = false;
     syncDeleteChatButton();
