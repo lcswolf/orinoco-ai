@@ -27,6 +27,7 @@ from orinoco.hosting.pterodactyl import (
     get_server_resources,
     list_accessible_servers,
 )
+from orinoco.resources import get_resource_profile
 from orinoco.runtime_settings import get_runtime_setting, load_runtime_settings
 
 
@@ -46,7 +47,9 @@ def _load_ratio() -> float:
     """Return a bounded one-minute load average divided by available CPU capacity."""
     try:
         load = float(os.getloadavg()[0])
-        cores = max(1, os.cpu_count() or 1)
+        # Use the effective cgroup/affinity CPU allocation, not the host's
+        # reported CPU count, which can substantially overstate VPS capacity.
+        cores = max(1, get_resource_profile().cpu_count)
     except (AttributeError, OSError, TypeError, ValueError):
         return 0.0
     if load < 0:
