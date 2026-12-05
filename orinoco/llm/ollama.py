@@ -43,7 +43,7 @@ def _record_inference_failure(
         extra["http_status"] = http_status
     if response_shape and re.fullmatch(r"[a-z0-9_.-]{1,64}", response_shape):
         extra["response_shape"] = response_shape
-    allowed_draft_signals = {"reasoning_tag", "analysis_prefix", "instruction_narration", "planning_language", "draft_heading"}
+    allowed_draft_signals = {"reasoning_tag", "analysis_prefix", "instruction_narration", "planning_language", "draft_heading", "repetitive_output"}
     if draft_signals:
         extra["draft_signals"] = sorted(set(draft_signals).intersection(allowed_draft_signals))
     if retry_attempt in {1, 2}:
@@ -154,6 +154,29 @@ def _looks_like_internal_draft(value: str) -> bool:
     return bool({"reasoning_tag", "analysis_prefix"}.intersection(signals)) or {
         "instruction_narration", "planning_language"
     }.issubset(signals)
+
+def _looks_like_repetitive_output(value: str) -> bool:
+    """Detect long identical sentences repeated in a response without flagging short refrains."""
+    if len(value.strip()) < 120:
+        return False
+
+    sentences = re.split(r"(?<=[.!?])\\s+|\\n+", value)
+    normalized = [
+        re.sub(r"[^\\w\\s]", "", re.sub(r"\\s+", " ", sentence).casefold()).strip()
+        for sentence in sentences
+    ]
+    counts: dict[str, int] = {}
+    for sentence in normalized:
+        if len(sentence) >= 32:
+            counts[sentence] = counts.get(sentence, 0) + 1
+            if counts[sentence] >= 2:
+                return True
+    return False
+
+
+def _looks_like_unusable_response(value: str) -> bool:
+    """Reject either internal drafting or obvious repeated-sentence loops."""
+    return _looks_like_internal_draft(value) or _looks_like_repetitive_output(value)
 
 
 def _truncate_utf8(value: str, maximum_bytes: int, *, keep_end: bool = False) -> str:
@@ -420,7 +443,7 @@ class OllamaClient:
                 "The local AI model returned no user-facing answer. Please try again; private reasoning was not shown or saved.",
                 error_code="empty_answer", stage="response_validation",
             )
-        if _looks_like_internal_draft(content):
+        if _looks_like_unusable_response(content):
             signals = _internal_draft_signals(content)
             if not _draft_retry:
                 # Never feed the rejected model output back into context: it may
@@ -480,13 +503,21 @@ class OllamaClient:
                         error_code="retry_context_limit",
                         stage="response_validation",
                     ) from exc
+            failure_code = (
+                "repetitive_output" if "repetitive_output" in signals else "internal_draft"
+            )
             _record_inference_failure(
-                "internal_draft", "response_validation", self.model,
+                failure_code, "response_validation", self.model,
                 draft_signals=signals, retry_attempt=2,
             )
+            failure_message = (
+                "The local AI model returned repetitive text even after one retry. Please try again; the unusable answer was not shown or saved."
+                if failure_code == "repetitive_output"
+                else "The local AI model returned internal drafting text even after one retry. Please try again; unfinished text was not shown or saved."
+            )
             raise OllamaError(
-                "The local AI model returned internal drafting text even after one retry. Please try again; unfinished text was not shown or saved.",
-                error_code="internal_draft", stage="response_validation",
+                failure_message,
+                error_code=failure_code, stage="response_validation",
             )
 
         # Ollama reports token counts and nanosecond timings. Keep only bounded,
