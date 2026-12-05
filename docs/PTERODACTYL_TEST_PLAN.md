@@ -14,7 +14,7 @@ Do not begin the live test until every item below is true:
 
 - [ ] A disposable Linux host is available with a supported Pterodactyl Panel 1.13.0 and Wings installation.
 - [ ] Publish a fresh immutable beta image from the exact accepted `main` commit, record its source SHA, image tag and OCI digest above, and confirm an anonymous pull by the disposable test node before creating the server. Do not substitute a historical image. The Egg's repository pin is intentionally not rewritten for this one-off image; use the per-server Docker image override.
-- [ ] The image's source commit, image digest and publish workflow run are recorded above after publication.
+- [x] The image's source commit, image digest and publish workflow run are recorded above after publication.
 - [x] The project owner has imported the Egg JSON through the Panel mobile interface. Before server creation, review the imported variables and confirm the expected version and defaults.
 - [ ] A spare allocation is available and its port is recorded.
 - [ ] If backup/restore is included in this test window, a unique backup encryption key has been generated using the browser generator and stored outside the test server. For the initial app-only smoke test, leave backup features disabled and the key blank. Never commit or paste a key into an issue or log.
