@@ -285,6 +285,7 @@ def test_chat_retries_draft_like_output_once_without_replaying_rejected_text() -
     assert retry_messages[0]["role"] == "user"
     assert retry_messages[0]["content"].startswith("Hello")
     assert "finished user-facing answer" in retry_messages[0]["content"]
+    assert "Do not repeat sentences or paragraphs" in retry_messages[0]["content"]
     assert "Use the language requested by the user" in retry_messages[0]["content"]
     assert "PRIVATE DRAFT MARKER" not in json.dumps(second_payload)
     assert second_payload["options"]["num_predict"] == 384
