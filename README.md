@@ -48,18 +48,28 @@ Start with the [Documentation Index](docs/README.md).
 
 ## Current build and image status
 
-Current `main` includes the previously merged language, diagnostics, business knowledge, WHMCS, website indexing, Discord and Minecraft integrations, plus PRs #174–#179. The latest fixes cover Bedrock status sanitisation, public Discord Minecraft status checks without account linking, non-persistence of private hosting/status turns, adaptive CPU controller state across chat requests, admin-stored Discord token health monitoring, and consistent robots.txt user-agent matching. On the final rebased PR heads, #177 passed 859 Python tests and #179 passed 858 Python tests; both also passed dependency audits, all CodeQL analyses and container build/startup smoke checks. These are PR validation results, not a claim of live deployment acceptance.
+The latest validated code-and-lock snapshot is `875f4fdcc23670b7ebe21403793ba5a0b21c75cb`. It includes PRs #174–#180 on top of the existing language, diagnostics, business knowledge, WHMCS, website indexing, Discord and Minecraft integrations.
 
-No newer published beta image has been verified as part of PRs #174–#179. A successful merge and validation build do **not** automatically publish or deploy a new image; beta publication remains a separate release action. Verify the registry digest before any staging deployment.
+- PRs #174–#179 add Bedrock metadata sanitisation, public Discord Minecraft checks without account linking, privacy-safe transient turns, persistent adaptive CPU tuning, admin-token-aware Discord health checks and consistent robots.txt user-agent matching.
+- PR #180 consolidates six stale Dependabot updates: Uvicorn 0.54.0, HTTPX 0.29.0, pypdf 7.2.0, aiohttp 3.14.5, pip-audit 2.10.1 and the pinned Docker login action v4.8.0.
+- The regenerated runtime, development and optional Discord lock files passed hash-required installation and vulnerability audits ([lock workflow 47464567056](https://github.com/lcswolf/orinoco-ai/actions/runs/47464567056)).
+- Main-branch Python tests passed: **860 passed, 6 warnings** ([run 47464770014](https://github.com/lcswolf/orinoco-ai/actions/runs/47464770014)).
+- All three CodeQL analyses passed ([run 47464769978](https://github.com/lcswolf/orinoco-ai/actions/runs/47464769978)).
+- The container was built from the refreshed committed locks and the startup/service smoke test passed ([run 47464770040](https://github.com/lcswolf/orinoco-ai/actions/runs/47464770040)).
+
+These are automated CI results, not live acceptance. No new beta image was published or deployed. Verify the registry digest before any staging deployment.
 
 Recent merged follow-up work:
-- PR #174 adds safer Bedrock/RakNet status metadata handling.
+- PR #174 sanitises remote Bedrock/RakNet version metadata.
 - PR #175 allows explicit public Discord Minecraft status checks without forcing account linking; customer-owned hosting support remains linked and private.
 - PR #176 prevents private Pterodactyl support and one-off Minecraft status turns from being persisted as chat conversations.
 - PR #177 preserves adaptive CPU controller state between short-lived Ollama clients.
-- PR #178 makes the watchdog recognise Discord credentials configured through Orinoco Admin and handle unavailable credential storage safely.
+- PR #178 makes the watchdog recognise Discord credentials configured through Orinoco Admin and safely handles unavailable credential storage.
 - PR #179 aligns robots.txt matching with Orinoco's actual webpage-fetch user-agent.
-- Live disposable Pterodactyl/Wings, Discord gateway, WHMCS and website acceptance remain outstanding. Orinoco is not production-ready.
+- PR #180 refreshes declared dependency minimums, regenerates hash-locked dependencies and updates the pinned Docker login action.
+- The six superseded Dependabot PRs (#81–#86) are closed; there are no open pull requests at this snapshot.
+
+Live disposable Pterodactyl/Wings, Discord gateway, WHMCS and website acceptance remain outstanding. Orinoco is not production-ready.
 
 Before live acceptance, deploy only to a separate disposable staging server, verify the immutable image digest and keep Discord disabled during the first web/Panel acceptance pass. See [Project Status](docs/PROJECT_STATUS.md), [Post-merge audit](docs/POST_MERGE_AUDIT.md) and [Discord Staging Runbook](docs/DISCORD_STAGING.md).
 

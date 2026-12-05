@@ -2,7 +2,7 @@
 
 ## Latest follow-up (5 December 2026)
 
-PRs #174–#179 have now been merged into `main`, following the earlier business knowledge, WHMCS, website, Discord and Minecraft integrations. The latest source merge is PR #179; this document was refreshed in the subsequent documentation-only commit.
+PRs #174–#180 have now been merged into `main`, following the earlier business knowledge, WHMCS, website, Discord and Minecraft integrations. The latest validated code-and-lock snapshot is `875f4fdcc23670b7ebe21403793ba5a0b21c75cb`; this audit refresh follows as a documentation-only commit.
 
 - PR #174: sanitise remote Bedrock/RakNet version metadata.
 - PR #175: allow explicit public Discord Minecraft status checks without account linking; linked customer hosting support remains private.
@@ -10,13 +10,15 @@ PRs #174–#179 have now been merged into `main`, following the earlier business
 - PR #177: preserve adaptive CPU controller state across short-lived Ollama clients.
 - PR #178: include Admin-stored Discord credentials in watchdog expectations and handle unavailable credential storage safely.
 - PR #179: align robots.txt matching with the Orinoco webpage-fetch user-agent.
-- Final rebased PR #177 validation: **859 Python tests passed**, dependency audits and all CodeQL analyses passed, and container build/startup smoke test passed.
-- Final rebased PR #179 validation: **858 Python tests passed**, dependency audits and all CodeQL analyses passed, and container build/startup smoke test passed.
-- These are automated PR validation results. They do not establish live Panel/Wings, Discord gateway, WHMCS or customer website acceptance.
-- The documentation refresh is on main at `c3b3ece5c5c1c00ecb4b9e4d7b78797dc1d6065d`. The push-triggered main Python/CodeQL workflow was still running when this snapshot was written; check the commit's Actions status before treating that docs-only commit as fully validated.
-- Six open Dependabot PRs remain (#81–#86). There are no open feature PRs at this snapshot.
+- PR #180: update declared dependency minimums and the pinned Docker login action. Runtime, development and optional Discord hash locks were regenerated and verified on main.
+- Main Python tests: **860 passed, 6 warnings** ([run 47464770014](https://github.com/lcswolf/orinoco-ai/actions/runs/47464770014)).
+- CodeQL Python, JavaScript/TypeScript and Actions: **all passed** ([run 47464769978](https://github.com/lcswolf/orinoco-ai/actions/runs/47464769978)).
+- Container build and startup/service smoke test using the regenerated committed locks: **passed** ([run 47464770040](https://github.com/lcswolf/orinoco-ai/actions/runs/47464770040)).
+- Dependency lock compilation, hash-required installs and runtime/development/optional Discord vulnerability audits: **passed** ([run 47464567056](https://github.com/lcswolf/orinoco-ai/actions/runs/47464567056)).
+- The six superseded Dependabot PRs (#81–#86) are closed. There are no open pull requests at this snapshot.
 
-No new beta image was published by these merges. A merge or validation-only container build does not publish or deploy an image. The next safe step remains a separate disposable staging host when the project owner is ready. Do not alter the existing game server.
+These are automated validation results. They do not establish live Panel/Wings, Discord gateway, WHMCS or customer website acceptance. No new beta image was published or deployed. The next safe step remains a separate disposable staging host when the project owner is ready. Do not alter the existing game server.
+
 
 
 **Audit baseline:** `main` at `eb80873820a90a0e71386dde9597a6d498425e4f` (29 November 2026).  
