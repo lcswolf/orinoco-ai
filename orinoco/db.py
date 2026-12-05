@@ -2180,7 +2180,7 @@ def enable_hosting_monitoring_subscription(
         raise ValueError("Invalid server identifier.")
     if not isinstance(server_name, str):
         server_name = ""
-    server_name = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", server_name).strip()[:100]
+    server_name = re.sub(r"[\x00-\x1f\x7f]+", " ", server_name).strip()[:100]
     if isinstance(interval_seconds, bool) or interval_seconds not in {600, 900, 1200, 1800}:
         raise ValueError("Monitoring interval must be 10, 15, 20 or 30 minutes.")
     now = datetime.now(UTC)
