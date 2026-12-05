@@ -152,7 +152,7 @@ def format_manual_minecraft_reply(reference: str, message: str) -> str:
         target = None
     target_line = f"Target: {target.hostname}" if target is not None else "Target: supplied address"
     checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    return f"{reference}\\n{target_line}\\nChecked at: {checked_at}"
+    return f"{reference}\n{target_line}\nChecked at: {checked_at}"
 
 
 async def build_manual_minecraft_reference(
