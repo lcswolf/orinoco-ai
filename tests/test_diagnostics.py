@@ -233,7 +233,7 @@ def test_diagnostics_exports_only_validated_runtime_and_configuration(monkeypatc
     assert runtime["architecture"]
     assert configuration == {
         "selected_model": "qwen2.5:0.5b",
-        "model_context": 1024,
+        "model_context": 4096,
         "timezone": "Europe/London",
         "auto_download_model": False,
         "auto_save_memories": False,
