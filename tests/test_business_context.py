@@ -19,6 +19,8 @@ def _enable_business(monkeypatch, tmp_path):
 def test_business_intent_detection_supports_english_and_welsh():
     assert business_context.is_business_question("What services does Cymru Hosting offer?")
     assert business_context.is_business_question("How much is Minecraft hosting?")
+    assert business_context.is_business_question("Hello, I need some website hosting")
+    assert business_context.is_business_question("I'm looking for shared hosting")
     assert business_context.is_business_question("Pa wasanaethau a gynigir?")
     assert not business_context.is_business_question("My Minecraft server crashed again.")
 
@@ -195,3 +197,25 @@ def test_failed_whmcs_refresh_uses_short_backoff_to_avoid_repeated_api_calls(mon
     first, second = asyncio.run(exercise())
     assert first is not None and second is not None
     assert calls == 1
+
+
+
+def test_business_context_provides_safe_fallback_when_modules_are_disabled(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        business_context,
+        "get_runtime_setting",
+        lambda key: {
+            "modules.business_knowledge": False,
+            "modules.sales_assistant": False,
+            "business.website_url": "",
+            "business.whmcs_url": "",
+        }[key],
+    )
+    result = asyncio.run(business_context.build_business_context(
+        "Hello, I need some website hosting",
+        database_path=tmp_path / "business-context.sqlite3",
+    ))
+    assert result is not None
+    assert "modules are disabled" in result.section
+    assert "Do not claim or imply" in result.section
+    assert "do not promote unrelated service categories" in result.section

@@ -32,7 +32,8 @@ _BUSINESS_PHRASES = (
     "what products", "what can i order", "what can i buy", "can i buy",
     "rent a server", "buy a server", "your website",
     "our website", "hosting plans", "hosting packages", "game hosting",
-    "minecraft hosting", "web hosting", "dedicated server", "vps hosting",
+    "minecraft hosting", "website hosting", "shared hosting", "wordpress hosting",
+    "looking for hosting", "need hosting", "web hosting", "dedicated server", "vps hosting",
     "how much", "what does it cost", "what is the price", "pricing",
     "order link", "buy hosting", "purchase hosting", "price", "prices",
     "company", "business", "our company", "your company", "gwasanaethau",
@@ -221,11 +222,18 @@ async def build_business_context(
     """Retrieve public website facts and live WHMCS products for a business question."""
     website_enabled = bool(get_runtime_setting("modules.business_knowledge"))
     sales_enabled = bool(get_runtime_setting("modules.sales_assistant"))
-    if not (website_enabled or sales_enabled) or not is_business_question(message):
+    if not is_business_question(message):
         return None
 
     sections: list[str] = []
     sources: list[dict[str, str]] = []
+    if not (website_enabled or sales_enabled):
+        sections.append(
+            "Business knowledge and sales assistant modules are disabled. No verified operator service catalogue, "
+            "features, prices, availability or order links are available for this turn. Do not claim or imply "
+            "specific services, performance, security, support or pricing. Ask one concise question about the "
+            "customer's requirements, and do not promote unrelated service categories."
+        )
 
     website_url = str(get_runtime_setting("business.website_url")).strip()
     if website_enabled and not website_url:
