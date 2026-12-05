@@ -180,7 +180,9 @@ def _fit_messages_to_context(
         if len(messages[0]["content"].encode("utf-8")) > prompt_budget:
             raise OllamaContextError(
                 "Orinoco's system instructions exceed the configured model context. "
-                "Increase MODEL_CONTEXT."
+                "Increase MODEL_CONTEXT.",
+                error_code="context_overflow",
+                stage="prompt_fit",
             )
         return messages
 
@@ -191,7 +193,9 @@ def _fit_messages_to_context(
     if base_bytes > prompt_budget:
         raise OllamaContextError(
             "Your current message is too long for the configured model context. "
-            "Shorten it or increase MODEL_CONTEXT."
+            "Shorten it or increase MODEL_CONTEXT.",
+            error_code="context_overflow",
+            stage="prompt_fit",
         )
 
     remaining = prompt_budget - base_bytes

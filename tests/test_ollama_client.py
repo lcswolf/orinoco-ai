@@ -50,7 +50,7 @@ def test_chat_sends_non_streaming_request_and_returns_content(monkeypatch) -> No
     assert payload["model"] == "qwen3:4b-instruct"
     assert payload["stream"] is False
     assert payload["think"] is False
-    assert payload["options"] == {"num_ctx": 2048, "num_predict": 512, "num_thread": 2}
+    assert payload["options"] == {"num_ctx": 4096, "num_predict": 512, "num_thread": 2}
 
 
 def test_chat_rejects_unsupported_roles_before_network_call() -> None:
@@ -125,6 +125,22 @@ def test_context_budget_keeps_latest_prompt_and_trims_old_history_and_references
     assert fitted[2]["content"] == "R" * 600
     assert fitted[3]["content"].endswith("[Reference context shortened to fit the model context.]")
     assert total_bytes <= int((1024 - 512 - 64) * 3.5)
+
+
+def test_context_overflow_has_safe_diagnostic_classification() -> None:
+    from orinoco.llm.ollama import OllamaContextError, _fit_messages_to_context
+
+    with pytest.raises(OllamaContextError) as captured:
+        _fit_messages_to_context(
+            [
+                {"role": "system", "content": "S" * 1000},
+                {"role": "user", "content": "U" * 1000},
+            ],
+            1024,
+        )
+
+    assert captured.value.error_code == "context_overflow"
+    assert captured.value.stage == "prompt_fit"
 
 
 def test_context_budget_rejects_system_and_latest_prompt_that_cannot_fit() -> None:

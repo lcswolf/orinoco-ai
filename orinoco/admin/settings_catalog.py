@@ -39,7 +39,7 @@ class SettingDefinition:
 SETTINGS: tuple[SettingDefinition, ...] = (
     SettingDefinition("ai.model", "AI model", "Local Ollama model used for replies.", "AI & performance", "string", "AI_MODEL", "qwen3:4b-instruct", choices=("qwen2.5:0.5b", "qwen2.5:1.5b", "qwen2.5:3b", "qwen3:4b", "qwen3:4b-instruct"), allow_custom_choices=True),
     SettingDefinition("ai.auto_download_model", "Download selected model automatically", "Download the selected supported model on restart when it is not already installed.", "AI & performance", "boolean", "AUTO_DOWNLOAD_MODEL", True),
-    SettingDefinition("ai.context", "Context length", "Maximum model context tokens.", "AI & performance", "integer", "MODEL_CONTEXT", 2048, 1024, 8192),
+    SettingDefinition("ai.context", "Context length", "Maximum model context tokens. 4096 is recommended for typical 4–8 GB VPS plans; 2048 reduces memory use and 8192 suits larger systems.", "AI & performance", "integer", "MODEL_CONTEXT", 4096, 2048, 8192, choices=("2048", "4096", "8192"), allow_custom_choices=True),
     SettingDefinition("ai.threads", "Inference threads", "Zero selects automatic resource-aware detection.", "AI & performance", "integer", "AI_THREADS", 0, 0, 64),
     SettingDefinition("ai.cpu_mode", "CPU performance mode", "Choose automatic adaptation, conservative CPU use or maximum performance.", "AI & performance", "string", "ORINOCO_CPU_MODE", "auto", choices=("auto", "conservative", "performance")),
     SettingDefinition("ai.keep_alive", "Model keep-alive", "How long Ollama keeps the model loaded.", "AI & performance", "string", "OLLAMA_KEEP_ALIVE", "15m0s"),
@@ -140,6 +140,8 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
             raise ValueError(f"{setting.title} must be at least {setting.minimum}.")
         if setting.maximum is not None and value > setting.maximum:
             raise ValueError(f"{setting.title} must be no more than {setting.maximum}.")
+        if setting.choices and str(value) not in setting.choices and not setting.allow_custom_choices:
+            raise ValueError(f"{setting.title} must be one of: {', '.join(setting.choices)}.")
         return value
     if not isinstance(value, str):
         raise ValueError(f"{setting.title} must be text.")

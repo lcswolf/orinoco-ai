@@ -14,6 +14,7 @@ from discord import app_commands
 
 from orinoco.research.presentation import format_research_sources
 from orinoco.chat.turn import run_chat_turn
+from orinoco.llm.ollama import OllamaError
 from orinoco.hosting.context import (
     HOSTING_CHAT_GUIDANCE,
     build_hosting_reference_section,
@@ -419,7 +420,28 @@ class OrinocoDiscordClient(discord.Client):
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:
-                    logger.warning("Discord message processing failed (%s).", type(exc).__name__)
+                    if isinstance(exc, OllamaError):
+                        safe_code = exc.error_code if re.fullmatch(r"[a-z0-9_]{1,48}", exc.error_code) else "inference_failed"
+                        safe_stage = exc.stage if re.fullmatch(r"[a-z0-9_]{1,48}", exc.stage) else "unknown"
+                        logger.warning(
+                            "Discord message processing failed (error_code=%s stage=%s).",
+                            safe_code,
+                            safe_stage,
+                            extra={
+                                "event_code": "discord.message_processing_failed",
+                                "error_code": safe_code,
+                                "failure_stage": safe_stage,
+                            },
+                        )
+                    else:
+                        logger.warning(
+                            "Discord message processing failed (%s).",
+                            type(exc).__name__,
+                            extra={
+                                "event_code": "discord.message_processing_failed",
+                                "exception_type": type(exc).__name__,
+                            },
+                        )
                     try:
                         await self._send_failure_notice(message)
                     except Exception as notice_exc:
