@@ -137,3 +137,18 @@ def test_crawler_limits_link_depth(monkeypatch):
     assert indexed_paths == {"", "level1", "level2", "level3"}
     assert not any(url.endswith("/level4") for url in calls)
     assert result.truncated is True
+
+
+def test_crawler_respects_product_user_agent_robots_group(monkeypatch):
+    async def fake_fetch(url, **kwargs):
+        if url.endswith("/robots.txt"):
+            return _page(
+                url,
+                "",
+                "User-agent: Orinoco\\nDisallow: /",
+            )
+        raise AssertionError("The crawler must respect the Orinoco user-agent group.")
+
+    monkeypatch.setattr(website, "fetch_public_page", fake_fetch)
+    with pytest.raises(website.BusinessWebsiteError, match="robots.txt"):
+        asyncio.run(website.crawl_business_website("https://example.com"))

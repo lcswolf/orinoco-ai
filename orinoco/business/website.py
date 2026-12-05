@@ -152,7 +152,7 @@ async def crawl_business_website(
         raise BusinessWebsiteError("The configured business website root points to an excluded private or administrative path.")
     page_limit = max(1, min(int(max_pages), MAX_BUSINESS_PAGES))
     robots = await _read_robots(root)
-    if robots is not None and not robots.can_fetch("OrinocoBot", root):
+    if robots is not None and not robots.can_fetch("Orinoco", root):
         raise BusinessWebsiteError("The website's robots.txt does not allow Orinoco to index its home page.")
 
     root_page = await fetch_public_page(root, same_origin_as=root)
@@ -163,12 +163,12 @@ async def crawl_business_website(
     seen = {root_page.url}
     queue: list[tuple[str, int]] = []
     for candidate in await _sitemap_links(root, origin):
-        if candidate not in seen and (robots is None or robots.can_fetch("OrinocoBot", candidate)):
+        if candidate not in seen and (robots is None or robots.can_fetch("Orinoco", candidate)):
             seen.add(candidate)
             queue.append((candidate, 1))
     for candidate in root_page.links:
         safe = _allowed_page_url(candidate, base_url=root_page.url, origin=origin)
-        if safe and safe not in seen and (robots is None or robots.can_fetch("OrinocoBot", safe)):
+        if safe and safe not in seen and (robots is None or robots.can_fetch("Orinoco", safe)):
             seen.add(safe)
             queue.append((safe, 1))
 
@@ -208,7 +208,7 @@ async def crawl_business_website(
             pages.append(page)
             for candidate in page.links:
                 safe = _allowed_page_url(candidate, base_url=page.url, origin=origin)
-                if not safe or safe in seen or (robots is not None and not robots.can_fetch("OrinocoBot", safe)):
+                if not safe or safe in seen or (robots is not None and not robots.can_fetch("Orinoco", safe)):
                     continue
                 if depth >= MAX_LINK_DEPTH:
                     depth_limited = True
