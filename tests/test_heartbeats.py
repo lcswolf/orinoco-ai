@@ -95,3 +95,36 @@ def test_expected_heartbeat_missing_is_unknown_and_fresh_is_reported(tmp_path):
     write_heartbeat("backup_scheduler", now=NOW, directory=tmp_path)
     fresh = read_expected_heartbeats(now=NOW, directory=tmp_path, environ=env)
     assert fresh[0]["status"] == "pass"
+
+
+def test_database_stored_discord_token_marks_worker_heartbeat_expected(monkeypatch):
+    from orinoco import runtime_settings
+    from orinoco.discord import credentials
+
+    monkeypatch.setattr(
+        runtime_settings,
+        "get_runtime_setting",
+        lambda key: key == "modules.discord",
+    )
+    monkeypatch.setattr(credentials, "discord_bot_token_configured", lambda: True)
+
+    assert expected_worker_components() == ("discord", "discord_queue")
+
+
+
+def test_unavailable_discord_credential_store_does_not_crash_watchdog(monkeypatch):
+    from orinoco import runtime_settings
+    from orinoco.discord import credentials
+
+    monkeypatch.setattr(
+        runtime_settings,
+        "get_runtime_setting",
+        lambda key: key == "modules.discord",
+    )
+
+    def unavailable():
+        raise PermissionError("database directory is unavailable")
+
+    monkeypatch.setattr(credentials, "discord_bot_token_configured", unavailable)
+    assert expected_worker_components() == ()
+

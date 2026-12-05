@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sqlite3
 import stat
 import tempfile
 from datetime import datetime, timezone
@@ -147,12 +148,22 @@ def expected_worker_components(environ: dict[str, str] | None = None) -> tuple[s
         expected.append("backup_scheduler")
     if environ is None:
         from orinoco.runtime_settings import get_runtime_setting
+        from orinoco.discord.credentials import discord_bot_token_configured
+
         discord_enabled = bool(get_runtime_setting("modules.discord"))
+        try:
+            token_configured = discord_bot_token_configured()
+        except (OSError, sqlite3.Error, RuntimeError, ValueError):
+            # A watchdog with an unavailable database must not crash while
+            # checking worker expectations. The database health probe reports
+            # the underlying storage failure separately.
+            token_configured = bool(values.get("DISCORD_TOKEN", "").strip())
     else:
         discord_enabled = values.get("ENABLE_DISCORD", "false").strip().lower() in {
             "true", "1", "yes", "on"
         }
-    if discord_enabled and values.get("DISCORD_TOKEN", "").strip():
+        token_configured = bool(values.get("DISCORD_TOKEN", "").strip())
+    if discord_enabled and token_configured:
         expected.extend(("discord", "discord_queue"))
     return tuple(expected)
 
