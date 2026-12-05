@@ -69,7 +69,15 @@ def configured_panel_origin() -> str:
 
 async def _request_json(origin: str, token: str, endpoint: str) -> dict:
     """Call only a fixed Client API path; do not follow redirects or trust proxy env vars."""
-    if endpoint != "/api/client/account" and not re.fullmatch(r"/api/client\?per_page=100(?:&page=(?:[1-9]|1[0-9]|20))?", endpoint) and not re.fullmatch(r"/api/client/servers/[A-Za-z0-9]{1,64}(?:/resources)?", endpoint):
+    server_list_endpoint = re.fullmatch(
+        r"/api/client\?per_page=100(?:&page=(?:[1-9]|1[0-9]|20))?",
+        endpoint,
+    )
+    server_endpoint = re.fullmatch(
+        r"/api/client/servers/[A-Za-z0-9]{1,64}(?:/resources)?",
+        endpoint,
+    )
+    if endpoint != "/api/client/account" and not server_list_endpoint and not server_endpoint:
         raise PterodactylError("That Pterodactyl operation is not available.")
     headers = {
         "Authorization": f"Bearer {token}",
@@ -128,6 +136,9 @@ def _server_list_total_pages(payload: dict) -> int:
         raise PterodactylError("The Panel returned invalid server pagination details.")
     pagination = meta.get("pagination")
     if pagination is None:
+        data = payload.get("data")
+        if isinstance(data, list) and len(data) >= MAX_SERVERS_PER_PAGE:
+            raise PterodactylError("The Panel omitted pagination details for a full server page.")
         return 1
     if not isinstance(pagination, dict):
         raise PterodactylError("The Panel returned invalid server pagination details.")
@@ -161,11 +172,9 @@ def _sanitise_server(item: object) -> dict[str, object] | None:
     safe_limits: dict[str, int | float] = {}
     for key in ("memory", "swap", "disk", "io", "cpu"):
         value = limits.get(key)
-        if (
-            isinstance(value, (int, float))
-            and not isinstance(value, bool)
-            and math.isfinite(value)
-        ):
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, int) or (isinstance(value, float) and math.isfinite(value)):
             safe_limits[key] = value
     return {
         "identifier": identifier,
