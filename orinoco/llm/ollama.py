@@ -160,9 +160,9 @@ def _looks_like_repetitive_output(value: str) -> bool:
     if len(value.strip()) < 120:
         return False
 
-    sentences = re.split(r"(?<=[.!?])\\s+|\\n+", value)
+    sentences = re.split(r"(?<=[.!?])\s+|\n+", value)
     normalized = [
-        re.sub(r"[^\\w\\s]", "", re.sub(r"\\s+", " ", sentence).casefold()).strip()
+        re.sub(r"[^\w\s]", "", re.sub(r"\s+", " ", sentence).casefold()).strip()
         for sentence in sentences
     ]
     counts: dict[str, int] = {}
