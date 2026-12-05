@@ -285,6 +285,7 @@ def test_chat_retries_draft_like_output_once_without_replaying_rejected_text() -
     assert retry_messages[0]["role"] == "user"
     assert retry_messages[0]["content"].startswith("Hello")
     assert "finished user-facing answer" in retry_messages[0]["content"]
+    assert "Do not repeat sentences or paragraphs" in retry_messages[0]["content"]
     assert "Use the language requested by the user" in retry_messages[0]["content"]
     assert "PRIVATE DRAFT MARKER" not in json.dumps(second_payload)
     assert second_payload["options"]["num_predict"] == 384
@@ -669,3 +670,55 @@ def test_ollama_clients_share_adaptive_cpu_controller(monkeypatch):
         asyncio.run(second.aclose())
         get_shared_adaptive_cpu_controller.cache_clear()
 
+
+
+def test_repetitive_output_is_detected_without_flagging_short_repeated_phrases() -> None:
+    from orinoco.llm.ollama import _looks_like_repetitive_output
+
+    repeated = (
+        "Yn y byd, mae'r nuggies yn barod ac mae pawb yn edrych ymlaen atynt. "
+        "Yn y byd, mae'r nuggies yn barod ac mae pawb yn edrych ymlaen atynt. "
+        "Yn y byd, mae'r nuggies yn barod ac mae pawb yn edrych ymlaen atynt."
+    )
+    assert _looks_like_repetitive_output(repeated)
+    assert not _looks_like_repetitive_output("Very good. Very good. Very good.")
+
+
+def test_chat_retries_repetitive_output_once_without_replaying_rejected_text() -> None:
+    repeated = (
+        "The same long sentence is repeated here because the model has entered a response loop. "
+        "The same long sentence is repeated here because the model has entered a response loop. "
+        "The same long sentence is repeated here because the model has entered a response loop."
+    )
+    calls = 0
+    retry_payload: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        payload = json.loads(request.content)
+        if calls == 1:
+            return httpx.Response(200, json={"message": {"role": "assistant", "content": repeated}})
+        retry_payload.update(payload)
+        return httpx.Response(
+            200,
+            json={"message": {"role": "assistant", "content": "Haha, absolutely! What are we having? 😄"}},
+        )
+
+    async def run() -> str:
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            return await client.chat([{"role": "user", "content": "want some nuggies?"}])
+        finally:
+            await client.aclose()
+
+    assert asyncio.run(run()) == "Haha, absolutely! What are we having? 😄"
+    assert calls == 2
+    retry_messages = retry_payload["messages"]
+    assert isinstance(retry_messages, list)
+    assert len(retry_messages) == 1
+    assert "want some nuggies?" in retry_messages[0]["content"]
+    assert "finished user-facing answer" in retry_messages[0]["content"]
+    assert "same long sentence" not in json.dumps(retry_payload)
+    assert retry_payload["options"]["num_predict"] == 384
+    assert retry_payload["options"]["temperature"] == 0.2
