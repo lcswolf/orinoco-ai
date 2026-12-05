@@ -6,9 +6,7 @@ This runbook covers a disposable test of the merged Discord text integration. It
 
 **The previously published staging image is historical and must not be used for the current test.** It was built from commit `75eadab54fa58aba3d48ad1a1445b748539b2ad2`, before the recent merges.
 
-The current source baseline is the latest `main` commit. As of 5 December 2026, the latest main-branch Python test run and all three CodeQL analyses passed; the container build/startup smoke test also passed on the same code snapshot before a documentation-only main commit. No current staging image has been published from this source. Re-check the live `main` SHA and workflow results immediately before publishing; never assume a merged commit has a matching image.
-
-Before testing, publish a fresh immutable staging image from the exact accepted main commit using the manual [Discord staging publisher](../.github/workflows/publish-discord-staging.yml). Record the source SHA, image tag and OCI digest, then verify an anonymous GHCR pull. The workflow is restricted to `main` and publishes a staging-only tag; it does not move `stable`, deploy the application, provision a VPS or connect a bot.
+The current beta image was successfully published on 5 December 2026 from `main` commit `17089fe8b06263f22eb070cedfdd7f93b81a747a`. Use immutable image `ghcr.io/lcswolf/orinoco-ai:sha-17089fe8b06263f22eb070cedfdd7f93b81a747a` (OCI index digest `sha256:c78d867c1fda09dfb704d18cbac3b0598dcb7a5dab567cedafafd7019b5444d9`). The manual [container publisher](../.github/workflows/publish-container.yml) completed successfully in [workflow run 47528075769](https://github.com/lcswolf/orinoco-ai/actions/runs/47528075769), publishing version `0.1.0-beta.24` with tags `latest-beta`, `beta` and the immutable SHA tag. Publishing does not deploy the application, provision a VPS or connect a bot. Verify an anonymous GHCR pull and confirm the manifest digest before testing.
 
 Do not substitute `:stable` or the historical image.
 
