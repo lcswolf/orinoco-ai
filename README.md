@@ -4,7 +4,7 @@
 
 Orinoco is designed for individuals, communities and hosting teams who want an assistant they can run and manage themselves. It uses Ollama for local language-model inference and a custom web interface built for Orinoco.
 
-> **Project status: active development / staging preview.** The core application and optional Discord text worker are implemented, and the merged main branch has passed its Python test workflow. The main-branch container build and startup smoke test has now passed. Live disposable Pterodactyl and Discord acceptance remain outstanding. Orinoco is not production-ready.
+> **Project status: active development / staging preview.** The main branch includes the Discord guest Minecraft status, private-turn persistence, adaptive CPU tuning, Discord watchdog and website crawler fixes through PR #179. The latest PR validation runs passed Python tests, CodeQL, dependency audits and container build/startup smoke checks. Live disposable Pterodactyl, Discord gateway, WHMCS and website acceptance remain outstanding. Orinoco is not production-ready.
 
 ## What Orinoco provides
 
@@ -48,15 +48,18 @@ Start with the [Documentation Index](docs/README.md).
 
 ## Current build and image status
 
-The current `main` commit is `3af8f6c1a51ccae57c4d455faa9053cda7faab3d` (2 December 2026), including PR #117 Welsh language detection, PR #118 privacy-safe inference diagnostics, PR #119 Pastebin diagnostics sharing, and PRs #121–#122 branch-audit documentation. Main Python tests passed ([run 46850717109](https://github.com/lcswolf/orinoco-ai/actions/runs/46850717109)) and all three CodeQL analyses passed ([run 46850716339](https://github.com/lcswolf/orinoco-ai/actions/runs/46850716339)). The container build passed on the immediately preceding code commit `ddf28e902069342ed0ae8f5bbf89a15fdc2c5de8` ([run 46840064290](https://github.com/lcswolf/orinoco-ai/actions/runs/46840064290)); PRs #121 and #122 changed documentation only.
+Current `main` includes the previously merged language, diagnostics, business knowledge, WHMCS, website indexing, Discord and Minecraft integrations, plus PRs #174–#179. The latest fixes cover Bedrock status sanitisation, public Discord Minecraft status checks without account linking, non-persistence of private hosting/status turns, adaptive CPU controller state across chat requests, admin-stored Discord token health monitoring, and consistent robots.txt user-agent matching. On the final rebased PR heads, #177 passed 859 Python tests and #179 passed 858 Python tests; both also passed dependency audits, all CodeQL analyses and container build/startup smoke checks. These are PR validation results, not a claim of live deployment acceptance.
 
-The latest published beta image remains based on PR #116 source commit `3e4ad82ea97d06181d4fa68c120c4da368300440`, digest `sha256:3a011fbdd3506735214e7d9d562f8b6a31db66425268ab923b54ad611206d290`. It does **not** include PR #118, #117 or #119. A successful main-branch merge/build does not automatically publish or deploy a new beta image; beta publication is a separate manual workflow.
+No newer published beta image has been verified as part of PRs #174–#179. A successful merge and validation build do **not** automatically publish or deploy a new image; beta publication remains a separate release action. Verify the registry digest before any staging deployment.
 
-Current follow-up work:
-- PR #119 optional preview-first Pastebin diagnostics sharing is **merged**. Its latest reviewed head passed 681 Python tests, CodeQL and the container build/smoke test. The report is explicitly previewed and signed for the administrator before publishing; the feature is in source, not the published beta.
-- PR #117 conservative Welsh language detection is **merged**. The explicit Cymraeg request, Welsh-name/diacritic regression cases and long-whitespace regex-safety test pass; CodeQL and container checks passed.
-- PRs #121 and #122 branch-audit documentation are **merged**. The refreshed cleanup snapshot lists 90 exact merged-PR branch refs and two additional ancestor candidates; no branch refs were deleted. Six Dependabot PRs remain open.
-- Live disposable Pterodactyl/Wings and Discord gateway acceptance remain outstanding. Orinoco is not production-ready.
+Recent merged follow-up work:
+- PR #174 adds safer Bedrock/RakNet status metadata handling.
+- PR #175 allows explicit public Discord Minecraft status checks without forcing account linking; customer-owned hosting support remains linked and private.
+- PR #176 prevents private Pterodactyl support and one-off Minecraft status turns from being persisted as chat conversations.
+- PR #177 preserves adaptive CPU controller state between short-lived Ollama clients.
+- PR #178 makes the watchdog recognise Discord credentials configured through Orinoco Admin and handle unavailable credential storage safely.
+- PR #179 aligns robots.txt matching with Orinoco's actual webpage-fetch user-agent.
+- Live disposable Pterodactyl/Wings, Discord gateway, WHMCS and website acceptance remain outstanding. Orinoco is not production-ready.
 
 Before live acceptance, deploy only to a separate disposable staging server, verify the immutable image digest and keep Discord disabled during the first web/Panel acceptance pass. See [Project Status](docs/PROJECT_STATUS.md), [Post-merge audit](docs/POST_MERGE_AUDIT.md) and [Discord Staging Runbook](docs/DISCORD_STAGING.md).
 
