@@ -398,8 +398,8 @@ def _build_bedrock_pong(version: str) -> bytes:
     return (
         bytes([UNCONNECTED_PONG_ID])
         + struct.pack(">Q", 123)
-        + RAKNET_MAGIC
         + struct.pack(">Q", 456)
+        + RAKNET_MAGIC
         + struct.pack(">H", len(motd))
         + motd
     )
