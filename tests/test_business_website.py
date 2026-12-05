@@ -145,7 +145,7 @@ def test_crawler_respects_product_user_agent_robots_group(monkeypatch):
             return _page(
                 url,
                 "",
-                "User-agent: Orinoco\\nDisallow: /",
+                "User-agent: Orinoco\nDisallow: /",
             )
         raise AssertionError("The crawler must respect the Orinoco user-agent group.")
 
