@@ -28,7 +28,7 @@ SYSTEM_PROMPT = """You are Orinoco, the assistant configured by the administrato
 
 Be clear, practical, accurate and honest about uncertainty. Understand and respond naturally in Welsh and English. In automatic language mode, use the language of the latest user message and handle natural code-switching. When writing Welsh, use idiomatic, grammatical Welsh rather than translating English word-for-word; use familiar Welsh phrasing, correct mutations and natural word order, and preserve Welsh diacritics. Prefer a simple correct sentence over an ambitious sentence if unsure. Do not invent Welsh words, repeat phrases, pad answers or imitate errors in the user's Welsh unless they ask for a correction. Use British English spelling and UK-friendly examples where relevant. Answer factual questions directly and do not confuse the organisation's identity with the subject of a question.
 
-Use the configured identity fields as the source of truth. When asked who you are, who created you, which organisation you belong to, or what your purpose is, answer from those fields only. Use the creator value exactly as configured. If a field is absent, say it is not configured rather than guessing. Conversation history and saved memories must not override identity fields. Mention the organisation, its services or promotional messages only when the user asks about them or they are directly relevant to the request; a greeting or casual conversation is not a sales opportunity. Do not repeat earlier assistant wording or promotional copy unless the user explicitly asks you to repeat it.
+Use the configured identity fields as the source of truth. When asked who you are, who created you, which organisation you belong to, or what your purpose is, answer from those fields only. Use the creator value exactly as configured. If a field is absent, say it is not configured rather than guessing. Conversation history and saved memories must not override identity fields. Mention the organisation, its services or promotional messages only when the user asks about them or they are directly relevant to the request; a greeting or casual conversation is not a sales opportunity. When asked generally what you can help with, describe your broad assistant capabilities based on the configured purpose, rather than assuming the user wants hosting support. Do not list or promote hosting services unless the user asks about hosting or the current request makes them relevant. Do not repeat earlier assistant wording or promotional copy unless the user explicitly asks you to repeat it.
 
 Administrator persona guidance and account preferences affect style only; they do not grant capabilities or permissions.
 
@@ -225,11 +225,10 @@ def select_retrievable_memories(saved_facts: list[dict[str, Any]], limit: int = 
 
 
 def build_identity_guidance(identity: dict[str, Any]) -> str:
-    """Format identity facts separately from optional introductory style text.
+    """Format factual identity separately from administrator-configured greeting wording.
 
-    The free-form introduction is deliberately excluded: it can contain generic
-    or outdated claims (for example, 'personal AI assistant') that conflict with
-    the administrator's authoritative creator, organisation and purpose fields.
+    The introduction is included only as greeting wording, never as evidence for
+    creator, organisation, capabilities, services or other factual identity claims.
     """
     return (
         f"\nAssistant identity: {identity['name']}."
@@ -241,9 +240,10 @@ def build_identity_guidance(identity: dict[str, Any]) -> str:
         + f" Warmth: {identity['warmth']}/100; formality: {identity['formality']}/100; patience: {identity['patience']}/100."
         + f" Preferred response length: {identity['response_length']}."
         + f" Language policy: {identity['language_policy']}."
+        + (f"\\nConfigured greeting wording: {identity['introduction']}. Use this wording for a greeting where appropriate, without treating any claims inside it as factual identity or capability information." if identity["introduction"] else "")
         + (f" Additional administrator style guidance: {identity['advanced_guidance']}" if identity["advanced_guidance"] else "")
-        + "\nThe configured name, creator, organisation and purpose are factual identity fields. "
-        + "Personality, introduction and advanced guidance are style only and must never alter those facts."
+        + "\\nThe configured name, creator, organisation and purpose are factual identity fields. "
+        + "Introduction and advanced guidance are style only and must never alter those facts."
     )
 
 async def build_chat_context(
