@@ -312,16 +312,8 @@ def test_simple_group_greeting_is_deterministic_and_respects_language_preference
     tmp_path, monkeypatch
 ):
     from types import SimpleNamespace
-    import pytest
     from orinoco.chat import turn as chat_turn
 
-    @pytest.mark.parametrize(
-        ("language", "expected"),
-        [
-            ("auto", "Hello everyone! 👋"),
-            ("cy", "Helo bawb! 👋"),
-        ],
-    )
     def exercise(language, expected):
         database = tmp_path / f"greeting-{language}.sqlite3"
         initialise_database(database)
