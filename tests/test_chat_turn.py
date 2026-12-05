@@ -318,7 +318,7 @@ def test_simple_group_greeting_is_deterministic_and_respects_language_preference
         database = tmp_path / f"greeting-{language}.sqlite3"
         initialise_database(database)
         user = create_user(
-            f"greeting-{language}", "a-long-test-password-123", database_path=database
+            f"greeting{language}", "a-long-test-password-123", database_path=database
         )
 
         async def fake_context(**_kwargs):
