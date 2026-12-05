@@ -127,6 +127,22 @@ def test_context_budget_keeps_latest_prompt_and_trims_old_history_and_references
     assert total_bytes <= int((1024 - 512 - 64) * 3.5)
 
 
+def test_context_overflow_has_safe_diagnostic_classification() -> None:
+    from orinoco.llm.ollama import OllamaContextError, _fit_messages_to_context
+
+    with pytest.raises(OllamaContextError) as captured:
+        _fit_messages_to_context(
+            [
+                {"role": "system", "content": "S" * 1000},
+                {"role": "user", "content": "U" * 1000},
+            ],
+            1024,
+        )
+
+    assert captured.value.error_code == "context_overflow"
+    assert captured.value.stage == "prompt_fit"
+
+
 def test_context_budget_rejects_system_and_latest_prompt_that_cannot_fit() -> None:
     """Never silently truncate the current user request or system instructions."""
     from orinoco.llm.ollama import OllamaContextError, _fit_messages_to_context
