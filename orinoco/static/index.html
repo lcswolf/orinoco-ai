@@ -368,6 +368,10 @@
         <p class="settings-description">Connect your own Pterodactyl account so Orinoco can show the servers your Client API key is allowed to access. Enter the key only here over HTTPS — never send it in Discord or chat.</p>
         <p class="settings-feedback" id="hosting-support-status" role="status">Checking hosting support…</p>
         <div id="hosting-monitoring-optouts" aria-live="polite" hidden></div>
+        <section id="hosting-monitoring-notifications" aria-live="polite" hidden>
+          <h3>Private hosting alerts</h3>
+          <div id="hosting-monitoring-notifications-list"></div>
+        </section>
         <form class="settings-form" id="hosting-connect-form" hidden>
           <label for="hosting-client-api-key">Pterodactyl Client API key</label>
           <input id="hosting-client-api-key" type="password" autocomplete="off" spellcheck="false" minlength="20" maxlength="512" required>

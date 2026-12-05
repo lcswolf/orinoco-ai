@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 20
+CURRENT_SCHEMA_VERSION = 21
 
 
 class MemoryLimitExceeded(ValueError):
@@ -537,6 +537,39 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 created_at TEXT NOT NULL
             )
             """
+        )
+        # v21 adds explicit private-inbox alert preferences and incident notifications.
+        monitoring_columns = {
+            str(row["name"])
+            for row in connection.execute("PRAGMA table_info(hosting_monitoring_subscriptions)").fetchall()
+        }
+        if "notifications_enabled" not in monitoring_columns:
+            connection.execute(
+                "ALTER TABLE hosting_monitoring_subscriptions ADD COLUMN notifications_enabled INTEGER NOT NULL DEFAULT 0 CHECK (notifications_enabled IN (0, 1))"
+            )
+        if "incident_id" not in monitoring_columns:
+            connection.execute(
+                "ALTER TABLE hosting_monitoring_subscriptions ADD COLUMN incident_id TEXT"
+            )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS hosting_monitoring_notifications (
+                notification_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                server_identifier TEXT NOT NULL CHECK (length(server_identifier) BETWEEN 1 AND 64),
+                event_key TEXT NOT NULL CHECK (length(event_key) BETWEEN 1 AND 160),
+                event_type TEXT NOT NULL CHECK (event_type IN ('incident_started', 'incident_active', 'incident_recovered')),
+                title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 120),
+                body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 500),
+                created_at TEXT NOT NULL,
+                read_at TEXT,
+                UNIQUE(user_id, event_key)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_hosting_monitoring_notifications_user "
+            "ON hosting_monitoring_notifications(user_id, created_at DESC)"
         )
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_hosting_monitoring_capacity_expiry "
@@ -2292,8 +2325,9 @@ def enable_hosting_monitoring_subscription(
             INSERT INTO hosting_monitoring_subscriptions
                 (user_id, server_identifier, server_name, enabled, interval_seconds,
                  next_due_at, last_checked_at, last_success_at, last_state,
-                 failure_count, stable_successes, incident_active, created_at, updated_at)
-            VALUES (?, ?, ?, 1, ?, ?, NULL, NULL, 'unknown', 0, 0, 0, ?, ?)
+                 failure_count, stable_successes, incident_active, notifications_enabled,
+                 incident_id, created_at, updated_at)
+            VALUES (?, ?, ?, 1, ?, ?, NULL, NULL, 'unknown', 0, 0, 0, 0, NULL, ?, ?)
             ON CONFLICT(user_id, server_identifier) DO UPDATE SET
                 server_name = excluded.server_name,
                 enabled = 1,
@@ -2305,6 +2339,10 @@ def enable_hosting_monitoring_subscription(
                 failure_count = 0,
                 stable_successes = 0,
                 incident_active = 0,
+                notifications_enabled = 0,
+                incident_id = NULL,
+                lease_token = NULL,
+                lease_until = NULL,
                 updated_at = excluded.updated_at
             """,
             (user_id, server_identifier, server_name, interval_seconds, next_due, now_text, now_text),
@@ -2314,7 +2352,7 @@ def enable_hosting_monitoring_subscription(
             SELECT server_identifier, server_name, enabled, interval_seconds,
                    effective_interval_seconds, next_due_at, last_checked_at, last_success_at,
                    last_state, failure_count, stable_successes, incident_active,
-                   last_latency_ms, scheduler_lag_seconds
+                   notifications_enabled, last_latency_ms, scheduler_lag_seconds
             FROM hosting_monitoring_subscriptions
             WHERE user_id = ? AND server_identifier = ?
             """,
@@ -2358,7 +2396,8 @@ def disable_hosting_monitoring_subscription(
         cursor = connection.execute(
             """
             UPDATE hosting_monitoring_subscriptions
-            SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
+            SET enabled = 0, notifications_enabled = 0, incident_id = NULL,
+                lease_token = NULL, lease_until = NULL, updated_at = ?
             WHERE user_id = ? AND server_identifier = ? AND enabled = 1
             """,
             (now, user_id, server_identifier),
@@ -2678,7 +2717,8 @@ def complete_hosting_monitoring_check(
             return False
         row = connection.execute(
             """
-            SELECT failure_count, stable_successes, incident_active
+            SELECT failure_count, stable_successes, incident_active, incident_id,
+                   notifications_enabled, server_name
             FROM hosting_monitoring_subscriptions
             WHERE user_id = ? AND server_identifier = ? AND enabled = 1 AND lease_token = ?
             """,
@@ -2688,7 +2728,10 @@ def complete_hosting_monitoring_check(
             return False
         failures = int(row["failure_count"])
         stable = int(row["stable_successes"])
-        incident = bool(row["incident_active"])
+        was_incident = bool(row["incident_active"])
+        incident = was_incident
+        incident_id = str(row["incident_id"]) if row["incident_id"] else None
+        notification_event: tuple[str, str, str, str] | None = None
         if success:
             state = observed_state or "unknown"
             if state == "running":
@@ -2706,13 +2749,32 @@ def complete_hosting_monitoring_check(
         else:
             failures = min(1000, failures + 1)
             stable = 0
+        if not was_incident and incident:
+            incident_id = now_text
+            event_key = f"{server_identifier}:incident:{incident_id}"
+            notification_event = (
+                "incident_started",
+                event_key,
+                "Hosting incident detected",
+                f"{str(row['server_name'])[:100]} is not reporting a healthy running state. Orinoco will keep checking it.",
+            )
+        elif was_incident and not incident:
+            recovered_id = incident_id or now_text
+            event_key = f"{server_identifier}:recovered:{recovered_id}"
+            notification_event = (
+                "incident_recovered",
+                event_key,
+                "Hosting server recovered",
+                f"{str(row['server_name'])[:100]} is reporting as running again.",
+            )
+            incident_id = None
         cursor = connection.execute(
             """
             UPDATE hosting_monitoring_subscriptions
             SET next_due_at = ?, last_checked_at = ?,
                 last_success_at = CASE WHEN ? = 1 THEN ? ELSE last_success_at END,
                 last_state = CASE WHEN ? = 1 THEN ? ELSE last_state END,
-                failure_count = ?, stable_successes = ?, incident_active = ?,
+                failure_count = ?, stable_successes = ?, incident_active = ?, incident_id = ?,
                 last_latency_ms = ?, scheduler_lag_seconds = ?,
                 effective_interval_seconds = COALESCE(?, effective_interval_seconds),
                 lease_token = NULL, lease_until = NULL, updated_at = ?
@@ -2721,7 +2783,7 @@ def complete_hosting_monitoring_check(
             (
                 next_text, now_text, 1 if success else 0, now_text,
                 1 if success else 0, observed_state or "unknown",
-                failures, stable, 1 if incident else 0, latency_ms,
+                failures, stable, 1 if incident else 0, incident_id, latency_ms,
                 scheduler_lag_seconds, effective_interval_seconds, now_text,
                 user_id, server_identifier, lease_token,
             ),
@@ -2731,6 +2793,16 @@ def complete_hosting_monitoring_check(
                 "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_token = ? AND lease_kind = 'scheduled'",
                 (lease_token,),
             )
+            if notification_event is not None and bool(row["notifications_enabled"]):
+                event_type, event_key, title, body = notification_event
+                connection.execute(
+                    """
+                    INSERT OR IGNORE INTO hosting_monitoring_notifications
+                        (user_id, server_identifier, event_key, event_type, title, body, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (user_id, server_identifier, event_key, event_type, title, body, now_text),
+                )
     return cursor.rowcount == 1
 
 
@@ -2766,6 +2838,108 @@ def update_hosting_monitoring_provider_state(
             """,
             (retry_text, 1 if failed else 0, latency_ms, 1 if failed else 0, now, now),
         )
+
+
+def set_hosting_monitoring_notifications(
+    user_id: int,
+    server_identifier: str,
+    enabled: bool,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Enable or disable private inbox alerts for one active monitoring subscription."""
+    if not isinstance(server_identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", server_identifier):
+        raise ValueError("Invalid server identifier.")
+    if not isinstance(enabled, bool):
+        raise ValueError("Notification preference must be boolean.")
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT server_name, incident_active, incident_id
+            FROM hosting_monitoring_subscriptions
+            WHERE user_id = ? AND server_identifier = ? AND enabled = 1
+            """,
+            (user_id, server_identifier),
+        ).fetchone()
+        if row is None:
+            return False
+        connection.execute(
+            """
+            UPDATE hosting_monitoring_subscriptions
+            SET notifications_enabled = ?, updated_at = ?
+            WHERE user_id = ? AND server_identifier = ? AND enabled = 1
+            """,
+            (1 if enabled else 0, now, user_id, server_identifier),
+        )
+        if enabled and bool(row["incident_active"]) and row["incident_id"]:
+            incident_id = str(row["incident_id"])
+            event_key = f"{server_identifier}:incident:{incident_id}"
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO hosting_monitoring_notifications
+                    (user_id, server_identifier, event_key, event_type, title, body, created_at)
+                VALUES (?, ?, ?, 'incident_active', ?, ?, ?)
+                """,
+                (
+                    user_id, server_identifier, event_key,
+                    "Hosting incident still active",
+                    f"{str(row['server_name'])[:100]} is still not reporting a healthy running state.",
+                    now,
+                ),
+            )
+    return True
+
+
+def list_hosting_monitoring_notifications(
+    user_id: int,
+    *,
+    limit: int = 30,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[dict[str, object]]:
+    """Return only the signed-in customer's recent private hosting alerts."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise ValueError("Notification limit must be between 1 and 100.")
+    cutoff = (datetime.now(UTC) - timedelta(days=90)).isoformat()
+    with _database(database_path) as connection:
+        connection.execute(
+            "DELETE FROM hosting_monitoring_notifications WHERE user_id = ? AND created_at < ?",
+            (user_id, cutoff),
+        )
+        rows = connection.execute(
+            """
+            SELECT notification_id, server_identifier, event_type, title, body,
+                   created_at, read_at
+            FROM hosting_monitoring_notifications
+            WHERE user_id = ?
+            ORDER BY created_at DESC, notification_id DESC
+            LIMIT ?
+            """,
+            (user_id, limit),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def mark_hosting_monitoring_notification_read(
+    user_id: int,
+    notification_id: int,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Mark an inbox alert read only when it belongs to the calling user."""
+    if isinstance(notification_id, bool) or not isinstance(notification_id, int) or notification_id <= 0:
+        raise ValueError("Invalid notification identifier.")
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            """
+            UPDATE hosting_monitoring_notifications
+            SET read_at = COALESCE(read_at, ?)
+            WHERE notification_id = ? AND user_id = ?
+            """,
+            (now, notification_id, user_id),
+        )
+    return cursor.rowcount == 1
 
 
 def get_hosting_monitoring_scheduler_stats(

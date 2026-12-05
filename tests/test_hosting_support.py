@@ -480,6 +480,46 @@ def test_monitoring_opt_in_requires_customer_owned_server_and_csrf(
         assert opted_in.json()["subscription"]["enabled"] == 1
         assert opted_in.json()["subscription"]["server_identifier"] == "owned123"
 
+        alerts_enabled = client.put(
+            "/api/hosting/monitoring/owned123/notifications",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"enabled": True},
+        )
+        assert alerts_enabled.status_code == 200
+        assert alerts_enabled.json() == {"enabled": True}
+
+        from datetime import UTC, datetime, timedelta
+        from orinoco.db import claim_due_hosting_monitoring_subscription, complete_hosting_monitoring_check
+
+        for _ in range(2):
+            with sqlite3.connect(hosting_environment) as connection:
+                connection.execute(
+                    "UPDATE hosting_monitoring_subscriptions SET next_due_at = ? WHERE user_id = ? AND server_identifier = ?",
+                    ((datetime.now(UTC) - timedelta(seconds=1)).isoformat(), user.id, "owned123"),
+                )
+            job = claim_due_hosting_monitoring_subscription(database_path=hosting_environment)
+            assert job is not None
+            assert complete_hosting_monitoring_check(
+                user.id,
+                "owned123",
+                str(job["lease_token"]),
+                observed_state="offline",
+                success=True,
+                next_due_at=datetime.now(UTC) + timedelta(minutes=10),
+                database_path=hosting_environment,
+            )
+
+        inbox = client.get("/api/hosting/monitoring/notifications")
+        assert inbox.status_code == 200
+        assert inbox.json()["unread_count"] == 1
+        notification_id = inbox.json()["notifications"][0]["notification_id"]
+        marked = client.post(
+            f"/api/hosting/monitoring/notifications/{notification_id}/read",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        assert marked.status_code == 200
+        assert marked.json() == {"read": True}
+
         monkeypatch.setenv("ENABLE_HOSTING_MONITORING", "false")
         reset_runtime_settings()
         load_runtime_settings(database_path=hosting_environment)

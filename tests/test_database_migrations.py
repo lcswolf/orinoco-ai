@@ -199,8 +199,8 @@ def test_production_database_file_permission_failure_is_fatal(tmp_path, monkeypa
 
 
 
-def test_schema_v20_adds_durable_monitoring_lease_fairness_and_capacity_state(tmp_path):
-    database = tmp_path / "monitoring-v20.sqlite3"
+def test_schema_v21_adds_monitoring_capacity_and_private_notifications(tmp_path):
+    database = tmp_path / "monitoring-v21.sqlite3"
     initialise_database(database)
 
     with sqlite3.connect(database) as connection:
@@ -219,9 +219,19 @@ def test_schema_v20_adds_durable_monitoring_lease_fairness_and_capacity_state(tm
                 "PRAGMA table_info(hosting_monitoring_capacity_leases)"
             )
         }
+        notification_columns = {
+            row[1] for row in connection.execute(
+                "PRAGMA table_info(hosting_monitoring_notifications)"
+            )
+        }
+        subscription_columns = {
+            row[1] for row in connection.execute(
+                "PRAGMA table_info(hosting_monitoring_subscriptions)"
+            )
+        }
         version = connection.execute("PRAGMA user_version").fetchone()[0]
 
-    assert version == 20
+    assert version == 21
     assert {
         "lease_token", "lease_until", "last_claimed_at",
         "last_latency_ms", "scheduler_lag_seconds", "effective_interval_seconds",
@@ -229,3 +239,6 @@ def test_schema_v20_adds_durable_monitoring_lease_fairness_and_capacity_state(tm
     assert {"retry_after_until", "consecutive_failures", "consecutive_incident_claims"} <= provider_columns
 
     assert {"lease_token", "lease_kind", "user_id", "server_identifier", "lease_until"} <= capacity_columns
+
+    assert {"event_key", "event_type", "title", "body", "read_at"} <= notification_columns
+    assert {"notifications_enabled", "incident_id"} <= subscription_columns
