@@ -1291,9 +1291,25 @@ async function loadHostingServers(gameStatusEnabled = false, monitoringEnabled =
         monitoringButton.textContent = existingSubscription?.enabled ? "Opt out of monitoring" : "Opt in to monitoring";
         const monitoringNote = document.createElement("p");
         monitoringNote.className = "settings-description";
-        monitoringNote.textContent = existingSubscription?.enabled
-          ? "You have opted this server in to read-only health checks. No server controls or files are changed."
-          : "Monitoring is off unless you explicitly opt this server in. Checks are read-only and may be delayed when the Panel or Orinoco is busy.";
+        if (existingSubscription?.enabled) {
+          const checkedAt = existingSubscription.last_checked_at ? Date.parse(existingSubscription.last_checked_at) : NaN;
+          const interval = Number(existingSubscription.effective_interval_seconds || existingSubscription.interval_seconds || 900);
+          const stale = !Number.isFinite(checkedAt)
+            || Date.now() - checkedAt > interval * 2000
+            || Number(existingSubscription.scheduler_lag_seconds || 0) > 60;
+          const lastChecked = Number.isFinite(checkedAt)
+            ? new Date(checkedAt).toLocaleString()
+            : "not checked yet";
+          const nextDue = existingSubscription.next_due_at
+            ? new Date(existingSubscription.next_due_at).toLocaleString()
+            : "not scheduled";
+          monitoringNote.textContent = "Read-only monitoring is enabled. Last check: " + lastChecked
+            + " · state: " + (existingSubscription.last_state || "unknown")
+            + " · next due: " + nextDue
+            + (stale ? " · status is stale or delayed" : "");
+        } else {
+          monitoringNote.textContent = "Monitoring is off unless you explicitly opt this server in. Checks are read-only and may be delayed when the Panel or Orinoco is busy.";
+        }
         item.appendChild(monitoringButton);
         item.appendChild(monitoringNote);
         monitoringButton.addEventListener("click", async () => {

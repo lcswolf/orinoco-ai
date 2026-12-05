@@ -148,6 +148,19 @@ def expected_worker_components(environ: dict[str, str] | None = None) -> tuple[s
         expected.append("backup_scheduler")
     if environ is None:
         from orinoco.runtime_settings import get_runtime_setting
+        monitoring_enabled = (
+            bool(get_runtime_setting("modules.hosting_support"))
+            and bool(get_runtime_setting("modules.hosting_monitoring"))
+        )
+    else:
+        monitoring_enabled = (
+            values.get("ENABLE_HOSTING_SUPPORT", "false").strip().lower() in {"true", "1", "yes", "on"}
+            and values.get("ENABLE_HOSTING_MONITORING", "false").strip().lower() in {"true", "1", "yes", "on"}
+        )
+    if monitoring_enabled:
+        expected.append("hosting_monitoring")
+    if environ is None:
+        from orinoco.runtime_settings import get_runtime_setting
         from orinoco.discord.credentials import discord_bot_token_configured
 
         discord_enabled = bool(get_runtime_setting("modules.discord"))
