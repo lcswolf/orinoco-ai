@@ -595,6 +595,13 @@ class OrinocoDiscordClient(discord.Client):
                 and hosting_reference is None
                 and manual_minecraft_reference is None
             ),
+            # Private Panel data and one-off live status are reply-only; do not
+            # create an unlinked orphan conversation or retain customer details.
+            persist_exchange=not (
+                private_hosting_request
+                or hosting_reference is not None
+                or manual_minecraft_reference is not None
+            ),
         )
         if (
             conversation_id is None

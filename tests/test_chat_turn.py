@@ -3,7 +3,7 @@
 import asyncio
 
 from orinoco.chat.turn import run_chat_turn
-from orinoco.db import create_conversation, create_user, get_conversation, initialise_database
+from orinoco.db import create_conversation, create_user, get_conversation, initialise_database, list_conversations
 from orinoco.runtime_settings import reset_runtime_settings
 
 
@@ -270,3 +270,38 @@ def test_transport_neutral_turn_returns_shared_business_links(tmp_path, monkeypa
     assert any("BUSINESS KNOWLEDGE" in item["content"] for item in captured["messages"])
     assert result.business_sources[0]["source_type"] == "whmcs"
     assert result.business_sources[0]["url"].startswith("https://billing.example.org/")
+
+
+
+def test_run_chat_turn_can_return_transient_reply_without_persisting_exchange(tmp_path):
+    database = tmp_path / "turn-transient.sqlite3"
+    initialise_database(database)
+    user = create_user("turntransient", "a-long-test-password-123", database_path=database)
+
+    class CapturingClient:
+        async def chat(self, messages):
+            assert messages[-1]["content"] == "Check my hosted Minecraft server."
+            return "The live status is responding."
+
+        async def aclose(self):
+            return None
+
+    async def exercise():
+        return await run_chat_turn(
+            user_id=user.id,
+            message="Check my hosted Minecraft server.",
+            conversation_id=None,
+            web_search=False,
+            database_path=database,
+            additional_reference_sections=["Live status: online (transient provider data)."],
+            additional_system_guidance="Report only the supplied live status.",
+            allow_auto_save_memories=False,
+            persist_exchange=False,
+            client_factory=CapturingClient,
+            lock=asyncio.Lock(),
+        )
+
+    result = asyncio.run(exercise())
+    assert result.answer == "The live status is responding."
+    assert result.conversation_id is None
+    assert list_conversations(user.id, database_path=database) == []
