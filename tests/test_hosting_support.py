@@ -298,3 +298,110 @@ def test_replacing_or_revoking_provider_credential_invalidates_outstanding_appro
     assert revoked is not None
     assert revoked.status is ApprovalStatus.INVALIDATED
 
+
+def test_pterodactyl_server_listing_follows_all_bounded_pages(monkeypatch):
+    import asyncio
+
+    import orinoco.hosting.pterodactyl as adapter
+
+    calls = []
+
+    async def page(_origin, _token, endpoint):
+        calls.append(endpoint)
+        page_number = int(endpoint.rsplit("=", 1)[1]) if "&page=" in endpoint else 1
+        return {
+            "meta": {"pagination": {"total_pages": 3}},
+            "data": [{
+                "attributes": {
+                    "identifier": f"server{page_number}",
+                    "name": f"Server {page_number}",
+                    "node": "node-a",
+                    "limits": {"memory": 4096, "cpu": 25.5, "disk": True},
+                }
+            }],
+        }
+
+    monkeypatch.setattr(adapter, "_request_json", page)
+    servers = asyncio.run(adapter.list_accessible_servers(
+        "https://panel.example.test", "test-token"
+    ))
+
+    assert calls == [
+        "/api/client?per_page=100",
+        "/api/client?per_page=100&page=2",
+        "/api/client?per_page=100&page=3",
+    ]
+    assert [server["identifier"] for server in servers] == ["server1", "server2", "server3"]
+    assert servers[0]["limits"] == {"memory": 4096, "cpu": 25.5}
+
+
+def test_pterodactyl_server_listing_rejects_unbounded_pagination(monkeypatch):
+    import asyncio
+
+    import orinoco.hosting.pterodactyl as adapter
+    from orinoco.hosting.pterodactyl import PterodactylError
+
+    async def page(_origin, _token, _endpoint):
+        return {
+            "meta": {"pagination": {"total_pages": adapter.MAX_SERVER_LIST_PAGES + 1}},
+            "data": [],
+        }
+
+    monkeypatch.setattr(adapter, "_request_json", page)
+    with pytest.raises(PterodactylError, match="more servers"):
+        asyncio.run(adapter.list_accessible_servers(
+            "https://panel.example.test", "test-token"
+        ))
+
+
+def test_pterodactyl_rate_limit_retains_bounded_retry_after(monkeypatch):
+    import asyncio
+
+    import orinoco.hosting.pterodactyl as adapter
+    from orinoco.hosting.pterodactyl import PterodactylRateLimitError
+
+    class FakeResponse:
+        status_code = 429
+        is_redirect = False
+        headers = {"Retry-After": "7200"}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            assert kwargs["trust_env"] is False
+            assert kwargs["follow_redirects"] is False
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def stream(self, *_args, **_kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(adapter.httpx, "AsyncClient", FakeClient)
+    with pytest.raises(PterodactylRateLimitError) as raised:
+        asyncio.run(adapter._request_json(
+            "https://panel.example.test", "test-token", "/api/client/account"
+        ))
+
+    assert raised.value.retry_after_seconds == 3600
+
+
+def test_pterodactyl_retry_after_http_date_is_parsed():
+    from datetime import datetime, timezone
+    from email.utils import format_datetime
+
+    from orinoco.hosting.pterodactyl import _retry_after_seconds
+
+    now = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
+    retry_at = datetime(2026, 12, 5, 12, 0, 45, tzinfo=timezone.utc)
+    assert _retry_after_seconds(format_datetime(retry_at, usegmt=True), now=now) == 45
+    assert _retry_after_seconds("not-a-date", now=now) is None
+
