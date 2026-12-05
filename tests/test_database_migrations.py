@@ -199,8 +199,8 @@ def test_production_database_file_permission_failure_is_fatal(tmp_path, monkeypa
 
 
 
-def test_schema_v19_adds_durable_monitoring_lease_and_fairness_state(tmp_path):
-    database = tmp_path / "monitoring-v19.sqlite3"
+def test_schema_v20_adds_durable_monitoring_lease_fairness_and_capacity_state(tmp_path):
+    database = tmp_path / "monitoring-v20.sqlite3"
     initialise_database(database)
 
     with sqlite3.connect(database) as connection:
@@ -214,11 +214,18 @@ def test_schema_v19_adds_durable_monitoring_lease_and_fairness_state(tmp_path):
                 "PRAGMA table_info(hosting_monitoring_provider_state)"
             )
         }
+        capacity_columns = {
+            row[1] for row in connection.execute(
+                "PRAGMA table_info(hosting_monitoring_capacity_leases)"
+            )
+        }
         version = connection.execute("PRAGMA user_version").fetchone()[0]
 
-    assert version == 19
+    assert version == 20
     assert {
         "lease_token", "lease_until", "last_claimed_at",
         "last_latency_ms", "scheduler_lag_seconds", "effective_interval_seconds",
     } <= subscription_columns
     assert {"retry_after_until", "consecutive_failures", "consecutive_incident_claims"} <= provider_columns
+
+    assert {"lease_token", "lease_kind", "user_id", "server_identifier", "lease_until"} <= capacity_columns

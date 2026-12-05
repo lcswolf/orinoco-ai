@@ -10,6 +10,9 @@ from orinoco.db import (
     CURRENT_SCHEMA_VERSION,
     create_user,
     get_hosting_client_credential,
+    get_hosting_monitoring_scheduler_stats,
+    acquire_hosting_monitoring_capacity_lease,
+    release_hosting_monitoring_capacity_lease,
     initialise_database,
     save_hosting_client_credential,
 )
@@ -181,7 +184,10 @@ def test_server_resources_rechecks_customer_access_before_provider_lookup(
     monkeypatch.setattr(routes, "validate_client_key", validate)
     monkeypatch.setattr(routes, "list_accessible_servers", list_servers)
     monkeypatch.setattr(routes, "get_server_resources", get_resources)
-    create_user("hostingtelemetry", "a-long-test-password-123", database_path=hosting_environment)
+    monkeypatch.setenv("ENABLE_HOSTING_MONITORING", "true")
+    reset_runtime_settings()
+    load_runtime_settings(database_path=hosting_environment)
+    user = create_user("hostingtelemetry", "a-long-test-password-123", database_path=hosting_environment)
 
     with TestClient(app, base_url="https://testserver") as client:
         sign_in(client, "hostingtelemetry", "a-long-test-password-123")
@@ -192,8 +198,25 @@ def test_server_resources_rechecks_customer_access_before_provider_lookup(
         )
         assert connected.status_code == 200
 
+        first_capacity = acquire_hosting_monitoring_capacity_lease(
+            user.id, "capacityhold1", max_concurrency=2, database_path=hosting_environment
+        )
+        second_capacity = acquire_hosting_monitoring_capacity_lease(
+            user.id, "capacityhold2", max_concurrency=2, database_path=hosting_environment
+        )
+        assert first_capacity and second_capacity
+        busy = client.get("/api/hosting/servers/allowed123/resources")
+        assert busy.status_code == 429
+        assert release_hosting_monitoring_capacity_lease(
+            second_capacity, database_path=hosting_environment
+        )
+
         allowed = client.get("/api/hosting/servers/allowed123/resources")
         assert allowed.status_code == 200
+        assert get_hosting_monitoring_scheduler_stats(database_path=hosting_environment)["active_capacity_leases"] == 1
+        assert release_hosting_monitoring_capacity_lease(
+            first_capacity, database_path=hosting_environment
+        )
         assert allowed.json() == {
             "server": {
                 "identifier": "allowed123",
@@ -468,3 +491,47 @@ def test_monitoring_opt_in_requires_customer_owned_server_and_csrf(
         assert opted_out.json() == {"disabled": True}
 
         assert client.get("/api/hosting/monitoring").json()["subscriptions"][0]["enabled"] == 0
+
+
+
+def test_on_demand_panel_rate_limit_pauses_shared_capacity(hosting_environment, monkeypatch):
+    import orinoco.hosting.routes as routes
+    from orinoco.hosting.pterodactyl import PterodactylRateLimitError
+
+    async def validate(_origin, _token):
+        return None
+
+    async def list_servers(_origin, _token):
+        return [{"identifier": "ratelimited1", "name": "Rate limited server"}]
+
+    async def get_resources(_origin, _token, _identifier):
+        raise PterodactylRateLimitError(120)
+
+    monkeypatch.setattr(routes, "validate_client_key", validate)
+    monkeypatch.setattr(routes, "list_accessible_servers", list_servers)
+    monkeypatch.setattr(routes, "get_server_resources", get_resources)
+    monkeypatch.setenv("ENABLE_HOSTING_MONITORING", "true")
+    reset_runtime_settings()
+    load_runtime_settings(database_path=hosting_environment)
+    user = create_user("hostingratelimit", "a-long-test-password-123", database_path=hosting_environment)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "hostingratelimit", "a-long-test-password-123")
+        connected = client.post(
+            "/api/hosting/connect",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"client_api_key": "ptlc_customer_secret_key_value"},
+        )
+        assert connected.status_code == 200
+
+        limited = client.get("/api/hosting/servers/ratelimited1/resources")
+        assert limited.status_code == 503
+        assert limited.headers["retry-after"] == "120"
+        stats = get_hosting_monitoring_scheduler_stats(database_path=hosting_environment)
+        assert stats["provider_retry_after_until"] is not None
+        assert acquire_hosting_monitoring_capacity_lease(
+            user.id,
+            "ratelimited1",
+            max_concurrency=2,
+            database_path=hosting_environment,
+        ) is None

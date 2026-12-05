@@ -7,6 +7,8 @@ import pytest
 
 from orinoco.db import (
     claim_due_hosting_monitoring_subscription,
+    acquire_hosting_monitoring_capacity_lease,
+    release_hosting_monitoring_capacity_lease,
     complete_hosting_monitoring_check,
     create_user,
     disable_hosting_monitoring_subscription,
@@ -111,6 +113,14 @@ def test_provider_retry_after_pauses_all_due_jobs(monitoring_database):
 
     assert claim_due_hosting_monitoring_subscription(
         now=now, database_path=monitoring_database
+    ) is None
+    user_id = add_due_subscription(monitoring_database, "panelbackoffondemand", "serverbackoff2")
+    assert acquire_hosting_monitoring_capacity_lease(
+        user_id,
+        "serverbackoff2",
+        max_concurrency=2,
+        now=now,
+        database_path=monitoring_database,
     ) is None
     assert claim_due_hosting_monitoring_subscription(
         now=retry_at + timedelta(seconds=1), database_path=monitoring_database
@@ -341,3 +351,82 @@ def test_worker_stops_before_resource_request_when_customer_withdraws_consent(
 
     assert not asyncio.run(worker.process_claimed_job(job))
     assert resource_calls == []
+
+
+
+def test_on_demand_and_scheduled_checks_share_one_global_capacity_budget(monitoring_database):
+    now = datetime.now(UTC)
+    first_user = add_due_subscription(monitoring_database, "capacityfirst", "capacityone")
+    second_user = add_due_subscription(monitoring_database, "capacitysecond", "capacitytwo")
+
+    on_demand = acquire_hosting_monitoring_capacity_lease(
+        first_user,
+        "capacityone",
+        max_concurrency=1,
+        now=now,
+        database_path=monitoring_database,
+    )
+    assert on_demand
+    assert claim_due_hosting_monitoring_subscription(
+        now=now, max_concurrency=1, database_path=monitoring_database
+    ) is None
+    assert acquire_hosting_monitoring_capacity_lease(
+        second_user,
+        "capacitytwo",
+        max_concurrency=1,
+        now=now,
+        database_path=monitoring_database,
+    ) is None
+
+    assert release_hosting_monitoring_capacity_lease(
+        on_demand, database_path=monitoring_database
+    )
+    scheduled = claim_due_hosting_monitoring_subscription(
+        now=now, max_concurrency=1, database_path=monitoring_database
+    )
+    assert scheduled is not None
+    assert acquire_hosting_monitoring_capacity_lease(
+        second_user,
+        "capacitytwo",
+        max_concurrency=1,
+        now=now,
+        database_path=monitoring_database,
+    ) is None
+
+    assert release_hosting_monitoring_lease(
+        int(scheduled["user_id"]),
+        str(scheduled["server_identifier"]),
+        str(scheduled["lease_token"]),
+        database_path=monitoring_database,
+    )
+    replacement = acquire_hosting_monitoring_capacity_lease(
+        second_user,
+        "capacitytwo",
+        max_concurrency=1,
+        now=now,
+        database_path=monitoring_database,
+    )
+    assert replacement
+    assert release_hosting_monitoring_capacity_lease(
+        replacement, database_path=monitoring_database
+    )
+
+
+def test_expired_on_demand_capacity_lease_does_not_block_scheduler(monitoring_database):
+    now = datetime.now(UTC)
+    user_id = add_due_subscription(monitoring_database, "capacityexpiry", "capacityexpiry")
+    token = acquire_hosting_monitoring_capacity_lease(
+        user_id,
+        "capacityexpiry",
+        max_concurrency=1,
+        lease_seconds=10,
+        now=now,
+        database_path=monitoring_database,
+    )
+    assert token
+    job = claim_due_hosting_monitoring_subscription(
+        now=now + timedelta(seconds=11),
+        max_concurrency=1,
+        database_path=monitoring_database,
+    )
+    assert job is not None

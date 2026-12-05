@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import os
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, SecretStr
@@ -19,11 +20,15 @@ from orinoco.db import (
     enable_hosting_monitoring_subscription,
     list_hosting_monitoring_subscriptions,
     disable_hosting_monitoring_subscription,
+    acquire_hosting_monitoring_capacity_lease,
+    release_hosting_monitoring_capacity_lease,
+    update_hosting_monitoring_provider_state,
 )
 from orinoco.hosting.credentials import decrypt_client_token, encrypt_client_token
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.hosting.pterodactyl import (
     PterodactylError,
+    PterodactylRateLimitError,
     configured_panel_origin,
     get_server_allocations,
     get_server_resources,
@@ -60,17 +65,18 @@ class ConnectRequest(BaseModel):
 
 
 class MonitoringOptInRequest(BaseModel):
-    interval_seconds: int = Field(default=900, strict=True)
+    interval_seconds: int | None = Field(default=None, strict=True)
 
 
 @router.get("/status")
-async def hosting_status(request: Request) -> dict[str, bool]:
+async def hosting_status(request: Request) -> dict[str, object]:
     user = get_session_user(request)
     return {
         "enabled": hosting_support_enabled(),
         "connected": get_hosting_client_credential(user.id, database_path=get_database_path()) is not None,
         "game_server_status_enabled": bool(get_runtime_setting("modules.game_server_status")),
         "monitoring_enabled": hosting_monitoring_enabled(),
+        "monitoring_default_interval_seconds": int(get_runtime_setting("hosting.monitoring_interval_seconds")),
     }
 
 
@@ -137,7 +143,12 @@ async def opt_in_hosting_monitoring(
     user = get_session_user(request)
     if not hosting_monitoring_enabled():
         raise HTTPException(status_code=503, detail="Proactive hosting monitoring is disabled by the operator.")
-    if payload.interval_seconds not in {600, 900, 1200, 1800}:
+    interval_seconds = (
+        int(get_runtime_setting("hosting.monitoring_interval_seconds"))
+        if payload.interval_seconds is None
+        else payload.interval_seconds
+    )
+    if interval_seconds not in {600, 900, 1200, 1800}:
         raise HTTPException(status_code=422, detail="Choose a 10, 15, 20 or 30 minute interval.")
     record = get_hosting_client_credential(user.id, database_path=get_database_path())
     if record is None:
@@ -164,7 +175,7 @@ async def opt_in_hosting_monitoring(
             user.id,
             identifier,
             str(matches[0].get("name", "")),
-            interval_seconds=payload.interval_seconds,
+            interval_seconds=interval_seconds,
             database_path=get_database_path(),
         )
     except ValueError as exc:
@@ -236,13 +247,31 @@ async def hosting_server_allocations(identifier: str, request: Request) -> dict[
 
 @router.get("/servers/{identifier}/resources")
 async def hosting_server_resources(identifier: str, request: Request) -> dict[str, object]:
-    """Return live read-only telemetry only after rechecking this customer's server access."""
+    """Return live read-only telemetry through the shared Panel capacity budget."""
     user = get_session_user(request)
     if not hosting_support_enabled():
-        raise HTTPException(status_code=503, detail="Hosting Support is not enabled by the operator.")
+        raise HTTPException(status_code=503, detail="Hosting Support is not enabled by the hosting operator.")
     record = get_hosting_client_credential(user.id, database_path=get_database_path())
     if record is None:
         raise HTTPException(status_code=409, detail="Connect your Pterodactyl account first.")
+    if not identifier.isascii() or not identifier.isalnum() or not 1 <= len(identifier) <= 64:
+        raise HTTPException(status_code=422, detail="That server identifier is invalid.")
+
+    capacity_token = None
+    if hosting_monitoring_enabled():
+        capacity_token = acquire_hosting_monitoring_capacity_lease(
+            user.id,
+            identifier,
+            max_concurrency=int(get_runtime_setting("hosting.monitoring_max_concurrency")),
+            lease_seconds=120,
+            database_path=get_database_path(),
+        )
+        if capacity_token is None:
+            raise HTTPException(
+                status_code=429,
+                detail="Hosting checks are at capacity. Please retry shortly.",
+                headers={"Retry-After": "5"},
+            )
     try:
         token = decrypt_client_token(record["encrypted_token"])
         origin = configured_panel_origin()
@@ -253,12 +282,43 @@ async def hosting_server_resources(identifier: str, request: Request) -> dict[st
         servers = await list_accessible_servers(origin, token)
         if not any(server.get("identifier") == identifier for server in servers):
             raise HTTPException(status_code=404, detail="That server is not available to this account.")
+        latest = get_hosting_client_credential(user.id, database_path=get_database_path())
+        if (
+            latest is None
+            or latest["panel_origin"] != record["panel_origin"]
+            or latest["encrypted_token"] != record["encrypted_token"]
+        ):
+            raise HTTPException(status_code=409, detail="The Pterodactyl connection changed. Please retry.")
         snapshot = await get_server_resources(origin, token, identifier)
+        latest = get_hosting_client_credential(user.id, database_path=get_database_path())
+        if (
+            latest is None
+            or latest["panel_origin"] != record["panel_origin"]
+            or latest["encrypted_token"] != record["encrypted_token"]
+        ):
+            raise HTTPException(status_code=409, detail="The Pterodactyl connection changed. Please retry.")
+        return {"server": {"identifier": identifier, **snapshot}}
     except HTTPException:
         raise
+    except PterodactylRateLimitError as exc:
+        retry_seconds = max(1, min(3600, int(exc.retry_after_seconds or 60)))
+        update_hosting_monitoring_provider_state(
+            retry_after_until=datetime.now(UTC) + timedelta(seconds=retry_seconds),
+            failed=True,
+            database_path=get_database_path(),
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="The Panel is rate-limiting requests. Please retry after the indicated delay.",
+            headers={"Retry-After": str(retry_seconds)},
+        ) from None
     except (PterodactylError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
-    return {"server": {"identifier": identifier, **snapshot}}
+    finally:
+        if capacity_token is not None:
+            release_hosting_monitoring_capacity_lease(
+                capacity_token, database_path=get_database_path()
+            )
 
 
 @router.delete("/connect")

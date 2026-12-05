@@ -1294,9 +1294,9 @@ async function loadHostingServers(gameStatusEnabled = false, monitoringEnabled =
         if (existingSubscription?.enabled) {
           const checkedAt = existingSubscription.last_checked_at ? Date.parse(existingSubscription.last_checked_at) : NaN;
           const interval = Number(existingSubscription.effective_interval_seconds || existingSubscription.interval_seconds || 900);
-          const stale = !Number.isFinite(checkedAt)
-            || Date.now() - checkedAt > interval * 2000
-            || Number(existingSubscription.scheduler_lag_seconds || 0) > 60;
+          const stale = Number.isFinite(checkedAt)
+            && (Date.now() - checkedAt > interval * 2000
+              || Number(existingSubscription.scheduler_lag_seconds || 0) > 60);
           const lastChecked = Number.isFinite(checkedAt)
             ? new Date(checkedAt).toLocaleString()
             : "not checked yet";
@@ -1306,7 +1306,7 @@ async function loadHostingServers(gameStatusEnabled = false, monitoringEnabled =
           monitoringNote.textContent = "Read-only monitoring is enabled. Last check: " + lastChecked
             + " · state: " + (existingSubscription.last_state || "unknown")
             + " · next due: " + nextDue
-            + (stale ? " · status is stale or delayed" : "");
+            + (stale ? " · status is stale or delayed" : Number.isFinite(checkedAt) ? "" : " · first check is pending");
         } else {
           monitoringNote.textContent = "Monitoring is off unless you explicitly opt this server in. Checks are read-only and may be delayed when the Panel or Orinoco is busy.";
         }

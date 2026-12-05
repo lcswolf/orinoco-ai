@@ -252,6 +252,7 @@ async def run_worker() -> None:
             job = await asyncio.to_thread(
                 claim_due_hosting_monitoring_subscription,
                 lease_seconds=LEASE_SECONDS,
+                max_concurrency=concurrency,
             )
             if job is None:
                 break
