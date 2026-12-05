@@ -1163,7 +1163,7 @@ async function loadHostingStatus() {
     }
     form.hidden = result.connected;
     disconnect.hidden = !result.connected;
-    if (result.connected) await loadHostingServers(result.game_server_status_enabled, result.monitoring_enabled);
+    if (result.connected) await loadHostingServers(result.game_server_status_enabled, result.monitoring_enabled, result.monitoring_default_interval_seconds);
     else document.getElementById("hosting-server-list").replaceChildren();
     feedback.hidden = true;
   } catch (error) {
@@ -1173,7 +1173,7 @@ async function loadHostingStatus() {
   }
 }
 
-async function loadHostingServers(gameStatusEnabled = false, monitoringEnabled = false) {
+async function loadHostingServers(gameStatusEnabled = false, monitoringEnabled = false, defaultMonitoringInterval = 900) {
   const list = document.getElementById("hosting-server-list");
   list.replaceChildren();
   try {
@@ -1218,7 +1218,7 @@ async function loadHostingServers(gameStatusEnabled = false, monitoringEnabled =
           choice.textContent = option.label;
           intervalSelect.appendChild(choice);
         }
-        intervalSelect.value = String(existingSubscription?.interval_seconds || 900);
+        intervalSelect.value = String(existingSubscription?.interval_seconds || defaultMonitoringInterval || 900);
         intervalLabel.appendChild(intervalSelect);
         item.appendChild(intervalLabel);
         const monitoringButton = document.createElement("button");
@@ -1255,7 +1255,7 @@ async function loadHostingServers(gameStatusEnabled = false, monitoringEnabled =
               document.getElementById("hosting-support-feedback"),
               enabling ? "You have opted this server in. Monitoring will start when the scheduler is available." : "Monitoring consent has been withdrawn."
             );
-            await loadHostingServers(gameStatusEnabled, monitoringEnabled);
+            await loadHostingServers(gameStatusEnabled, monitoringEnabled, defaultMonitoringInterval);
           } catch (error) {
             showFeedback(document.getElementById("hosting-support-feedback"), error.message || "Could not update monitoring consent.", true);
           } finally {
