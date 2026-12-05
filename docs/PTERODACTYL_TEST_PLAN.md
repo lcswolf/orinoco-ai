@@ -31,7 +31,7 @@ If the Panel, Wings or image is not ready, stop here. Do not work around an unav
 4. Check that the image reference matches the exact image digest selected for this rehearsal.
 5. Create a disposable server using the Egg and assign one available allocation.
 6. For the initial app smoke test, leave backup features disabled and the backup key blank. Configure a unique backup key only when the backup/restore portion is explicitly being tested; never place it in startup commands or public notes.
-7. Use the intended baseline: the hidden Egg bootstrap defaults should select `qwen3:4b-instruct`, automatically download it, use a 2048-token context and keep one model generation at a time. Routine application values are not set in Pterodactyl Startup; after first-admin setup, verify and change them in Orinoco Admin → AI & performance. The model weights are downloaded separately from the application image into `/home/container/data/models`; the first download can take several minutes and requires outbound access to the Ollama model registry. Do not disable automatic download for the normal end-to-end test. For an isolated app-only diagnostic, change automatic download in Orinoco Admin, restart, and restore it afterwards.
+7. Use the intended baseline: the hidden Egg bootstrap defaults should select `qwen3:4b-instruct`, automatically download it, use a 4096-token context and keep one model generation at a time. Routine application values are not set in Pterodactyl Startup; after first-admin setup, verify and change them in Orinoco Admin → AI & performance. The model weights are downloaded separately from the application image into `/home/container/data/models`; the first download can take several minutes and requires outbound access to the Ollama model registry. Do not disable automatic download for the normal end-to-end test. For an isolated app-only diagnostic, change automatic download in Orinoco Admin, restart, and restore it afterwards.
 8. Record the server UUID, allocation, image digest and configuration with secrets redacted.
 
 **Pass condition:** Egg imports without schema errors; server is created with the intended image, startup command, variables and allocation. No secret is exposed in the normal user-visible variable list or logs.
@@ -217,7 +217,22 @@ Before provisioning a test host, confirm the target region, hourly rate and maxi
 
 Follow [Discord Staging Runbook](DISCORD_STAGING.md) for the ordered operator procedure, teardown and result-recording template.
 
-## 13. Customer-scoped Pterodactyl read-only telemetry
+## 13. Public Minecraft status response acceptance
+
+The manual public Minecraft status feature is separate from customer-linked Pterodactyl telemetry. It performs a bounded, one-off public Java or Bedrock status query when a user explicitly supplies a target and asks for a ping/status check. The verified result must be returned directly by the Discord worker, not paraphrased by the language model.
+
+- [ ] Enable the Game Server Status module only on the disposable staging instance.
+- [ ] Ask Discord to check a known public Java endpoint, including `mslc.mc-complex.com`; confirm the response names the requested target, reports the direct ping result and includes the UTC check timestamp.
+- [ ] Compare the player count with a public server-list website only as a rough cross-check. Record both timestamps: website counts may be cached or refreshed on a several-minute cadence, and players may join or leave between independent checks. Never expect exact equality or alter Orinoco's count to match the website.
+- [ ] Confirm the reply does not claim that the server is "running smoothly", "ready for gameplay" or otherwise healthy beyond what the status protocol actually establishes.
+- [ ] Repeat with a known Bedrock endpoint and confirm the protocol and port are identified correctly.
+- [ ] Test DNS/SRV resolution, an invalid hostname/port, a timeout, an unreachable endpoint and the module-disabled state. Each must return a clear, bounded result without inventing player counts.
+- [ ] Confirm the Discord worker sends the deterministic status reply before any call to the language model; ordinary non-status questions must continue through the normal chat pipeline.
+- [ ] Confirm logs and diagnostics do not expose user message content, credentials or unnecessary network details.
+
+Record the target, protocol, direct result, check timestamp, image digest and test outcome. Website comparisons are observational only and must not be treated as the source of truth for Orinoco's direct ping.
+
+## 14. Customer-scoped Pterodactyl read-only telemetry
 
 The optional Hosting Support module links a customer's own Pterodactyl Client API key, lists only servers returned by that key, and exposes read-only resource snapshots. The current chat feature branch now resolves natural-language hosting questions in web and Discord chat through the authenticated Orinoco account and supplies only that customer's server inventory, configured limits and live resource snapshot to the shared chat service. This source change is not yet live-tested; customer actions remain disabled.
 
