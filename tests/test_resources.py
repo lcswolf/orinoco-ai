@@ -111,3 +111,61 @@ def test_ai_threads_rejects_invalid_values(value: str) -> None:
     profile = detect_resources(host_cpu_count=4, affinity_cpu_count=4, cgroup_root=Path("/nonexistent"))
     with pytest.raises(ValueError, match="AI_THREADS"):
         resolve_ai_threads(profile, configured=value)
+
+
+def test_detects_nested_cgroup_v2_memory_limit_from_process_membership(tmp_path: Path) -> None:
+    cgroup_root = tmp_path / "cgroup-root"
+    cgroup_root.mkdir()
+    _write(cgroup_root, "memory.max", "max")
+    _write(cgroup_root, "memory.current", "999999")
+    mountpoint = tmp_path / "mounted-cgroup2"
+    nested = mountpoint / "tenant" / "orinoco"
+    _write(nested, "memory.max", str(6 * 1024**3))
+    _write(nested, "memory.current", str(2 * 1024**3))
+    proc_cgroup = tmp_path / "proc-cgroup"
+    proc_cgroup.write_text("0::/tenant/orinoco\n", encoding="ascii")
+    mountinfo = tmp_path / "mountinfo"
+    mountinfo.write_text(
+        f"29 23 0:26 / {mountpoint} rw,nosuid - cgroup2 cgroup rw\n",
+        encoding="ascii",
+    )
+
+    profile = detect_resources(
+        cgroup_root=cgroup_root,
+        host_cpu_count=4,
+        affinity_cpu_count=4,
+        proc_cgroup_path=proc_cgroup,
+        mountinfo_path=mountinfo,
+    )
+
+    assert profile.memory_limit_bytes == 6 * 1024**3
+    assert profile.memory_current_bytes == 2 * 1024**3
+    assert profile.memory_available_bytes == 4 * 1024**3
+
+
+def test_detects_nested_cgroup_v1_memory_controller_mount(tmp_path: Path) -> None:
+    cgroup_root = tmp_path / "cgroup-root"
+    cgroup_root.mkdir()
+    mountpoint = tmp_path / "mounted-memory"
+    nested = mountpoint / "slice" / "orinoco"
+    _write(nested, "memory.limit_in_bytes", str(6 * 1024**3))
+    _write(nested, "memory.usage_in_bytes", str(1536 * 1024**2))
+    proc_cgroup = tmp_path / "proc-cgroup"
+    proc_cgroup.write_text("5:cpu,memory:/slice/orinoco\n", encoding="ascii")
+    mountinfo = tmp_path / "mountinfo"
+    mountinfo.write_text(
+        f"30 23 0:28 / {mountpoint} rw,nosuid - cgroup cgroup rw,memory\n",
+        encoding="ascii",
+    )
+
+    profile = detect_resources(
+        cgroup_root=cgroup_root,
+        host_cpu_count=4,
+        affinity_cpu_count=4,
+        proc_cgroup_path=proc_cgroup,
+        mountinfo_path=mountinfo,
+    )
+
+    assert profile.memory_limit_bytes == 6 * 1024**3
+    assert profile.memory_current_bytes == 1536 * 1024**2
+    assert profile.memory_available_bytes == (6 * 1024**3) - (1536 * 1024**2)
