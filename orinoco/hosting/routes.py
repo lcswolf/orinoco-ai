@@ -23,6 +23,9 @@ from orinoco.db import (
     acquire_hosting_monitoring_capacity_lease,
     release_hosting_monitoring_capacity_lease,
     update_hosting_monitoring_provider_state,
+    set_hosting_monitoring_notifications,
+    list_hosting_monitoring_notifications,
+    mark_hosting_monitoring_notification_read,
 )
 from orinoco.hosting.credentials import decrypt_client_token, encrypt_client_token
 from orinoco.runtime_settings import get_runtime_setting
@@ -62,6 +65,10 @@ class EndpointApprovalRequest(BaseModel):
 
 class ConnectRequest(BaseModel):
     client_api_key: SecretStr = Field(min_length=20, max_length=512)
+
+
+class MonitoringNotificationsRequest(BaseModel):
+    enabled: bool = Field(strict=True)
 
 
 class MonitoringOptInRequest(BaseModel):
@@ -130,6 +137,59 @@ async def hosting_monitoring_status(request: Request) -> dict[str, object]:
             user.id, database_path=get_database_path()
         ),
     }
+
+
+@router.get("/monitoring/notifications")
+async def hosting_monitoring_notifications(
+    request: Request,
+    limit: int = 30,
+) -> dict[str, object]:
+    """Return only this signed-in customer's private hosting inbox alerts."""
+    user = get_session_user(request)
+    if isinstance(limit, bool) or not 1 <= limit <= 100:
+        raise HTTPException(status_code=422, detail="Notification limit must be between 1 and 100.")
+    notifications = list_hosting_monitoring_notifications(
+        user.id, limit=limit, database_path=get_database_path()
+    )
+    return {
+        "notifications": notifications,
+        "unread_count": sum(1 for item in notifications if item["read_at"] is None),
+    }
+
+
+@router.post("/monitoring/notifications/{notification_id}/read")
+async def mark_hosting_monitoring_notification(
+    notification_id: int,
+    request: Request,
+) -> dict[str, bool]:
+    """Mark one private alert read without allowing cross-account access."""
+    _require_csrf(request)
+    user = get_session_user(request)
+    if notification_id <= 0:
+        raise HTTPException(status_code=404, detail="That notification was not found.")
+    if not mark_hosting_monitoring_notification_read(
+        user.id, notification_id, database_path=get_database_path()
+    ):
+        raise HTTPException(status_code=404, detail="That notification was not found.")
+    return {"read": True}
+
+
+@router.put("/monitoring/{identifier}/notifications")
+async def update_hosting_monitoring_notifications(
+    identifier: str,
+    payload: MonitoringNotificationsRequest,
+    request: Request,
+) -> dict[str, bool]:
+    """Allow private inbox alerts only for a server the customer is monitoring."""
+    _require_csrf(request)
+    user = get_session_user(request)
+    if not identifier.isascii() or not identifier.isalnum() or not 1 <= len(identifier) <= 64:
+        raise HTTPException(status_code=422, detail="That server identifier is invalid.")
+    if not set_hosting_monitoring_notifications(
+        user.id, identifier, payload.enabled, database_path=get_database_path()
+    ):
+        raise HTTPException(status_code=409, detail="Opt in to monitoring for this server first.")
+    return {"enabled": payload.enabled}
 
 
 @router.put("/monitoring/{identifier}")

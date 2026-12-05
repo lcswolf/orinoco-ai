@@ -9,6 +9,9 @@ from orinoco.db import (
     claim_due_hosting_monitoring_subscription,
     acquire_hosting_monitoring_capacity_lease,
     release_hosting_monitoring_capacity_lease,
+    set_hosting_monitoring_notifications,
+    list_hosting_monitoring_notifications,
+    mark_hosting_monitoring_notification_read,
     complete_hosting_monitoring_check,
     create_user,
     disable_hosting_monitoring_subscription,
@@ -430,3 +433,89 @@ def test_expired_on_demand_capacity_lease_does_not_block_scheduler(monitoring_da
         database_path=monitoring_database,
     )
     assert job is not None
+
+
+
+def _record_observation(database, user_id, identifier, state):
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE hosting_monitoring_subscriptions SET next_due_at = ? WHERE user_id = ? AND server_identifier = ?",
+            ((datetime.now(UTC) - timedelta(seconds=1)).isoformat(), user_id, identifier),
+        )
+    job = claim_due_hosting_monitoring_subscription(database_path=database)
+    assert job is not None
+    assert int(job["user_id"]) == user_id
+    assert complete_hosting_monitoring_check(
+        user_id,
+        identifier,
+        str(job["lease_token"]),
+        observed_state=state,
+        success=True,
+        next_due_at=datetime.now(UTC) + timedelta(minutes=10),
+        database_path=database,
+    )
+
+
+def test_private_inbox_alerts_are_off_until_customer_enables_them(monitoring_database):
+    user_id = add_due_subscription(monitoring_database, "alertsdefaultoff", "serveralerts")
+    _record_observation(monitoring_database, user_id, "serveralerts", "offline")
+    _record_observation(monitoring_database, user_id, "serveralerts", "offline")
+
+    assert list_hosting_monitoring_notifications(
+        user_id, database_path=monitoring_database
+    ) == []
+
+
+def test_private_inbox_alerts_cover_incident_and_recovery_with_owner_only_read(monitoring_database):
+    user_id = add_due_subscription(monitoring_database, "alertsowner", "serveralerts2")
+    other_user = create_user("alertsother", "a-long-test-password-123", database_path=monitoring_database).id
+    assert set_hosting_monitoring_notifications(
+        user_id, "serveralerts2", True, database_path=monitoring_database
+    )
+
+    _record_observation(monitoring_database, user_id, "serveralerts2", "offline")
+    _record_observation(monitoring_database, user_id, "serveralerts2", "offline")
+    incident = list_hosting_monitoring_notifications(
+        user_id, database_path=monitoring_database
+    )
+    assert len(incident) == 1
+    assert incident[0]["event_type"] == "incident_started"
+    assert "serveralerts2" in str(incident[0]["server_identifier"])
+
+    _record_observation(monitoring_database, user_id, "serveralerts2", "running")
+    _record_observation(monitoring_database, user_id, "serveralerts2", "running")
+    _record_observation(monitoring_database, user_id, "serveralerts2", "running")
+    notifications = list_hosting_monitoring_notifications(
+        user_id, database_path=monitoring_database
+    )
+    assert {item["event_type"] for item in notifications} == {
+        "incident_started", "incident_recovered"
+    }
+    notification_id = int(notifications[0]["notification_id"])
+    assert not mark_hosting_monitoring_notification_read(
+        other_user, notification_id, database_path=monitoring_database
+    )
+    assert mark_hosting_monitoring_notification_read(
+        user_id, notification_id, database_path=monitoring_database
+    )
+    updated = list_hosting_monitoring_notifications(
+        user_id, database_path=monitoring_database
+    )
+    assert any(item["notification_id"] == notification_id and item["read_at"] for item in updated)
+
+
+def test_enabling_alerts_during_an_existing_incident_creates_one_private_alert(monitoring_database):
+    user_id = add_due_subscription(monitoring_database, "alertslate", "serveralerts4")
+    _record_observation(monitoring_database, user_id, "serveralerts4", "offline")
+    _record_observation(monitoring_database, user_id, "serveralerts4", "offline")
+
+    assert set_hosting_monitoring_notifications(
+        user_id, "serveralerts4", True, database_path=monitoring_database
+    )
+    first = list_hosting_monitoring_notifications(user_id, database_path=monitoring_database)
+    assert len(first) == 1
+    assert first[0]["event_type"] == "incident_active"
+    assert set_hosting_monitoring_notifications(
+        user_id, "serveralerts4", True, database_path=monitoring_database
+    )
+    assert len(list_hosting_monitoring_notifications(user_id, database_path=monitoring_database)) == 1

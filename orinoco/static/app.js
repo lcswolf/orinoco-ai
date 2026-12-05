@@ -1148,6 +1148,7 @@ async function loadHostingStatus() {
     const response = await fetch("/api/hosting/status", { headers: { Accept: "application/json" } });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not load Hosting Support status.");
+    await loadHostingMonitoringNotifications();
     if (!result.enabled) {
       status.textContent = "Hosting Support is not enabled by the hosting operator.";
       form.hidden = true;
@@ -1237,6 +1238,72 @@ async function loadHostingMonitoringOptOuts() {
   }
 }
 
+async function loadHostingMonitoringNotifications() {
+  const section = document.getElementById("hosting-monitoring-notifications");
+  const list = document.getElementById("hosting-monitoring-notifications-list");
+  if (!section || !list) return;
+  list.replaceChildren();
+  try {
+    const response = await fetch("/api/hosting/monitoring/notifications?limit=30", {
+      headers: { Accept: "application/json" },
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load private hosting alerts.");
+    const notifications = Array.isArray(result.notifications) ? result.notifications : [];
+    section.hidden = notifications.length === 0;
+    if (!notifications.length) return;
+    const count = document.createElement("p");
+    count.className = "settings-description";
+    count.textContent = Number(result.unread_count || 0) + " unread hosting alert(s)";
+    list.appendChild(count);
+    for (const notification of notifications) {
+      const item = document.createElement("article");
+      item.className = "discord-channel-policy";
+      const heading = document.createElement("strong");
+      heading.textContent = notification.title || "Hosting alert";
+      item.appendChild(heading);
+      const body = document.createElement("p");
+      body.textContent = notification.body || "";
+      item.appendChild(body);
+      const created = document.createElement("p");
+      created.className = "settings-description";
+      created.textContent = notification.created_at ? new Date(notification.created_at).toLocaleString() : "";
+      item.appendChild(created);
+      if (!notification.read_at) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "dialog-cancel";
+        button.textContent = "Mark as read";
+        button.addEventListener("click", async () => {
+          button.disabled = true;
+          try {
+            const csrf = await getCsrfToken();
+            const mark = await fetch(
+              "/api/hosting/monitoring/notifications/" + encodeURIComponent(notification.notification_id) + "/read",
+              { method: "POST", headers: { "X-CSRF-Token": csrf, Accept: "application/json" } }
+            );
+            const markResult = await mark.json();
+            if (!mark.ok) throw new Error(markResult.detail || "Could not mark alert as read.");
+            await loadHostingMonitoringNotifications();
+          } catch (error) {
+            showFeedback(document.getElementById("hosting-support-feedback"), error.message || "Could not mark alert as read.", true);
+          } finally {
+            button.disabled = false;
+          }
+        });
+        item.appendChild(button);
+      }
+      list.appendChild(item);
+    }
+  } catch (error) {
+    section.hidden = false;
+    const message = document.createElement("p");
+    message.className = "settings-feedback error";
+    message.textContent = error.message || "Could not load private hosting alerts.";
+    list.appendChild(message);
+  }
+}
+
 async function loadHostingServers(gameStatusEnabled = false, monitoringEnabled = false, defaultMonitoringInterval = 900) {
   const list = document.getElementById("hosting-server-list");
   list.replaceChildren();
@@ -1312,6 +1379,41 @@ async function loadHostingServers(gameStatusEnabled = false, monitoringEnabled =
         }
         item.appendChild(monitoringButton);
         item.appendChild(monitoringNote);
+        if (existingSubscription?.enabled) {
+          const alertsLabel = document.createElement("label");
+          const alertsCheckbox = document.createElement("input");
+          alertsCheckbox.type = "checkbox";
+          alertsCheckbox.checked = Boolean(existingSubscription.notifications_enabled);
+          alertsCheckbox.addEventListener("change", async () => {
+            alertsCheckbox.disabled = true;
+            try {
+              const csrf = await getCsrfToken();
+              const response = await fetch(
+                "/api/hosting/monitoring/" + encodeURIComponent(server.identifier) + "/notifications",
+                {
+                  method: "PUT",
+                  headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
+                  body: JSON.stringify({ enabled: alertsCheckbox.checked }),
+                }
+              );
+              const result = await response.json();
+              if (!response.ok) throw new Error(result.detail || "Could not update alert preferences.");
+              existingSubscription.notifications_enabled = alertsCheckbox.checked;
+              showFeedback(document.getElementById("hosting-support-feedback"), alertsCheckbox.checked
+                ? "Private inbox alerts enabled for this server."
+                : "Private inbox alerts disabled for this server.");
+              await loadHostingMonitoringNotifications();
+            } catch (error) {
+              alertsCheckbox.checked = !alertsCheckbox.checked;
+              showFeedback(document.getElementById("hosting-support-feedback"), error.message || "Could not update alert preferences.", true);
+            } finally {
+              alertsCheckbox.disabled = false;
+            }
+          });
+          alertsLabel.appendChild(alertsCheckbox);
+          alertsLabel.appendChild(document.createTextNode(" Send private Orinoco inbox alerts for incidents and recovery"));
+          item.appendChild(alertsLabel);
+        }
         monitoringButton.addEventListener("click", async () => {
           monitoringButton.disabled = true;
           try {
