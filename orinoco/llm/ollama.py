@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 
-from orinoco.adaptive_cpu import AdaptiveCpuController
+from orinoco.adaptive_cpu import get_shared_adaptive_cpu_controller
 from orinoco.resources import get_resource_profile
 from orinoco.runtime_settings import get_runtime_setting
 
@@ -294,9 +294,10 @@ class OllamaClient:
         self.model = resolved_model
         self.context_length = resolved_context
         self.keep_alive = str(get_runtime_setting("ai.keep_alive"))
-        self.cpu_controller = AdaptiveCpuController(
+        self.cpu_controller = get_shared_adaptive_cpu_controller(
             get_resource_profile().cpu_count,
-            configured_threads=str(get_runtime_setting("ai.threads")),
+            str(get_runtime_setting("ai.threads")),
+            str(get_runtime_setting("ai.cpu_mode")),
         )
         self.num_threads = self.cpu_controller.threads
         self.last_metrics: dict[str, int | float | str | None] | None = None

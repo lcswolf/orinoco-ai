@@ -9,6 +9,15 @@ import pytest
 from orinoco.llm.ollama import OllamaClient, OllamaError
 
 
+@pytest.fixture(autouse=True)
+def reset_shared_cpu_controller_cache():
+    from orinoco.adaptive_cpu import get_shared_adaptive_cpu_controller
+
+    get_shared_adaptive_cpu_controller.cache_clear()
+    yield
+    get_shared_adaptive_cpu_controller.cache_clear()
+
+
 def test_chat_sends_non_streaming_request_and_returns_content(monkeypatch) -> None:
     from orinoco.llm import ollama as ollama_module
 
@@ -606,3 +615,41 @@ def test_internal_draft_detector_allows_direct_answer_with_specific_help() -> No
     assert not _looks_like_internal_draft(
         "Hello! I'm Orinoco. I help Cymru Hosting customers set up and troubleshoot game servers."
     )
+
+
+def test_ollama_clients_share_adaptive_cpu_controller(monkeypatch):
+    from types import SimpleNamespace
+    from orinoco.adaptive_cpu import get_shared_adaptive_cpu_controller
+    from orinoco.llm import ollama as ollama_module
+
+    get_shared_adaptive_cpu_controller.cache_clear()
+    monkeypatch.setattr(
+        ollama_module,
+        "get_resource_profile",
+        lambda: SimpleNamespace(cpu_count=4),
+    )
+    settings = {
+        "ai.keep_alive": "5m",
+        "ai.threads": 0,
+        "ai.cpu_mode": "auto",
+    }
+    monkeypatch.setattr(ollama_module, "get_runtime_setting", lambda key: settings[key])
+    first = OllamaClient(
+        model="qwen3:4b-instruct",
+        context_length=2048,
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json={"message": {"content": "ok"}})),
+    )
+    second = OllamaClient(
+        model="qwen3:4b-instruct",
+        context_length=2048,
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json={"message": {"content": "ok"}})),
+    )
+    try:
+        assert first.cpu_controller is second.cpu_controller
+        first.cpu_controller.threads = 2
+        assert second.cpu_controller.threads == 2
+    finally:
+        asyncio.run(first.aclose())
+        asyncio.run(second.aclose())
+        get_shared_adaptive_cpu_controller.cache_clear()
+

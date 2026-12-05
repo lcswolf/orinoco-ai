@@ -116,3 +116,22 @@ def test_invalid_cpu_mode_falls_back_to_conservative(mode: str) -> None:
     controller = AdaptiveCpuController(4, mode=mode)
     assert controller.mode == "conservative"
     assert controller.threads == 3
+
+
+def test_shared_controller_preserves_state_for_same_runtime_configuration():
+    from orinoco.adaptive_cpu import get_shared_adaptive_cpu_controller
+
+    get_shared_adaptive_cpu_controller.cache_clear()
+    try:
+        first = get_shared_adaptive_cpu_controller(4, "0", "auto")
+        first.threads = 2
+        second = get_shared_adaptive_cpu_controller(4, "0", "auto")
+        different_policy = get_shared_adaptive_cpu_controller(4, "2", "auto")
+
+        assert second is first
+        assert second.threads == 2
+        assert different_policy is not first
+        assert different_policy.threads == 2
+    finally:
+        get_shared_adaptive_cpu_controller.cache_clear()
+

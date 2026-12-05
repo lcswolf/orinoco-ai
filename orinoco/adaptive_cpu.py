@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import time
+from functools import lru_cache
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -136,3 +137,23 @@ class AdaptiveCpuController:
             self._low_samples = 0
             self._high_samples = 0
         return self.threads
+
+
+@lru_cache(maxsize=8)
+def get_shared_adaptive_cpu_controller(
+    cpu_count: int,
+    configured_threads: str,
+    mode: str,
+) -> AdaptiveCpuController:
+    """Reuse one controller per process/configuration so adaptation spans chat turns.
+
+    OllamaClient instances are short-lived, but CPU pressure and hysteresis must
+    accumulate across requests. The bounded cache also creates a fresh controller
+    when the administrator changes the effective CPU/thread policy after restart.
+    """
+    return AdaptiveCpuController(
+        cpu_count,
+        configured_threads=configured_threads,
+        mode=mode,
+    )
+
