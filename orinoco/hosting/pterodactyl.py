@@ -69,7 +69,7 @@ def configured_panel_origin() -> str:
 
 async def _request_json(origin: str, token: str, endpoint: str) -> dict:
     """Call only a fixed Client API path; do not follow redirects or trust proxy env vars."""
-    if endpoint != "/api/client/account" and not re.fullmatch(r"/api/client\\?per_page=100(?:&page=(?:[1-9]|1[0-9]|20))?", endpoint) and not re.fullmatch(r"/api/client/servers/[A-Za-z0-9]{1,64}(?:/resources)?", endpoint):
+    if endpoint != "/api/client/account" and not re.fullmatch(r"/api/client\?per_page=100(?:&page=(?:[1-9]|1[0-9]|20))?", endpoint) and not re.fullmatch(r"/api/client/servers/[A-Za-z0-9]{1,64}(?:/resources)?", endpoint):
         raise PterodactylError("That Pterodactyl operation is not available.")
     headers = {
         "Authorization": f"Bearer {token}",
@@ -153,7 +153,7 @@ def _sanitise_server(item: object) -> dict[str, object] | None:
     name = attributes.get("name")
     if not isinstance(name, str):
         name = "Unnamed server"
-    name = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", name).strip() or "Unnamed server"
+    name = re.sub(r"[\x00-\x1f\x7f]+", " ", name).strip() or "Unnamed server"
     node = attributes.get("node")
     if not isinstance(node, str):
         node = ""
