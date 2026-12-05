@@ -5,7 +5,12 @@ from __future__ import annotations
 import os
 from dataclasses import asdict, dataclass
 from functools import lru_cache
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+
+
+CGROUP_ROOT = Path("/sys/fs/cgroup")
+PROC_CGROUP = Path("/proc/self/cgroup")
+PROC_MOUNTINFO = Path("/proc/self/mountinfo")
 
 
 @dataclass(frozen=True)
@@ -89,6 +94,72 @@ def _cpu_quota_count(root: Path) -> int | None:
     return None
 
 
+def _cgroup_memory_roots(
+    root: Path,
+    *,
+    proc_cgroup_path: Path | None,
+    mountinfo_path: Path | None,
+) -> list[Path]:
+    """Resolve this process's cgroup directory, including non-root mount layouts.
+
+    Container runtimes normally mount the process cgroup at /sys/fs/cgroup, but
+    some expose a hierarchy whose process membership is below that mount. Use
+    /proc/self/cgroup and mountinfo to find that directory without assuming a
+    particular Docker, systemd or Pterodactyl layout. The supplied root remains
+    first for compatibility with cgroup-namespace mounts and existing tests.
+    """
+    candidates = [root]
+    memberships: dict[str, str] = {}
+    if proc_cgroup_path is not None:
+        for line in (_read(proc_cgroup_path) or "").splitlines():
+            fields = line.split(":", 2)
+            if len(fields) != 3 or not fields[2].startswith("/"):
+                continue
+            controllers = fields[1].split(",") if fields[1] else []
+            if not controllers:
+                memberships["cgroup2"] = fields[2]
+            elif "memory" in controllers:
+                memberships["cgroup"] = fields[2]
+
+    # A cgroup namespace can make the membership path directly relative to the
+    # mounted root even when mountinfo is unavailable.
+    for membership in memberships.values():
+        relative = PurePosixPath(membership).relative_to("/")
+        candidates.append(root.joinpath(*relative.parts))
+
+    if mountinfo_path is not None and memberships:
+        for line in (_read(mountinfo_path) or "").splitlines():
+            sections = line.split(" - ", 1)
+            if len(sections) != 2:
+                continue
+            mount_fields = sections[0].split()
+            filesystem_fields = sections[1].split()
+            if len(mount_fields) < 5 or len(filesystem_fields) < 3:
+                continue
+            filesystem = filesystem_fields[0]
+            if filesystem not in memberships:
+                continue
+            if filesystem == "cgroup" and "memory" not in filesystem_fields[2].split(","):
+                continue
+            membership = PurePosixPath(memberships[filesystem])
+            mount_root = PurePosixPath(mount_fields[3])
+            try:
+                relative = membership.relative_to(mount_root)
+            except ValueError:
+                continue
+            mountpoint = Path(mount_fields[4])
+            candidates.append(mountpoint.joinpath(*relative.parts))
+
+    unique: list[Path] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        key = str(candidate)
+        if key not in seen:
+            seen.add(key)
+            unique.append(candidate)
+    return unique
+
+
 def _memory_values(root: Path) -> tuple[int | None, int | None]:
     """Read cgroup v2 or v1 memory limit and current usage, ignoring unlimited sentinels."""
     limit = _positive_int(_read(root / "memory.max"))
@@ -96,6 +167,13 @@ def _memory_values(root: Path) -> tuple[int | None, int | None]:
     if limit is not None and limit < (1 << 60):
         return limit, current
 
+    # A resolved v1 memory-controller mount exposes these files directly.
+    limit = _positive_int(_read(root / "memory.limit_in_bytes"))
+    current = _nonnegative_int(_read(root / "memory.usage_in_bytes"))
+    if limit is not None and limit < (1 << 60):
+        return limit, current
+
+    # Retain support for older layouts where controllers are nested below root.
     limit = _positive_int(_read(root / "memory" / "memory.limit_in_bytes"))
     current = _nonnegative_int(_read(root / "memory" / "memory.usage_in_bytes"))
     if limit is not None and limit < (1 << 60):
@@ -105,9 +183,11 @@ def _memory_values(root: Path) -> tuple[int | None, int | None]:
 
 def detect_resources(
     *,
-    cgroup_root: Path = Path("/sys/fs/cgroup"),
+    cgroup_root: Path = CGROUP_ROOT,
     host_cpu_count: int | None = None,
     affinity_cpu_count: int | None = None,
+    proc_cgroup_path: Path | None = None,
+    mountinfo_path: Path | None = None,
 ) -> ResourceProfile:
     """Detect effective CPUs and cgroup memory without assuming host resources are available."""
     host_count = max(1, host_cpu_count or os.cpu_count() or 1)
@@ -132,7 +212,21 @@ def detect_resources(
     if quota_count is not None:
         limits.append(quota_count)
 
-    memory_limit, memory_current = _memory_values(cgroup_root)
+    # Resolve proc metadata only for the real system cgroup root by default.
+    # Tests and callers using a synthetic root can inject matching proc files.
+    if cgroup_root == CGROUP_ROOT:
+        proc_cgroup_path = proc_cgroup_path or PROC_CGROUP
+        mountinfo_path = mountinfo_path or PROC_MOUNTINFO
+    memory_limit = memory_current = None
+    for memory_root in _cgroup_memory_roots(
+        cgroup_root,
+        proc_cgroup_path=proc_cgroup_path,
+        mountinfo_path=mountinfo_path,
+    ):
+        memory_limit, memory_current = _memory_values(memory_root)
+        if memory_limit is not None:
+            break
+
     return ResourceProfile(
         cpu_count=max(1, min(limits)),
         memory_limit_bytes=memory_limit,
