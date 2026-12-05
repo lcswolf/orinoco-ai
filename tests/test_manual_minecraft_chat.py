@@ -426,9 +426,9 @@ def test_bedrock_status_parser_discards_untrusted_multiline_version():
 def test_discord_manual_status_reply_includes_target_and_check_time_without_model_rewrite():
     import re
 
-    from orinoco.discord.worker import _format_manual_minecraft_reply
+    from orinoco.hosting.manual_minecraft import format_manual_minecraft_reply
 
-    reply = _format_manual_minecraft_reply(
+    reply = format_manual_minecraft_reply(
         "Verified manual Minecraft Java status response: online and responding; players online 1194 of 3000.",
         "Can you ping mslc.mc-complex.com and give me its status?",
     )
