@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 19
+CURRENT_SCHEMA_VERSION = 20
 
 
 class MemoryLimitExceeded(ValueError):
@@ -525,6 +525,23 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             connection.execute(
                 "ALTER TABLE hosting_monitoring_provider_state ADD COLUMN consecutive_incident_claims INTEGER NOT NULL DEFAULT 0 CHECK (consecutive_incident_claims BETWEEN 0 AND 1000)"
             )
+        # v20 adds one shared capacity budget for scheduled and on-demand Panel calls.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS hosting_monitoring_capacity_leases (
+                lease_token TEXT PRIMARY KEY,
+                lease_kind TEXT NOT NULL CHECK (lease_kind IN ('scheduled', 'on_demand')),
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                server_identifier TEXT NOT NULL CHECK (length(server_identifier) BETWEEN 1 AND 64),
+                lease_until TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_hosting_monitoring_capacity_expiry "
+            "ON hosting_monitoring_capacity_leases(lease_until, lease_kind)"
+        )
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_hosting_monitoring_lease "
             "ON hosting_monitoring_subscriptions(enabled, next_due_at, lease_until)"
@@ -2181,6 +2198,10 @@ def save_hosting_client_credential(
             "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
             (now, user_id),
         )
+        connection.execute(
+            "DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?",
+            (user_id,),
+        )
 
 
 def get_hosting_client_credential(
@@ -2224,6 +2245,10 @@ def delete_hosting_client_credential(
             connection.execute(
                 "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
                 (datetime.now(UTC).isoformat(), user_id),
+            )
+            connection.execute(
+                "DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?",
+                (user_id,),
             )
     return cursor.rowcount == 1
 
@@ -2338,6 +2363,91 @@ def disable_hosting_monitoring_subscription(
             """,
             (now, user_id, server_identifier),
         )
+        connection.execute(
+            "DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ? AND server_identifier = ? AND lease_kind = 'scheduled'",
+            (user_id, server_identifier),
+        )
+    return cursor.rowcount == 1
+
+
+def acquire_hosting_monitoring_capacity_lease(
+    user_id: int,
+    server_identifier: str,
+    *,
+    max_concurrency: int = 2,
+    lease_seconds: int = 60,
+    now: datetime | None = None,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> str | None:
+    """Reserve shared Panel capacity for an authenticated, on-demand resource refresh."""
+    if not isinstance(server_identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", server_identifier):
+        raise ValueError("Invalid server identifier.")
+    if isinstance(max_concurrency, bool) or not isinstance(max_concurrency, int) or not 1 <= max_concurrency <= 8:
+        raise ValueError("Monitoring concurrency must be between 1 and 8.")
+    if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 10 <= lease_seconds <= 300:
+        raise ValueError("On-demand capacity lease must be between 10 and 300 seconds.")
+    current = now or datetime.now(UTC)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("Capacity lease time must include a timezone.")
+    now_text = current.astimezone(UTC).isoformat()
+    lease_until = (current.astimezone(UTC) + timedelta(seconds=lease_seconds)).isoformat()
+    token = secrets.token_urlsafe(32)
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        account = connection.execute(
+            """
+            SELECT 1 FROM users u
+            JOIN hosting_client_credentials h ON h.user_id = u.id
+            WHERE u.id = ? AND u.active = 1
+            """,
+            (user_id,),
+        ).fetchone()
+        if account is None:
+            return None
+        provider = connection.execute(
+            "SELECT retry_after_until FROM hosting_monitoring_provider_state WHERE id = 1"
+        ).fetchone()
+        if provider is not None and provider["retry_after_until"]:
+            try:
+                retry_until = datetime.fromisoformat(str(provider["retry_after_until"]))
+            except ValueError:
+                retry_until = None
+            if retry_until is not None and retry_until.tzinfo is not None and retry_until > current.astimezone(UTC):
+                return None
+        connection.execute(
+            "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_until <= ?",
+            (now_text,),
+        )
+        active = connection.execute(
+            "SELECT COUNT(*) FROM hosting_monitoring_capacity_leases WHERE lease_until > ?",
+            (now_text,),
+        ).fetchone()[0]
+        if int(active) >= max_concurrency:
+            return None
+        connection.execute(
+            """
+            INSERT INTO hosting_monitoring_capacity_leases
+                (lease_token, lease_kind, user_id, server_identifier, lease_until, created_at)
+            VALUES (?, 'on_demand', ?, ?, ?, ?)
+            """,
+            (token, user_id, server_identifier, lease_until, now_text),
+        )
+    return token
+
+
+def release_hosting_monitoring_capacity_lease(
+    lease_token: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Release one scheduled or on-demand shared capacity reservation."""
+    if not isinstance(lease_token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", lease_token):
+        raise ValueError("Invalid capacity lease token.")
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_token = ?",
+            (lease_token,),
+        )
     return cursor.rowcount == 1
 
 
@@ -2345,6 +2455,7 @@ def claim_due_hosting_monitoring_subscription(
     *,
     now: datetime | None = None,
     lease_seconds: int = 120,
+    max_concurrency: int = 2,
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> dict[str, object] | None:
     """Atomically lease one due server, prioritising customers least recently served."""
@@ -2353,6 +2464,8 @@ def claim_due_hosting_monitoring_subscription(
         raise ValueError("Scheduler time must include a timezone.")
     if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 30 <= lease_seconds <= 900:
         raise ValueError("Monitoring lease must be between 30 and 900 seconds.")
+    if isinstance(max_concurrency, bool) or not isinstance(max_concurrency, int) or not 1 <= max_concurrency <= 8:
+        raise ValueError("Monitoring concurrency must be between 1 and 8.")
     now_text = current.astimezone(UTC).isoformat()
     lease_until = (current.astimezone(UTC) + timedelta(seconds=lease_seconds)).isoformat()
     lease_token = secrets.token_urlsafe(32)
@@ -2368,6 +2481,16 @@ def claim_due_hosting_monitoring_subscription(
                 retry_until = None
             if retry_until is not None and retry_until.tzinfo is not None and retry_until > current.astimezone(UTC):
                 return None
+        connection.execute(
+            "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_until <= ?",
+            (now_text,),
+        )
+        active_capacity = connection.execute(
+            "SELECT COUNT(*) FROM hosting_monitoring_capacity_leases WHERE lease_until > ?",
+            (now_text,),
+        ).fetchone()[0]
+        if int(active_capacity) >= max_concurrency:
+            return None
         row = connection.execute(
             """
             SELECT s.subscription_id, s.user_id, s.server_identifier, s.server_name,
@@ -2432,6 +2555,14 @@ def claim_due_hosting_monitoring_subscription(
             """,
             (1 if bool(row["incident_active"]) else 0, now_text),
         )
+        connection.execute(
+            """
+            INSERT INTO hosting_monitoring_capacity_leases
+                (lease_token, lease_kind, user_id, server_identifier, lease_until, created_at)
+            VALUES (?, 'scheduled', ?, ?, ?, ?)
+            """,
+            (lease_token, row["user_id"], row["server_identifier"], lease_until, now_text),
+        )
         result = dict(row)
         result.update({"lease_token": lease_token, "lease_until": lease_until})
     return result
@@ -2454,6 +2585,10 @@ def release_hosting_monitoring_lease(
             WHERE user_id = ? AND server_identifier = ? AND lease_token = ?
             """,
             (now, user_id, server_identifier, lease_token),
+        )
+        connection.execute(
+            "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_token = ? AND lease_kind = 'scheduled'",
+            (lease_token,),
         )
     return cursor.rowcount == 1
 
@@ -2536,6 +2671,10 @@ def complete_hosting_monitoring_check(
                 """,
                 (now_text, user_id, server_identifier, lease_token),
             )
+            connection.execute(
+                "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_token = ?",
+                (lease_token,),
+            )
             return False
         row = connection.execute(
             """
@@ -2587,6 +2726,11 @@ def complete_hosting_monitoring_check(
                 user_id, server_identifier, lease_token,
             ),
         )
+        if cursor.rowcount == 1:
+            connection.execute(
+                "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_token = ? AND lease_kind = 'scheduled'",
+                (lease_token,),
+            )
     return cursor.rowcount == 1
 
 
@@ -2653,11 +2797,22 @@ def get_hosting_monitoring_scheduler_stats(
             FROM hosting_monitoring_provider_state WHERE id = 1
             """
         ).fetchone()
+        capacity = connection.execute(
+            """
+            SELECT COUNT(*) AS active,
+                   SUM(CASE WHEN lease_kind = 'on_demand' THEN 1 ELSE 0 END) AS on_demand
+            FROM hosting_monitoring_capacity_leases
+            WHERE lease_until > ?
+            """,
+            (now_text,),
+        ).fetchone()
     return {
         "subscriptions": int(counts["subscriptions"] or 0),
         "enabled": int(counts["enabled"] or 0),
         "overdue": int(counts["overdue"] or 0),
         "leased": int(counts["leased"] or 0),
+        "active_capacity_leases": int(capacity["active"] or 0),
+        "active_on_demand": int(capacity["on_demand"] or 0),
         "maximum_lag_seconds": max(0, int(counts["maximum_lag_seconds"] or 0)),
         "provider_retry_after_until": str(provider["retry_after_until"]) if provider and provider["retry_after_until"] else None,
         "provider_consecutive_failures": int(provider["consecutive_failures"]) if provider else 0,
@@ -2680,6 +2835,10 @@ def disable_all_hosting_monitoring_subscriptions(
             WHERE user_id = ? AND enabled = 1
             """,
             (now, user_id),
+        )
+        connection.execute(
+            "DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?",
+            (user_id,),
         )
     return cursor.rowcount
 
