@@ -50,7 +50,7 @@ def test_chat_sends_non_streaming_request_and_returns_content(monkeypatch) -> No
     assert payload["model"] == "qwen3:4b-instruct"
     assert payload["stream"] is False
     assert payload["think"] is False
-    assert payload["options"] == {"num_ctx": 2048, "num_predict": 512, "num_thread": 2}
+    assert payload["options"] == {"num_ctx": 4096, "num_predict": 512, "num_thread": 2}
 
 
 def test_chat_rejects_unsupported_roles_before_network_call() -> None:
