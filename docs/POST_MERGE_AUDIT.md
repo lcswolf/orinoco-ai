@@ -2,7 +2,7 @@
 
 ## Latest follow-up (5 December 2026)
 
-PRs #174–#183 have now been merged into main. The latest merged source commit is 0259e2fa367b0607fc173ae556160676d82969a0.
+PRs #174–#185 have now been merged into main. The latest merged source commit is c09eb9ef0d7fc2a8e370f59b250490cbd38a3409.
 
 - PR #174 sanitises remote Bedrock/RakNet version metadata.
 - PR #175 permits public Discord Minecraft status checks without account linking while keeping linked customer hosting support private.
@@ -13,13 +13,15 @@ PRs #174–#183 have now been merged into main. The latest merged source commit 
 - PR #180 refreshes dependency minimums, hash locks and the pinned Docker login action.
 - PR #181 adds bounded Pterodactyl pagination (up to 2,000 servers) and preserves bounded Retry-After values from HTTP 429 responses.
 - PR #182 adds explicit per-server customer monitoring consent, customer opt-out controls, ownership validation and automatic consent revocation on credential replacement/disconnection.
-- PR #183 adds the default-off supervised monitoring worker: durable leases, fair customer rotation, deterministic staggering, incident priority with routine capacity reserved, adaptive cadence, provider-wide rate-limit backoff and aggregate scheduler health. It uses read-only Pterodactyl calls and revalidates consent, account and ownership before checks.
-- Main Python tests after #183: **877 passed, 6 warnings** ([run 47495924091](https://github.com/lcswolf/orinoco-ai/actions/runs/47495924091)).
-- CodeQL Python, JavaScript/TypeScript and Actions: **all passed** ([run 47495924173](https://github.com/lcswolf/orinoco-ai/actions/runs/47495924173)).
-- Container build and startup/service smoke test: **passed** ([run 47495924085](https://github.com/lcswolf/orinoco-ai/actions/runs/47495924085)).
+- PR #183 adds the default-off supervised monitoring worker: durable leases, fair customer rotation, deterministic staggering, incident priority with routine capacity reserved, adaptive cadence, provider-wide rate-limit backoff and aggregate scheduler health.
+- PR #184 shares one global capacity budget between scheduled monitoring and user-triggered resource refreshes, and applies Panel Retry-After backoff to both.
+- PR #185 adds explicit per-server private inbox alert preferences, deduplicated incident/recovery notifications, account-scoped inbox/read routes and customer UI.
+- Main Python tests after #185: **883 passed, 6 warnings** ([run 47497858164](https://github.com/lcswolf/orinoco-ai/actions/runs/47497858164)).
+- CodeQL Python, JavaScript/TypeScript and Actions: **all passed** ([run 47497857895](https://github.com/lcswolf/orinoco-ai/actions/runs/47497857895)).
+- Container build and startup/service smoke test: **passed** ([run 47497858187](https://github.com/lcswolf/orinoco-ai/actions/runs/47497858187)).
 - No pull requests are currently open.
 
-Monitoring remains disabled by default. Customer notifications and routing on-demand refreshes through the same capacity budget remain follow-on work. These automated results do not establish live Panel/Wings, Discord gateway, WHMCS or website acceptance. No new beta image was published or deployed. The next safe step remains a separate disposable staging host when the project owner is ready; do not alter the existing game server.
+Monitoring and inbox alerts remain disabled by default. Alerts are private to the signed-in Orinoco account and require a separate per-server opt-in. Optional Discord DM delivery is not implemented; public Discord questions still do not require account linking. These automated results do not establish live Panel/Wings, Discord gateway, WHMCS or website acceptance. No new beta image was published or deployed. The next safe step remains a separate disposable staging host when the project owner is ready; do not alter the existing game server.
 
 ---
 
