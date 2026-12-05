@@ -23,6 +23,8 @@ from orinoco.resources import detect_resources, resolve_ai_threads
 OLLAMA_API_BASE = "http://127.0.0.1:11434"
 _MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}")
 _COMMIT_SHA = re.compile(r"[a-f0-9]{7,40}")
+_BUILD_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
+_APP_VERSION = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]{0,79}")
 _TIMEZONE = re.compile(r"[A-Za-z0-9_+/-]{1,64}")
 
 
@@ -32,13 +34,22 @@ def _result(name: str, status: str, summary: str, **details: Any) -> dict[str, A
 
 def _safe_runtime_metadata() -> dict[str, str | None]:
     """Return a small runtime fingerprint without hostnames or arbitrary environment data."""
-    commit = os.environ.get("ORINOCO_COMMIT", "").strip().lower()
+    build = os.environ.get("ORINOCO_BUILD", "dev").strip()
+    legacy_commit = os.environ.get("ORINOCO_COMMIT", "").strip().lower()
+    commit_candidate = build.lower() if _COMMIT_SHA.fullmatch(build.lower()) else legacy_commit
     return {
         "python_version": platform.python_version(),
         "platform": platform.system(),
         "architecture": platform.machine(),
-        "commit": commit if _COMMIT_SHA.fullmatch(commit) else None,
+        "build": build if _BUILD_ID.fullmatch(build) else None,
+        "commit": commit_candidate if _COMMIT_SHA.fullmatch(commit_candidate) else None,
     }
+
+
+def _runtime_version() -> str:
+    """Return the published application version, with a safe package fallback."""
+    configured = os.environ.get("ORINOCO_VERSION", "").strip()
+    return configured if _APP_VERSION.fullmatch(configured) else __version__
 
 
 def _safe_configuration_summary() -> dict[str, str | int | bool | None]:
@@ -164,7 +175,7 @@ async def run_diagnostics() -> dict[str, Any]:
     return {
         "status": overall,
         "performance": recent_performance(),
-        "version": __version__,
+        "version": _runtime_version(),
         "runtime": _safe_runtime_metadata(),
         "configuration": _safe_configuration_summary(),
         "resources": {
