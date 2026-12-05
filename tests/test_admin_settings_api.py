@@ -37,6 +37,11 @@ def test_admin_can_read_and_save_typed_settings_for_restart(tmp_path, monkeypatc
         assert model["activation"] == "active"
         assert model["choices"] == ["qwen2.5:0.5b", "qwen2.5:1.5b", "qwen2.5:3b", "qwen3:4b", "qwen3:4b-instruct"]
         catalogue_by_key = {item["key"]: item for item in body["settings"]}
+        context = catalogue_by_key["ai.context"]
+        assert context["current_value"] == 4096
+        assert context["choices"] == ["2048", "4096", "8192"]
+        assert context["minimum"] == 2048
+        assert context["maximum"] == 8192
         assert catalogue_by_key["limits.memories_per_user"]["group"] == "Capacity & storage"
         assert catalogue_by_key["limits.memories_per_user"]["minimum"] == 1
         assert catalogue_by_key["limits.memories_per_user"]["maximum"] == 1000
@@ -101,10 +106,16 @@ def test_settings_api_rejects_unknown_keys_and_invalid_types_atomically(tmp_path
             headers={"X-CSRF-Token": _csrf(client)},
             json={"settings": {"ai.context": 999999}},
         )
+        unsupported_context = client.put(
+            "/api/admin/settings",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={"settings": {"ai.context": 3072}},
+        )
 
     assert unknown.status_code == 422
     assert invalid.status_code == 422
     assert out_of_range.status_code == 422
+    assert unsupported_context.status_code == 422
     assert get_application_settings(database_path=database) == {}
 
 
