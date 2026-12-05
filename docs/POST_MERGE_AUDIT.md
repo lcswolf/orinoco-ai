@@ -2,7 +2,7 @@
 
 ## Latest follow-up (5 December 2026)
 
-PRs #174–#180 have now been merged into `main`, following the earlier business knowledge, WHMCS, website, Discord and Minecraft integrations. The latest validated code-and-lock snapshot is `875f4fdcc23670b7ebe21403793ba5a0b21c75cb`; this audit refresh follows as a documentation-only commit.
+PRs #174–#181 have now been merged into `main`, following the earlier business knowledge, WHMCS, website, Discord and Minecraft integrations. The latest merged source commit is `b6d76ccc841ebfcd492979335432db22ca8c2a35`.
 
 - PR #174: sanitise remote Bedrock/RakNet version metadata.
 - PR #175: allow explicit public Discord Minecraft status checks without account linking; linked customer hosting support remains private.
@@ -11,9 +11,10 @@ PRs #174–#180 have now been merged into `main`, following the earlier business
 - PR #178: include Admin-stored Discord credentials in watchdog expectations and handle unavailable credential storage safely.
 - PR #179: align robots.txt matching with the Orinoco webpage-fetch user-agent.
 - PR #180: update declared dependency minimums and the pinned Docker login action. Runtime, development and optional Discord hash locks were regenerated and verified on main.
-- Main Python tests: **860 passed, 6 warnings** ([run 47464770014](https://github.com/lcswolf/orinoco-ai/actions/runs/47464770014)).
-- CodeQL Python, JavaScript/TypeScript and Actions: **all passed** ([run 47464769978](https://github.com/lcswolf/orinoco-ai/actions/runs/47464769978)).
-- Container build and startup/service smoke test using the regenerated committed locks: **passed** ([run 47464770040](https://github.com/lcswolf/orinoco-ai/actions/runs/47464770040)).
+- PR #181: follow Pterodactyl Client API pagination (bounded to 20 pages / 2,000 servers), reject incomplete or inconsistent page data, sanitise server limits, and preserve bounded `Retry-After` values from HTTP 429 responses.
+- Main Python tests after #181: **864 passed, 6 warnings** ([run 47465845284](https://github.com/lcswolf/orinoco-ai/actions/runs/47465845284)).
+- CodeQL Python, JavaScript/TypeScript and Actions: **all passed** ([run 47465578553](https://github.com/lcswolf/orinoco-ai/actions/runs/47465578553)).
+- Container build and startup/service smoke test on the final PR #181 head: **passed** ([run 47465578554](https://github.com/lcswolf/orinoco-ai/actions/runs/47465578554)).
 - Dependency lock compilation, hash-required installs and runtime/development/optional Discord vulnerability audits: **passed** ([run 47464567056](https://github.com/lcswolf/orinoco-ai/actions/runs/47464567056)).
 - The six superseded Dependabot PRs (#81–#86) are closed. There are no open pull requests at this snapshot.
 
