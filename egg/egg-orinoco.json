@@ -50,7 +50,7 @@
       "name": "Model Context",
       "description": "Context length in tokens used by local model requests.",
       "env_variable": "MODEL_CONTEXT",
-      "default_value": "2048",
+      "default_value": "4096",
       "user_viewable": false,
       "user_editable": false,
       "rules": "required|integer|min:1024|max:8192"
