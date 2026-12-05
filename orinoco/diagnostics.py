@@ -17,8 +17,9 @@ from typing import Any
 import httpx
 
 from orinoco import __version__
+from orinoco.adaptive_cpu import get_shared_adaptive_cpu_controller
 from orinoco.db import get_database_path
-from orinoco.resources import detect_resources, resolve_ai_threads
+from orinoco.resources import detect_resources
 
 OLLAMA_API_BASE = "http://127.0.0.1:11434"
 _MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}")
@@ -172,6 +173,11 @@ async def run_diagnostics() -> dict[str, Any]:
     from orinoco.performance import recent_performance
     from orinoco.runtime_settings import get_runtime_setting
 
+    controller = get_shared_adaptive_cpu_controller(
+        profile.cpu_count,
+        str(get_runtime_setting("ai.threads")),
+        str(get_runtime_setting("ai.cpu_mode")),
+    )
     return {
         "status": overall,
         "performance": recent_performance(),
@@ -180,7 +186,9 @@ async def run_diagnostics() -> dict[str, Any]:
         "configuration": _safe_configuration_summary(),
         "resources": {
             **profile.as_dict(),
-            "ai_threads": resolve_ai_threads(profile, configured=str(get_runtime_setting("ai.threads"))),
+            # Report the live shared controller used by OllamaClient, including
+            # adaptive changes, rather than a separate static default estimate.
+            "ai_threads": controller.threads,
         },
         "checks": checks,
     }
