@@ -59,13 +59,13 @@ def test_explicit_welsh_request_written_in_welsh_is_honoured() -> None:
 
 
 
-def test_identity_guidance_uses_configured_facts_not_free_form_introduction() -> None:
+def test_identity_guidance_uses_greeting_only_as_wording_not_as_factual_identity() -> None:
     identity = {
         **DEFAULT_IDENTITY,
         "creator": "Wayne",
         "organisation": "Cymru Hosting",
         "purpose": "To help and support Cymru Hosting Customers",
-        "introduction": "I'm Orinoco, a friendly personal AI assistant created by the Wayne team.",
+        "introduction": "Hello! my little nugget What can I help you with today?",
         "core_personality": "Friendly and practical.",
     }
 
@@ -74,8 +74,8 @@ def test_identity_guidance_uses_configured_facts_not_free_form_introduction() ->
     assert "Creator: Wayne." in guidance
     assert "Organisation: Cymru Hosting." in guidance
     assert "Purpose: To help and support Cymru Hosting Customers" in guidance
-    assert "Wayne team" not in guidance
-    assert "personal AI assistant" not in guidance
+    assert "Configured greeting wording: Hello! my little nugget What can I help you with today?" in guidance
+    assert "Use this wording for a greeting" in guidance
     assert "Personality and style: Friendly and practical." in guidance
 
 def test_english_sentence_with_welsh_names_and_diacritics_stays_english() -> None:
@@ -128,5 +128,7 @@ def test_base_system_prompt_is_direct_and_keeps_language_and_identity_rules() ->
     assert "correct mutations and natural word order" in SYSTEM_PROMPT
     assert "a greeting or casual conversation is not a sales opportunity" in SYSTEM_PROMPT
     assert "Do not turn a greeting into a business advert" in SYSTEM_PROMPT
+    assert "describe your broad assistant capabilities" in SYSTEM_PROMPT
+    assert "Do not list or promote hosting services unless the user asks about hosting" in SYSTEM_PROMPT
     assert "Do not repeat earlier assistant wording" in SYSTEM_PROMPT
     assert "current turn language requirement" not in SYSTEM_PROMPT.casefold()
