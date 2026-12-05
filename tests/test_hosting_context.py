@@ -387,7 +387,7 @@ def test_discord_hosting_answers_are_delivered_by_dm_only():
     assert "I won't post " in private_method
     assert "account details in this channel." in private_method
     assert "allowed_mentions=discord.AllowedMentions.none()" in private_method
-    assert "if private_hosting_request or hosting_reference is not None or manual_minecraft_reference is not None:" in source
+    assert "if private_hosting_request or hosting_reference is not None:" in source
     assert "await self._send_private_hosting_reply(message, turn.answer)" in source
 
 
@@ -397,13 +397,16 @@ def test_personal_hosting_requests_are_private_even_without_panel_data():
     process_end = source.index("async def run()", process_start)
     process_source = source[process_start:process_end]
 
-    assert "private_hosting_request = requires_linked_hosting_account(content)" in process_source
-    assert "private_hosting_request = requires_linked_hosting_account(content)" in source
+    assert "requires_linked_hosting_account(content)" in process_source
+    assert "and not _is_manual_public_minecraft_request(content)" in process_source
+    assert "private_hosting_request = (" in source
+    assert "and not _is_manual_public_minecraft_request(content)" in source
     assert "request_content = re.sub" in source
-    assert "private_hosting_request = requires_linked_hosting_account(request_content)" in source
-    assert "if private_hosting_request or hosting_reference is not None or manual_minecraft_reference is not None:" in source
+    assert "requires_linked_hosting_account(request_content)" in source
+    assert "and not _is_manual_public_minecraft_request(request_content)" in source
+    assert "if private_hosting_request or hosting_reference is not None:" in source
     assert "and not private_hosting_request" in source
-    assert "Personal server requests are private even when the hosting module" in source
+    assert "Keep live status and customer-specific references out of reusable chat history." in source
     mapping_start = process_source.index("        if (\n            conversation_id is None")
     mapping_end = process_source.index("        # Recheck link and channel policy before emitting a reply", mapping_start)
     assert "and not private_hosting_request" in process_source[mapping_start:mapping_end]
@@ -632,6 +635,43 @@ def test_inconclusive_minecraft_ping_falls_back_to_panel_telemetry(
     assert "does not prove" in result
     assert '"current_state": "running"' in result
 
+
+
+
+
+def test_explicit_public_minecraft_target_bypasses_hosting_link_gate():
+    source = pathlib.Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    assert "def _is_manual_public_minecraft_request(message: str) -> bool:" in source
+    assert "parse_manual_minecraft_target(message) is not None" in source
+    assert "and not _is_manual_public_minecraft_request(request_content)" in source
+    assert "and not _is_manual_public_minecraft_request(content)" in source
+
+
+def test_discord_manual_status_uses_isolated_nonpersistent_conversation():
+    source = pathlib.Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    process_start = source.index("    async def _process_message")
+    process_end = source.index("async def run()", process_start)
+    process_source = source[process_start:process_end]
+
+    isolation_start = process_source.index("        if (\n            private_hosting_request")
+    isolation_end = process_source.index("        # Recheck account linking", isolation_start)
+    assert "or manual_minecraft_reference is not None" in process_source[isolation_start:isolation_end]
+
+    mapping_start = process_source.index("        if (\n            conversation_id is None")
+    mapping_end = process_source.index("        # Recheck link and channel policy before emitting a reply", mapping_start)
+    assert "and manual_minecraft_reference is None" in process_source[mapping_start:mapping_end]
+
+
+def test_discord_public_manual_minecraft_status_does_not_require_link_or_private_delivery():
+    source = pathlib.Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    process_start = source.index("    async def _process_message")
+    process_end = source.index("async def run()", process_start)
+    process_source = source[process_start:process_end]
+
+    assert "manual_minecraft_reference = await build_manual_minecraft_reference(" in process_source
+    assert "if linked_user_id is not None else None" not in process_source
+    assert "if private_hosting_request or hosting_reference is not None:" in process_source
+    assert "if private_hosting_request or hosting_reference is not None or manual_minecraft_reference is not None:" not in process_source
 
 
 def test_only_personal_hosted_server_requests_require_account_linking():
