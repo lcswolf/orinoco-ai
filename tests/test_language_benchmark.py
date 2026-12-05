@@ -32,6 +32,21 @@ def test_endpoint_rejects_non_loopback_or_extra_url_parts(url: str) -> None:
         local_endpoint(url)
 
 
+def test_benchmark_includes_greeting_without_business_promotion_case() -> None:
+    greeting_cases = [case for case in CASES if case["id"] == "casual_greeting"]
+    assert {case["language"] for case in greeting_cases} == {"en", "cy"}
+    assert any(case["prompt"] == "Shwmae Orinoco! Cymraeg yw mi'n dda!" for case in greeting_cases)
+
+
+def test_benchmark_prompt_prioritises_natural_welsh_and_avoids_unasked_sales_copy() -> None:
+    from scripts.benchmark_languages import SYSTEM_PROMPT
+
+    assert "idiomatic, grammatical Welsh" in SYSTEM_PROMPT
+    assert "correct mutations" in SYSTEM_PROMPT
+    assert "A greeting is not a sales opportunity" in SYSTEM_PROMPT
+    assert "Do not pad or repeat phrases" in SYSTEM_PROMPT
+
+
 def test_prompt_pairs_cover_both_languages() -> None:
     pairs: dict[str, set[str]] = {}
     for case in CASES:
