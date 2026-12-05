@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+from datetime import datetime, timezone
 import re
 from collections import OrderedDict
 from typing import Any
@@ -58,6 +59,17 @@ def _is_manual_public_minecraft_request(message: str) -> bool:
         # An explicit target with an invalid port/address is still a public ping
         # attempt; the status helper returns the safe validation message.
         return True
+
+
+def _format_manual_minecraft_reply(reference: str, message: str) -> str:
+    """Render a verified one-off result without asking the language model to restate it."""
+    try:
+        target = parse_manual_minecraft_target(message)
+    except ValueError:
+        target = None
+    target_line = f"Target: {target.hostname}" if target is not None else "Target: supplied address"
+    checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return f"{reference}\\n{target_line}\\nChecked at: {checked_at}"
 
 
 
@@ -566,6 +578,16 @@ class OrinocoDiscordClient(discord.Client):
             or current_policy is None
             or not bool(current_policy["enabled"])
         ):
+            return
+
+        # A live network result is factual operational data. Return the verified
+        # result directly; never ask a probabilistic model to invent, alter or
+        # disclaim a ping that has already been performed.
+        if manual_minecraft_reference is not None:
+            await self._send_ack(
+                message,
+                _format_manual_minecraft_reply(manual_minecraft_reference, content),
+            )
             return
 
         turn = await run_chat_turn(
