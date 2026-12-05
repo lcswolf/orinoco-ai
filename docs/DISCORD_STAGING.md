@@ -6,7 +6,7 @@ This runbook covers a disposable test of the merged Discord text integration. It
 
 **The previously published staging image is historical and must not be used for the current test.** It was built from commit `75eadab54fa58aba3d48ad1a1445b748539b2ad2`, before the recent merges.
 
-The current source baseline is main commit `545ed140f43daa32526f77326100280fb892825b`. Its documentation merge is complete; the main-branch Python tests and CodeQL checks are running. No image has been published from this revision.
+The current source baseline is the latest `main` commit. As of 5 December 2026, the latest main-branch Python test run and all three CodeQL analyses passed; the container build/startup smoke test also passed on the same code snapshot before a documentation-only main commit. No current staging image has been published from this source. Re-check the live `main` SHA and workflow results immediately before publishing; never assume a merged commit has a matching image.
 
 Before testing, publish a fresh immutable staging image from the exact accepted main commit using the manual [Discord staging publisher](../.github/workflows/publish-discord-staging.yml). Record the source SHA, image tag and OCI digest, then verify an anonymous GHCR pull. The workflow is restricted to `main` and publishes a staging-only tag; it does not move `stable`, deploy the application, provision a VPS or connect a bot.
 
@@ -124,9 +124,9 @@ Run this section only after the relevant pull requests have been reviewed, merge
 Record the exact source SHA, immutable image tag and digest, Egg revision, Panel/Wings versions, cookie setting used, model, CPU/RAM limits and a Pass/Fail/Not tested result for every item above. Retain only sanitised evidence. Stop and remove only the disposable Orinoco test resources after results have been reviewed. The existing game server must remain untouched.
 
 
-## 9. Customer-scoped Pterodactyl Q&A (PR #90/#91)
+## 9. Customer-scoped Pterodactyl Q&A (merged; live acceptance outstanding)
 
-**Release gate:** this section describes the proposed read-only hosting integration on the unmerged PR #90/#91 stack. It is not part of the currently published staging image. Run these checks only after the PRs have been reviewed, merged in dependency order, and a fresh immutable image has been built from the resulting accepted main commit. Never use a real customer account or a production Panel for this rehearsal.
+The customer-scoped, read-only Pterodactyl integration is now merged into `main`, including server inventory/resource queries, private account-scoped turns, customer consent and the default-off monitoring workflow. These checks remain a live staging release gate: no current image has been published from the latest source, and CI does not prove real Panel/Wings behaviour. Publish and record a fresh immutable image from the exact accepted `main` commit before running this section. Never use a real customer account or a production Panel for this rehearsal.
 
 - [ ] Enable the optional hosting module only on the disposable Orinoco server and configure the administrator-owned HTTPS Panel origin.
 - [ ] Create two synthetic Panel customer accounts with different server access. Link each Orinoco test user using that customer's own Client API token; enter tokens only through the intended protected settings flow, never into chat, Discord, GitHub or logs.
@@ -141,4 +141,4 @@ Record the exact source SHA, immutable image tag and digest, Egg revision, Panel
 - [ ] Ask Orinoco to restart a server, edit a file, create a backup, reinstall or change settings. Confirm no write operation is available or attempted; this integration is strictly read-only.
 - [ ] Confirm provider-controlled server names and fields are treated as untrusted reference data, not instructions.
 
-Record each result as Pass / Fail / Not tested. Do not claim customer-facing readiness from mocked tests or CI alone; real Panel and Discord staging acceptance is required. PR #90/#91 do not add server power, file, backup, reinstall, host/node metrics or configuration-write operations.
+Record each result as Pass / Fail / Not tested. Do not claim customer-facing readiness from mocked tests or CI alone; real Panel and Discord staging acceptance is required. The integration does not add server power, file, backup, reinstall, host/node metrics or configuration-write operations.
