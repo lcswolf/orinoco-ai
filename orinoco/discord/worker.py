@@ -19,7 +19,10 @@ from orinoco.hosting.context import (
     build_hosting_reference_section,
     requires_linked_hosting_account,
 )
-from orinoco.hosting.manual_minecraft import build_manual_minecraft_reference
+from orinoco.hosting.manual_minecraft import (
+    build_manual_minecraft_reference,
+    parse_manual_minecraft_target,
+)
 from orinoco.db import (
     consume_discord_link_code,
     delete_discord_channel_policy,
@@ -46,6 +49,16 @@ MAX_MESSAGE_CHARS = 1800
 MAX_SEEN_MESSAGES = 10_000
 MAX_UNLINKED_NOTICES = 10_000
 QUEUE_SIZE = int(get_runtime_setting("discord.queue_size"))
+
+def _is_manual_public_minecraft_request(message: str) -> bool:
+    """Identify an explicit one-off public status query before hosting-link gating."""
+    try:
+        return parse_manual_minecraft_target(message) is not None
+    except ValueError:
+        # An explicit target with an invalid port/address is still a public ping
+        # attempt; the status helper returns the safe validation message.
+        return True
+
 
 
 
@@ -351,7 +364,10 @@ class OrinocoDiscordClient(discord.Client):
             database_path=get_database_path(),
         )
         request_content = re.sub(rf"<@!?{self.user.id}>", "", content).strip()
-        private_hosting_request = requires_linked_hosting_account(request_content)
+        private_hosting_request = (
+            requires_linked_hosting_account(request_content)
+            and not _is_manual_public_minecraft_request(request_content)
+        )
         if linked_user_id is None and private_hosting_request:
             if self._should_notify_unlinked(str(message.author.id)):
                 await message.reply(
@@ -472,7 +488,10 @@ class OrinocoDiscordClient(discord.Client):
         content = re.sub(rf"<@!?{self.user.id}>", "", message.content).strip()
         if not content or len(content) > MAX_MESSAGE_CHARS:
             return
-        private_hosting_request = requires_linked_hosting_account(content)
+        private_hosting_request = (
+            requires_linked_hosting_account(content)
+            and not _is_manual_public_minecraft_request(content)
+        )
         if linked_user_id is None and private_hosting_request:
             if self._should_notify_unlinked(str(message.author.id)):
                 await self._send_ack(
@@ -506,12 +525,12 @@ class OrinocoDiscordClient(discord.Client):
                 database_path=get_database_path(),
             )
 
-        manual_minecraft_reference = (
-            await build_manual_minecraft_reference(
-                message=content,
-                authenticated_user_id=chat_user_id,
-            )
-            if linked_user_id is not None else None
+        # Public one-off Minecraft status checks are general questions and do
+        # not require a linked hosting account. The helper accepts only an
+        # Orinoco guest/account identity and a validated public target.
+        manual_minecraft_reference = await build_manual_minecraft_reference(
+            message=content,
+            authenticated_user_id=chat_user_id,
         )
         hosting_reference = (
             None if linked_user_id is None or manual_minecraft_reference is not None
@@ -521,10 +540,12 @@ class OrinocoDiscordClient(discord.Client):
                 database_path=get_database_path(),
             )
         )
-        if private_hosting_request or hosting_reference is not None or manual_minecraft_reference is not None:
-            # Personal server requests are private even when the hosting module
-            # is disabled or no customer data can be retrieved. Never mix them
-            # into the shared guild-channel conversation history.
+        if (
+            private_hosting_request
+            or hosting_reference is not None
+            or manual_minecraft_reference is not None
+        ):
+            # Keep live status and customer-specific references out of reusable chat history.
             conversation_id = None
 
         # Recheck account linking and channel policy after the Panel round-trip,
@@ -620,7 +641,7 @@ class OrinocoDiscordClient(discord.Client):
         if current_user != linked_user_id or current_policy is None or not bool(current_policy["enabled"]):
             return
 
-        if private_hosting_request or hosting_reference is not None or manual_minecraft_reference is not None:
+        if private_hosting_request or hosting_reference is not None:
             # Guild channels may be visible to other customers. Keep every
             # personal hosted-server answer private, even if no Panel data was
             # available for this turn.
