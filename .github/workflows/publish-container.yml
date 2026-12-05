@@ -60,6 +60,7 @@ jobs:
           push: true
           build-args: |
             ORINOCO_BUILD=${{ github.sha }}
+            ORINOCO_VERSION=${{ inputs.channel == 'stable' && '0.1.0' || format('0.1.0-beta.{0}', github.run_number) }}
           tags: |
             ghcr.io/lcswolf/orinoco-ai:${{ inputs.channel == 'stable' && 'latest-stable' || 'latest-beta' }}
             ghcr.io/lcswolf/orinoco-ai:${{ inputs.channel }}
