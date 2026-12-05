@@ -163,6 +163,49 @@ class MinecraftBedrockStatusClient:
         while len(self._last_queries) > self._max_tracked_targets:
             self._last_queries.popitem(last=False)
 
+    async def query_manual(
+        self,
+        *,
+        authenticated_user_id: int,
+        hostname: str,
+        port: int = 19132,
+        connect_hostname: str | None = None,
+    ) -> MinecraftBedrockStatus:
+        """Run one explicitly requested public status check for an authenticated user.
+
+        This grants no management access and creates no persistent approval. The
+        authenticated request authorises this single read-only UDP query; normal
+        DNS validation, public-address checks, address pinning and rate limits
+        still apply before a datagram is sent.
+        """
+        if (
+            not isinstance(authenticated_user_id, int)
+            or isinstance(authenticated_user_id, bool)
+            or authenticated_user_id < 1
+        ):
+            raise PermissionError("An authenticated Orinoco account is required.")
+        if not isinstance(hostname, str) or not hostname or len(hostname) > 253:
+            raise UnsafeGameEndpoint("A valid public hostname or IP address is required.")
+        if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+            raise UnsafeGameEndpoint("The Minecraft Bedrock server port must be between 1 and 65535.")
+        if all(character in "0123456789." for character in hostname):
+            try:
+                ipaddress.IPv4Address(hostname)
+            except ipaddress.AddressValueError:
+                raise UnsafeGameEndpoint("The IPv4 address is invalid.") from None
+        target_key = hashlib.sha256(
+            f"{hostname.casefold()}:{port}".encode("utf-8")
+        ).hexdigest()[:32]
+        endpoint = ApprovedGameEndpoint(
+            tenant_id=str(authenticated_user_id),
+            resource_id=f"manual-{target_key}",
+            hostname=hostname,
+            port=port,
+            approval_id="authenticated-manual-status-request",
+            connect_hostname=connect_hostname,
+        )
+        return await self.query(endpoint)
+
     async def query(self, endpoint: ApprovedGameEndpoint) -> MinecraftBedrockStatus:
         """Ping one trusted endpoint; callers must resolve ownership/approval first."""
         if not isinstance(endpoint, ApprovedGameEndpoint):
