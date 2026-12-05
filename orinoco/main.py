@@ -34,9 +34,10 @@ from orinoco.db import get_database_path, initialise_database
 configure_logging()
 logger = logging.getLogger("orinoco.http")
 BUILD_ID = os.environ.get("ORINOCO_BUILD", "dev")
+APP_VERSION = os.environ.get("ORINOCO_VERSION", __version__)
 logger.info(
     "Orinoco starting (version %s, build %s)",
-    __version__,
+    APP_VERSION,
     BUILD_ID,
     extra={"event_code": "app.startup"},
 )
@@ -59,7 +60,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 app = FastAPI(
     title="Orinoco",
     description="A self-hosted personal AI assistant.",
-    version=__version__,
+    version=APP_VERSION,
     docs_url=None,
     redoc_url=None,
 )
@@ -191,7 +192,7 @@ async def healthz() -> dict[str, str]:
     return {
         "status": "ok",
         "service": "orinoco",
-        "version": __version__,
+        "version": APP_VERSION,
         "build": BUILD_ID,
     }
 
