@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import ipaddress
+import re
 import socket
 import struct
 from collections import OrderedDict
@@ -74,7 +75,14 @@ def parse_unconnected_pong(packet: bytes) -> MinecraftBedrockStatus:
     maximum = parse_count(fields[5])
     if online is not None and maximum is not None and online > maximum:
         raise MinecraftBedrockProtocolError("Bedrock player counts are inconsistent.")
-    version = fields[3][:64] if len(fields[3]) <= 64 and fields[3].strip() else None
+    version_value = fields[3].strip()
+    # The server controls this field. Keep only a short, plain version token;
+    # never forward control characters or instruction-like multiline text.
+    version = (
+        version_value
+        if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .+_-]{0,63}", version_value)
+        else None
+    )
     return MinecraftBedrockStatus(online, maximum, version)
 
 
