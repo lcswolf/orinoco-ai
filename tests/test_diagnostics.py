@@ -45,6 +45,56 @@ def test_storage_checks_do_not_create_missing_directories(tmp_path, monkeypatch)
     assert all(item["status"] in {"pass", "warning", "fail"} for item in results)
 
 
+def test_memory_headroom_reports_normal_usage():
+    from orinoco.resources import ResourceProfile
+    profile = ResourceProfile(
+        cpu_count=2,
+        memory_limit_bytes=2 * 1024 * 1024 * 1024,
+        memory_current_bytes=1024 * 1024 * 1024,
+    )
+    result = diagnostics.check_memory_headroom(profile)
+    assert result["name"] == "memory_headroom"
+    assert result["status"] == "pass"
+    assert result["severity"] == "normal"
+    assert result["used_percent"] == 50.0
+
+
+def test_memory_headroom_warns_at_low_available_memory():
+    from orinoco.resources import ResourceProfile
+    profile = ResourceProfile(
+        cpu_count=2,
+        memory_limit_bytes=2 * 1024 * 1024 * 1024,
+        memory_current_bytes=int(1.85 * 1024 * 1024 * 1024),
+    )
+    result = diagnostics.check_memory_headroom(profile)
+    assert result["status"] == "warning"
+    assert result["severity"] == "warning"
+    assert result["available_bytes"] < 256 * 1024 * 1024
+
+
+def test_memory_headroom_marks_critical_without_changing_configuration():
+    from orinoco.resources import ResourceProfile
+    profile = ResourceProfile(
+        cpu_count=2,
+        memory_limit_bytes=2 * 1024 * 1024 * 1024,
+        memory_current_bytes=int(1.96 * 1024 * 1024 * 1024),
+    )
+    result = diagnostics.check_memory_headroom(profile)
+    assert result["status"] == "warning"
+    assert result["severity"] == "critical"
+    assert result["available_bytes"] < 128 * 1024 * 1024
+
+
+def test_memory_headroom_is_omitted_when_cgroup_limit_is_unavailable():
+    from orinoco.resources import ResourceProfile
+    profile = ResourceProfile(
+        cpu_count=2,
+        memory_limit_bytes=None,
+        memory_current_bytes=None,
+    )
+    assert diagnostics.check_memory_headroom(profile) is None
+
+
 def test_ollama_check_reports_missing_model_without_downloading(monkeypatch):
     class Response:
         def raise_for_status(self):
@@ -98,6 +148,12 @@ def test_ollama_check_reports_unavailable_service(monkeypatch):
 def test_run_diagnostics_combines_results(monkeypatch):
     monkeypatch.setattr(diagnostics, "check_database", lambda: {"name": "database", "status": "pass", "summary": "ok"})
     monkeypatch.setattr(diagnostics, "check_storage", lambda: [])
+    from orinoco.resources import ResourceProfile
+    monkeypatch.setattr(
+        diagnostics,
+        "detect_resources",
+        lambda: ResourceProfile(cpu_count=2, memory_limit_bytes=None, memory_current_bytes=None),
+    )
     async def ollama():
         return {"name": "ollama", "status": "warning", "summary": "missing model"}
     monkeypatch.setattr(diagnostics, "check_ollama", ollama)
