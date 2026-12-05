@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import sqlite3
 
 from dataclasses import dataclass, field
@@ -13,6 +14,8 @@ from orinoco.chat.context import (
     ConversationNotFound,
     WebSearchUnavailable,
     build_chat_context,
+    detect_explicit_language_request,
+    detect_message_language,
 )
 from orinoco.chat.memory import save_automatic_memories
 from orinoco.chat.service import generate_chat_answer
@@ -34,6 +37,56 @@ class ChatTurnResult:
     saved_memories: list[str]
     web_sources: list[dict[str, str]]
     business_sources: list[dict[str, str]] = field(default_factory=list)
+
+
+def _format_simple_group_greeting(message: str, language_preference: str) -> str | None:
+    """Return a deterministic, short reply for explicit group-greeting requests."""
+    normalized = " ".join(
+        re.sub(r"[^a-zà-ÿŵŷ]+", " ", message.casefold()).split()
+    )
+    # Accept polite request wrappers without broadening this into a general
+    # intent classifier. Other conversational requests continue through the LLM.
+    for _ in range(2):
+        for prefix in ("please ", "can you ", "could you ", "would you "):
+            if normalized.startswith(prefix):
+                normalized = normalized[len(prefix):]
+                break
+        else:
+            break
+    if normalized.endswith(" please"):
+        normalized = normalized[:-7].strip()
+
+    english_hello = {
+        "say hello to everyone",
+        "say hi to everyone",
+        "say hello everyone",
+        "say hi everyone",
+        "say hello to everybody",
+        "say hi to everybody",
+        "say hello to the group",
+        "say hi to the group",
+        "greet everyone",
+        "greet everybody",
+        "greet the group",
+    }
+    english_welcome = {"welcome everyone", "welcome everybody", "welcome the group"}
+    welsh_hello = {
+        "dywed helo wrth bawb",
+        "dwed helo wrth bawb",
+        "dywedwch helo wrth bawb",
+        "cyfarch pawb",
+    }
+    if normalized not in english_hello | english_welcome | welsh_hello:
+        return None
+
+    language = detect_explicit_language_request(message)
+    if language is None:
+        preference = language_preference if language_preference in {"auto", "en", "cy"} else "auto"
+        language = detect_message_language(message) if preference == "auto" else preference
+
+    if language == "cy":
+        return "Croeso, bawb! 👋" if normalized in english_welcome else "Helo bawb! 👋"
+    return "Welcome, everyone! 👋" if normalized in english_welcome else "Hello everyone! 👋"
 
 
 async def run_chat_turn(
@@ -68,62 +121,67 @@ async def run_chat_turn(
         additional_reference_sections=additional_reference_sections,
         additional_system_guidance=additional_system_guidance,
     )
-    answer_cache_key: str | None = None
-    cached_answer: str | None = None
-    cache_ttl_seconds = research_cache_ttl_seconds(
-        message, int(get_runtime_setting("research.cache_ttl_minutes"))
-    )
-    if (
-        context.answer_cache_eligible
-        and context.web_sources
-        and bool(get_runtime_setting("research.answer_cache_enabled"))
-    ):
-        try:
-            answer_cache_key = build_answer_cache_key(
-                message,
-                system_prompt=context.messages[0]["content"],
-                sources=context.web_sources,
-                model=str(get_runtime_setting("ai.model")),
-            )
-            cached_answer = await asyncio.to_thread(
-                get_cached_answer,
-                answer_cache_key,
-                database_path=database_path,
-                max_age_seconds=cache_ttl_seconds,
-            )
-        except (OSError, sqlite3.Error, TypeError, ValueError):
-            # A cache fault must never block local inference.
-            answer_cache_key = None
 
-    if cached_answer is not None:
-        answer = cached_answer
-        saved_memories: list[str] = []
-    else:
-        answer, saved_memories = await generate_chat_answer(
-            context.messages,
-            user_id=user_id,
-            history=context.history,
-            latest=message,
-            auto_save_memories=(
-                bool(context.preferences["auto_save_memories"])
-                and allow_auto_save_memories
-                and bool(get_runtime_setting("privacy.auto_save_memories"))
-            ),
-            memory_saver=memory_saver,
-            client_factory=client_factory,
-            lock=lock,
+    # Simple group greetings are deterministic: a small local model must not
+    # turn a social acknowledgement into an advert or generate malformed Welsh.
+    answer = _format_simple_group_greeting(message, str(context.preferences.get("language", "auto")))
+    saved_memories: list[str] = []
+    if answer is None:
+        answer_cache_key: str | None = None
+        cached_answer: str | None = None
+        cache_ttl_seconds = research_cache_ttl_seconds(
+            message, int(get_runtime_setting("research.cache_ttl_minutes"))
         )
-        if answer_cache_key is not None:
+        if (
+            context.answer_cache_eligible
+            and context.web_sources
+            and bool(get_runtime_setting("research.answer_cache_enabled"))
+        ):
             try:
-                await asyncio.to_thread(
-                    store_cached_answer,
-                    answer_cache_key,
-                    answer,
-                    database_path=database_path,
-                    ttl_seconds=cache_ttl_seconds,
+                answer_cache_key = build_answer_cache_key(
+                    message,
+                    system_prompt=context.messages[0]["content"],
+                    sources=context.web_sources,
+                    model=str(get_runtime_setting("ai.model")),
                 )
-            except (OSError, sqlite3.Error):
-                pass
+                cached_answer = await asyncio.to_thread(
+                    get_cached_answer,
+                    answer_cache_key,
+                    database_path=database_path,
+                    max_age_seconds=cache_ttl_seconds,
+                )
+            except (OSError, sqlite3.Error, TypeError, ValueError):
+                # A cache fault must never block local inference.
+                answer_cache_key = None
+
+        if cached_answer is not None:
+            answer = cached_answer
+        else:
+            answer, saved_memories = await generate_chat_answer(
+                context.messages,
+                user_id=user_id,
+                history=context.history,
+                latest=message,
+                auto_save_memories=(
+                    bool(context.preferences["auto_save_memories"])
+                    and allow_auto_save_memories
+                    and bool(get_runtime_setting("privacy.auto_save_memories"))
+                ),
+                memory_saver=memory_saver,
+                client_factory=client_factory,
+                lock=lock,
+            )
+            if answer_cache_key is not None:
+                try:
+                    await asyncio.to_thread(
+                        store_cached_answer,
+                        answer_cache_key,
+                        answer,
+                        database_path=database_path,
+                        ttl_seconds=cache_ttl_seconds,
+                    )
+                except (OSError, sqlite3.Error):
+                    pass
 
     if persist_exchange:
         if conversation_id is None:
