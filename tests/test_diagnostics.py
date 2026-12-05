@@ -265,7 +265,7 @@ def test_diagnostics_omits_malformed_or_secret_like_environment_values(monkeypat
 
     assert report["runtime"]["commit"] is None
     assert report["configuration"]["selected_model"] == "qwen3:4b-instruct"
-    assert report["configuration"]["model_context"] == 2048
+    assert report["configuration"]["model_context"] == 4096
     assert report["configuration"]["timezone"] == "Europe/London"
     assert report["configuration"]["auto_download_model"] is None
     assert "super-secret" not in exported
@@ -279,7 +279,7 @@ def test_diagnostics_context_parser_bounds_oversized_values(monkeypatch):
 
     summary = diagnostics._safe_configuration_summary()
 
-    assert summary["model_context"] == 2048
+    assert summary["model_context"] == 4096
 
 
 def test_recent_performance_is_bounded_and_contains_no_prompt_content():
