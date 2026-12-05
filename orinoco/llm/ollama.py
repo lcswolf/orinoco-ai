@@ -444,7 +444,9 @@ class OllamaClient:
                 error_code="empty_answer", stage="response_validation",
             )
         if _looks_like_unusable_response(content):
-            signals = _internal_draft_signals(content)
+            signals = list(_internal_draft_signals(content))
+            if _looks_like_repetitive_output(content):
+                signals.append("repetitive_output")
             if not _draft_retry:
                 # Never feed the rejected model output back into context: it may
                 # contain private reasoning. Retry the original conversation
