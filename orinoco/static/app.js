@@ -1153,6 +1153,7 @@ async function loadHostingStatus() {
       form.hidden = true;
       disconnect.hidden = true;
       document.getElementById("hosting-server-list").replaceChildren();
+      await loadHostingMonitoringOptOuts();
       return;
     }
     status.textContent = result.connected
@@ -1163,8 +1164,13 @@ async function loadHostingStatus() {
     }
     form.hidden = result.connected;
     disconnect.hidden = !result.connected;
-    if (result.connected) await loadHostingServers(result.game_server_status_enabled);
-    else document.getElementById("hosting-server-list").replaceChildren();
+    if (result.connected) {
+      await loadHostingServers(result.game_server_status_enabled, result.monitoring_enabled, result.monitoring_default_interval_seconds);
+      if (!result.monitoring_enabled) await loadHostingMonitoringOptOuts();
+    } else {
+      document.getElementById("hosting-server-list").replaceChildren();
+      await loadHostingMonitoringOptOuts();
+    }
     feedback.hidden = true;
   } catch (error) {
     status.textContent = error.message || "Could not load Hosting Support status.";
@@ -1173,13 +1179,79 @@ async function loadHostingStatus() {
   }
 }
 
-async function loadHostingServers(gameStatusEnabled = false) {
+async function loadHostingMonitoringOptOuts() {
+  const container = document.getElementById("hosting-monitoring-optouts");
+  container.replaceChildren();
+  try {
+    const response = await fetch("/api/hosting/monitoring", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load monitoring preferences.");
+    const active = (result.subscriptions || []).filter(subscription => subscription.enabled);
+    container.hidden = active.length === 0;
+    if (!active.length) return;
+    const heading = document.createElement("p");
+    heading.className = "settings-description";
+    heading.textContent = "Existing monitoring consent";
+    container.appendChild(heading);
+    for (const subscription of active) {
+      const row = document.createElement("div");
+      row.className = "discord-channel-policy";
+      const label = document.createElement("strong");
+      label.textContent = (subscription.server_name || "Server") + " · " + subscription.server_identifier;
+      row.appendChild(label);
+      const note = document.createElement("p");
+      note.className = "settings-description";
+      note.textContent = "The operator has paused new monitoring checks. You can still withdraw consent.";
+      row.appendChild(note);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "dialog-cancel";
+      button.textContent = "Withdraw monitoring consent";
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          const csrf = await getCsrfToken();
+          const revoke = await fetch("/api/hosting/monitoring/" + encodeURIComponent(subscription.server_identifier), {
+            method: "DELETE",
+            headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
+          });
+          const revokeResult = await revoke.json();
+          if (!revoke.ok) throw new Error(revokeResult.detail || "Could not withdraw monitoring consent.");
+          showFeedback(document.getElementById("hosting-support-feedback"), "Monitoring consent withdrawn.");
+          await loadHostingMonitoringOptOuts();
+        } catch (error) {
+          showFeedback(document.getElementById("hosting-support-feedback"), error.message || "Could not withdraw monitoring consent.", true);
+        } finally {
+          button.disabled = false;
+        }
+      });
+      row.appendChild(button);
+      container.appendChild(row);
+    }
+  } catch (error) {
+    container.hidden = false;
+    const message = document.createElement("p");
+    message.className = "settings-feedback error";
+    message.textContent = error.message || "Could not load monitoring preferences.";
+    container.appendChild(message);
+  }
+}
+
+async function loadHostingServers(gameStatusEnabled = false, monitoringEnabled = false, defaultMonitoringInterval = 900) {
   const list = document.getElementById("hosting-server-list");
   list.replaceChildren();
   try {
     const response = await fetch("/api/hosting/servers", { headers: { Accept: "application/json" } });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not load your Pterodactyl servers.");
+    let monitoringSubscriptions = [];
+    if (monitoringEnabled) {
+      const monitoringResponse = await fetch("/api/hosting/monitoring", { headers: { Accept: "application/json" } });
+      const monitoringResult = await monitoringResponse.json();
+      if (!monitoringResponse.ok) throw new Error(monitoringResult.detail || "Could not load monitoring preferences.");
+      monitoringSubscriptions = monitoringResult.subscriptions || [];
+    }
+    const subscriptionById = new Map(monitoringSubscriptions.map(subscription => [subscription.server_identifier, subscription]));
     if (!result.servers.length) {
       const empty = document.createElement("p");
       empty.className = "settings-description";
@@ -1193,6 +1265,68 @@ async function loadHostingServers(gameStatusEnabled = false) {
       const label = document.createElement("strong");
       label.textContent = server.name + " · " + server.identifier;
       item.appendChild(label);
+      if (monitoringEnabled) {
+        const existingSubscription = subscriptionById.get(server.identifier);
+        const intervalLabel = document.createElement("label");
+        intervalLabel.textContent = "Monitoring interval";
+        const intervalSelect = document.createElement("select");
+        intervalSelect.setAttribute("aria-label", "Monitoring interval for " + server.name);
+        for (const option of [
+          { value: "600", label: "10 minutes" },
+          { value: "900", label: "15 minutes" },
+          { value: "1200", label: "20 minutes" },
+          { value: "1800", label: "30 minutes" },
+        ]) {
+          const choice = document.createElement("option");
+          choice.value = option.value;
+          choice.textContent = option.label;
+          intervalSelect.appendChild(choice);
+        }
+        intervalSelect.value = String(existingSubscription?.interval_seconds || defaultMonitoringInterval || 900);
+        intervalLabel.appendChild(intervalSelect);
+        item.appendChild(intervalLabel);
+        const monitoringButton = document.createElement("button");
+        monitoringButton.type = "button";
+        monitoringButton.className = "dialog-cancel";
+        monitoringButton.textContent = existingSubscription?.enabled ? "Opt out of monitoring" : "Opt in to monitoring";
+        const monitoringNote = document.createElement("p");
+        monitoringNote.className = "settings-description";
+        monitoringNote.textContent = existingSubscription?.enabled
+          ? "You have opted this server in to read-only health checks. No server controls or files are changed."
+          : "Monitoring is off unless you explicitly opt this server in. Checks are read-only and may be delayed when the Panel or Orinoco is busy.";
+        item.appendChild(monitoringButton);
+        item.appendChild(monitoringNote);
+        monitoringButton.addEventListener("click", async () => {
+          monitoringButton.disabled = true;
+          try {
+            const csrf = await getCsrfToken();
+            const enabling = !existingSubscription?.enabled;
+            const monitoringResponse = await fetch(
+              "/api/hosting/monitoring/" + encodeURIComponent(server.identifier),
+              {
+                method: enabling ? "PUT" : "DELETE",
+                headers: {
+                  ...(enabling ? { "Content-Type": "application/json" } : {}),
+                  "X-CSRF-Token": csrf,
+                  Accept: "application/json",
+                },
+                ...(enabling ? { body: JSON.stringify({ interval_seconds: Number(intervalSelect.value) }) } : {}),
+              }
+            );
+            const monitoringResult = await monitoringResponse.json();
+            if (!monitoringResponse.ok) throw new Error(monitoringResult.detail || "Could not update monitoring consent.");
+            showFeedback(
+              document.getElementById("hosting-support-feedback"),
+              enabling ? "You have opted this server in. Monitoring will start when the scheduler is available." : "Monitoring consent has been withdrawn."
+            );
+            await loadHostingServers(gameStatusEnabled, monitoringEnabled, defaultMonitoringInterval);
+          } catch (error) {
+            showFeedback(document.getElementById("hosting-support-feedback"), error.message || "Could not update monitoring consent.", true);
+          } finally {
+            monitoringButton.disabled = false;
+          }
+        });
+      }
       const editionLabel = document.createElement("label");
       editionLabel.textContent = "Minecraft edition";
       const editionSelect = document.createElement("select");

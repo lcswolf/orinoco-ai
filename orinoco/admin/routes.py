@@ -298,6 +298,14 @@ async def read_module_status(request: Request) -> dict[str, object]:
             and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
         ),
         _module_status(
+            "Proactive hosting monitoring",
+            "Read-only scheduled checks for individual customer servers only after explicit per-server opt-in.",
+            bool(get_runtime_setting("modules.hosting_monitoring")),
+            bool(get_runtime_setting("modules.hosting_support"))
+            and bool(str(get_runtime_setting("hosting.panel_url")).strip())
+            and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
+        ),
+        _module_status(
             "Business website indexing",
             "Manually index bounded public pages from the configured business website.",
             True,

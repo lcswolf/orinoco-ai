@@ -16,6 +16,9 @@ from orinoco.db import (
     get_database_path,
     get_hosting_client_credential,
     save_hosting_client_credential,
+    enable_hosting_monitoring_subscription,
+    list_hosting_monitoring_subscriptions,
+    disable_hosting_monitoring_subscription,
 )
 from orinoco.hosting.credentials import decrypt_client_token, encrypt_client_token
 from orinoco.runtime_settings import get_runtime_setting
@@ -35,6 +38,10 @@ def hosting_support_enabled() -> bool:
     return bool(get_runtime_setting("modules.hosting_support"))
 
 
+def hosting_monitoring_enabled() -> bool:
+    return hosting_support_enabled() and bool(get_runtime_setting("modules.hosting_monitoring"))
+
+
 def _require_csrf(request: Request) -> None:
     expected = request.session.get("csrf_token")
     supplied = request.headers.get("x-csrf-token")
@@ -52,6 +59,10 @@ class ConnectRequest(BaseModel):
     client_api_key: SecretStr = Field(min_length=20, max_length=512)
 
 
+class MonitoringOptInRequest(BaseModel):
+    interval_seconds: int = Field(default=900, strict=True)
+
+
 @router.get("/status")
 async def hosting_status(request: Request) -> dict[str, bool]:
     user = get_session_user(request)
@@ -59,6 +70,7 @@ async def hosting_status(request: Request) -> dict[str, bool]:
         "enabled": hosting_support_enabled(),
         "connected": get_hosting_client_credential(user.id, database_path=get_database_path()) is not None,
         "game_server_status_enabled": bool(get_runtime_setting("modules.game_server_status")),
+        "monitoring_enabled": hosting_monitoring_enabled(),
     }
 
 
@@ -100,6 +112,78 @@ async def hosting_servers(request: Request) -> dict[str, object]:
     except (PterodactylError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
     return {"servers": servers}
+
+
+@router.get("/monitoring")
+async def hosting_monitoring_status(request: Request) -> dict[str, object]:
+    """Return the signed-in customer's own explicit monitoring subscriptions."""
+    user = get_session_user(request)
+    return {
+        "enabled": hosting_monitoring_enabled(),
+        "subscriptions": list_hosting_monitoring_subscriptions(
+            user.id, database_path=get_database_path()
+        ),
+    }
+
+
+@router.put("/monitoring/{identifier}")
+async def opt_in_hosting_monitoring(
+    identifier: str,
+    payload: MonitoringOptInRequest,
+    request: Request,
+) -> dict[str, object]:
+    """Opt one freshly verified customer-owned server into read-only monitoring."""
+    _require_csrf(request)
+    user = get_session_user(request)
+    if not hosting_monitoring_enabled():
+        raise HTTPException(status_code=503, detail="Proactive hosting monitoring is disabled by the operator.")
+    if payload.interval_seconds not in {600, 900, 1200, 1800}:
+        raise HTTPException(status_code=422, detail="Choose a 10, 15, 20 or 30 minute interval.")
+    record = get_hosting_client_credential(user.id, database_path=get_database_path())
+    if record is None:
+        raise HTTPException(status_code=409, detail="Connect your Pterodactyl account first.")
+    try:
+        token = decrypt_client_token(record["encrypted_token"])
+        origin = configured_panel_origin()
+        if origin != record["panel_origin"]:
+            raise RuntimeError("The configured Panel URL has changed. Reconnect your Pterodactyl account.")
+        servers = await list_accessible_servers(origin, token)
+    except (PterodactylError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    matches = [server for server in servers if server.get("identifier") == identifier]
+    latest = get_hosting_client_credential(user.id, database_path=get_database_path())
+    if (
+        len(matches) != 1
+        or latest is None
+        or latest["panel_origin"] != record["panel_origin"]
+        or latest["encrypted_token"] != record["encrypted_token"]
+    ):
+        raise HTTPException(status_code=404, detail="That server is not available to this account.")
+    try:
+        subscription = enable_hosting_monitoring_subscription(
+            user.id,
+            identifier,
+            str(matches[0].get("name", "")),
+            interval_seconds=payload.interval_seconds,
+            database_path=get_database_path(),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"subscription": subscription, "message": "Monitoring opt-in saved. Checks will begin on the next scheduler release."}
+
+
+@router.delete("/monitoring/{identifier}")
+async def opt_out_hosting_monitoring(identifier: str, request: Request) -> dict[str, bool]:
+    """Revoke consent immediately, including while the monitoring module is disabled."""
+    _require_csrf(request)
+    user = get_session_user(request)
+    try:
+        disabled = disable_hosting_monitoring_subscription(
+            user.id, identifier, database_path=get_database_path()
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"disabled": disabled}
 
 
 @router.get("/servers/{identifier}/allocations")
