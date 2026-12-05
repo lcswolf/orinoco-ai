@@ -363,6 +363,19 @@ async def read_module_status(request: Request) -> dict[str, object]:
     return {"modules": modules, "controls": "Orinoco admin settings", "restart_required": True}
 
 
+@router.get("/hosting-monitoring")
+async def read_hosting_monitoring_status(request: Request) -> dict[str, object]:
+    """Return aggregate monitoring queue health without exposing customer identities."""
+    _require_admin(request)
+    from orinoco.db import get_hosting_monitoring_scheduler_stats
+
+    return {
+        "enabled": bool(get_runtime_setting("modules.hosting_support"))
+        and bool(get_runtime_setting("modules.hosting_monitoring")),
+        "scheduler": get_hosting_monitoring_scheduler_stats(database_path=get_database_path()),
+    }
+
+
 @router.get("/health")
 async def read_self_health(request: Request) -> dict[str, object]:
     """Return the latest bounded watchdog observations to administrators only."""

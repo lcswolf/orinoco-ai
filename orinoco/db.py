@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 18
+CURRENT_SCHEMA_VERSION = 19
 
 
 class MemoryLimitExceeded(ValueError):
@@ -467,6 +467,67 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_hosting_monitoring_due "
             "ON hosting_monitoring_subscriptions(enabled, next_due_at, user_id)"
+        )
+        # v19 adds durable worker leases, fair customer scheduling and provider backoff.
+        monitoring_columns = {
+            str(row["name"])
+            for row in connection.execute("PRAGMA table_info(hosting_monitoring_subscriptions)").fetchall()
+        }
+        for column, definition in (
+            ("lease_token", "TEXT"),
+            ("lease_until", "TEXT"),
+            ("last_claimed_at", "TEXT"),
+            ("last_latency_ms", "INTEGER CHECK (last_latency_ms IS NULL OR last_latency_ms BETWEEN 0 AND 3600000)"),
+            ("scheduler_lag_seconds", "INTEGER CHECK (scheduler_lag_seconds IS NULL OR scheduler_lag_seconds BETWEEN 0 AND 604800)"),
+            ("effective_interval_seconds", "INTEGER CHECK (effective_interval_seconds IS NULL OR effective_interval_seconds BETWEEN 600 AND 3600)"),
+        ):
+            if column not in monitoring_columns:
+                connection.execute(
+                    f"ALTER TABLE hosting_monitoring_subscriptions ADD COLUMN {column} {definition}"
+                )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS hosting_monitoring_customer_fairness (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                last_claimed_at TEXT,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS hosting_monitoring_provider_state (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                retry_after_until TEXT,
+                consecutive_failures INTEGER NOT NULL DEFAULT 0
+                    CHECK (consecutive_failures BETWEEN 0 AND 1000),
+                consecutive_incident_claims INTEGER NOT NULL DEFAULT 0
+                    CHECK (consecutive_incident_claims BETWEEN 0 AND 1000),
+                last_latency_ms INTEGER CHECK (last_latency_ms IS NULL OR last_latency_ms BETWEEN 0 AND 3600000),
+                last_error_at TEXT,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO hosting_monitoring_provider_state
+                (id, retry_after_until, consecutive_failures, last_latency_ms, last_error_at, updated_at)
+            VALUES (1, NULL, 0, NULL, NULL, ?)
+            """,
+            (datetime.now(UTC).isoformat(),),
+        )
+        provider_columns = {
+            str(row["name"])
+            for row in connection.execute("PRAGMA table_info(hosting_monitoring_provider_state)").fetchall()
+        }
+        if "consecutive_incident_claims" not in provider_columns:
+            connection.execute(
+                "ALTER TABLE hosting_monitoring_provider_state ADD COLUMN consecutive_incident_claims INTEGER NOT NULL DEFAULT 0 CHECK (consecutive_incident_claims BETWEEN 0 AND 1000)"
+            )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_hosting_monitoring_lease "
+            "ON hosting_monitoring_subscriptions(enabled, next_due_at, lease_until)"
         )
         # v13 adds owner-scoped approval records and a minimal lifecycle audit.
         connection.execute(
@@ -2117,7 +2178,7 @@ def save_hosting_client_credential(
         )
         _invalidate_account_approvals(connection, user_id, "credential_revoked")
         connection.execute(
-            "UPDATE hosting_monitoring_subscriptions SET enabled = 0, updated_at = ? WHERE user_id = ? AND enabled = 1",
+            "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
             (now, user_id),
         )
 
@@ -2161,7 +2222,7 @@ def delete_hosting_client_credential(
         if cursor.rowcount:
             _invalidate_account_approvals(connection, user_id, "credential_revoked")
             connection.execute(
-                "UPDATE hosting_monitoring_subscriptions SET enabled = 0, updated_at = ? WHERE user_id = ? AND enabled = 1",
+                "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
                 (datetime.now(UTC).isoformat(), user_id),
             )
     return cursor.rowcount == 1
@@ -2185,7 +2246,11 @@ def enable_hosting_monitoring_subscription(
         raise ValueError("Monitoring interval must be 10, 15, 20 or 30 minutes.")
     now = datetime.now(UTC)
     now_text = now.isoformat()
-    next_due = (now + timedelta(seconds=interval_seconds)).isoformat()
+    stagger = int.from_bytes(
+        hashlib.sha256(f"{user_id}:{server_identifier}".encode("utf-8")).digest()[:4],
+        "big",
+    ) % interval_seconds
+    next_due = (now + timedelta(seconds=interval_seconds + stagger)).isoformat()
     with _database(database_path) as connection:
         account = connection.execute(
             """
@@ -2222,8 +2287,9 @@ def enable_hosting_monitoring_subscription(
         row = connection.execute(
             """
             SELECT server_identifier, server_name, enabled, interval_seconds,
-                   next_due_at, last_checked_at, last_success_at, last_state,
-                   failure_count, stable_successes, incident_active
+                   effective_interval_seconds, next_due_at, last_checked_at, last_success_at,
+                   last_state, failure_count, stable_successes, incident_active,
+                   last_latency_ms, scheduler_lag_seconds
             FROM hosting_monitoring_subscriptions
             WHERE user_id = ? AND server_identifier = ?
             """,
@@ -2267,12 +2333,336 @@ def disable_hosting_monitoring_subscription(
         cursor = connection.execute(
             """
             UPDATE hosting_monitoring_subscriptions
-            SET enabled = 0, updated_at = ?
+            SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
             WHERE user_id = ? AND server_identifier = ? AND enabled = 1
             """,
             (now, user_id, server_identifier),
         )
     return cursor.rowcount == 1
+
+
+def claim_due_hosting_monitoring_subscription(
+    *,
+    now: datetime | None = None,
+    lease_seconds: int = 120,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object] | None:
+    """Atomically lease one due server, prioritising customers least recently served."""
+    current = now or datetime.now(UTC)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("Scheduler time must include a timezone.")
+    if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 30 <= lease_seconds <= 900:
+        raise ValueError("Monitoring lease must be between 30 and 900 seconds.")
+    now_text = current.astimezone(UTC).isoformat()
+    lease_until = (current.astimezone(UTC) + timedelta(seconds=lease_seconds)).isoformat()
+    lease_token = secrets.token_urlsafe(32)
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        provider = connection.execute(
+            "SELECT retry_after_until, consecutive_incident_claims FROM hosting_monitoring_provider_state WHERE id = 1"
+        ).fetchone()
+        if provider is not None and provider["retry_after_until"]:
+            try:
+                retry_until = datetime.fromisoformat(str(provider["retry_after_until"]))
+            except ValueError:
+                retry_until = None
+            if retry_until is not None and retry_until.tzinfo is not None and retry_until > current.astimezone(UTC):
+                return None
+        row = connection.execute(
+            """
+            SELECT s.subscription_id, s.user_id, s.server_identifier, s.server_name,
+                   s.interval_seconds, s.effective_interval_seconds, s.next_due_at,
+                   s.last_state, s.failure_count, s.stable_successes, s.incident_active
+            FROM hosting_monitoring_subscriptions s
+            JOIN users u ON u.id = s.user_id AND u.active = 1
+            JOIN hosting_client_credentials h ON h.user_id = s.user_id
+            LEFT JOIN hosting_monitoring_customer_fairness f ON f.user_id = s.user_id
+            WHERE s.enabled = 1
+              AND s.next_due_at <= ?
+              AND (s.lease_until IS NULL OR s.lease_until <= ?)
+            ORDER BY
+                CASE
+                    WHEN COALESCE((SELECT consecutive_incident_claims FROM hosting_monitoring_provider_state WHERE id = 1), 0) >= 2
+                         AND EXISTS (
+                            SELECT 1 FROM hosting_monitoring_subscriptions routine
+                            WHERE routine.enabled = 1 AND routine.incident_active = 0
+                              AND routine.next_due_at <= ?
+                         )
+                    THEN s.incident_active
+                    ELSE CASE WHEN s.incident_active = 1 THEN 0 ELSE 1 END
+                END,
+                COALESCE(f.last_claimed_at, '') ASC,
+                s.next_due_at ASC,
+                s.user_id ASC,
+                s.subscription_id ASC
+            LIMIT 1
+            """,
+            (now_text, now_text, now_text),
+        ).fetchone()
+        if row is None:
+            return None
+        cursor = connection.execute(
+            """
+            UPDATE hosting_monitoring_subscriptions
+            SET lease_token = ?, lease_until = ?, last_claimed_at = ?, updated_at = ?
+            WHERE subscription_id = ? AND enabled = 1
+              AND (lease_until IS NULL OR lease_until <= ?)
+            """,
+            (lease_token, lease_until, now_text, now_text, row["subscription_id"], now_text),
+        )
+        if cursor.rowcount != 1:
+            return None
+        connection.execute(
+            """
+            INSERT INTO hosting_monitoring_customer_fairness (user_id, last_claimed_at, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                last_claimed_at = excluded.last_claimed_at,
+                updated_at = excluded.updated_at
+            """,
+            (row["user_id"], now_text, now_text),
+        )
+        connection.execute(
+            """
+            UPDATE hosting_monitoring_provider_state
+            SET consecutive_incident_claims = CASE WHEN ? = 1
+                THEN MIN(1000, consecutive_incident_claims + 1) ELSE 0 END,
+                updated_at = ?
+            WHERE id = 1
+            """,
+            (1 if bool(row["incident_active"]) else 0, now_text),
+        )
+        result = dict(row)
+        result.update({"lease_token": lease_token, "lease_until": lease_until})
+    return result
+
+
+def release_hosting_monitoring_lease(
+    user_id: int,
+    server_identifier: str,
+    lease_token: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Release a live lease without changing the due time when the module is paused."""
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            """
+            UPDATE hosting_monitoring_subscriptions
+            SET lease_token = NULL, lease_until = NULL, updated_at = ?
+            WHERE user_id = ? AND server_identifier = ? AND lease_token = ?
+            """,
+            (now, user_id, server_identifier, lease_token),
+        )
+    return cursor.rowcount == 1
+
+
+def hosting_monitoring_lease_is_current(
+    user_id: int,
+    server_identifier: str,
+    lease_token: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Revalidate active consent, account and linked Panel credential before each provider call."""
+    with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT 1
+            FROM hosting_monitoring_subscriptions s
+            JOIN users u ON u.id = s.user_id AND u.active = 1
+            JOIN hosting_client_credentials h ON h.user_id = s.user_id
+            WHERE s.user_id = ? AND s.server_identifier = ?
+              AND s.enabled = 1 AND s.lease_token = ?
+            """,
+            (user_id, server_identifier, lease_token),
+        ).fetchone()
+    return row is not None
+
+
+def complete_hosting_monitoring_check(
+    user_id: int,
+    server_identifier: str,
+    lease_token: str,
+    *,
+    observed_state: str | None,
+    success: bool,
+    next_due_at: datetime,
+    latency_ms: int | None = None,
+    scheduler_lag_seconds: int = 0,
+    effective_interval_seconds: int | None = None,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Complete only the current lease while consent, account and Panel credential remain valid."""
+    if not isinstance(server_identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", server_identifier):
+        raise ValueError("Invalid server identifier.")
+    if not isinstance(lease_token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", lease_token):
+        raise ValueError("Invalid monitoring lease token.")
+    if observed_state not in {None, "unknown", "running", "starting", "stopping", "offline"}:
+        raise ValueError("Invalid monitoring observation.")
+    if not isinstance(success, bool):
+        raise ValueError("Monitoring result must be boolean.")
+    if next_due_at.tzinfo is None or next_due_at.utcoffset() is None:
+        raise ValueError("Next monitoring time must include a timezone.")
+    if latency_ms is not None and (isinstance(latency_ms, bool) or not isinstance(latency_ms, int) or not 0 <= latency_ms <= 3600000):
+        raise ValueError("Monitoring latency is outside the supported range.")
+    if isinstance(scheduler_lag_seconds, bool) or not isinstance(scheduler_lag_seconds, int) or not 0 <= scheduler_lag_seconds <= 604800:
+        raise ValueError("Monitoring scheduler lag is outside the supported range.")
+    if effective_interval_seconds is not None and (
+        isinstance(effective_interval_seconds, bool)
+        or not isinstance(effective_interval_seconds, int)
+        or not 600 <= effective_interval_seconds <= 3600
+    ):
+        raise ValueError("Effective monitoring interval is outside the supported range.")
+    now_text = datetime.now(UTC).isoformat()
+    next_text = next_due_at.astimezone(UTC).isoformat()
+    with _database(database_path) as connection:
+        account = connection.execute(
+            """
+            SELECT u.active, h.user_id
+            FROM users u
+            JOIN hosting_client_credentials h ON h.user_id = u.id
+            WHERE u.id = ?
+            """,
+            (user_id,),
+        ).fetchone()
+        if account is None or not bool(account["active"]):
+            connection.execute(
+                """
+                UPDATE hosting_monitoring_subscriptions
+                SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
+                WHERE user_id = ? AND server_identifier = ? AND lease_token = ?
+                """,
+                (now_text, user_id, server_identifier, lease_token),
+            )
+            return False
+        row = connection.execute(
+            """
+            SELECT failure_count, stable_successes, incident_active
+            FROM hosting_monitoring_subscriptions
+            WHERE user_id = ? AND server_identifier = ? AND enabled = 1 AND lease_token = ?
+            """,
+            (user_id, server_identifier, lease_token),
+        ).fetchone()
+        if row is None:
+            return False
+        failures = int(row["failure_count"])
+        stable = int(row["stable_successes"])
+        incident = bool(row["incident_active"])
+        if success:
+            state = observed_state or "unknown"
+            if state == "running":
+                failures = 0
+                stable = min(1000, stable + 1)
+                if incident and stable >= 3:
+                    incident = False
+            elif state in {"offline", "starting", "stopping"}:
+                failures = min(1000, failures + 1)
+                stable = 0
+                if failures >= 2:
+                    incident = True
+            else:
+                stable = 0
+        else:
+            failures = min(1000, failures + 1)
+            stable = 0
+        cursor = connection.execute(
+            """
+            UPDATE hosting_monitoring_subscriptions
+            SET next_due_at = ?, last_checked_at = ?,
+                last_success_at = CASE WHEN ? = 1 THEN ? ELSE last_success_at END,
+                last_state = CASE WHEN ? = 1 THEN ? ELSE last_state END,
+                failure_count = ?, stable_successes = ?, incident_active = ?,
+                last_latency_ms = ?, scheduler_lag_seconds = ?,
+                effective_interval_seconds = COALESCE(?, effective_interval_seconds),
+                lease_token = NULL, lease_until = NULL, updated_at = ?
+            WHERE user_id = ? AND server_identifier = ? AND enabled = 1 AND lease_token = ?
+            """,
+            (
+                next_text, now_text, 1 if success else 0, now_text,
+                1 if success else 0, observed_state or "unknown",
+                failures, stable, 1 if incident else 0, latency_ms,
+                scheduler_lag_seconds, effective_interval_seconds, now_text,
+                user_id, server_identifier, lease_token,
+            ),
+        )
+    return cursor.rowcount == 1
+
+
+def update_hosting_monitoring_provider_state(
+    *,
+    retry_after_until: datetime | None = None,
+    latency_ms: int | None = None,
+    failed: bool = False,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> None:
+    """Persist Panel-wide throttling and latency signals shared by all customer jobs."""
+    if retry_after_until is not None and (
+        retry_after_until.tzinfo is None or retry_after_until.utcoffset() is None
+    ):
+        raise ValueError("Provider retry time must include a timezone.")
+    if latency_ms is not None and (
+        isinstance(latency_ms, bool) or not isinstance(latency_ms, int) or not 0 <= latency_ms <= 3600000
+    ):
+        raise ValueError("Provider latency is outside the supported range.")
+    now = datetime.now(UTC).isoformat()
+    retry_text = retry_after_until.astimezone(UTC).isoformat() if retry_after_until else None
+    with _database(database_path) as connection:
+        connection.execute(
+            """
+            UPDATE hosting_monitoring_provider_state
+            SET retry_after_until = COALESCE(?, retry_after_until),
+                consecutive_failures = CASE WHEN ? = 1
+                    THEN MIN(1000, consecutive_failures + 1) ELSE 0 END,
+                last_latency_ms = COALESCE(?, last_latency_ms),
+                last_error_at = CASE WHEN ? = 1 THEN ? ELSE last_error_at END,
+                updated_at = ?
+            WHERE id = 1
+            """,
+            (retry_text, 1 if failed else 0, latency_ms, 1 if failed else 0, now, now),
+        )
+
+
+def get_hosting_monitoring_scheduler_stats(
+    *,
+    now: datetime | None = None,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object]:
+    """Return bounded, non-customer-identifying scheduler counters for admin health."""
+    current = now or datetime.now(UTC)
+    now_text = current.astimezone(UTC).isoformat()
+    with _database(database_path) as connection:
+        counts = connection.execute(
+            """
+            SELECT
+                COUNT(*) AS subscriptions,
+                SUM(CASE WHEN enabled = 1 THEN 1 ELSE 0 END) AS enabled,
+                SUM(CASE WHEN enabled = 1 AND next_due_at <= ? THEN 1 ELSE 0 END) AS overdue,
+                SUM(CASE WHEN enabled = 1 AND lease_until > ? THEN 1 ELSE 0 END) AS leased,
+                MAX(CASE WHEN enabled = 1 AND next_due_at <= ? THEN
+                    CAST((julianday(?) - julianday(next_due_at)) * 86400 AS INTEGER)
+                    ELSE 0 END) AS maximum_lag_seconds
+            FROM hosting_monitoring_subscriptions
+            """,
+            (now_text, now_text, now_text, now_text),
+        ).fetchone()
+        provider = connection.execute(
+            """
+            SELECT retry_after_until, consecutive_failures, last_latency_ms
+            FROM hosting_monitoring_provider_state WHERE id = 1
+            """
+        ).fetchone()
+    return {
+        "subscriptions": int(counts["subscriptions"] or 0),
+        "enabled": int(counts["enabled"] or 0),
+        "overdue": int(counts["overdue"] or 0),
+        "leased": int(counts["leased"] or 0),
+        "maximum_lag_seconds": max(0, int(counts["maximum_lag_seconds"] or 0)),
+        "provider_retry_after_until": str(provider["retry_after_until"]) if provider and provider["retry_after_until"] else None,
+        "provider_consecutive_failures": int(provider["consecutive_failures"]) if provider else 0,
+        "provider_last_latency_ms": int(provider["last_latency_ms"]) if provider and provider["last_latency_ms"] is not None else None,
+    }
 
 
 def disable_all_hosting_monitoring_subscriptions(
@@ -2286,7 +2676,7 @@ def disable_all_hosting_monitoring_subscriptions(
         cursor = connection.execute(
             """
             UPDATE hosting_monitoring_subscriptions
-            SET enabled = 0, updated_at = ?
+            SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
             WHERE user_id = ? AND enabled = 1
             """,
             (now, user_id),

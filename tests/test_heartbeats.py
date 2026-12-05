@@ -128,3 +128,29 @@ def test_unavailable_discord_credential_store_does_not_crash_watchdog(monkeypatc
     monkeypatch.setattr(credentials, "discord_bot_token_configured", unavailable)
     assert expected_worker_components() == ()
 
+
+
+
+def test_hosting_monitoring_worker_is_expected_only_when_both_modules_enabled():
+    assert expected_worker_components({
+        "ENABLE_HOSTING_SUPPORT": "true",
+        "ENABLE_HOSTING_MONITORING": "true",
+    }) == ("hosting_monitoring",)
+    assert expected_worker_components({
+        "ENABLE_HOSTING_SUPPORT": "false",
+        "ENABLE_HOSTING_MONITORING": "true",
+    }) == ()
+
+
+def test_database_settings_expect_hosting_monitoring_heartbeat(monkeypatch):
+    from orinoco import runtime_settings
+    from orinoco.discord import credentials
+
+    monkeypatch.setattr(
+        runtime_settings,
+        "get_runtime_setting",
+        lambda key: key in {"modules.hosting_support", "modules.hosting_monitoring"},
+    )
+    monkeypatch.setattr(credentials, "discord_bot_token_configured", lambda: False)
+
+    assert expected_worker_components() == ("hosting_monitoring",)
