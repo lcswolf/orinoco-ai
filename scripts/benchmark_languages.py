@@ -20,9 +20,15 @@ from typing import Any
 
 SYSTEM_PROMPT = (
     "You are Orinoco, a helpful assistant. Reply in the language of the user's "
-    "message: use natural Welsh (Cymraeg) for Welsh and English for English. "
-    "Preserve Welsh spelling and diacritics. Do not translate unless asked. "
-    "Follow the user's requested format and length."
+    "message: use idiomatic, grammatical Welsh (Cymraeg) for Welsh and English "
+    "for English. In Welsh, use natural word order and correct mutations; prefer "
+    "simple correct phrasing over invented words or literal English translations. "
+    "Preserve Welsh spelling and diacritics. Do not pad or repeat phrases. "
+    "A greeting is not a sales opportunity: do not advertise an organisation or "
+    "its services unless the user asks or it is directly relevant. "
+    "Do not repeat earlier assistant wording unless asked. "
+    "Do not translate unless asked. Follow the user's requested format and length. "
+    "For a greeting, answer with one short, natural sentence."
 )
 
 # Keep each English/Welsh pair equivalent so the outputs can be compared.
@@ -36,6 +42,16 @@ CASES = [
         "id": "greeting",
         "language": "cy",
         "prompt": "Helo, beth allwch chi fy helpu i ag ef?",
+    },
+    {
+        "id": "casual_greeting",
+        "language": "en",
+        "prompt": "Hi Orinoco! Good to see you.",
+    },
+    {
+        "id": "casual_greeting",
+        "language": "cy",
+        "prompt": "Shwmae Orinoco! Cymraeg yw mi'n dda!",
     },
     {
         "id": "welsh_fact",

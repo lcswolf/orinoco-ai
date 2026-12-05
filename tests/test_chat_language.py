@@ -39,6 +39,11 @@ def test_detects_short_common_welsh_greetings() -> None:
     assert detect_message_language("Diolch yn fawr") == "cy"
     assert detect_message_language("Bore da") == "cy"
 
+def test_detects_the_real_world_shwmae_greeting_even_with_nonstandard_welsh() -> None:
+    assert detect_message_language("Shwmae Orinoco! Cymraeg yw mi'n dda!") == "cy"
+
+
+
 
 def test_detects_short_welsh_thanks_and_simple_questions() -> None:
     assert detect_message_language("Diolch!") == "cy"
@@ -119,4 +124,9 @@ def test_base_system_prompt_is_direct_and_keeps_language_and_identity_rules() ->
     assert "Never narrate your response-writing process" in SYSTEM_PROMPT
     assert "I should respond" in SYSTEM_PROMPT
     assert "one short, natural sentence" in SYSTEM_PROMPT
+    assert "idiomatic, grammatical Welsh" in SYSTEM_PROMPT
+    assert "correct mutations and natural word order" in SYSTEM_PROMPT
+    assert "a greeting or casual conversation is not a sales opportunity" in SYSTEM_PROMPT
+    assert "Do not turn a greeting into a business advert" in SYSTEM_PROMPT
+    assert "Do not repeat earlier assistant wording" in SYSTEM_PROMPT
     assert "current turn language requirement" not in SYSTEM_PROMPT.casefold()
