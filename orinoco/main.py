@@ -33,6 +33,13 @@ from orinoco.db import get_database_path, initialise_database
 
 configure_logging()
 logger = logging.getLogger("orinoco.http")
+BUILD_ID = os.environ.get("ORINOCO_BUILD", "dev")
+logger.info(
+    "Orinoco starting (version %s, build %s)",
+    __version__,
+    BUILD_ID,
+    extra={"event_code": "app.startup"},
+)
 
 # Detect container limits once as the web application starts. The same cached
 # profile is used by inference requests and the administrator diagnostics view.
@@ -185,6 +192,7 @@ async def healthz() -> dict[str, str]:
         "status": "ok",
         "service": "orinoco",
         "version": __version__,
+        "build": BUILD_ID,
     }
 
 
