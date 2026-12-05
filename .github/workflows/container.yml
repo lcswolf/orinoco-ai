@@ -1,5 +1,9 @@
 name: Container build
 
+# This workflow also validates freshly regenerated requirements.lock changes.
+# The dependency-lock workflow's GITHUB_TOKEN commit does not fan out CI events,
+# so keep this workflow eligible on a subsequent main-branch validation commit.
+
 on:
   push:
     branches: [main, master]
