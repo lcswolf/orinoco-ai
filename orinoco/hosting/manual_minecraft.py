@@ -1,6 +1,8 @@
 """Authenticated, one-off Minecraft Java and Bedrock status checks for manual targets."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import ipaddress
 import re
 
@@ -140,6 +142,17 @@ _CLIENT = MinecraftJavaStatusClient(
 
 def _enabled() -> bool:
     return bool(get_runtime_setting("modules.game_server_status"))
+
+
+def format_manual_minecraft_reply(reference: str, message: str) -> str:
+    """Render a verified one-off result with its target and completion timestamp."""
+    try:
+        target = parse_manual_minecraft_target(message)
+    except ValueError:
+        target = None
+    target_line = f"Target: {target.hostname}" if target is not None else "Target: supplied address"
+    checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return f"{reference}\\n{target_line}\\nChecked at: {checked_at}"
 
 
 async def build_manual_minecraft_reference(
