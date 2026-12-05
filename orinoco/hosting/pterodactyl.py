@@ -4,18 +4,51 @@ from __future__ import annotations
 
 import math
 import os
+import re
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from urllib.parse import urlsplit
 
 from orinoco.runtime_settings import get_runtime_setting
-import re
-from urllib.parse import urlsplit
 
 import httpx
 
 MAX_API_RESPONSE_BYTES = 512 * 1024
+MAX_SERVER_LIST_PAGES = 20
+MAX_SERVERS_PER_PAGE = 100
 
 
 class PterodactylError(ValueError):
     """A safe, user-displayable provider error with no secret or response body."""
+
+
+class PterodactylRateLimitError(PterodactylError):
+    """A safe rate-limit error retaining a bounded Retry-After delay for schedulers."""
+
+    def __init__(self, retry_after_seconds: int | None = None) -> None:
+        super().__init__("The Pterodactyl API is rate-limiting requests. Please try again shortly.")
+        self.retry_after_seconds = retry_after_seconds
+
+
+def _retry_after_seconds(value: str | None, *, now: datetime | None = None) -> int | None:
+    """Parse Retry-After seconds or an HTTP date, bounded to one hour."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    raw = value.strip()
+    try:
+        delay = int(raw)
+    except ValueError:
+        try:
+            retry_at = parsedate_to_datetime(raw)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if retry_at.tzinfo is None:
+            retry_at = retry_at.replace(tzinfo=timezone.utc)
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None or current.utcoffset() is None:
+            return None
+        delay = math.ceil((retry_at - current.astimezone(timezone.utc)).total_seconds())
+    return max(1, min(3600, delay))
 
 
 def configured_panel_origin() -> str:
@@ -36,7 +69,7 @@ def configured_panel_origin() -> str:
 
 async def _request_json(origin: str, token: str, endpoint: str) -> dict:
     """Call only a fixed Client API path; do not follow redirects or trust proxy env vars."""
-    if endpoint not in {"/api/client/account", "/api/client?per_page=100"} and not re.fullmatch(r"/api/client/servers/[A-Za-z0-9]{1,64}(?:/resources)?", endpoint):
+    if endpoint != "/api/client/account" and not re.fullmatch(r"/api/client\\?per_page=100(?:&page=(?:[1-9]|1[0-9]|20))?", endpoint) and not re.fullmatch(r"/api/client/servers/[A-Za-z0-9]{1,64}(?:/resources)?", endpoint):
         raise PterodactylError("That Pterodactyl operation is not available.")
     headers = {
         "Authorization": f"Bearer {token}",
@@ -55,7 +88,7 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
                 if response.status_code in {401, 403}:
                     raise PterodactylError("The Pterodactyl Client API key was rejected or lacks permission.")
                 if response.status_code == 429:
-                    raise PterodactylError("The Pterodactyl API is rate-limiting requests. Please try again shortly.")
+                    raise PterodactylRateLimitError(_retry_after_seconds(response.headers.get("Retry-After")))
                 if response.status_code < 200 or response.status_code >= 300:
                     raise PterodactylError("The Pterodactyl API request failed. Check Panel availability and configuration.")
                 body = bytearray()
@@ -83,34 +116,90 @@ async def validate_client_key(origin: str, token: str) -> None:
         raise PterodactylError("The Panel did not return a valid account response.")
 
 
+def _server_list_total_pages(payload: dict) -> int:
+    """Read and validate Pterodactyl pagination metadata without trusting provider values."""
+    meta = payload.get("meta")
+    if meta is None:
+        data = payload.get("data")
+        if isinstance(data, list) and len(data) >= MAX_SERVERS_PER_PAGE:
+            raise PterodactylError("The Panel omitted pagination details for a full server page.")
+        return 1
+    if not isinstance(meta, dict):
+        raise PterodactylError("The Panel returned invalid server pagination details.")
+    pagination = meta.get("pagination")
+    if pagination is None:
+        return 1
+    if not isinstance(pagination, dict):
+        raise PterodactylError("The Panel returned invalid server pagination details.")
+    total_pages = pagination.get("total_pages", 1)
+    if isinstance(total_pages, bool) or not isinstance(total_pages, int) or total_pages < 1:
+        raise PterodactylError("The Panel returned invalid server pagination details.")
+    if total_pages > MAX_SERVER_LIST_PAGES:
+        raise PterodactylError(
+            "This Panel account has more servers than Orinoco can safely list in one refresh."
+        )
+    return total_pages
+
+
+def _sanitise_server(item: object) -> dict[str, object] | None:
+    """Convert one untrusted Panel server record into bounded display metadata."""
+    if not isinstance(item, dict) or not isinstance(item.get("attributes"), dict):
+        return None
+    attributes = item["attributes"]
+    identifier = attributes.get("identifier")
+    if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
+        return None
+
+    name = attributes.get("name")
+    if not isinstance(name, str):
+        name = "Unnamed server"
+    name = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", name).strip() or "Unnamed server"
+    node = attributes.get("node")
+    if not isinstance(node, str):
+        node = ""
+    limits = attributes.get("limits") if isinstance(attributes.get("limits"), dict) else {}
+    safe_limits: dict[str, int | float] = {}
+    for key in ("memory", "swap", "disk", "io", "cpu"):
+        value = limits.get(key)
+        if (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(value)
+        ):
+            safe_limits[key] = value
+    return {
+        "identifier": identifier,
+        "name": name[:100],
+        "node": node[:100],
+        "limits": safe_limits,
+    }
+
+
 async def list_accessible_servers(origin: str, token: str) -> list[dict[str, object]]:
-    """Return a bounded, sanitised first page of servers accessible to this Client key."""
-    payload = await _request_json(origin, token, "/api/client?per_page=100")
-    data = payload.get("data")
-    if not isinstance(data, list):
-        raise PterodactylError("The Panel did not return a valid server list.")
+    """Return a bounded, sanitised listing across all supported Client API pages."""
+    first_page = await _request_json(origin, token, "/api/client?per_page=100")
+    total_pages = _server_list_total_pages(first_page)
     servers: list[dict[str, object]] = []
-    for item in data[:100]:
-        if not isinstance(item, dict) or not isinstance(item.get("attributes"), dict):
-            continue
-        attributes = item["attributes"]
-        identifier = attributes.get("identifier")
-        name = attributes.get("name")
-        if not isinstance(identifier, str) or not identifier or len(identifier) > 64:
-            continue
-        if not isinstance(name, str):
-            name = "Unnamed server"
-        limits = attributes.get("limits") if isinstance(attributes.get("limits"), dict) else {}
-        servers.append({
-            "identifier": identifier,
-            "name": name[:100],
-            "node": str(attributes.get("node") or "")[:100],
-            "limits": {
-                key: limits.get(key)
-                for key in ("memory", "swap", "disk", "io", "cpu")
-                if isinstance(limits.get(key), (int, float))
-            },
-        })
+    seen: set[str] = set()
+
+    for page_number in range(1, total_pages + 1):
+        payload = first_page if page_number == 1 else await _request_json(
+            origin, token, f"/api/client?per_page=100&page={page_number}"
+        )
+        if page_number > 1 and _server_list_total_pages(payload) != total_pages:
+            raise PterodactylError("The Panel server list changed during pagination. Please retry.")
+        data = payload.get("data")
+        if not isinstance(data, list) or len(data) > MAX_SERVERS_PER_PAGE:
+            raise PterodactylError("The Panel did not return a valid server page.")
+        for item in data:
+            server = _sanitise_server(item)
+            if server is None:
+                continue
+            identifier = str(server["identifier"])
+            if identifier in seen:
+                continue
+            seen.add(identifier)
+            servers.append(server)
     return servers
 
 
