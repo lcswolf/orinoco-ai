@@ -1,6 +1,6 @@
 # Business Knowledge and Sales Assistant
 
-**Status: manual public website indexing, shared chat retrieval and on-demand WHMCS catalogue refresh are implemented in this branch.** Admin can configure the website and WHMCS URLs, store API credentials encrypted, test a read-only `GetProducts` request, and manually index a bounded set of same-origin public website pages. Web chat and approved Discord contexts can retrieve relevant indexed pages and, when Sales assistant is enabled, recommend active WHMCS products with a short-lived current catalogue snapshot. Scheduled refresh, ticket creation and order submission remain out of scope.
+**Status: manual public website indexing, shared chat retrieval and on-demand WHMCS catalogue refresh are implemented in `main`.** Admin can configure the website and WHMCS URLs, store API credentials encrypted, test a read-only `GetProducts` request, and manually index a bounded set of same-origin public website pages. Web chat and approved Discord contexts can retrieve relevant indexed pages and, when Sales assistant is enabled, recommend active WHMCS products with a short-lived current catalogue snapshot. Scheduled refresh, ticket creation and order submission remain out of scope.
 
 ## Purpose
 
