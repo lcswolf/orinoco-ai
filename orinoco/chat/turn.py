@@ -17,9 +17,11 @@ from orinoco.chat.context import (
     detect_explicit_language_request,
     detect_message_language,
 )
+from orinoco.business.context import is_business_question
 from orinoco.chat.memory import save_automatic_memories
 from orinoco.chat.service import generate_chat_answer
 from orinoco.db import create_conversation, save_exchange
+from orinoco.identity import get_active_identity
 from orinoco.llm.ollama import OllamaClient
 from orinoco.llm.runtime import generation_lock
 from orinoco.research.cache import build_answer_cache_key, get_cached_answer, store_cached_answer
@@ -88,6 +90,23 @@ def _format_simple_group_greeting(message: str, language_preference: str) -> str
         return "Croeso, bawb! 👋" if normalized in english_welcome else "Helo bawb! 👋"
     return "Welcome, everyone! 👋" if normalized in english_welcome else "Hello everyone! 👋"
 
+
+def _suppress_unrequested_business_promotion(
+    answer: str, message: str, *, identity: dict[str, Any], language_preference: str
+) -> str:
+    """Prevent an unsolicited organisation advert from leaking into casual chat."""
+    organisation = str(identity.get("organisation") or "").strip()
+    if (
+        not organisation
+        or organisation.casefold() not in answer.casefold()
+        or organisation.casefold() in message.casefold()
+        or is_business_question(message)
+    ):
+        return answer
+    language = language_preference if language_preference in {"en", "cy"} else detect_message_language(message)
+    if language == "cy":
+        return "Haha, wrth gwrs! Beth sydd ar y fwydlen? 😄"
+    return "Haha, absolutely! What are we having? 😄"
 
 async def run_chat_turn(
     *,
@@ -183,8 +202,13 @@ async def run_chat_turn(
                 except (OSError, sqlite3.Error):
                     pass
 
-    if persist_exchange:
-        if conversation_id is None:
+    active_identity = get_active_identity(database_path=database_path)
+    answer = _suppress_unrequested_business_promotion(
+        answer, message, identity=active_identity,
+        language_preference=str(context.preferences.get("language", "auto")),
+    )
+
+    if persist_exchange:        if conversation_id is None:
             title = " ".join(message.split())[:60] or "New conversation"
             conversation_id = create_conversation(
                 user_id,
