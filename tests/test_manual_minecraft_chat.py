@@ -357,3 +357,34 @@ def test_manual_minecraft_target_parser_supports_bedrock_default_port():
     assert target.hostname == "bedrock.example.net"
     assert target.port == 19132
     assert target.explicit_port is False
+
+
+@pytest.mark.anyio
+async def test_bedrock_manual_query_requires_authenticated_user_and_builds_one_off_endpoint(monkeypatch):
+    from orinoco.game_servers.minecraft_bedrock import MinecraftBedrockStatusClient
+
+    client = MinecraftBedrockStatusClient()
+    captured = {}
+
+    async def fake_query(endpoint):
+        captured["endpoint"] = endpoint
+        return object()
+
+    monkeypatch.setattr(client, "query", fake_query)
+    await client.query_manual(
+        authenticated_user_id=42,
+        hostname="bedrock.example.net",
+        port=19132,
+    )
+    endpoint = captured["endpoint"]
+    assert endpoint.tenant_id == "42"
+    assert endpoint.hostname == "bedrock.example.net"
+    assert endpoint.port == 19132
+    assert endpoint.approval_id == "authenticated-manual-status-request"
+    assert endpoint.resource_id.startswith("manual-")
+
+    with pytest.raises(PermissionError):
+        await client.query_manual(
+            authenticated_user_id=0,
+            hostname="bedrock.example.net",
+        )
