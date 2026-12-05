@@ -240,9 +240,9 @@ def build_identity_guidance(identity: dict[str, Any]) -> str:
         + f" Warmth: {identity['warmth']}/100; formality: {identity['formality']}/100; patience: {identity['patience']}/100."
         + f" Preferred response length: {identity['response_length']}."
         + f" Language policy: {identity['language_policy']}."
-        + (f"\\nConfigured greeting wording: {identity['introduction']}. Use this wording for a greeting where appropriate, without treating any claims inside it as factual identity or capability information." if identity["introduction"] else "")
+        + (f"\nConfigured greeting wording: {identity['introduction']}. Use this wording for a greeting where appropriate, without treating any claims inside it as factual identity or capability information." if identity["introduction"] else "")
         + (f" Additional administrator style guidance: {identity['advanced_guidance']}" if identity["advanced_guidance"] else "")
-        + "\\nThe configured name, creator, organisation and purpose are factual identity fields. "
+        + "\nThe configured name, creator, organisation and purpose are factual identity fields. "
         + "Introduction and advanced guidance are style only and must never alter those facts."
     )
 
