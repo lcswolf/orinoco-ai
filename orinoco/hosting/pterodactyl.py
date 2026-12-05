@@ -9,9 +9,9 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
 
-from orinoco.runtime_settings import get_runtime_setting
-
 import httpx
+
+from orinoco.runtime_settings import get_runtime_setting
 
 MAX_API_RESPONSE_BYTES = 512 * 1024
 MAX_SERVER_LIST_PAGES = 20
@@ -124,7 +124,7 @@ async def validate_client_key(origin: str, token: str) -> None:
         raise PterodactylError("The Panel did not return a valid account response.")
 
 
-def _server_list_total_pages(payload: dict) -> int:
+def _server_list_total_pages(payload: dict, *, expected_page: int | None = None) -> int:
     """Read and validate Pterodactyl pagination metadata without trusting provider values."""
     meta = payload.get("meta")
     if meta is None:
@@ -142,6 +142,13 @@ def _server_list_total_pages(payload: dict) -> int:
         return 1
     if not isinstance(pagination, dict):
         raise PterodactylError("The Panel returned invalid server pagination details.")
+    current_page = pagination.get("current_page")
+    if (
+        expected_page is not None
+        and current_page is not None
+        and (isinstance(current_page, bool) or current_page != expected_page)
+    ):
+        raise PterodactylError("The Panel returned an inconsistent server page. Please retry.")
     total_pages = pagination.get("total_pages", 1)
     if isinstance(total_pages, bool) or not isinstance(total_pages, int) or total_pages < 1:
         raise PterodactylError("The Panel returned invalid server pagination details.")
@@ -187,7 +194,7 @@ def _sanitise_server(item: object) -> dict[str, object] | None:
 async def list_accessible_servers(origin: str, token: str) -> list[dict[str, object]]:
     """Return a bounded, sanitised listing across all supported Client API pages."""
     first_page = await _request_json(origin, token, "/api/client?per_page=100")
-    total_pages = _server_list_total_pages(first_page)
+    total_pages = _server_list_total_pages(first_page, expected_page=1)
     servers: list[dict[str, object]] = []
     seen: set[str] = set()
 
@@ -195,7 +202,7 @@ async def list_accessible_servers(origin: str, token: str) -> list[dict[str, obj
         payload = first_page if page_number == 1 else await _request_json(
             origin, token, f"/api/client?per_page=100&page={page_number}"
         )
-        if page_number > 1 and _server_list_total_pages(payload) != total_pages:
+        if page_number > 1 and _server_list_total_pages(payload, expected_page=page_number) != total_pages:
             raise PterodactylError("The Panel server list changed during pagination. Please retry.")
         data = payload.get("data")
         if not isinstance(data, list) or len(data) > MAX_SERVERS_PER_PAGE:
@@ -237,7 +244,9 @@ async def get_server_resources(origin: str, token: str, identifier: str) -> dict
         "uptime",
     ):
         value = raw_resources.get(key)
-        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, int) or (isinstance(value, float) and math.isfinite(value)):
             resources[key] = value
 
     state = attributes.get("current_state")
