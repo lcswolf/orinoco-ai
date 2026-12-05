@@ -405,3 +405,63 @@ def test_pterodactyl_retry_after_http_date_is_parsed():
     assert _retry_after_seconds(format_datetime(retry_at, usegmt=True), now=now) == 45
     assert _retry_after_seconds("not-a-date", now=now) is None
 
+
+
+
+def test_monitoring_opt_in_requires_customer_owned_server_and_csrf(
+    hosting_environment, monkeypatch
+):
+    import orinoco.hosting.routes as routes
+
+    async def validate(_origin, _token):
+        return None
+
+    async def list_servers(_origin, _token):
+        return [{"identifier": "owned123", "name": "My owned server", "node": "node-a", "limits": {}}]
+
+    monkeypatch.setattr(routes, "validate_client_key", validate)
+    monkeypatch.setattr(routes, "list_accessible_servers", list_servers)
+    monkeypatch.setenv("ENABLE_HOSTING_MONITORING", "true")
+    reset_runtime_settings()
+    load_runtime_settings(database_path=hosting_environment)
+    user = create_user("monitorroute", "a-long-test-password-123", database_path=hosting_environment)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "monitorroute", "a-long-test-password-123")
+        connected = client.post(
+            "/api/hosting/connect",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"client_api_key": "ptlc_customer_secret_key_value"},
+        )
+        assert connected.status_code == 200
+
+        missing_csrf = client.put(
+            "/api/hosting/monitoring/owned123",
+            json={"interval_seconds": 900},
+        )
+        assert missing_csrf.status_code == 403
+
+        denied = client.put(
+            "/api/hosting/monitoring/notowned",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"interval_seconds": 900},
+        )
+        assert denied.status_code == 404
+
+        opted_in = client.put(
+            "/api/hosting/monitoring/owned123",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"interval_seconds": 900},
+        )
+        assert opted_in.status_code == 200
+        assert opted_in.json()["subscription"]["enabled"] == 1
+        assert opted_in.json()["subscription"]["server_identifier"] == "owned123"
+
+        opted_out = client.delete(
+            "/api/hosting/monitoring/owned123",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        assert opted_out.status_code == 200
+        assert opted_out.json() == {"disabled": True}
+
+        assert client.get("/api/hosting/monitoring").json()["subscriptions"][0]["enabled"] == 0

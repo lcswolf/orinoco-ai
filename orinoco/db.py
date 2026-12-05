@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 17
+CURRENT_SCHEMA_VERSION = 18
 
 
 class MemoryLimitExceeded(ValueError):
@@ -439,6 +439,34 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 linked_at TEXT NOT NULL
             )
             """
+        )
+        # v18 adds explicit customer consent for proactive, read-only hosting monitoring.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS hosting_monitoring_subscriptions (
+                subscription_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                server_identifier TEXT NOT NULL CHECK (length(server_identifier) BETWEEN 1 AND 64),
+                server_name TEXT NOT NULL DEFAULT '' CHECK (length(server_name) <= 100),
+                enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+                interval_seconds INTEGER NOT NULL DEFAULT 600 CHECK (interval_seconds BETWEEN 600 AND 1800),
+                next_due_at TEXT NOT NULL,
+                last_checked_at TEXT,
+                last_success_at TEXT,
+                last_state TEXT NOT NULL DEFAULT 'unknown'
+                    CHECK (last_state IN ('unknown', 'running', 'starting', 'stopping', 'offline')),
+                failure_count INTEGER NOT NULL DEFAULT 0 CHECK (failure_count BETWEEN 0 AND 1000),
+                stable_successes INTEGER NOT NULL DEFAULT 0 CHECK (stable_successes BETWEEN 0 AND 1000),
+                incident_active INTEGER NOT NULL DEFAULT 0 CHECK (incident_active IN (0, 1)),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(user_id, server_identifier)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_hosting_monitoring_due "
+            "ON hosting_monitoring_subscriptions(enabled, next_due_at, user_id)"
         )
         # v13 adds owner-scoped approval records and a minimal lifecycle audit.
         connection.execute(
@@ -2088,6 +2116,10 @@ def save_hosting_client_credential(
             (user_id, panel_origin, encrypted_token, now),
         )
         _invalidate_account_approvals(connection, user_id, "credential_revoked")
+        connection.execute(
+            "UPDATE hosting_monitoring_subscriptions SET enabled = 0, updated_at = ? WHERE user_id = ? AND enabled = 1",
+            (now, user_id),
+        )
 
 
 def get_hosting_client_credential(
@@ -2128,7 +2160,138 @@ def delete_hosting_client_credential(
         )
         if cursor.rowcount:
             _invalidate_account_approvals(connection, user_id, "credential_revoked")
+            connection.execute(
+                "UPDATE hosting_monitoring_subscriptions SET enabled = 0, updated_at = ? WHERE user_id = ? AND enabled = 1",
+                (datetime.now(UTC).isoformat(), user_id),
+            )
     return cursor.rowcount == 1
+
+
+def enable_hosting_monitoring_subscription(
+    user_id: int,
+    server_identifier: str,
+    server_name: str,
+    *,
+    interval_seconds: int = 600,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object]:
+    """Persist explicit customer opt-in for one server owned by their linked account."""
+    if not isinstance(server_identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", server_identifier):
+        raise ValueError("Invalid server identifier.")
+    if not isinstance(server_name, str):
+        server_name = ""
+    server_name = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", server_name).strip()[:100]
+    if isinstance(interval_seconds, bool) or interval_seconds not in {600, 900, 1200, 1800}:
+        raise ValueError("Monitoring interval must be 10, 15, 20 or 30 minutes.")
+    now = datetime.now(UTC)
+    now_text = now.isoformat()
+    next_due = (now + __import__("datetime").timedelta(seconds=interval_seconds)).isoformat()
+    with _database(database_path) as connection:
+        account = connection.execute(
+            """
+            SELECT u.active, h.user_id
+            FROM users u JOIN hosting_client_credentials h ON h.user_id = u.id
+            WHERE u.id = ?
+            """,
+            (user_id,),
+        ).fetchone()
+        if account is None or not bool(account["active"]):
+            raise HostingCredentialError("Connect an active Pterodactyl account first.")
+        connection.execute(
+            """
+            INSERT INTO hosting_monitoring_subscriptions
+                (user_id, server_identifier, server_name, enabled, interval_seconds,
+                 next_due_at, last_checked_at, last_success_at, last_state,
+                 failure_count, stable_successes, incident_active, created_at, updated_at)
+            VALUES (?, ?, ?, 1, ?, ?, NULL, NULL, 'unknown', 0, 0, 0, ?, ?)
+            ON CONFLICT(user_id, server_identifier) DO UPDATE SET
+                server_name = excluded.server_name,
+                enabled = 1,
+                interval_seconds = excluded.interval_seconds,
+                next_due_at = excluded.next_due_at,
+                last_checked_at = NULL,
+                last_success_at = NULL,
+                last_state = 'unknown',
+                failure_count = 0,
+                stable_successes = 0,
+                incident_active = 0,
+                updated_at = excluded.updated_at
+            """,
+            (user_id, server_identifier, server_name, interval_seconds, next_due, now_text, now_text),
+        )
+        row = connection.execute(
+            """
+            SELECT server_identifier, server_name, enabled, interval_seconds,
+                   next_due_at, last_checked_at, last_success_at, last_state,
+                   failure_count, stable_successes, incident_active
+            FROM hosting_monitoring_subscriptions
+            WHERE user_id = ? AND server_identifier = ?
+            """,
+            (user_id, server_identifier),
+        ).fetchone()
+    return dict(row)
+
+
+def list_hosting_monitoring_subscriptions(
+    user_id: int,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[dict[str, object]]:
+    """Return only the calling customer's monitoring consent and safe status fields."""
+    with _database(database_path) as connection:
+        rows = connection.execute(
+            """
+            SELECT server_identifier, server_name, enabled, interval_seconds,
+                   next_due_at, last_checked_at, last_success_at, last_state,
+                   failure_count, stable_successes, incident_active
+            FROM hosting_monitoring_subscriptions
+            WHERE user_id = ?
+            ORDER BY server_name COLLATE NOCASE, server_identifier
+            """,
+            (user_id,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def disable_hosting_monitoring_subscription(
+    user_id: int,
+    server_identifier: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Immediately revoke one customer's consent and prevent future scheduled checks."""
+    if not isinstance(server_identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", server_identifier):
+        raise ValueError("Invalid server identifier.")
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            """
+            UPDATE hosting_monitoring_subscriptions
+            SET enabled = 0, updated_at = ?
+            WHERE user_id = ? AND server_identifier = ? AND enabled = 1
+            """,
+            (now, user_id, server_identifier),
+        )
+    return cursor.rowcount == 1
+
+
+def disable_all_hosting_monitoring_subscriptions(
+    user_id: int,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> int:
+    """Revoke all monitoring consent when a customer disconnects their Panel account."""
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            """
+            UPDATE hosting_monitoring_subscriptions
+            SET enabled = 0, updated_at = ?
+            WHERE user_id = ? AND enabled = 1
+            """,
+            (now, user_id),
+        )
+    return cursor.rowcount
 
 
 class DiscordCredentialError(ValueError):

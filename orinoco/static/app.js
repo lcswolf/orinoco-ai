@@ -1163,7 +1163,7 @@ async function loadHostingStatus() {
     }
     form.hidden = result.connected;
     disconnect.hidden = !result.connected;
-    if (result.connected) await loadHostingServers(result.game_server_status_enabled);
+    if (result.connected) await loadHostingServers(result.game_server_status_enabled, result.monitoring_enabled);
     else document.getElementById("hosting-server-list").replaceChildren();
     feedback.hidden = true;
   } catch (error) {
@@ -1173,13 +1173,21 @@ async function loadHostingStatus() {
   }
 }
 
-async function loadHostingServers(gameStatusEnabled = false) {
+async function loadHostingServers(gameStatusEnabled = false, monitoringEnabled = false) {
   const list = document.getElementById("hosting-server-list");
   list.replaceChildren();
   try {
     const response = await fetch("/api/hosting/servers", { headers: { Accept: "application/json" } });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not load your Pterodactyl servers.");
+    let monitoringSubscriptions = [];
+    if (monitoringEnabled) {
+      const monitoringResponse = await fetch("/api/hosting/monitoring", { headers: { Accept: "application/json" } });
+      const monitoringResult = await monitoringResponse.json();
+      if (!monitoringResponse.ok) throw new Error(monitoringResult.detail || "Could not load monitoring preferences.");
+      monitoringSubscriptions = monitoringResult.subscriptions || [];
+    }
+    const subscriptionById = new Map(monitoringSubscriptions.map(subscription => [subscription.server_identifier, subscription]));
     if (!result.servers.length) {
       const empty = document.createElement("p");
       empty.className = "settings-description";
@@ -1193,6 +1201,68 @@ async function loadHostingServers(gameStatusEnabled = false) {
       const label = document.createElement("strong");
       label.textContent = server.name + " · " + server.identifier;
       item.appendChild(label);
+      if (monitoringEnabled) {
+        const existingSubscription = subscriptionById.get(server.identifier);
+        const intervalLabel = document.createElement("label");
+        intervalLabel.textContent = "Monitoring interval";
+        const intervalSelect = document.createElement("select");
+        intervalSelect.setAttribute("aria-label", "Monitoring interval for " + server.name);
+        for (const option of [
+          { value: "600", label: "10 minutes" },
+          { value: "900", label: "15 minutes" },
+          { value: "1200", label: "20 minutes" },
+          { value: "1800", label: "30 minutes" },
+        ]) {
+          const choice = document.createElement("option");
+          choice.value = option.value;
+          choice.textContent = option.label;
+          intervalSelect.appendChild(choice);
+        }
+        intervalSelect.value = String(existingSubscription?.interval_seconds || 900);
+        intervalLabel.appendChild(intervalSelect);
+        item.appendChild(intervalLabel);
+        const monitoringButton = document.createElement("button");
+        monitoringButton.type = "button";
+        monitoringButton.className = "dialog-cancel";
+        monitoringButton.textContent = existingSubscription?.enabled ? "Opt out of monitoring" : "Opt in to monitoring";
+        const monitoringNote = document.createElement("p");
+        monitoringNote.className = "settings-description";
+        monitoringNote.textContent = existingSubscription?.enabled
+          ? "You have opted this server in to read-only health checks. No server controls or files are changed."
+          : "Monitoring is off unless you explicitly opt this server in. Checks are read-only and may be delayed when the Panel or Orinoco is busy.";
+        item.appendChild(monitoringButton);
+        item.appendChild(monitoringNote);
+        monitoringButton.addEventListener("click", async () => {
+          monitoringButton.disabled = true;
+          try {
+            const csrf = await getCsrfToken();
+            const enabling = !existingSubscription?.enabled;
+            const monitoringResponse = await fetch(
+              "/api/hosting/monitoring/" + encodeURIComponent(server.identifier),
+              {
+                method: enabling ? "PUT" : "DELETE",
+                headers: {
+                  ...(enabling ? { "Content-Type": "application/json" } : {}),
+                  "X-CSRF-Token": csrf,
+                  Accept: "application/json",
+                },
+                ...(enabling ? { body: JSON.stringify({ interval_seconds: Number(intervalSelect.value) }) } : {}),
+              }
+            );
+            const monitoringResult = await monitoringResponse.json();
+            if (!monitoringResponse.ok) throw new Error(monitoringResult.detail || "Could not update monitoring consent.");
+            showFeedback(
+              document.getElementById("hosting-support-feedback"),
+              enabling ? "You have opted this server in. Monitoring will start when the scheduler is available." : "Monitoring consent has been withdrawn."
+            );
+            await loadHostingServers(gameStatusEnabled, monitoringEnabled);
+          } catch (error) {
+            showFeedback(document.getElementById("hosting-support-feedback"), error.message || "Could not update monitoring consent.", true);
+          } finally {
+            monitoringButton.disabled = false;
+          }
+        });
+      }
       const editionLabel = document.createElement("label");
       editionLabel.textContent = "Minecraft edition";
       const editionSelect = document.createElement("select");
