@@ -675,8 +675,8 @@ def test_repetitive_output_is_detected_without_flagging_short_repeated_phrases()
     from orinoco.llm.ollama import _looks_like_repetitive_output
 
     repeated = (
-        "Yn y byd, mae'r nuggies yn barod ac mae pawb yn edrych ymlaen atynt.\\n"
-        "Yn y byd, mae'r nuggies yn barod ac mae pawb yn edrych ymlaen atynt.\\n"
+        "Yn y byd, mae'r nuggies yn barod ac mae pawb yn edrych ymlaen atynt. "
+        "Yn y byd, mae'r nuggies yn barod ac mae pawb yn edrych ymlaen atynt. "
         "Yn y byd, mae'r nuggies yn barod ac mae pawb yn edrych ymlaen atynt."
     )
     assert _looks_like_repetitive_output(repeated)
