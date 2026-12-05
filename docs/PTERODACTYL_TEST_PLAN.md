@@ -4,7 +4,7 @@
 
 This runbook is for live validation of the Orinoco PTDL_v1 Egg, using Panel 1.13.0 as the current project test baseline. It is not the latest upstream 1.x release; see the version note in [Pterodactyl Egg](PTERODACTYL_EGG.md) and repeat compatibility checks on the latest stable 1.x before production. It is deliberately separate from the automated container smoke test: CI can validate the image and scripts, but it cannot prove that a real Panel, Wings daemon, allocation, server volume, proxy or host behaves correctly.
 
-> **Current beta image (published 5 December 2026):** source commit `9bcdb75aa320820761e1c6e09df21818f3bd4f05`; moving tag `ghcr.io/lcswolf/orinoco-ai:latest-beta`; immutable tag `ghcr.io/lcswolf/orinoco-ai:sha-9bcdb75aa320820761e1c6e09df21818f3bd4f05`; OCI index digest `sha256:3207d0bb9371dba8b74721d5cc0480f6754fca5baddc8b7576e14f6bea2c79e7`. The manual beta publish workflow [run 47509194219](https://github.com/lcswolf/orinoco-ai/actions/runs/47509194219) completed successfully, including its build/publish and image-reporting steps. Main-branch Python tests and CodeQL checks also passed for this source commit. The 2 December image (`sha-3e4ad82ea97d06181d4fa68c120c4da368300440`, digest `sha256:3a011fbdd3506735214e7d9d562f8b6a31db66425268ab923b54ad611206d290`) is obsolete. The current image has not yet passed a live Panel/Wings pull, startup or browser acceptance test; verify an anonymous GHCR pull on the disposable test node before proceeding.
+> **Current beta image (published 5 December 2026):** source commit `17089fe8b06263f22eb070cedfdd7f93b81a747a`; version `0.1.0-beta.24`; immutable tag `ghcr.io/lcswolf/orinoco-ai:sha-17089fe8b06263f22eb070cedfdd7f93b81a747a`; OCI index digest `sha256:c78d867c1fda09dfb704d18cbac3b0598dcb7a5dab567cedafafd7019b5444d9`. The manual beta publisher [run 47528075769](https://github.com/lcswolf/orinoco-ai/actions/runs/47528075769) completed successfully, including build/publish and image reporting. The mutable beta tag is `ghcr.io/lcswolf/orinoco-ai:latest-beta`. The image has not yet passed a live Panel/Wings pull, startup or browser acceptance test; verify an anonymous GHCR pull and digest on the disposable test node before proceeding.
 
 Do not use a production server or real personal data for this rehearsal. Do not publish an image or deploy to a public VPS as part of repository preparation.
 
@@ -198,7 +198,7 @@ A live test is complete only when each applicable check has evidence and failure
 
 ## 12. Discord staging image and text-worker acceptance
 
-The beta publisher is the manual [Publish Orinoco container image](../.github/workflows/publish-container.yml) workflow. The image and digest recorded at the top of this plan are the current published candidate. Publishing does not deploy the application, alter the Pterodactyl server or prove that a node can pull the image. Use the immutable tag and verify its digest before acceptance.
+The beta publisher is the manual [Publish Orinoco container image](../.github/workflows/publish-container.yml) workflow. The immutable image and digest recorded at the top of this plan are the current published candidate. Publishing does not deploy the application, alter the Pterodactyl server or prove that a node can pull the image. Use the immutable tag and verify its digest before acceptance.
 
 Before provisioning a test host, confirm the target region, hourly rate and maximum spend. Linode credit does not remove the need to confirm any billable amount. Do not use the existing game-server VPS.
 
