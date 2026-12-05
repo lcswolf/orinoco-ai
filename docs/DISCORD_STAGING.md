@@ -6,7 +6,7 @@ This runbook covers a disposable test of the merged Discord text integration. It
 
 **The previously published staging image is historical and must not be used for the current test.** It was built from commit `75eadab54fa58aba3d48ad1a1445b748539b2ad2`, before the recent merges.
 
-The current source baseline is `main` commit `59368ab0e470d4c2262bf3c3272995b89645ad3b` (5 December 2026). The post-merge Python tests, dependency audits, frontend syntax checks and container build/startup smoke test all passed in [container run 47538048516](https://github.com/lcswolf/orinoco-ai/actions/runs/47538048516) and [tests run 47538048625](https://github.com/lcswolf/orinoco-ai/actions/runs/47538048625). **No beta image has yet been published from this source commit.** Publish a fresh beta from `main` using the manual [container publisher](../.github/workflows/publish-container.yml), then record the exact immutable tag and OCI digest here. Never use the previous beta image for this source.
+The current published beta is version `0.1.0-beta.25`, built from `main` commit `59368ab0e470d4c2262bf3c3272995b89645ad3b`. The publish workflow [run 47548382884](https://github.com/lcswolf/orinoco-ai/actions/runs/47548382884) completed successfully. Moving tags: `ghcr.io/lcswolf/orinoco-ai:latest-beta` and `:beta`. Immutable tag: `ghcr.io/lcswolf/orinoco-ai:sha-59368ab0e470d4c2262bf3c3272995b89645ad3b`. OCI index digest: `sha256:61d03b0ca1431317e0a029abcb4808fa04c650f31bc1fa97fb2df42c00eccd0d`. Use the immutable tag and verify the digest on the disposable test node before acceptance; publication does not prove live Panel/Wings behaviour.
 
 Do not substitute `:stable` or the historical image.
 
@@ -124,7 +124,7 @@ Record the exact source SHA, immutable image tag and digest, Egg revision, Panel
 
 ## 9. Customer-scoped Pterodactyl Q&A (merged; live acceptance outstanding)
 
-The customer-scoped, read-only Pterodactyl integration is now merged into `main`, including server inventory/resource queries, private account-scoped turns, customer consent and the default-off monitoring workflow. These checks remain a live staging release gate: no current image has been published from the latest source, and CI does not prove real Panel/Wings behaviour. Publish and record a fresh immutable image from the exact accepted `main` commit before running this section. Never use a real customer account or a production Panel for this rehearsal.
+The customer-scoped, read-only Pterodactyl integration is merged into `main` and included in beta `0.1.0-beta.25`. These checks remain a live staging release gate; publication and CI do not prove real Panel/Wings behaviour. Never use a real customer account or a production Panel for this rehearsal.
 
 - [ ] Enable the optional hosting module only on the disposable Orinoco server and configure the administrator-owned HTTPS Panel origin.
 - [ ] Create two synthetic Panel customer accounts with different server access. Link each Orinoco test user using that customer's own Client API token; enter tokens only through the intended protected settings flow, never into chat, Discord, GitHub or logs.
