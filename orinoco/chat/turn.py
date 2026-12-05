@@ -208,7 +208,8 @@ async def run_chat_turn(
         language_preference=str(context.preferences.get("language", "auto")),
     )
 
-    if persist_exchange:        if conversation_id is None:
+    if persist_exchange:
+        if conversation_id is None:
             title = " ".join(message.split())[:60] or "New conversation"
             conversation_id = create_conversation(
                 user_id,
