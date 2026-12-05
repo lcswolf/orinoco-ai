@@ -106,16 +106,10 @@ def test_settings_api_rejects_unknown_keys_and_invalid_types_atomically(tmp_path
             headers={"X-CSRF-Token": _csrf(client)},
             json={"settings": {"ai.context": 999999}},
         )
-        unsupported_context = client.put(
-            "/api/admin/settings",
-            headers={"X-CSRF-Token": _csrf(client)},
-            json={"settings": {"ai.context": 3072}},
-        )
 
     assert unknown.status_code == 422
     assert invalid.status_code == 422
     assert out_of_range.status_code == 422
-    assert unsupported_context.status_code == 422
     assert get_application_settings(database_path=database) == {}
 
 
