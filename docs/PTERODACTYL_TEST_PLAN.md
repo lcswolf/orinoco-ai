@@ -4,7 +4,7 @@
 
 This runbook is for live validation of the Orinoco PTDL_v1 Egg, using Panel 1.13.0 as the current project test baseline. It is not the latest upstream 1.x release; see the version note in [Pterodactyl Egg](PTERODACTYL_EGG.md) and repeat compatibility checks on the latest stable 1.x before production. It is deliberately separate from the automated container smoke test: CI can validate the image and scripts, but it cannot prove that a real Panel, Wings daemon, allocation, server volume, proxy or host behaves correctly.
 
-> **Historical image warning:** the previously recorded 2 December beta image (`sha-3e4ad82ea97d06181d4fa68c120c4da368300440`, digest `sha256:3a011fbdd3506735214e7d9d562f8b6a31db66425268ab923b54ad611206d290`) is obsolete and must not be used for current acceptance. No current staging image has been published from the latest `main` source. The latest Python tests, CodeQL analyses and container build/startup smoke test passed on 5 December, but these are not live Panel/Wings acceptance. Publish a fresh immutable image from the exact accepted `main` commit, record its tag and digest here, and verify anonymous GHCR pulls before testing.
+> **Current beta image (published 5 December 2026):** source commit `9bcdb75aa320820761e1c6e09df21818f3bd4f05`; moving tag `ghcr.io/lcswolf/orinoco-ai:latest-beta`; immutable tag `ghcr.io/lcswolf/orinoco-ai:sha-9bcdb75aa320820761e1c6e09df21818f3bd4f05`; OCI index digest `sha256:3207d0bb9371dba8b74721d5cc0480f6754fca5baddc8b7576e14f6bea2c79e7`. The manual beta publish workflow [run 47509194219](https://github.com/lcswolf/orinoco-ai/actions/runs/47509194219) completed successfully, including its build/publish and image-reporting steps. Main-branch Python tests and CodeQL checks also passed for this source commit. The 2 December image (`sha-3e4ad82ea97d06181d4fa68c120c4da368300440`, digest `sha256:3a011fbdd3506735214e7d9d562f8b6a31db66425268ab923b54ad611206d290`) is obsolete. The current image has not yet passed a live Panel/Wings pull, startup or browser acceptance test; verify an anonymous GHCR pull on the disposable test node before proceeding.
 
 Do not use a production server or real personal data for this rehearsal. Do not publish an image or deploy to a public VPS as part of repository preparation.
 
@@ -13,8 +13,8 @@ Do not use a production server or real personal data for this rehearsal. Do not 
 Do not begin the live test until every item below is true:
 
 - [ ] A disposable Linux host is available with a supported Pterodactyl Panel 1.13.0 and Wings installation.
-- [ ] Publish a fresh immutable staging image from the exact accepted `main` commit, record its source SHA, image tag and OCI digest in this plan, and confirm it can be pulled by the disposable test node. Do not substitute a mutable tag or historical image. The Egg's repository pin is intentionally not rewritten for a one-off test image; use the per-server Docker image override.
-- [ ] The image's source commit, image digest and build/smoke workflow run are recorded.
+- [x] Publish a fresh immutable staging image from the exact accepted `main` commit and record its source SHA, image tag and OCI digest above. The publish workflow succeeded; confirm an anonymous pull by the disposable test node before creating the server. Do not substitute a historical image. The Egg's repository pin is intentionally not rewritten for this one-off image; use the per-server Docker image override.
+- [x] The image's source commit, image digest and publish workflow run are recorded above. The latest source commit is docs-only after the runtime-code container smoke test on `a7320d142d29786e7129579d31285055a18d9e0d`; the beta publish workflow rebuilt and published the exact current `main` commit.
 - [x] The project owner has imported the Egg JSON through the Panel mobile interface. Before server creation, review the imported variables and confirm the expected version and defaults.
 - [ ] A spare allocation is available and its port is recorded.
 - [ ] If backup/restore is included in this test window, a unique backup encryption key has been generated using the browser generator and stored outside the test server. For the initial app-only smoke test, leave backup features disabled and the key blank. Never commit or paste a key into an issue or log.
@@ -234,7 +234,7 @@ Record the target, protocol, direct result, check timestamp, image digest and te
 
 ## 14. Customer-scoped Pterodactyl read-only telemetry
 
-The optional Hosting Support module links a customer's own Pterodactyl Client API key, lists only servers returned by that key, and exposes read-only resource snapshots. The current chat feature branch now resolves natural-language hosting questions in web and Discord chat through the authenticated Orinoco account and supplies only that customer's server inventory, configured limits and live resource snapshot to the shared chat service. This source change is not yet live-tested; customer actions remain disabled.
+The optional Hosting Support module links a customer's own Pterodactyl Client API key, lists only servers returned by that key, and exposes read-only resource snapshots. The merged implementation resolves natural-language hosting questions in web and Discord chat through the authenticated Orinoco account and supplies only that customer's server inventory, configured limits and live resource snapshot to the shared chat service. This source change is included in the current beta image but is not yet live-tested; customer actions remain disabled.
 
 - [ ] Enable Hosting Support only on the disposable staging instance and configure the administrator-owned HTTPS Panel URL.
 - [ ] Create two synthetic customer accounts with separate Pterodactyl Client API keys that can access different test servers.
@@ -263,7 +263,7 @@ Pterodactyl resource telemetry is customer-scoped Client API data. Do not claim 
 
 ## Read-only customer API acceptance (merged; live acceptance outstanding)
 
-The customer-scoped resource endpoint and natural-language chat integration are merged into `main`. The historical image above does not contain the current implementation. Perform these tests only after a new immutable staging image is built from the exact accepted main commit and verified by digest.
+The customer-scoped resource endpoint and natural-language chat integration are merged into `main`. The current beta image recorded above contains the merged implementation. Perform these tests only on the disposable staging server after its immutable image pull is verified by digest.
 
 - [ ] Use a disposable Panel and two synthetic customer accounts with deliberately different server permissions.
 - [ ] Link each Orinoco account with its own Pterodactyl Client API credential and verify credentials are never displayed in chat, logs or Discord messages.
