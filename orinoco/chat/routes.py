@@ -199,20 +199,29 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
     user = _current_user(request)
     database_path = get_database_path()
     _check_chat_rate(user.id, str(database_path))
+    started = time.monotonic()
+    logger.info(
+        "Chat request started",
+        extra={
+            "event_code": "chat.started",
+            "web_search": bool(payload.web_search),
+            "existing_conversation": payload.conversation_id is not None,
+        },
+    )
 
-    manual_minecraft_reference = await build_manual_minecraft_reference(
-        message=payload.message,
-        authenticated_user_id=user.id,
-    )
-    hosting_reference = (
-        None if manual_minecraft_reference is not None
-        else await build_hosting_reference_section(
-            user_id=user.id,
-            message=payload.message,
-            database_path=database_path,
-        )
-    )
     try:
+        manual_minecraft_reference = await build_manual_minecraft_reference(
+            message=payload.message,
+            authenticated_user_id=user.id,
+        )
+        hosting_reference = (
+            None if manual_minecraft_reference is not None
+            else await build_hosting_reference_section(
+                user_id=user.id,
+                message=payload.message,
+                database_path=database_path,
+            )
+        )
         turn = await run_chat_turn(
             user_id=user.id,
             message=payload.message,
@@ -244,20 +253,47 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
             ),
         )
     except ConversationNotFound as exc:
+        logger.warning(
+            "Chat request rejected (conversation not found)",
+            extra={"event_code": "chat.failed", "error_code": "conversation_not_found", "failure_stage": "persistence", "latency_ms": round((time.monotonic() - started) * 1000, 2)},
+        )
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except WebSearchUnavailable as exc:
+        logger.warning(
+            "Chat request could not complete optional research",
+            extra={"event_code": "chat.failed", "error_code": "web_search_unavailable", "failure_stage": "context", "latency_ms": round((time.monotonic() - started) * 1000, 2)},
+        )
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except OllamaContextError as exc:
+        logger.warning(
+            "Chat request exceeded model context",
+            extra={"event_code": "chat.failed", "error_code": "context_overflow", "failure_stage": "generation", "latency_ms": round((time.monotonic() - started) * 1000, 2)},
+        )
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(exc),
         ) from exc
     except OllamaError as exc:
+        logger.error(
+            "Chat request failed during local inference",
+            extra={"event_code": "chat.failed", "error_code": getattr(exc, "error_code", "inference_failed"), "failure_stage": getattr(exc, "stage", "generation"), "latency_ms": round((time.monotonic() - started) * 1000, 2)},
+        )
         raise HTTPException(
             status_code=503,
             detail="Orinoco could not produce a valid reply from its local AI model. Please try again shortly.",
         ) from exc
+    except Exception as exc:
+        logger.error(
+            "Chat request failed unexpectedly (exception=%s)",
+            type(exc).__name__,
+            extra={"event_code": "chat.failed", "error_code": "internal_error", "failure_stage": "turn", "latency_ms": round((time.monotonic() - started) * 1000, 2)},
+        )
+        raise
 
+    logger.info(
+        "Chat request completed",
+        extra={"event_code": "chat.completed", "latency_ms": round((time.monotonic() - started) * 1000, 2)},
+    )
     return {
         "conversation_id": turn.conversation_id,
         "user_message": payload.message,
