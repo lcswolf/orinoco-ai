@@ -27,9 +27,9 @@ from orinoco.runtime_settings import get_runtime_setting
 
 @dataclass(frozen=True)
 class ChatTurnResult:
-    """Persisted result of a chat turn, independent of its transport."""
+    """Result of a chat turn, independent of its transport and persistence choice."""
 
-    conversation_id: int
+    conversation_id: int | None
     answer: str
     saved_memories: list[str]
     web_sources: list[dict[str, str]]
@@ -50,8 +50,9 @@ async def run_chat_turn(
     additional_reference_sections: list[str] | None = None,
     additional_system_guidance: str | None = None,
     allow_auto_save_memories: bool = True,
+    persist_exchange: bool = True,
 ) -> ChatTurnResult:
-    """Build private context, generate locally and persist the user's exchange.
+    """Build private context and generate a reply, optionally persisting the exchange.
 
     Callers must first authenticate/resolve the Orinoco account and apply their
     transport-specific rate and queue admission controls. This function has no
@@ -124,23 +125,24 @@ async def run_chat_turn(
             except (OSError, sqlite3.Error):
                 pass
 
-    if conversation_id is None:
-        title = " ".join(message.split())[:60] or "New conversation"
-        conversation_id = create_conversation(
+    if persist_exchange:
+        if conversation_id is None:
+            title = " ".join(message.split())[:60] or "New conversation"
+            conversation_id = create_conversation(
+                user_id,
+                title=title,
+                database_path=database_path,
+            )
+
+        saved = save_exchange(
             user_id,
-            title=title,
+            conversation_id,
+            message,
+            answer,
             database_path=database_path,
         )
-
-    saved = save_exchange(
-        user_id,
-        conversation_id,
-        message,
-        answer,
-        database_path=database_path,
-    )
-    if not saved:
-        raise ConversationNotFound("Conversation not found.")
+        if not saved:
+            raise ConversationNotFound("Conversation not found.")
 
     return ChatTurnResult(
         conversation_id=conversation_id,
