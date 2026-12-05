@@ -464,7 +464,7 @@ class OllamaClient:
                 )
                 repair_instruction = (
                     "Answer the user's request immediately above. Return only the finished "
-                    "user-facing answer. Do not include reasoning, analysis, planning, draft "
+                    "user-facing answer. Do not repeat sentences or paragraphs. Do not include reasoning, analysis, planning, draft "
                     "notes, or commentary about instructions. Use the language requested "
                     "by the user."
                 )
@@ -481,7 +481,7 @@ class OllamaClient:
                         "content": latest_message["content"] + "\n\n" + repair_instruction,
                     })
                 logger.warning(
-                    "Retrying local model response after draft validation "
+                    "Retrying local model response after output validation "
                     "(event_code=llm.response_retry model=%s attempt=2)",
                     self.model[:100],
                     extra={"event_code": "llm.response_retry", "retry_attempt": 2},
