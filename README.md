@@ -48,28 +48,31 @@ Start with the [Documentation Index](docs/README.md).
 
 ## Current build and image status
 
-The latest source snapshot is `b6d76ccc841ebfcd492979335432db22ca8c2a35`. It includes PRs #174–#181 on top of the existing language, diagnostics, business knowledge, WHMCS, website indexing, Discord and Minecraft integrations.
+The latest merged source snapshot is 0259e2fa367b0607fc173ae556160676d82969a0. It includes PRs #174–#183 on top of the existing language, diagnostics, business knowledge, WHMCS, website indexing, Discord and Minecraft integrations.
 
-- PRs #174–#179 add Bedrock metadata sanitisation, public Discord Minecraft checks without account linking, privacy-safe transient turns, persistent adaptive CPU tuning, admin-token-aware Discord health checks and consistent robots.txt user-agent matching.
-- PR #180 consolidates six stale Dependabot updates: Uvicorn 0.54.0, HTTPX 0.29.0, pypdf 7.2.0, aiohttp 3.14.5, pip-audit 2.10.1 and the pinned Docker login action v4.8.0.
-- PR #181 follows all supported Pterodactyl Client API server-list pages (bounded to 2,000 servers), rejects incomplete/inconsistent pagination, sanitises numeric limits, and preserves a bounded `Retry-After` delay from HTTP 429 responses for the future monitoring scheduler.
-- The regenerated runtime, development and optional Discord lock files passed hash-required installation and vulnerability audits ([lock workflow 47464567056](https://github.com/lcswolf/orinoco-ai/actions/runs/47464567056)).
-- Main-branch Python tests after PR #181 passed: **864 passed, 6 warnings** ([run 47465845284](https://github.com/lcswolf/orinoco-ai/actions/runs/47465845284)).
-- All three CodeQL analyses passed on the merged PR head ([run 47465578553](https://github.com/lcswolf/orinoco-ai/actions/runs/47465578553)).
-- The container built and the startup/service smoke test passed on the final PR #181 head ([run 47465578554](https://github.com/lcswolf/orinoco-ai/actions/runs/47465578554)).
+- PRs #174–#179 add Bedrock metadata sanitisation, public Discord Minecraft checks without account linking, privacy-safe transient turns, persistent adaptive CPU tuning, Admin-stored Discord credential health checks and consistent robots.txt user-agent matching.
+- PR #180 consolidates dependency maintenance: Uvicorn 0.54.0, HTTPX 0.29.0, pypdf 7.2.0, aiohttp 3.14.5, pip-audit 2.10.1 and pinned Docker login action v4.8.0; runtime, development and optional Discord locks are hash-verified.
+- PR #181 adds bounded Pterodactyl pagination (up to 2,000 servers) and preserves bounded Retry-After values on HTTP 429 responses.
+- PR #182 adds explicit, per-server customer monitoring consent, an Admin-owned default-off module switch, customer opt-in/opt-out controls and automatic consent revocation when Panel credentials are replaced or disconnected.
+- PR #183 adds the default-off supervised monitoring worker, durable leases, fair customer scheduling, deterministic staggering, incident priority with routine capacity reserved, adaptive cadence, provider-wide rate-limit backoff and scheduler health metrics. Checks use read-only Pterodactyl endpoints.
+- Main-branch Python tests after PR #183 passed: **877 passed, 6 warnings** ([run 47495924091](https://github.com/lcswolf/orinoco-ai/actions/runs/47495924091)).
+- All three CodeQL analyses passed after PR #183 ([run 47495924173](https://github.com/lcswolf/orinoco-ai/actions/runs/47495924173)).
+- The container built and the startup/service smoke test passed after PR #183 ([run 47495924085](https://github.com/lcswolf/orinoco-ai/actions/runs/47495924085)).
 
-These are automated CI results, not live acceptance. No new beta image was published or deployed. Verify the registry digest before any staging deployment.
+These are automated CI results, not live acceptance. Monitoring remains disabled by default. Customer notifications and routing on-demand refreshes through the same capacity budget are still follow-on work. No beta image was published or deployed; verify an immutable registry digest before any staging deployment.
 
 Recent merged follow-up work:
 - PR #174 sanitises remote Bedrock/RakNet version metadata.
-- PR #175 allows explicit public Discord Minecraft status checks without forcing account linking; customer-owned hosting support remains linked and private.
-- PR #176 prevents private Pterodactyl support and one-off Minecraft status turns from being persisted as chat conversations.
+- PR #175 allows explicit public Discord Minecraft status checks without account linking; customer-owned hosting support remains linked and private.
+- PR #176 prevents private Pterodactyl support and one-off Minecraft status turns from being persisted as conversations.
 - PR #177 preserves adaptive CPU controller state between short-lived Ollama clients.
-- PR #178 makes the watchdog recognise Discord credentials configured through Orinoco Admin and safely handles unavailable credential storage.
-- PR #179 aligns robots.txt matching with Orinoco's actual webpage-fetch user-agent.
-- PR #180 refreshes declared dependency minimums, regenerates hash-locked dependencies and updates the pinned Docker login action.
-- PR #181 adds bounded Pterodactyl server pagination and preserves rate-limit retry hints for future fleet monitoring.
-- The six superseded Dependabot PRs (#81–#86) are closed; there are no open pull requests at this snapshot.
+- PR #178 makes the watchdog recognise Discord credentials stored through Admin settings.
+- PR #179 aligns robots.txt matching with Orinoco's webpage-fetch user-agent.
+- PR #180 refreshes dependency minimums, hash locks and the pinned Docker login action.
+- PR #181 adds bounded Pterodactyl pagination and rate-limit retry hints.
+- PR #182 adds explicit per-server customer monitoring consent and opt-out controls.
+- PR #183 adds the adaptive, leased, read-only monitoring worker.
+- There are currently no open pull requests.
 
 Live disposable Pterodactyl/Wings, Discord gateway, WHMCS and website acceptance remain outstanding. Orinoco is not production-ready.
 

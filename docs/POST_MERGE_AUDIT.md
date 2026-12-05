@@ -2,25 +2,26 @@
 
 ## Latest follow-up (5 December 2026)
 
-PRs #174–#181 have now been merged into `main`, following the earlier business knowledge, WHMCS, website, Discord and Minecraft integrations. The latest merged source commit is `b6d76ccc841ebfcd492979335432db22ca8c2a35`.
+PRs #174–#183 have now been merged into main. The latest merged source commit is 0259e2fa367b0607fc173ae556160676d82969a0.
 
-- PR #174: sanitise remote Bedrock/RakNet version metadata.
-- PR #175: allow explicit public Discord Minecraft status checks without account linking; linked customer hosting support remains private.
-- PR #176: do not persist private Pterodactyl support or one-off Minecraft status turns as chat conversations.
-- PR #177: preserve adaptive CPU controller state across short-lived Ollama clients.
-- PR #178: include Admin-stored Discord credentials in watchdog expectations and handle unavailable credential storage safely.
-- PR #179: align robots.txt matching with the Orinoco webpage-fetch user-agent.
-- PR #180: update declared dependency minimums and the pinned Docker login action. Runtime, development and optional Discord hash locks were regenerated and verified on main.
-- PR #181: follow Pterodactyl Client API pagination (bounded to 20 pages / 2,000 servers), reject incomplete or inconsistent page data, sanitise server limits, and preserve bounded `Retry-After` values from HTTP 429 responses.
-- Main Python tests after #181: **864 passed, 6 warnings** ([run 47465845284](https://github.com/lcswolf/orinoco-ai/actions/runs/47465845284)).
-- CodeQL Python, JavaScript/TypeScript and Actions: **all passed** ([run 47465578553](https://github.com/lcswolf/orinoco-ai/actions/runs/47465578553)).
-- Container build and startup/service smoke test on the final PR #181 head: **passed** ([run 47465578554](https://github.com/lcswolf/orinoco-ai/actions/runs/47465578554)).
-- Dependency lock compilation, hash-required installs and runtime/development/optional Discord vulnerability audits: **passed** ([run 47464567056](https://github.com/lcswolf/orinoco-ai/actions/runs/47464567056)).
-- The six superseded Dependabot PRs (#81–#86) are closed. There are no open pull requests at this snapshot.
+- PR #174 sanitises remote Bedrock/RakNet version metadata.
+- PR #175 permits public Discord Minecraft status checks without account linking while keeping linked customer hosting support private.
+- PR #176 prevents private hosting support and one-off Minecraft status turns from being persisted as chat conversations.
+- PR #177 preserves adaptive CPU controller state across short-lived Ollama clients.
+- PR #178 makes the watchdog recognise Discord credentials stored through Admin settings.
+- PR #179 aligns robots.txt matching with Orinoco's webpage-fetch user-agent.
+- PR #180 refreshes dependency minimums, hash locks and the pinned Docker login action.
+- PR #181 adds bounded Pterodactyl pagination (up to 2,000 servers) and preserves bounded Retry-After values from HTTP 429 responses.
+- PR #182 adds explicit per-server customer monitoring consent, customer opt-out controls, ownership validation and automatic consent revocation on credential replacement/disconnection.
+- PR #183 adds the default-off supervised monitoring worker: durable leases, fair customer rotation, deterministic staggering, incident priority with routine capacity reserved, adaptive cadence, provider-wide rate-limit backoff and aggregate scheduler health. It uses read-only Pterodactyl calls and revalidates consent, account and ownership before checks.
+- Main Python tests after #183: **877 passed, 6 warnings** ([run 47495924091](https://github.com/lcswolf/orinoco-ai/actions/runs/47495924091)).
+- CodeQL Python, JavaScript/TypeScript and Actions: **all passed** ([run 47495924173](https://github.com/lcswolf/orinoco-ai/actions/runs/47495924173)).
+- Container build and startup/service smoke test: **passed** ([run 47495924085](https://github.com/lcswolf/orinoco-ai/actions/runs/47495924085)).
+- No pull requests are currently open.
 
-These are automated validation results. They do not establish live Panel/Wings, Discord gateway, WHMCS or customer website acceptance. No new beta image was published or deployed. The next safe step remains a separate disposable staging host when the project owner is ready. Do not alter the existing game server.
+Monitoring remains disabled by default. Customer notifications and routing on-demand refreshes through the same capacity budget remain follow-on work. These automated results do not establish live Panel/Wings, Discord gateway, WHMCS or website acceptance. No new beta image was published or deployed. The next safe step remains a separate disposable staging host when the project owner is ready; do not alter the existing game server.
 
-
+---
 
 **Audit baseline:** `main` at `eb80873820a90a0e71386dde9597a6d498425e4f` (29 November 2026).  
 **Scope:** source/documentation consistency after the seven recent merges. This is a repository and CI audit, not a live deployment or independent penetration test.
