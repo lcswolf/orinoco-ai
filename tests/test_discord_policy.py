@@ -1,6 +1,11 @@
 """Pure tests for Discord message policy, rate limits and reply splitting."""
 
-from orinoco.discord.policy import DiscordRateLimiter, should_handle_message, split_discord_message
+from orinoco.discord.policy import (
+    DiscordRateLimiter,
+    channel_policy_allows_message,
+    should_handle_message,
+    split_discord_message,
+)
 
 
 def test_discord_policy_defaults_to_deny_and_ignores_bots_webhooks_and_dms():
@@ -104,3 +109,24 @@ def test_discord_startup_script_checks_database_backed_configuration():
     assert 'case "$STARTUP_STATUS" in' in source
     assert 'DISCORD_TOKEN:-' not in source
     assert 'ENABLE_DISCORD:-' not in source
+
+
+
+def test_discord_channel_policy_recheck_honours_mode_changes():
+    natural = {"enabled": True, "mode": "natural"}
+    mention_only = {"enabled": True, "mode": "mention_only"}
+    disabled = {"enabled": False, "mode": "natural"}
+
+    assert channel_policy_allows_message(natural, bot_mentioned=False)
+    assert channel_policy_allows_message(mention_only, bot_mentioned=True)
+    assert not channel_policy_allows_message(mention_only, bot_mentioned=False)
+    assert not channel_policy_allows_message(disabled, bot_mentioned=True)
+    assert not channel_policy_allows_message(None, bot_mentioned=True)
+
+
+def test_discord_worker_rechecks_current_mode_before_inference_and_reply():
+    from pathlib import Path
+
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    assert source.count("channel_policy_allows_message(") >= 4
+    assert "current_policy, bot_mentioned=self.user in message.mentions" in source

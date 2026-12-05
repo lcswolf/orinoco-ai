@@ -40,7 +40,12 @@ from orinoco.db import (
     unlink_discord_account,
 )
 from orinoco.discord.ack import DiscordAckSettings, DiscordAckQueueState
-from orinoco.discord.policy import DiscordRateLimiter, should_handle_message, split_discord_message
+from orinoco.discord.policy import (
+    DiscordRateLimiter,
+    channel_policy_allows_message,
+    should_handle_message,
+    split_discord_message,
+)
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.heartbeats import discord_queue_status, write_heartbeat
 from orinoco.runtime_settings import get_runtime_setting
@@ -287,9 +292,9 @@ class OrinocoDiscordClient(discord.Client):
             str(message.channel.id),
             database_path=get_database_path(),
         )
-        if policy is None or not bool(policy["enabled"]):
-            return False
-        if policy["mode"] == "mention_only" and self.user not in message.mentions:
+        if not channel_policy_allows_message(
+            policy, bot_mentioned=self.user in message.mentions
+        ):
             return False
         # General public questions do not require an Orinoco account link.
         # Channel policy is the access boundary; private server data is gated
@@ -495,11 +500,11 @@ class OrinocoDiscordClient(discord.Client):
             str(message.channel.id),
             database_path=get_database_path(),
         )
-        if policy is None or not bool(policy["enabled"]):
-            return
         if self.user is None:
             return
-        if policy["mode"] == "mention_only" and self.user not in message.mentions:
+        if not channel_policy_allows_message(
+            policy, bot_mentioned=self.user in message.mentions
+        ):
             return
 
         linked_user_id = await asyncio.to_thread(
@@ -586,8 +591,9 @@ class OrinocoDiscordClient(discord.Client):
         )
         if (
             current_user != linked_user_id
-            or current_policy is None
-            or not bool(current_policy["enabled"])
+            or not channel_policy_allows_message(
+                current_policy, bot_mentioned=self.user in message.mentions
+            )
         ):
             return
 
@@ -678,7 +684,12 @@ class OrinocoDiscordClient(discord.Client):
             str(message.channel.id),
             database_path=get_database_path(),
         )
-        if current_user != linked_user_id or current_policy is None or not bool(current_policy["enabled"]):
+        if (
+            current_user != linked_user_id
+            or not channel_policy_allows_message(
+                current_policy, bot_mentioned=self.user in message.mentions
+            )
+        ):
             return
 
         if private_hosting_request or hosting_reference is not None:
