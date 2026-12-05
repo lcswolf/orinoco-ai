@@ -575,3 +575,66 @@ def test_on_demand_panel_rate_limit_pauses_shared_capacity(hosting_environment, 
             max_concurrency=2,
             database_path=hosting_environment,
         ) is None
+
+
+
+def test_on_demand_refresh_uses_shared_capacity_when_monitoring_module_is_disabled(
+    hosting_environment, monkeypatch
+):
+    import orinoco.hosting.routes as routes
+
+    provider_calls = []
+
+    async def validate(_origin, _token):
+        return None
+
+    async def list_servers(_origin, _token):
+        provider_calls.append("list_servers")
+        return [{"identifier": "manualbudget1", "name": "Customer server"}]
+
+    async def get_resources(_origin, _token, _identifier):
+        provider_calls.append("get_resources")
+        return {"current_state": "running", "resources": {}}
+
+    monkeypatch.setattr(routes, "validate_client_key", validate)
+    monkeypatch.setattr(routes, "list_accessible_servers", list_servers)
+    monkeypatch.setattr(routes, "get_server_resources", get_resources)
+    monkeypatch.setenv("ENABLE_HOSTING_MONITORING", "false")
+    reset_runtime_settings()
+    load_runtime_settings(database_path=hosting_environment)
+    user = create_user(
+        "hostingmanualbudget",
+        "a-long-test-password-123",
+        database_path=hosting_environment,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "hostingmanualbudget", "a-long-test-password-123")
+        connected = client.post(
+            "/api/hosting/connect",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"client_api_key": "ptlc_customer_secret_key_value"},
+        )
+        assert connected.status_code == 200
+
+        first = acquire_hosting_monitoring_capacity_lease(
+            user.id, "heldcapacityone", max_concurrency=2,
+            database_path=hosting_environment,
+        )
+        second = acquire_hosting_monitoring_capacity_lease(
+            user.id, "heldcapacitytwo", max_concurrency=2,
+            database_path=hosting_environment,
+        )
+        assert first and second
+
+        response = client.get("/api/hosting/servers/manualbudget1/resources")
+        assert response.status_code == 429
+        assert response.headers["retry-after"] == "5"
+        assert provider_calls == []
+
+        assert release_hosting_monitoring_capacity_lease(
+            first, database_path=hosting_environment
+        )
+        assert release_hosting_monitoring_capacity_lease(
+            second, database_path=hosting_environment
+        )
