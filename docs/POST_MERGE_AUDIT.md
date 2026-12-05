@@ -1,18 +1,22 @@
 # Post-merge repository audit
 
-## Latest follow-up (29 November 2026)
+## Latest follow-up (5 December 2026)
 
-The earlier audit baseline above is historical. PR #78 (documentation refresh) and PR #79 (staging image reference corrections) have since been merged; the current main commit is `cfdef270b1e115970e2265913428be0ddf36063d`.
+PRs #174–#179 have now been merged into `main`, following the earlier business knowledge, WHMCS, website, Discord and Minecraft integrations. The latest source merge is PR #179; this document was refreshed in the subsequent documentation-only commit.
 
-- Main Python test workflow: **passed**, [run 46322680577](https://github.com/lcswolf/orinoco-ai/actions/runs/46322680577).
-- CodeQL Python, JavaScript/TypeScript and Actions: **all passed**, [run 46322680601](https://github.com/lcswolf/orinoco-ai/actions/runs/46322680601).
-- Fresh immutable staging image: **published**, [workflow 46322723250](https://github.com/lcswolf/orinoco-ai/actions/runs/46322723250).
-- Image: `ghcr.io/lcswolf/orinoco-ai:staging-discord-cfdef270b1e115970e2265913428be0ddf36063d`.
-- OCI digest: `sha256:2d7d8795c448e6295e8b16705187147837677a3ff9d0210985888de8b75e237d`.
+- PR #174: sanitise remote Bedrock/RakNet version metadata.
+- PR #175: allow explicit public Discord Minecraft status checks without account linking; linked customer hosting support remains private.
+- PR #176: do not persist private Pterodactyl support or one-off Minecraft status turns as chat conversations.
+- PR #177: preserve adaptive CPU controller state across short-lived Ollama clients.
+- PR #178: include Admin-stored Discord credentials in watchdog expectations and handle unavailable credential storage safely.
+- PR #179: align robots.txt matching with the Orinoco webpage-fetch user-agent.
+- Final rebased PR #177 validation: **859 Python tests passed**, dependency audits and all CodeQL analyses passed, and container build/startup smoke test passed.
+- Final rebased PR #179 validation: **858 Python tests passed**, dependency audits and all CodeQL analyses passed, and container build/startup smoke test passed.
+- These are automated PR validation results. They do not establish live Panel/Wings, Discord gateway, WHMCS or customer website acceptance.
+- The documentation refresh is on main at `c3b3ece5c5c1c00ecb4b9e4d7b78797dc1d6065d`. The push-triggered main Python/CodeQL workflow was still running when this snapshot was written; check the commit's Actions status before treating that docs-only commit as fully validated.
+- Six open Dependabot PRs remain (#81–#86). There are no open feature PRs at this snapshot.
 
-This image is staging-only. It has not been deployed or tested on a live Panel/Wings host. Anonymous GHCR pull verification, the web-only Panel acceptance pass and the subsequent isolated Discord gateway test remain release gates. The older image references and workflow statements in the historical baseline section above describe the state at that earlier point and must not be read as the current image instruction.
-
-The next safe step remains a separate disposable staging host when the project owner is ready. Do not alter the existing game server.
+No new beta image was published by these merges. A merge or validation-only container build does not publish or deploy an image. The next safe step remains a separate disposable staging host when the project owner is ready. Do not alter the existing game server.
 
 
 **Audit baseline:** `main` at `eb80873820a90a0e71386dde9597a6d498425e4f` (29 November 2026).  
