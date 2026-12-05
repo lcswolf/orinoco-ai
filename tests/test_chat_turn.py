@@ -305,3 +305,57 @@ def test_run_chat_turn_can_return_transient_reply_without_persisting_exchange(tm
     assert result.answer == "The live status is responding."
     assert result.conversation_id is None
     assert list_conversations(user.id, database_path=database) == []
+
+
+
+def test_simple_group_greeting_is_deterministic_and_respects_language_preference(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+    from orinoco.chat import turn as chat_turn
+
+    def exercise(language, expected):
+        database = tmp_path / f"greeting-{language}.sqlite3"
+        initialise_database(database)
+        user = create_user(
+            f"greeting{language}", "a-long-test-password-123", database_path=database
+        )
+
+        async def fake_context(**_kwargs):
+            return SimpleNamespace(
+                preferences={"language": language, "auto_save_memories": True},
+                answer_cache_eligible=False,
+                web_sources=[],
+                business_sources=[],
+                history=[],
+                messages=[{"role": "system", "content": "test"}],
+            )
+
+        class UnexpectedClient:
+            def __init__(self):
+                raise AssertionError("A simple group greeting must not call the model")
+
+        async def unexpected_memory_save(*_args, **_kwargs):
+            raise AssertionError("A deterministic greeting must not trigger memory extraction")
+
+        monkeypatch.setattr(chat_turn, "build_chat_context", fake_context)
+
+        async def run():
+            return await run_chat_turn(
+                user_id=user.id,
+                message="say hello to everyone",
+                conversation_id=None,
+                web_search=False,
+                database_path=database,
+                client_factory=UnexpectedClient,
+                memory_saver=unexpected_memory_save,
+                lock=asyncio.Lock(),
+            )
+
+        result = asyncio.run(run())
+        assert result.answer == expected
+        assert result.saved_memories == []
+        assert result.conversation_id is not None
+
+    exercise("auto", "Hello everyone! 👋")
+    exercise("cy", "Helo bawb! 👋")
