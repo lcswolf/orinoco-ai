@@ -86,7 +86,7 @@ def test_discord_worker_reports_processing_failures_without_logging_exception_te
     source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
     assert "await self._send_failure_notice(message)" in source
     assert '"discord.message_processing_failed"' in source
-    assert '"error_code=%s stage=%s"' in source
+    assert '"Discord message processing failed (error_code=%s stage=%s)."' in source
     assert "isinstance(exc, OllamaError)" in source
     assert "type(exc).__name__" in source
     assert "str(exc)" not in source
