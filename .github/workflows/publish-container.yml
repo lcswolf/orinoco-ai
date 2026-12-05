@@ -58,6 +58,8 @@ jobs:
           context: .
           file: docker/Dockerfile
           push: true
+          build-args: |
+            ORINOCO_BUILD=${{ github.sha }}
           tags: |
             ghcr.io/lcswolf/orinoco-ai:${{ inputs.channel == 'stable' && 'latest-stable' || 'latest-beta' }}
             ghcr.io/lcswolf/orinoco-ai:${{ inputs.channel }}
