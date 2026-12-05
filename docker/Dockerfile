@@ -5,6 +5,8 @@ ARG OLLAMA_VERSION=0.40.18
 ARG OLLAMA_INSTALL_SHA256=17659c2456c9e65a3b11056b76da51774911cb822f47bf44f7f3ecc0c40528a8
 # Fixed Debian snapshot: update this timestamp deliberately during security maintenance.
 ARG DEBIAN_SNAPSHOT=20261125T000000Z
+ARG ORINOCO_BUILD=dev
+ARG ORINOCO_VERSION=0.1.0-dev
 
 LABEL org.opencontainers.image.title="Orinoco AI"
 LABEL org.opencontainers.image.description="Self-hosted personal AI assistant"
@@ -13,7 +15,9 @@ LABEL org.opencontainers.image.licenses="MIT"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    ORINOCO_BUILD=${ORINOCO_BUILD} \
+    ORINOCO_VERSION=${ORINOCO_VERSION}
 
 # Ollama's official installer needs curl and zstd at build time. The release
 # installer is checksum-verified before execution; build-only tools are removed.

@@ -16,6 +16,8 @@ def test_health_endpoint_returns_ok() -> None:
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
     assert response.json()["service"] == "orinoco"
+    assert response.json()["version"] == main.APP_VERSION
+    assert response.json()["build"] == main.BUILD_ID
 
 
 def test_root_endpoint_serves_orinoco_application() -> None:
