@@ -457,6 +457,9 @@ def test_monitoring_opt_in_requires_customer_owned_server_and_csrf(
         assert opted_in.json()["subscription"]["enabled"] == 1
         assert opted_in.json()["subscription"]["server_identifier"] == "owned123"
 
+        monkeypatch.setenv("ENABLE_HOSTING_MONITORING", "false")
+        reset_runtime_settings()
+        load_runtime_settings(database_path=hosting_environment)
         opted_out = client.delete(
             "/api/hosting/monitoring/owned123",
             headers={"X-CSRF-Token": csrf(client)},

@@ -1153,6 +1153,7 @@ async function loadHostingStatus() {
       form.hidden = true;
       disconnect.hidden = true;
       document.getElementById("hosting-server-list").replaceChildren();
+      await loadHostingMonitoringOptOuts();
       return;
     }
     status.textContent = result.connected
@@ -1163,13 +1164,76 @@ async function loadHostingStatus() {
     }
     form.hidden = result.connected;
     disconnect.hidden = !result.connected;
-    if (result.connected) await loadHostingServers(result.game_server_status_enabled, result.monitoring_enabled, result.monitoring_default_interval_seconds);
-    else document.getElementById("hosting-server-list").replaceChildren();
+    if (result.connected) {
+      await loadHostingServers(result.game_server_status_enabled, result.monitoring_enabled, result.monitoring_default_interval_seconds);
+      if (!result.monitoring_enabled) await loadHostingMonitoringOptOuts();
+    } else {
+      document.getElementById("hosting-server-list").replaceChildren();
+      await loadHostingMonitoringOptOuts();
+    }
     feedback.hidden = true;
   } catch (error) {
     status.textContent = error.message || "Could not load Hosting Support status.";
     form.hidden = true;
     disconnect.hidden = true;
+  }
+}
+
+async function loadHostingMonitoringOptOuts() {
+  const container = document.getElementById("hosting-monitoring-optouts");
+  container.replaceChildren();
+  try {
+    const response = await fetch("/api/hosting/monitoring", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load monitoring preferences.");
+    const active = (result.subscriptions || []).filter(subscription => subscription.enabled);
+    container.hidden = active.length === 0;
+    if (!active.length) return;
+    const heading = document.createElement("p");
+    heading.className = "settings-description";
+    heading.textContent = "Existing monitoring consent";
+    container.appendChild(heading);
+    for (const subscription of active) {
+      const row = document.createElement("div");
+      row.className = "discord-channel-policy";
+      const label = document.createElement("strong");
+      label.textContent = (subscription.server_name || "Server") + " · " + subscription.server_identifier;
+      row.appendChild(label);
+      const note = document.createElement("p");
+      note.className = "settings-description";
+      note.textContent = "The operator has paused new monitoring checks. You can still withdraw consent.";
+      row.appendChild(note);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "dialog-cancel";
+      button.textContent = "Withdraw monitoring consent";
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          const csrf = await getCsrfToken();
+          const revoke = await fetch("/api/hosting/monitoring/" + encodeURIComponent(subscription.server_identifier), {
+            method: "DELETE",
+            headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
+          });
+          const revokeResult = await revoke.json();
+          if (!revoke.ok) throw new Error(revokeResult.detail || "Could not withdraw monitoring consent.");
+          showFeedback(document.getElementById("hosting-support-feedback"), "Monitoring consent withdrawn.");
+          await loadHostingMonitoringOptOuts();
+        } catch (error) {
+          showFeedback(document.getElementById("hosting-support-feedback"), error.message || "Could not withdraw monitoring consent.", true);
+        } finally {
+          button.disabled = false;
+        }
+      });
+      row.appendChild(button);
+      container.appendChild(row);
+    }
+  } catch (error) {
+    container.hidden = false;
+    const message = document.createElement("p");
+    message.className = "settings-feedback error";
+    message.textContent = error.message || "Could not load monitoring preferences.";
+    container.appendChild(message);
   }
 }
 
