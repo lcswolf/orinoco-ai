@@ -420,3 +420,33 @@ def test_bedrock_status_parser_discards_untrusted_multiline_version():
     )
     assert result.version is None
 
+
+
+
+def test_discord_manual_status_reply_includes_target_and_check_time_without_model_rewrite():
+    import re
+
+    from orinoco.hosting.manual_minecraft import format_manual_minecraft_reply
+
+    reply = format_manual_minecraft_reply(
+        "Verified manual Minecraft Java status response: online and responding; players online 1194 of 3000.",
+        "Can you ping mslc.mc-complex.com and give me its status?",
+    )
+
+    assert "Verified manual Minecraft Java status response: online and responding" in reply
+    assert "players online 1194 of 3000" in reply
+    assert "Target: mslc.mc-complex.com" in reply
+    assert re.search(r"Checked at: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00", reply)
+
+
+
+def test_discord_returns_manual_status_directly_before_local_model_generation():
+    from pathlib import Path
+
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    direct_reply = source.index("if manual_minecraft_reference is not None:")
+    direct_send = source.index("format_manual_minecraft_reply(manual_minecraft_reference, content)", direct_reply)
+    direct_return = source.index("            return", direct_send)
+    model_call = source.index("turn = await run_chat_turn(", direct_return)
+
+    assert direct_reply < direct_send < direct_return < model_call

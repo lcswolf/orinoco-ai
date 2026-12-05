@@ -22,6 +22,7 @@ from orinoco.hosting.context import (
 )
 from orinoco.hosting.manual_minecraft import (
     build_manual_minecraft_reference,
+    format_manual_minecraft_reply,
     parse_manual_minecraft_target,
 )
 from orinoco.db import (
@@ -588,6 +589,16 @@ class OrinocoDiscordClient(discord.Client):
             or current_policy is None
             or not bool(current_policy["enabled"])
         ):
+            return
+
+        # A live network result is factual operational data. Return the verified
+        # result directly; never ask a probabilistic model to invent, alter or
+        # disclaim a ping that has already been performed.
+        if manual_minecraft_reference is not None:
+            await self._send_ack(
+                message,
+                format_manual_minecraft_reply(manual_minecraft_reference, content),
+            )
             return
 
         turn = await run_chat_turn(
