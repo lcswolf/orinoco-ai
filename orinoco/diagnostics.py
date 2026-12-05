@@ -161,15 +161,61 @@ async def check_ollama(model: str | None = None) -> dict[str, Any]:
         return _result("ollama", "fail", "The local model service could not be reached.")
 
 
+def check_memory_headroom(profile: Any) -> dict[str, Any] | None:
+    """Warn when the container has little memory headroom; never change AI settings."""
+    limit = profile.memory_limit_bytes
+    available = profile.memory_available_bytes
+    if limit is None or available is None or limit <= 0:
+        # Some hosts do not expose a usable cgroup memory limit. Do not guess.
+        return None
+
+    warning_threshold = max(128 * 1024 * 1024, int(limit * 0.10))
+    critical_threshold = max(64 * 1024 * 1024, int(limit * 0.05))
+    used_percent = round(((limit - available) / limit) * 100, 1)
+
+    if available <= critical_threshold:
+        return _result(
+            "memory_headroom",
+            "warning",
+            "Critically low memory headroom. Consider reducing workload or selecting a smaller model before the container is restarted.",
+            severity="critical",
+            available_bytes=available,
+            limit_bytes=limit,
+            used_percent=used_percent,
+        )
+    if available <= warning_threshold:
+        return _result(
+            "memory_headroom",
+            "warning",
+            "Memory headroom is low. Monitor workload and avoid increasing model or context settings.",
+            severity="warning",
+            available_bytes=available,
+            limit_bytes=limit,
+            used_percent=used_percent,
+        )
+    return _result(
+        "memory_headroom",
+        "pass",
+        "Container memory headroom is within the configured safety threshold.",
+        severity="normal",
+        available_bytes=available,
+        limit_bytes=limit,
+        used_percent=used_percent,
+    )
+
+
 async def run_diagnostics() -> dict[str, Any]:
     """Collect safe, read-only checks and a minimal version summary."""
-    checks = [check_database(), *check_storage(), await check_ollama()]
-    overall = "fail" if any(item["status"] == "fail" for item in checks) else (
-        "warning" if any(item["status"] == "warning" for item in checks) else "pass"
-    )
     # Refresh memory usage for each diagnostics request; CPU selection remains
     # cached at application startup in the web process.
     profile = detect_resources()
+    checks = [check_database(), *check_storage(), await check_ollama()]
+    memory_check = check_memory_headroom(profile)
+    if memory_check is not None:
+        checks.append(memory_check)
+    overall = "fail" if any(item["status"] == "fail" for item in checks) else (
+        "warning" if any(item["status"] == "warning" for item in checks) else "pass"
+    )
     from orinoco.performance import recent_performance
     from orinoco.runtime_settings import get_runtime_setting
 
