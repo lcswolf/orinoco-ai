@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import ipaddress
+import re
 import socket
 import struct
 from collections import OrderedDict
@@ -74,7 +75,14 @@ def parse_unconnected_pong(packet: bytes) -> MinecraftBedrockStatus:
     maximum = parse_count(fields[5])
     if online is not None and maximum is not None and online > maximum:
         raise MinecraftBedrockProtocolError("Bedrock player counts are inconsistent.")
-    version = fields[3][:64] if len(fields[3]) <= 64 and fields[3].strip() else None
+    version_value = fields[3].strip()
+    # The server controls this field. Keep only a short, plain version token;
+    # never forward control characters or instruction-like multiline text.
+    version = (
+        version_value
+        if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .+_-]{0,63}", version_value)
+        else None
+    )
     return MinecraftBedrockStatus(online, maximum, version)
 
 
@@ -162,6 +170,49 @@ class MinecraftBedrockStatusClient:
         self._last_queries.move_to_end(key)
         while len(self._last_queries) > self._max_tracked_targets:
             self._last_queries.popitem(last=False)
+
+    async def query_manual(
+        self,
+        *,
+        authenticated_user_id: int,
+        hostname: str,
+        port: int = 19132,
+        connect_hostname: str | None = None,
+    ) -> MinecraftBedrockStatus:
+        """Run one explicitly requested public status check for an authenticated user.
+
+        This grants no management access and creates no persistent approval. The
+        authenticated request authorises this single read-only UDP query; normal
+        DNS validation, public-address checks, address pinning and rate limits
+        still apply before a datagram is sent.
+        """
+        if (
+            not isinstance(authenticated_user_id, int)
+            or isinstance(authenticated_user_id, bool)
+            or authenticated_user_id < 1
+        ):
+            raise PermissionError("An authenticated Orinoco account is required.")
+        if not isinstance(hostname, str) or not hostname or len(hostname) > 253:
+            raise UnsafeGameEndpoint("A valid public hostname or IP address is required.")
+        if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+            raise UnsafeGameEndpoint("The Minecraft Bedrock server port must be between 1 and 65535.")
+        if all(character in "0123456789." for character in hostname):
+            try:
+                ipaddress.IPv4Address(hostname)
+            except ipaddress.AddressValueError:
+                raise UnsafeGameEndpoint("The IPv4 address is invalid.") from None
+        target_key = hashlib.sha256(
+            f"{hostname.casefold()}:{port}".encode("utf-8")
+        ).hexdigest()[:32]
+        endpoint = ApprovedGameEndpoint(
+            tenant_id=str(authenticated_user_id),
+            resource_id=f"manual-{target_key}",
+            hostname=hostname,
+            port=port,
+            approval_id="authenticated-manual-status-request",
+            connect_hostname=connect_hostname,
+        )
+        return await self.query(endpoint)
 
     async def query(self, endpoint: ApprovedGameEndpoint) -> MinecraftBedrockStatus:
         """Ping one trusted endpoint; callers must resolve ownership/approval first."""
