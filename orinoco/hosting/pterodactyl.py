@@ -22,6 +22,10 @@ class PterodactylError(ValueError):
     """A safe, user-displayable provider error with no secret or response body."""
 
 
+class PterodactylOutcomeUnknownError(PterodactylError):
+    """The request may have reached the Panel, but no definitive response arrived."""
+
+
 class PterodactylRateLimitError(PterodactylError):
     """A safe rate-limit error retaining a bounded Retry-After delay for schedulers."""
 
@@ -107,7 +111,9 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
     except PterodactylError:
         raise
     except (httpx.HTTPError, OSError):
-        raise PterodactylError("Orinoco could not reach the configured Pterodactyl Panel.") from None
+        raise PterodactylOutcomeUnknownError(
+            "Orinoco could not confirm whether the Panel accepted the request. Check the server in your Panel before trying again."
+        ) from None
     try:
         payload = httpx.Response(200, content=bytes(body)).json()
     except ValueError:
@@ -327,6 +333,10 @@ async def send_server_power_signal(
                     raise PterodactylError("The Pterodactyl Client API key lacks permission for this operation.")
                 if response.status_code == 429:
                     raise PterodactylRateLimitError(_retry_after_seconds(response.headers.get("Retry-After")))
+                if response.status_code in {408} or response.status_code >= 500:
+                    raise PterodactylOutcomeUnknownError(
+                        "The Panel returned an uncertain response. Check the server in your Panel before trying again."
+                    )
                 if response.status_code not in {200, 202, 204}:
                     raise PterodactylError("The Panel did not accept the server power request.")
                 response_bytes = 0
