@@ -4,7 +4,7 @@
 
 Orinoco is designed for individuals, communities and hosting teams who want an assistant they can run and manage themselves. It uses Ollama for local language-model inference and a custom web interface built for Orinoco.
 
-> **Project status: active development / staging preview.** Main includes the Discord guest Minecraft status, privacy-safe private turns, adaptive CPU tuning, hosting monitoring, private inbox alerts and the latest shared-capacity fixes through PR #187. The latest main checks passed 886 Python tests, all CodeQL analyses and container build/startup smoke testing. Live disposable Pterodactyl, Discord gateway, WHMCS and website acceptance remain outstanding. Orinoco is not production-ready.
+> **Project status: active development / staging preview.** PR #207 is merged on main (`2d942bb8b10b9b49037e2dc3540c851c45000bb6`). It adds private Discord customer support DMs, confirmation-gated Pterodactyl start/stop/restart actions, customer-scoped action history, an administrator audit trail, capability reporting and independently saved integration credentials. The beta image publishing workflow completed successfully for this commit. Live staging acceptance is still outstanding; customer power actions remain disabled by default. Orinoco is not production-ready.
 
 ## What Orinoco provides
 
@@ -21,7 +21,7 @@ Orinoco is designed for individuals, communities and hosting teams who want an a
 - **Flexible deployment:** standalone Docker Compose or Pterodactyl Panel using the same Orinoco image.
 - **Encrypted backups and recovery tooling**, with optional S3-compatible off-site uploads.
 
-Discord text code is merged, but it has not yet been accepted against a live Discord gateway and disposable Pterodactyl deployment. The bot is disabled by default. Voice is a separate future milestone and is not implemented. See [Discord Integration](docs/DISCORD_INTEGRATION.md), [Discord Staging Runbook](docs/DISCORD_STAGING.md) and [Project Status](docs/PROJECT_STATUS.md).
+Discord text and private support DM code are merged, but live gateway acceptance remains outstanding. General DM support requires the administrator-controlled setting; customer-owned server actions additionally require a linked account, enabled power-action policy, fresh ownership/permission checks and a private one-shot confirmation. The power-action setting is off by default. Voice is a separate future milestone and is not implemented. See [Discord Integration](docs/DISCORD_INTEGRATION.md), [Customer Server Actions](docs/CUSTOMER_ACTIONS.md), [Discord Staging Runbook](docs/DISCORD_STAGING.md) and [Project Status](docs/PROJECT_STATUS.md).
 
 ## Design principles
 
@@ -49,42 +49,22 @@ Start with the [Documentation Index](docs/README.md).
 
 ## Current build and image status
 
-The latest merged code snapshot is ad89172dde9024be19b1c461625ed73d3866aa51. It includes PRs #174–#187 on top of the existing language, diagnostics, business knowledge, WHMCS, website indexing, Discord and Minecraft integrations.
+The current merged source is commit `2d942bb8b10b9b49037e2dc3540c851c45000bb6` (PR #207).
 
-- PRs #174–#179 add Bedrock metadata sanitisation, public Discord Minecraft checks without account linking, privacy-safe transient turns, persistent adaptive CPU tuning, Admin-stored Discord credential health checks and consistent robots.txt user-agent matching.
-- PR #180 consolidates dependency maintenance: Uvicorn 0.54.0, HTTPX 0.29.0, pypdf 7.2.0, aiohttp 3.14.5, pip-audit 2.10.1 and pinned Docker login action v4.8.0; runtime, development and optional Discord locks are hash-verified.
-- PR #181 adds bounded Pterodactyl pagination (up to 2,000 servers) and preserves bounded Retry-After values on HTTP 429 responses.
-- PR #182 adds explicit, per-server customer monitoring consent, an Admin-owned default-off module switch, customer opt-in/opt-out controls and automatic consent revocation when Panel credentials are replaced or disconnected.
-- PR #183 adds the default-off supervised monitoring worker, durable leases, fair customer scheduling, deterministic staggering, incident priority with routine capacity reserved, adaptive cadence, provider-wide rate-limit backoff and scheduler health metrics.
-- PR #184 makes scheduled checks and user-triggered resource refreshes share one global capacity budget, applies provider Retry-After backoff to both and uses the Admin-configured interval as the opt-in default.
-- PR #185 adds explicit per-server private inbox alert preferences, deduplicated incident/recovery notifications, account-scoped inbox/read routes and a customer-facing alert inbox. Alerts are off by default; no unsolicited Discord DMs are sent.
-- PR #186 makes monitoring load calculations respect the actual cgroup/CPU-affinity allocation rather than the host's reported CPU count; it also corrects the schema-v21 architecture reference and retires obsolete staging-image instructions.
-- PR #187 ensures user-triggered resource refreshes always use the shared Panel capacity budget and provider backoff, even when proactive monitoring is disabled.
-- Main-branch Python tests after PR #187 passed: **886 passed, 6 warnings** ([run 47504921586](https://github.com/lcswolf/orinoco-ai/actions/runs/47504921586)).
-- All three CodeQL analyses passed after PR #187 ([run 47504921661](https://github.com/lcswolf/orinoco-ai/actions/runs/47504921661)).
-- The container built and the startup/service smoke test passed after PR #187 ([run 47504921578](https://github.com/lcswolf/orinoco-ai/actions/runs/47504921578)).
+- PR #207 adds private Discord customer support DMs, an explicit capability registry, administrator Action History with SQLite records and a rotated JSONL audit mirror, per-integration credential save sections, and confirmation-gated Pterodactyl start/stop/restart requests.
+- Customer power actions are disabled by default. When enabled in a controlled environment, requests require a linked Discord identity, customer-owned server resolution, current provider permissions, an exact private approval, one-shot approval consumption and post-action verification.
+- File edits, plugin installation, arbitrary commands, destructive operations and general server configuration changes are not part of this initial power-action scope.
+- The merged-commit automated checks reported Python tests and CodeQL passing; PR #207's consolidated branch validation reported 938 Python tests passing, plus frontend syntax, Python compilation, dependency audits and container build/startup smoke tests.
+- Beta publishing workflow [run 47706614327](https://github.com/lcswolf/orinoco-ai/actions/runs/47706614327) completed successfully for `main` at `2d942bb`. The GHCR login, build/publish and published-image reporting steps all succeeded.
+- The intended beta image channel is `ghcr.io/lcswolf/orinoco-ai:latest-beta`. Before staging deployment, resolve and record the immutable image digest, verify the image can be pulled, and keep customer power actions disabled.
 
-These are automated CI results, not live acceptance. Hosting monitoring remains disabled by default. Private alerts are delivered to the customer's Orinoco inbox only when explicitly enabled for that server. Optional Discord DM delivery is not implemented. No beta image was published or deployed; verify an immutable registry digest before any staging deployment.
+These are repository and publishing results, not live acceptance. Disposable Pterodactyl/Wings and Discord gateway tests remain outstanding. WHMCS and website acceptance also remain outstanding. Orinoco is not production-ready.
 
-Recent merged follow-up work:
-- PR #174 sanitises remote Bedrock/RakNet version metadata.
-- PR #175 allows explicit public Discord Minecraft status checks without account linking; customer-owned hosting support remains linked and private.
-- PR #176 prevents private Pterodactyl support and one-off Minecraft status turns from being persisted as conversations.
-- PR #177 preserves adaptive CPU controller state between short-lived Ollama clients.
-- PR #178 makes the watchdog recognise Discord credentials stored through Admin settings.
-- PR #179 aligns robots.txt matching with Orinoco's webpage-fetch user-agent.
-- PR #180 refreshes dependency minimums, hash locks and the pinned Docker login action.
-- PR #181 adds bounded Pterodactyl pagination and rate-limit retry hints.
-- PR #182 adds explicit per-server customer monitoring consent and opt-out controls.
-- PR #183 adds the adaptive, leased, read-only monitoring worker.
-- PR #184 shares the global capacity budget between scheduled and manual checks.
-- PR #185 adds private, opt-in in-app incident and recovery alerts.
-- There are currently no open pull requests.
+Recent merged work:
+- PR #207: private Discord support DMs, capability awareness, independently saved integration credentials, customer server power actions with private confirmation, and customer/admin action audit history.
+- PRs #174–#187: Minecraft status hardening, privacy-safe transient requests, adaptive CPU controls, customer-consented read-only hosting monitoring, shared provider capacity/backoff and private in-app alerts.
 
-Live disposable Pterodactyl/Wings, Discord gateway, WHMCS and website acceptance remain outstanding. Orinoco is not production-ready.
-
-Before live acceptance, deploy only to a separate disposable staging server, verify the immutable image digest and keep Discord disabled during the first web/Panel acceptance pass. See [Project Status](docs/PROJECT_STATUS.md), [Post-merge audit](docs/POST_MERGE_AUDIT.md) and [Discord Staging Runbook](docs/DISCORD_STAGING.md).
-
+Before live acceptance, deploy only to a separate disposable staging server. Verify the immutable image digest, database migration and rollback path. Test ordinary DMs, account linking, default-off power-action refusal, approval/rejection/expiry/replay protection, customer isolation and action audit records. See [Project Status](docs/PROJECT_STATUS.md), [Customer Server Actions](docs/CUSTOMER_ACTIONS.md) and [Discord Staging Runbook](docs/DISCORD_STAGING.md).
 ## Repository map
 
 | Path | Purpose |
