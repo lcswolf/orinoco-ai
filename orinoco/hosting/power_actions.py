@@ -421,6 +421,34 @@ async def approve_and_execute_power_action(
     request = get_approval_request(approval_id, user_id, database_path=database_path)
     if request is None:
         raise PowerActionError("I couldn't find that action request for your linked account.")
+    if request.status in {
+        ApprovalStatus.EXPIRED,
+        ApprovalStatus.INVALIDATED,
+        ApprovalStatus.REVOKED,
+    }:
+        try:
+            terminal_intent = _intent_from_request(request)
+            terminal_payload = terminal_intent.canonical_payload()
+            terminal_ref = terminal_payload.get("action_ref")
+            if isinstance(terminal_ref, str) and re.fullmatch(
+                r"ORI-ACT-[0-9]{8}-[A-F0-9]{16}", terminal_ref
+            ):
+                _record(
+                    operation=terminal_intent.operation,
+                    status="cancelled",
+                    user_id=user_id,
+                    discord_user_id=discord_user_id,
+                    action_ref=terminal_ref,
+                    approval_id=approval_id,
+                    server_identifier=terminal_intent.resource_id,
+                    confirmation_state="pending",
+                    summary="This action confirmation expired or was invalidated. No server change was made.",
+                    error_code=f"approval_{request.status.value}",
+                    database_path=database_path,
+                )
+        except PowerActionError:
+            pass
+        raise PowerActionError("That action confirmation has expired or was invalidated. No server change was made.")
     if request.status is ApprovalStatus.PENDING:
         try:
             request = decide_approval_request(
