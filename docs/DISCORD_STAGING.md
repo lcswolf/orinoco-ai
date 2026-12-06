@@ -48,7 +48,11 @@ For natural participation, enable Message Content Intent in the Discord Develope
 - [ ] Bot responds only in the explicitly allowlisted channel.
 - [ ] Mention-only mode ignores ordinary messages and responds when mentioned.
 - [ ] Natural mode works only in the explicitly configured channel with Message Content Intent enabled.
-- [ ] DMs are ignored for chat; DM-only /link, /unlink and /status commands work.
+- [ ] Enable Discord direct-message support and Message Content Intent in the Developer Portal; restart the disposable Orinoco instance.
+- [ ] Unlinked customers can ask general questions in DMs without linking an Orinoco account.
+- [ ] Requests for customer-specific server information in DMs require /link and return only the linked customer's own server data.
+- [ ] /link, /unlink and /status remain available in DMs; unlinking while a request is queued prevents customer-specific data from being returned.
+- [ ] DM conversation history is isolated by Discord identity and never appears in guild channels.
 - [ ] Two dummy users have isolated conversations, memories, documents and preferences.
 - [ ] Welsh and English preferences are respected; record actual quality and weak examples.
 - [ ] Duplicate events do not create duplicate generations/replies.
