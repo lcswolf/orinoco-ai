@@ -117,11 +117,28 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
     return payload
 
 
+async def get_client_account(origin: str, token: str) -> dict[str, str]:
+    """Return the authenticated Panel account identity for a customer Client API key."""
+    payload = await _request_json(origin, token, "/api/client/account")
+    attributes = payload.get("attributes")
+    if not isinstance(attributes, dict):
+        raise PterodactylError("The Panel did not return a valid account response.")
+    account_id = attributes.get("id")
+    username = attributes.get("username")
+    if (
+        isinstance(account_id, bool)
+        or not isinstance(account_id, int)
+        or account_id < 1
+        or not isinstance(username, str)
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{1,31}", username)
+    ):
+        raise PterodactylError("The Panel did not return a valid account identity.")
+    return {"id": str(account_id), "username": username.strip().lower()}
+
+
 async def validate_client_key(origin: str, token: str) -> None:
     """Validate a customer key using the authenticated Client API account endpoint."""
-    payload = await _request_json(origin, token, "/api/client/account")
-    if not isinstance(payload.get("attributes"), dict):
-        raise PterodactylError("The Panel did not return a valid account response.")
+    await get_client_account(origin, token)
 
 
 def _server_list_total_pages(payload: dict, *, expected_page: int | None = None) -> int:
