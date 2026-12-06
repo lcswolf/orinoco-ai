@@ -59,13 +59,13 @@ _CAPABILITIES: tuple[dict[str, Any], ...] = (
     {
         "id": "pterodactyl.server_power",
         "label": "Start, stop or restart customer servers",
-        "status": "unavailable",
-        "mode": "disabled",
+        "status": "implemented",
+        "mode": "confirmation_required",
         "scope": "linked_customer_servers",
         "requires_linked_account": True,
         "confirmation_required": True,
-        "description": "Customer-requested server power operations are not currently implemented.",
-        "limitations": ["No authorised write adapter is installed.", "Must remain unavailable until confirmation, audit and post-action verification are implemented."],
+        "description": "Start, stop or restart a customer's own Pterodactyl server after an exact private-DM confirmation and fresh ownership and provider-permission checks.",
+        "limitations": ["Administrator opt-in is off by default.", "Available only through private Discord DMs.", "Requires the linked customer's Client API key to grant the specific power permission.", "Does not allow file, configuration, plugin or panel administration."],
     },
     {
         "id": "pterodactyl.server_configuration",
@@ -127,6 +127,15 @@ def get_capabilities() -> list[dict[str, Any]]:
             )
         elif capability_id == "minecraft.public_status":
             enabled = bool(get_runtime_setting("modules.game_server_status"))
+        elif capability_id == "pterodactyl.server_power":
+            import os
+
+            enabled = bool(
+                get_runtime_setting("modules.hosting_support")
+                and get_runtime_setting("hosting.customer_power_actions")
+                and str(get_runtime_setting("hosting.panel_url")).strip()
+                and os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()
+            )
         else:
             enabled = False
         item["enabled"] = enabled
