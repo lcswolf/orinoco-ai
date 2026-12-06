@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 22
+CURRENT_SCHEMA_VERSION = 23
 
 
 class MemoryLimitExceeded(ValueError):
@@ -640,6 +640,7 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             CREATE TABLE IF NOT EXISTS action_audit_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 action_ref TEXT NOT NULL,
+                approval_id TEXT,
                 actor_user_id INTEGER,
                 discord_user_id TEXT,
                 server_identifier TEXT,
@@ -658,6 +659,15 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 created_at TEXT NOT NULL
             )
             """
+        )
+        action_audit_columns = {
+            str(row["name"])
+            for row in connection.execute("PRAGMA table_info(action_audit_events)").fetchall()
+        }
+        if "approval_id" not in action_audit_columns:
+            connection.execute("ALTER TABLE action_audit_events ADD COLUMN approval_id TEXT")
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_action_audit_approval ON action_audit_events(approval_id, id)"
         )
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_action_audit_created ON action_audit_events(created_at DESC, id DESC)"
