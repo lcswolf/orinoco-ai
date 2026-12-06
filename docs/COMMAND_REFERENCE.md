@@ -23,8 +23,8 @@ The Discord worker currently registers the following application commands. The a
 | `/link` | `code` (required) | Links the invoking Discord identity to the existing Orinoco account using a short-lived, single-use code. | Sign in to Orinoco, generate a Discord link code in Account settings, then use the command in a DM within 10 minutes. |
 | `/unlink` | None | Removes the link between the invoking Discord identity and its Orinoco account. | Use in a DM when you want to disconnect Discord. Your Orinoco account, web conversations and memories are not deleted. |
 | `/status` | None | Reports whether this Discord identity is currently linked to Orinoco. | Use in a DM to check the link. |
-| `/approve_action` | `approval_id` (required) | Confirms and attempts the exact pending Pterodactyl start, stop or restart request identified by the approval reference. | Use the exact reference Orinoco supplied, in a DM, from the same linked Discord account. Read the action details before confirming. |
-| `/reject_action` | `approval_id` (required) | Rejects/cancels the matching pending server action. | Use the exact reference supplied by Orinoco, in a DM, from the same linked Discord account. |
+| `/approve_action` | `approval_id` (required, 32-character reference) | Confirms and attempts the exact pending Pterodactyl start, stop or restart request identified by the approval reference. | Use the exact reference Orinoco supplied, in a DM, from the same linked Discord account. Read the action details before confirming. |
+| `/reject_action` | `approval_id` (required, 32-character reference) | Rejects/cancels the matching pending server action. | Use the exact reference supplied by Orinoco, in a DM, from the same linked Discord account. |
 
 There is currently no registered `/help` command. Slash commands may take a short time to appear after the Discord worker starts and synchronises its command list.
 
@@ -111,7 +111,7 @@ The customer's linked account, current server inventory, exact server ownership,
 8. Orinoco performs the single allowlisted action, then checks the server state again.
 9. Orinoco reports success only if the follow-up status check verifies the expected result. If verification is inconclusive, check the Panel before retrying.
 
-Approval references are single-use and expire after five minutes. They are bound to the exact customer, server and operation. A different Discord user cannot approve them. Replaying an approval, unlinking the account or changing relevant administrator/Panel settings must not execute the action.
+The approval ID is a 32-character reference. Approval references are single-use and expire after five minutes. They are bound to the exact customer, server and operation. A different Discord user cannot approve them. Replaying an approval, unlinking the account or changing relevant administrator/Panel settings must not execute the action.
 
 A successful API request alone is not proof that a server restarted or reached the requested state.
 
