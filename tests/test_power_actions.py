@@ -313,7 +313,10 @@ def test_admin_power_policy_change_invalidates_pending_action_approval(
     import asyncio
 
     import orinoco.hosting.power_actions as actions
-    from orinoco.approvals.store import ApprovalStatus, get_approval_request
+    from orinoco.approvals.policy import OperationClass, OperationIntent
+    from orinoco.approvals.store import (
+        ApprovalStatus, create_approval_request, get_approval_request,
+    )
     from orinoco.db import update_application_settings
 
     database, user = power_environment
@@ -335,6 +338,21 @@ def test_admin_power_policy_change_invalidates_pending_action_approval(
         message="restart my server",
         database_path=database,
     ))
+    unrelated = create_approval_request(
+        user.id,
+        OperationIntent(
+            requester_id=str(user.id),
+            tenant_id=f"customer-{user.id}",
+            provider_id="game_server",
+            resource_id="public-endpoint-1",
+            operation="game_server.endpoint.approve",
+            operation_class=OperationClass.REVERSIBLE,
+            required_capability="game_server.endpoint.approve",
+            payload={"endpoint_ref": "endpoint-1"},
+            policy_version="game-server-endpoint-v1",
+        ),
+        database_path=database,
+    )
     update_application_settings(
         {"hosting.customer_power_actions_enabled": False},
         database_path=database,
@@ -342,6 +360,11 @@ def test_admin_power_policy_change_invalidates_pending_action_approval(
     approval = get_approval_request(pending["approval_id"], user.id, database_path=database)
     assert approval is not None
     assert approval.status is ApprovalStatus.INVALIDATED
+    unrelated_after = get_approval_request(
+        unrelated.approval_id, user.id, database_path=database
+    )
+    assert unrelated_after is not None
+    assert unrelated_after.status is ApprovalStatus.PENDING
 
 
 def test_discord_unlink_invalidates_pending_power_action_confirmation(
