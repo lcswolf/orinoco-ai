@@ -110,3 +110,12 @@ them up by the complete canonical intent digest on every check, and must still
 revalidate current provider ownership and permissions. Revocation, expiry,
 credential changes and account trust invalidation prevent further use. This
 does not authorise arbitrary RCON commands or management actions.
+
+
+## Discord customer server power actions
+
+The Pterodactyl start/stop/restart workflow uses this approval store rather than implementing a second confirmation system. Each immutable intent binds the linked Orinoco owner, customer tenant, Pterodactyl provider, exact server identifier, canonical operation, required Client API permission, signal and action audit reference. The approval expires after five minutes and can be consumed only once.
+
+Discord slash commands /approve_action and /reject_action are DM-only and resolve the invoking Discord identity to the currently linked Orinoco account before looking up the owner-scoped approval. Immediately before execution, the worker re-fetches the customer's Pterodactyl inventory, checks the same server and permission, verifies the current Panel configuration and administrator setting, evaluates the stored digest, and consumes the approval before sending the single allowlisted provider request.
+
+Changing the Hosting Support module, Panel URL or customer power-action setting invalidates outstanding Pterodactyl power approvals atomically with the settings update. Unlinking Discord also invalidates those pending power approvals. Other provider-neutral approvals, such as Minecraft endpoint approvals, are not affected by those Pterodactyl-specific policy changes. The action audit stores the approval ID so expired and invalidated requests can be reflected as cancelled in the customer and administrator histories.
