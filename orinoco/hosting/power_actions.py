@@ -264,6 +264,23 @@ async def create_power_action_request(
             "message": summary,
         }
 
+    def already_in_state(summary: str, *, server_identifier: str) -> dict[str, Any]:
+        event = _record(
+            operation=operation,
+            status="succeeded",
+            user_id=user_id,
+            discord_user_id=discord_user_id,
+            server_identifier=server_identifier,
+            summary=summary,
+            verification_status="verified",
+            database_path=database_path,
+        )
+        return {
+            "status": "succeeded",
+            "action_ref": event["action_ref"],
+            "message": summary,
+        }
+
     if (
         not bool(get_runtime_setting("modules.discord"))
         or not bool(get_runtime_setting("discord.dm_support_enabled"))
@@ -316,9 +333,15 @@ async def create_power_action_request(
             server_identifier=server_identifier,
         )
     if signal == "start" and state == "running":
-        return unavailable("That server is already running; no change was needed.", server_identifier=server_identifier)
+        return already_in_state(
+            "That server is already running; no change was needed.",
+            server_identifier=server_identifier,
+        )
     if signal == "stop" and state == "offline":
-        return unavailable("That server is already stopped; no change was needed.", server_identifier=server_identifier)
+        return already_in_state(
+            "That server is already stopped; no change was needed.",
+            server_identifier=server_identifier,
+        )
     if signal == "restart" and state != "running":
         return unavailable("I can only restart a server that is currently running.", server_identifier=server_identifier)
 
