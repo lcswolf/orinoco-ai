@@ -101,6 +101,7 @@ class OperatorCredentialsRequest(BaseModel):
     pastebin_api_key: SecretStr | None = None
     whmcs_api_identifier: SecretStr | None = None
     whmcs_api_secret: SecretStr | None = None
+    pterodactyl_application_api_key: SecretStr | None = None
 
 
 class AssistantPersonaRequest(BaseModel):
@@ -670,6 +671,7 @@ async def read_operator_credential_status(request: Request) -> dict[str, object]
         "whmcs_api_identifier_configured": operator_secret_configured("whmcs_api_identifier"),
         "whmcs_api_secret_configured": operator_secret_configured("whmcs_api_secret"),
         "master_encryption_key_configured": bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
+        "pterodactyl_application_api_key_configured": operator_secret_configured("pterodactyl_application_api_key"),
     }
 
 
@@ -690,6 +692,7 @@ async def save_operator_credentials(
         "pastebin_api_key": payload.pastebin_api_key,
         "whmcs_api_identifier": payload.whmcs_api_identifier,
         "whmcs_api_secret": payload.whmcs_api_secret,
+        "pterodactyl_application_api_key": payload.pterodactyl_application_api_key,
     }
     supplied = {name: value for name, value in fields.items() if name in payload.model_fields_set}
     if not supplied:
