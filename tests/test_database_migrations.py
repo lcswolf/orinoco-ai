@@ -231,7 +231,7 @@ def test_schema_v21_adds_monitoring_capacity_and_private_notifications(tmp_path)
         }
         version = connection.execute("PRAGMA user_version").fetchone()[0]
 
-    assert version == 22
+    assert version == 23
     assert {
         "lease_token", "lease_until", "last_claimed_at",
         "last_latency_ms", "scheduler_lag_seconds", "effective_interval_seconds",
@@ -261,5 +261,24 @@ def test_schema_v21_adds_append_only_action_audit_events(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )
         }
-    assert version == 22
+    assert version == 23
     assert "action_audit_events" in tables
+
+
+def test_schema_v22_adds_action_approval_reference_column(tmp_path):
+    database = tmp_path / "schema-v22-approval-ref.sqlite3"
+    initialise_database(database)
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP INDEX IF EXISTS idx_action_audit_approval")
+        connection.execute("ALTER TABLE action_audit_events DROP COLUMN approval_id")
+        connection.execute("PRAGMA user_version = 22")
+
+    initialise_database(database)
+
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(action_audit_events)")
+        }
+    assert version == 23
+    assert "approval_id" in columns
