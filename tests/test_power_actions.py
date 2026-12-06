@@ -1,0 +1,272 @@
+"""Tests for the gated, customer-owned Pterodactyl power workflow."""
+
+import pytest
+from cryptography.fernet import Fernet
+
+from orinoco.db import (
+    create_user,
+    get_hosting_client_credential,
+    initialise_database,
+    save_hosting_client_credential,
+)
+from orinoco.hosting.credentials import encrypt_client_token
+from orinoco.runtime_settings import load_runtime_settings, reset_runtime_settings
+
+
+@pytest.fixture
+def power_environment(tmp_path, monkeypatch):
+    database = tmp_path / "power-actions.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+    monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example.test")
+    monkeypatch.setenv("ORINOCO_HOSTING_POWER_ACTIONS_ENABLED", "true")
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    initialise_database(database)
+    reset_runtime_settings()
+    load_runtime_settings(database_path=database)
+    user = create_user("powercustomer", "a-long-test-password-123", database_path=database)
+    encrypted = encrypt_client_token("ptlc_customer_secret_key_value")
+    save_hosting_client_credential(
+        user.id, "https://panel.example.test", encrypted, database_path=database
+    )
+    yield database, user
+    reset_runtime_settings()
+
+
+def test_power_action_parser_accepts_only_explicit_supported_requests():
+    from orinoco.hosting.power_actions import parse_power_action_request
+
+    assert parse_power_action_request("restart my Minecraft server") == "restart"
+    assert parse_power_action_request("Could you please stop our server?") == "stop"
+    assert parse_power_action_request("start my server called Survival") == "start"
+    assert parse_power_action_request("ailgychwyn fy ngweinydd") == "restart"
+    assert parse_power_action_request("stopio fy ngweinydd") == "stop"
+    assert parse_power_action_request("kill my server") is None
+    assert parse_power_action_request("restart the database") is None
+    assert parse_power_action_request("please change my server config") is None
+
+
+def test_power_action_request_is_audited_and_waits_for_exact_confirmation(
+    power_environment, monkeypatch
+):
+    import asyncio
+
+    import orinoco.hosting.power_actions as actions
+    from orinoco.actions.audit import list_action_events
+    from orinoco.approvals.store import get_approval_request, ApprovalStatus
+
+    database, user = power_environment
+    async def list_servers(_origin, token):
+        assert token == "ptlc_customer_secret_key_value"
+        return [{
+            "identifier": "server001",
+            "name": "Survival",
+            "permissions": ["control.start", "control.stop", "control.restart"],
+        }]
+
+    async def resources(_origin, _token, identifier):
+        assert identifier == "server001"
+        return {"current_state": "running", "resources": {}}
+
+    monkeypatch.setattr(actions, "list_accessible_servers", list_servers)
+    monkeypatch.setattr(actions, "get_server_resources", resources)
+
+    result = asyncio.run(actions.create_power_action_request(
+        user_id=user.id,
+        discord_user_id="123456789012345678",
+        message="restart my server called Survival",
+        database_path=database,
+    ))
+
+    assert result["status"] == "awaiting_confirmation"
+    assert result["server_name"] == "Survival"
+    assert result["signal"] == "restart"
+    approval = get_approval_request(result["approval_id"], user.id, database_path=database)
+    assert approval is not None
+    assert approval.status is ApprovalStatus.PENDING
+    assert approval.intent["payload"] == {
+        "signal": "restart",
+        "action_ref": result["action_ref"],
+    }
+    events = list_action_events(actor_user_id=user.id, database_path=database)
+    assert [item["status"] for item in events] == ["awaiting_confirmation", "requested"]
+    assert all(item["source"] == "discord_dm" for item in events)
+
+
+def test_confirmed_restart_executes_once_and_verifies_fresh_state(
+    power_environment, monkeypatch
+):
+    import asyncio
+
+    import orinoco.hosting.power_actions as actions
+    from orinoco.actions.audit import list_action_events
+
+    database, user = power_environment
+    async def list_servers(_origin, token):
+        assert token == "ptlc_customer_secret_key_value"
+        return [{
+            "identifier": "server001",
+            "name": "Survival",
+            "permissions": ["control.start", "control.stop", "control.restart"],
+        }]
+
+    async def resources(_origin, _token, identifier):
+        assert identifier == "server001"
+        return {"current_state": "running", "resources": {}}
+
+    sent = []
+    async def send_signal(_origin, _token, identifier, signal):
+        sent.append((identifier, signal))
+
+    async def no_wait(_seconds):
+        return None
+
+    monkeypatch.setattr(actions, "list_accessible_servers", list_servers)
+    monkeypatch.setattr(actions, "get_server_resources", resources)
+    monkeypatch.setattr(actions, "send_server_power_signal", send_signal)
+    monkeypatch.setattr(actions.asyncio, "sleep", no_wait)
+
+    pending = asyncio.run(actions.create_power_action_request(
+        user_id=user.id,
+        discord_user_id="123456789012345678",
+        message="restart my server called Survival",
+        database_path=database,
+    ))
+    completed = asyncio.run(actions.approve_and_execute_power_action(
+        approval_id=pending["approval_id"],
+        user_id=user.id,
+        discord_user_id="123456789012345678",
+        database_path=database,
+    ))
+    assert completed["status"] == "succeeded"
+    assert sent == [("server001", "restart")]
+
+    events = list_action_events(actor_user_id=user.id, database_path=database)
+    assert [item["status"] for item in events[:2]] == ["succeeded", "executing"]
+    assert events[0]["verification_status"] == "verified"
+
+    with pytest.raises(actions.PowerActionError):
+        asyncio.run(actions.approve_and_execute_power_action(
+            approval_id=pending["approval_id"],
+            user_id=user.id,
+            discord_user_id="123456789012345678",
+            database_path=database,
+        ))
+    assert sent == [("server001", "restart")]
+
+
+def test_confirmation_rechecks_provider_permission_before_any_power_call(
+    power_environment, monkeypatch
+):
+    import asyncio
+
+    import orinoco.hosting.power_actions as actions
+    from orinoco.actions.audit import list_action_events
+
+    database, user = power_environment
+    async def resources(_origin, _token, _identifier):
+        return {"current_state": "running", "resources": {}}
+
+    server_lists = [
+        [{
+            "identifier": "server001",
+            "name": "Survival",
+            "permissions": ["control.restart"],
+        }],
+        [{
+            "identifier": "server001",
+            "name": "Survival",
+            "permissions": ["control.start"],
+        }],
+    ]
+    async def list_servers(_origin, _token):
+        return server_lists.pop(0)
+
+    sent = []
+    async def send_signal(*args):
+        sent.append(args)
+
+    monkeypatch.setattr(actions, "list_accessible_servers", list_servers)
+    monkeypatch.setattr(actions, "get_server_resources", resources)
+    monkeypatch.setattr(actions, "send_server_power_signal", send_signal)
+
+    pending = asyncio.run(actions.create_power_action_request(
+        user_id=user.id,
+        discord_user_id="123456789012345678",
+        message="restart my server called Survival",
+        database_path=database,
+    ))
+    result = asyncio.run(actions.approve_and_execute_power_action(
+        approval_id=pending["approval_id"],
+        user_id=user.id,
+        discord_user_id="123456789012345678",
+        database_path=database,
+    ))
+    assert result["status"] == "failed"
+    assert sent == []
+    events = list_action_events(actor_user_id=user.id, database_path=database)
+    assert events[0]["error_code"] == "provider_permission_lost"
+
+
+def test_rejecting_a_power_action_never_calls_provider(
+    power_environment, monkeypatch
+):
+    import asyncio
+
+    import orinoco.hosting.power_actions as actions
+    from orinoco.actions.audit import list_action_events
+
+    database, user = power_environment
+    async def list_servers(_origin, _token):
+        return [{
+            "identifier": "server001",
+            "name": "Survival",
+            "permissions": ["control.stop"],
+        }]
+
+    async def resources(_origin, _token, _identifier):
+        return {"current_state": "running", "resources": {}}
+
+    monkeypatch.setattr(actions, "list_accessible_servers", list_servers)
+    monkeypatch.setattr(actions, "get_server_resources", resources)
+
+    pending = asyncio.run(actions.create_power_action_request(
+        user_id=user.id,
+        discord_user_id="123456789012345678",
+        message="stop my server called Survival",
+        database_path=database,
+    ))
+    result = actions.reject_power_action_request(
+        approval_id=pending["approval_id"],
+        user_id=user.id,
+        discord_user_id="123456789012345678",
+        database_path=database,
+    )
+    assert result["status"] == "rejected"
+    events = list_action_events(actor_user_id=user.id, database_path=database)
+    assert events[0]["status"] == "rejected"
+    assert events[0]["confirmation_state"] == "declined"
+
+
+def test_power_request_denies_when_admin_setting_is_disabled(
+    power_environment, monkeypatch
+):
+    import asyncio
+
+    import orinoco.hosting.power_actions as actions
+    from orinoco.actions.audit import list_action_events
+
+    database, user = power_environment
+    monkeypatch.setenv("ORINOCO_HOSTING_POWER_ACTIONS_ENABLED", "false")
+    reset_runtime_settings()
+    load_runtime_settings(database_path=database)
+
+    result = asyncio.run(actions.create_power_action_request(
+        user_id=user.id,
+        discord_user_id="123456789012345678",
+        message="restart my server",
+        database_path=database,
+    ))
+    assert result["status"] == "unavailable"
+    assert "disabled by the administrator" in result["message"]
+    assert list_action_events(actor_user_id=user.id, database_path=database)[0]["status"] == "unavailable"
