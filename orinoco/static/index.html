@@ -577,6 +577,17 @@
               <button class="dialog-cancel" type="button" data-remove-credential="backup_s3_secret_access_key">Remove S3 secret key</button>
             </div>
           </section>
+          <section class="settings-section" aria-labelledby="pterodactyl-application-credential-heading">
+            <h4 id="pterodactyl-application-credential-heading">Pterodactyl administrator integration</h4>
+            <p class="settings-description">Enter the operator-owned Pterodactyl Application API key here. It is encrypted at rest and used only by approved server-side administrative integration functions. Customer Discord requests always use the customer's own Client API key.</p>
+            <form class="settings-form" id="credential-pterodactyl-application-form">
+              <label for="credential-pterodactyl-application">Pterodactyl Application API key</label>
+              <input id="credential-pterodactyl-application" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the Application API key">
+              <button class="login-submit" id="credential-pterodactyl-application-save" data-credential-save type="submit">Save Pterodactyl Application API key</button>
+            </form>
+            <p class="settings-feedback" id="credential-pterodactyl-application-feedback" role="status">Checking credential status…</p>
+            <button class="dialog-cancel" type="button" data-remove-credential="pterodactyl_application_api_key">Remove Pterodactyl Application API key</button>
+          </section>
           <section class="settings-section" aria-labelledby="pastebin-credential-heading">
             <h4 id="pastebin-credential-heading">Pastebin integration</h4>
             <form class="settings-form" id="credential-pastebin-form">
