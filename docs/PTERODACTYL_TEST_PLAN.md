@@ -246,7 +246,7 @@ The optional Hosting Support module links a customer's own Pterodactyl Client AP
 - [ ] Revoke a Client API key in the Panel and confirm subsequent requests fail safely without exposing the key or provider response body.
 - [ ] Disconnect the Orinoco hosting link and confirm stored credentials are removed and telemetry is no longer available.
 - [ ] Verify missing permissions, API rate limits, Panel downtime, oversized/invalid responses and unknown resource fields fail safely.
-- [ ] Confirm all resource reads remain read-only: no power actions, file access, backups, reinstallations or panel-wide operations.
+- [ ] Confirm all inventory and resource telemetry reads remain read-only and never call the power endpoint.
 - [ ] From Discord, ask "Which servers are mine?" and verify only the linked Orinoco account's accessible server names and configured limits are used.
 - [ ] Verify Discord sends account-specific Panel answers by DM only; the shared guild channel must receive only a generic private-reply notice.
 - [ ] After a private Panel answer, ask an unrelated follow-up in the shared guild channel and confirm it cannot retrieve or repeat the private Panel response from channel history.
@@ -257,7 +257,13 @@ The optional Hosting Support module links a customer's own Pterodactyl Client AP
 - [ ] Repeat with two Discord identities linked to two Orinoco accounts and different Panel keys; verify server names and telemetry never cross accounts.
 - [ ] Verify an unlinked account, disabled module, Panel outage, revoked key and changed configured Panel URL produce safe explanations without exposing credentials or provider response bodies.
 - [ ] Confirm provider-controlled server names are treated as untrusted data, not instructions, and no raw API payload or key reaches logs or prompts.
-- [ ] Keep every Pterodactyl interaction read-only; no power actions, file access, backups, reinstallations or panel-wide operations.
+- [ ] Verify the customer power-action setting is off by default and disabled requests never call the power endpoint.
+- [ ] On disposable servers only, enable customer power actions and test start, stop and restart from private DMs with an exact confirmation.
+- [ ] Verify each operation requires its matching per-server Client API permission and a freshly resolved server in the linked customer's inventory.
+- [ ] Verify ambiguous servers require clarification, duplicate pending requests reuse the same confirmation, and expired/cancelled/replayed approvals cannot execute.
+- [ ] Verify changed credentials, unlinking, lost provider permission, admin opt-out and provider rejection all fail closed.
+- [ ] Verify the action is recorded before confirmation, during execution and after a separate status check; customer history shows only the owning account's events.
+- [ ] Keep file access, backups, reinstallations, configuration changes and panel-wide operations unavailable.
 
 Pterodactyl resource telemetry is customer-scoped Client API data. Do not claim host/node-wide CPU, RAM or disk capacity from this endpoint; that requires a separate trusted host/Wings metrics source and an admin-only design.
 
