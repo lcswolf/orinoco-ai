@@ -1199,10 +1199,15 @@ async function loadHostingActionHistory() {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.detail || "Could not load your action history.");
     list.replaceChildren();
-    if (!payload.events?.length) {
+    const latestByAction = new Map();
+    for (const event of payload.events || []) {
+      if (!latestByAction.has(event.action_ref)) latestByAction.set(event.action_ref, event);
+    }
+    const actions = Array.from(latestByAction.values());
+    if (!actions.length) {
       list.textContent = "You haven't requested any server actions yet.";
     } else {
-      for (const event of payload.events) {
+      for (const event of actions) {
         const item = document.createElement("div");
         item.className = "discord-channel-policy";
         const details = document.createElement("span");
@@ -1223,7 +1228,7 @@ async function loadHostingActionHistory() {
         list.appendChild(item);
       }
     }
-    status.textContent = "Showing " + payload.events.length + " of your most recent action events.";
+    status.textContent = "Showing " + actions.length + " of your most recent server actions.";
   } catch (error) {
     list.replaceChildren();
     status.textContent = error.message || "Could not load your action history.";
