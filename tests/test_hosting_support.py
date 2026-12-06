@@ -725,3 +725,45 @@ def test_pterodactyl_power_adapter_rejects_untrusted_target_or_signal(identifier
         asyncio.run(send_server_power_signal(
             "https://panel.example.test", "customer-token", identifier, signal
         ))
+
+
+def test_customer_action_history_is_scoped_to_signed_in_account(hosting_environment):
+    from orinoco.actions.audit import record_action_event
+
+    database = hosting_environment
+    first = create_user("actionowner1", "a-long-test-password-123", database_path=database)
+    second = create_user("actionowner2", "another-long-password-456", database_path=database)
+    record_action_event(
+        operation="pterodactyl.server.restart",
+        source="discord_dm",
+        status="succeeded",
+        actor_user_id=first.id,
+        discord_user_id="123456789012345678",
+        server_identifier="server001",
+        result_summary="Restart request verified.",
+        verification_status="verified",
+        database_path=database,
+    )
+    record_action_event(
+        operation="pterodactyl.server.stop",
+        source="discord_dm",
+        status="failed",
+        actor_user_id=second.id,
+        discord_user_id="223456789012345678",
+        server_identifier="server002",
+        result_summary="Provider permission was unavailable.",
+        database_path=database,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "actionowner1", "a-long-test-password-123")
+        response = client.get("/api/hosting/actions")
+        assert response.status_code == 200
+        events = response.json()["events"]
+        assert len(events) == 1
+        assert events[0]["server_identifier"] == "server001"
+        assert events[0]["operation"] == "pterodactyl.server.restart"
+        assert all(event["actor_user_id"] == first.id for event in events)
+
+        invalid_limit = client.get("/api/hosting/actions?limit=101")
+        assert invalid_limit.status_code == 422
