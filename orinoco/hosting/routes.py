@@ -85,7 +85,9 @@ async def customer_hosting_action_history(
     if isinstance(limit, bool) or not 1 <= limit <= 100:
         raise HTTPException(status_code=422, detail="Action history limit must be between 1 and 100.")
     from orinoco.actions.audit import list_action_events
+    from orinoco.hosting.power_actions import reconcile_customer_power_action_history
 
+    reconcile_customer_power_action_history(user.id, database_path=get_database_path())
     events = list_action_events(
         actor_user_id=user.id,
         limit=limit,
