@@ -1703,46 +1703,45 @@ async function loadDiscordBotCredentialStatus() {
 
 async function loadOperatorCredentialStatus() {
   const masterStatus = document.getElementById("integration-credentials-master-status");
-  const status = document.getElementById("integration-credentials-status");
-  const save = document.getElementById("integration-credentials-save");
+  const saveButtons = document.querySelectorAll("[data-credential-save]");
   try {
     const response = await fetch("/api/admin/credentials", { headers: { Accept: "application/json" } });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not load integration credential status.");
     const masterReady = Boolean(result.master_encryption_key_configured);
     masterStatus.textContent = masterReady
-      ? "Master encryption key is configured. New credentials can be encrypted."
-      : "Master encryption key is missing. Configure ORINOCO_HOSTING_ENCRYPTION_KEY in Pterodactyl before saving credentials.";
-    save.disabled = !masterReady;
+      ? "Master encryption key is configured. Each integration can be saved independently."
+      : "Master encryption key is missing. All credential save buttons are disabled. Configure ORINOCO_HOSTING_ENCRYPTION_KEY in Pterodactyl, restart Orinoco, then return here.";
+    for (const button of saveButtons) button.disabled = !masterReady;
     const states = [
-      ["Backup key", result.backup_key_configured],
-      ["S3 access key", result.s3_access_key_configured],
-      ["S3 secret key", result.s3_secret_key_configured],
-      ["Pastebin API key", result.pastebin_api_key_configured],
-      ["WHMCS API identifier", result.whmcs_api_identifier_configured],
-      ["WHMCS API secret", result.whmcs_api_secret_configured],
+      ["backup_key", result.backup_key_configured],
+      ["backup_s3_access_key_id", result.s3_access_key_configured],
+      ["backup_s3_secret_access_key", result.s3_secret_key_configured],
+      ["pastebin_api_key", result.pastebin_api_key_configured],
+      ["whmcs_api_identifier", result.whmcs_api_identifier_configured],
+      ["whmcs_api_secret", result.whmcs_api_secret_configured],
     ];
-    status.textContent = states.map(([name, configured]) => name + ": " + (configured ? "configured (hidden)" : "not configured")).join(" · ");
+    for (const [name, configured] of states) {
+      const statusNode = document.getElementById("credential-" + name.replaceAll("_", "-") + "-status");
+      if (statusNode) statusNode.textContent = configured ? "Configured (value hidden)." : "Not configured.";
+    }
+    const removeStates = {
+      backup_key: result.backup_key_configured,
+      backup_s3_access_key_id: result.s3_access_key_configured,
+      backup_s3_secret_access_key: result.s3_secret_key_configured,
+      pastebin_api_key: result.pastebin_api_key_configured,
+      whmcs_api_identifier: result.whmcs_api_identifier_configured,
+      whmcs_api_secret: result.whmcs_api_secret_configured,
+    };
     for (const button of document.querySelectorAll("[data-remove-credential]")) {
-      const key = button.dataset.removeCredential;
-      const configured = {
-        backup_key: result.backup_key_configured,
-        backup_s3_access_key_id: result.s3_access_key_configured,
-        backup_s3_secret_access_key: result.s3_secret_key_configured,
-        pastebin_api_key: result.pastebin_api_key_configured,
-        whmcs_api_identifier: result.whmcs_api_identifier_configured,
-        whmcs_api_secret: result.whmcs_api_secret_configured,
-      }[key];
-      button.disabled = !configured;
+      button.disabled = !removeStates[button.dataset.removeCredential];
     }
   } catch (error) {
     masterStatus.textContent = error.message || "Could not load integration credential status.";
-    status.textContent = "Credential status unavailable.";
-    save.disabled = true;
+    for (const button of saveButtons) button.disabled = true;
     for (const button of document.querySelectorAll("[data-remove-credential]")) button.disabled = true;
   }
 }
-
 async function loadBusinessWebsiteStatus() {
   const resultNode = document.getElementById("business-website-sync-result");
   try {
@@ -2732,68 +2731,97 @@ if (actionHistoryRefresh) {
   });
 }
 
-document.getElementById("integration-credentials-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = document.getElementById("integration-credentials-save");
-  const feedback = document.getElementById("integration-credentials-feedback");
-  const fields = {
-    backup_key: "credential-backup-key",
-    backup_s3_access_key_id: "credential-s3-access",
-    backup_s3_secret_access_key: "credential-s3-secret",
-    pastebin_api_key: "credential-pastebin",
-    whmcs_api_identifier: "credential-whmcs-identifier",
-    whmcs_api_secret: "credential-whmcs-secret",
-  };
-  const payload = {};
-  for (const [name, id] of Object.entries(fields)) {
-    const value = document.getElementById(id).value.trim();
-    if (value) payload[name] = value;
-  }
-  if (!Object.keys(payload).length) {
-    showFeedback(feedback, "Enter at least one credential to save.", true);
-    return;
-  }
-  button.disabled = true;
-  try {
-    const csrf = await getCsrfToken();
-    const response = await fetch("/api/admin/credentials", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
-      body: JSON.stringify(payload),
-    });
-    for (const id of Object.values(fields)) document.getElementById(id).value = "";
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || "Could not save integration credentials.");
-    showFeedback(feedback, "Credentials encrypted and saved. Restart Orinoco in Pterodactyl to apply the changes.");
-    await loadOperatorCredentialStatus();
-  } catch (error) {
-    for (const id of Object.values(fields)) document.getElementById(id).value = "";
-    showFeedback(feedback, error.message || "Could not save integration credentials.", true);
-  } finally {
-    for (const id of Object.values(fields)) document.getElementById(id).value = "";
-    button.disabled = false;
-    await loadOperatorCredentialStatus();
-  }
-});
+const credentialFormConfigs = [
+  {
+    formId: "credential-backup-form",
+    buttonId: "credential-backup-save",
+    feedbackId: "credential-backup-feedback",
+    fields: { backup_key: "credential-backup-key" },
+  },
+  {
+    formId: "credential-s3-form",
+    buttonId: "credential-s3-save",
+    feedbackId: "credential-s3-feedback",
+    fields: {
+      backup_s3_access_key_id: "credential-s3-access",
+      backup_s3_secret_access_key: "credential-s3-secret",
+    },
+  },
+  {
+    formId: "credential-pastebin-form",
+    buttonId: "credential-pastebin-save",
+    feedbackId: "credential-pastebin-feedback",
+    fields: { pastebin_api_key: "credential-pastebin" },
+  },
+  {
+    formId: "credential-whmcs-form",
+    buttonId: "credential-whmcs-save",
+    feedbackId: "credential-whmcs-feedback",
+    fields: {
+      whmcs_api_identifier: "credential-whmcs-identifier",
+      whmcs_api_secret: "credential-whmcs-secret",
+    },
+  },
+];
+
+for (const config of credentialFormConfigs) {
+  const form = document.getElementById(config.formId);
+  if (!form) continue;
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = document.getElementById(config.buttonId);
+    const feedback = document.getElementById(config.feedbackId);
+    const payload = {};
+    for (const [name, id] of Object.entries(config.fields)) {
+      const value = document.getElementById(id).value.trim();
+      if (value) payload[name] = value;
+    }
+    if (!Object.keys(payload).length) {
+      showFeedback(feedback, "Enter a value in this section before saving.", true);
+      return;
+    }
+    button.disabled = true;
+    try {
+      const csrf = await getCsrfToken();
+      const response = await fetch("/api/admin/credentials", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || "Could not save this integration.");
+      showFeedback(feedback, "Saved securely. Restart Orinoco in Pterodactyl to apply the change.");
+      for (const id of Object.values(config.fields)) document.getElementById(id).value = "";
+    } catch (error) {
+      showFeedback(feedback, error.message || "Could not save this integration.", true);
+      // Clear secret inputs after either outcome; credentials are never retained in the page.
+      for (const id of Object.values(config.fields)) document.getElementById(id).value = "";
+    } finally {
+      await loadOperatorCredentialStatus();
+    }
+  });
+}
 
 for (const button of document.querySelectorAll("[data-remove-credential]")) {
   button.addEventListener("click", async () => {
     const name = button.dataset.removeCredential;
     if (!window.confirm("Remove this saved credential? Any legacy Pterodactyl fallback remains available.")) return;
     button.disabled = true;
-    const feedback = document.getElementById("integration-credentials-feedback");
+    const feedback = button.closest(".settings-section")?.querySelector(".settings-feedback")
+      || document.getElementById("integration-credentials-master-status");
     try {
       const csrf = await getCsrfToken();
       const response = await fetch("/api/admin/credentials/" + encodeURIComponent(name), {
         method: "DELETE",
         headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
+        credentials: "same-origin",
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.detail || "Could not remove the credential.");
       showFeedback(feedback, result.configured
-        ? "No saved value remains; the legacy hidden Egg fallback is still configured. Restart Orinoco to apply."
+        ? "Saved value removed; a legacy hidden Egg fallback remains. Restart Orinoco to apply."
         : "Saved credential removed. Restart Orinoco to apply the change.");
-      await loadOperatorCredentialStatus();
     } catch (error) {
       showFeedback(feedback, error.message || "Could not remove the credential.", true);
     } finally {
