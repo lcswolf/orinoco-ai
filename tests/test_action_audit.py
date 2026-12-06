@@ -79,6 +79,8 @@ def test_action_audit_filters_are_bounded_and_allowlisted(tmp_path):
         database_path=database,
     )
     assert len(list_action_events(status="unavailable", database_path=database)) == 1
+    assert len(list_action_events(operation="server.status", database_path=database)) == 1
+    assert len(list_action_events(server_identifier="test-server", database_path=database)) == 0
     with pytest.raises(ActionAuditError):
         list_action_events(status="anything", database_path=database)
     with pytest.raises(ActionAuditError):
