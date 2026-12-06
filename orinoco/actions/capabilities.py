@@ -129,12 +129,19 @@ def get_capabilities() -> list[dict[str, Any]]:
             enabled = bool(get_runtime_setting("modules.game_server_status"))
         elif capability_id == "pterodactyl.server_power":
             import os
+            from cryptography.fernet import Fernet
 
+            encryption_key = os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()
+            try:
+                Fernet(encryption_key.encode("ascii"))
+                encryption_key_valid = True
+            except (ValueError, UnicodeEncodeError):
+                encryption_key_valid = False
             enabled = bool(
                 get_runtime_setting("modules.hosting_support")
                 and get_runtime_setting("hosting.customer_power_actions")
                 and str(get_runtime_setting("hosting.panel_url")).strip()
-                and os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()
+                and encryption_key_valid
             )
         else:
             enabled = False
