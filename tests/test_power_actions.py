@@ -74,7 +74,7 @@ def test_power_action_request_is_audited_and_waits_for_exact_confirmation(
     result = asyncio.run(actions.create_power_action_request(
         user_id=user.id,
         discord_user_id="123456789012345678",
-        message="restart my server called Survival",
+        message="restart my server called Survival please",
         database_path=database,
     ))
 
