@@ -137,7 +137,7 @@ def _select_action_server(
 ) -> dict[str, object] | None:
     """Resolve an explicit server hint exactly, or allow omission only for one server."""
     hint_match = re.search(
-        r"\b(?:called|named|o'r enw)\s+([\w .'-]{1,80}?)\s*[.!?]*$",
+        r"\b(?:called|named|o'r enw)\s+([\w .'-]{1,80}?)(?:\s+please)?\s*[.!?]*$",
         message.strip(),
         re.IGNORECASE,
     )
