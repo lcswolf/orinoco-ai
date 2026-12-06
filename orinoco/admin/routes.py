@@ -593,8 +593,17 @@ async def read_action_history(
     """Return the cross-customer action audit stream to administrators only."""
     _require_admin(request)
     from orinoco.actions.audit import ActionAuditError, list_action_events
+    from orinoco.hosting.power_actions import reconcile_customer_power_action_history
 
     try:
+        recent = list_action_events(limit=500)
+        owner_ids = {
+            event.get("actor_user_id")
+            for event in recent
+            if isinstance(event.get("actor_user_id"), int)
+        }
+        for owner_id in owner_ids:
+            reconcile_customer_power_action_history(int(owner_id))
         events = list_action_events(
             limit=limit,
             offset=offset,
