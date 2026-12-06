@@ -13,6 +13,7 @@ Implemented text features:
 - Secure Orinoco account linking through short-lived, single-use codes.
 - Public general chat for unlinked Discord members, with isolated guest identities and per-user/channel conversation continuity.
 - Account linking required only for personal hosted-server support and access to customer-specific Panel data.
+- General customer support in DMs when the administrator-controlled Discord DM support setting is enabled.
 - DM-only /link, /unlink and /status account commands.
 - Administrator-managed guild/channel allowlists.
 - Per-channel mention-only and natural participation modes; mention-only is the default.
@@ -42,9 +43,9 @@ Administrators explicitly allowlist the guild and channel in Orinoco's administr
 - **Mention-only:** the bot responds when directly mentioned or addressed using a supported command. This is the recommended initial mode.
 - **Natural participation:** the bot may respond to ordinary messages in that configured channel, subject to the worker's filters and limits.
 
-Unconfigured channels are denied. Direct messages are reserved for account commands and are not ordinary chat. Bot and webhook messages are ignored to prevent loops. General questions in configured channels are available to linked and unlinked members alike.
+Unconfigured guild channels are denied. Direct messages are a separate private support surface and can be enabled or disabled through the Discord settings group. General questions in approved guild channels and enabled DMs are available to linked and unlinked members alike. Customer-specific server information still requires a linked account. Bot and webhook messages are ignored to prevent loops.
 
-Natural participation requires the privileged **Message Content Intent** to be enabled in the Discord Developer Portal. The worker requests that intent only when an enabled channel is configured for natural participation. Restart Orinoco after changing channel modes so gateway intents are recalculated. If Discord rejects the privileged intent, check the Developer Portal setting and the worker's safe configuration error.
+Natural participation requires the privileged **Message Content Intent** to be enabled in the Discord Developer Portal. The worker requests that intent when DM support is enabled or an enabled guild channel is configured for natural participation. Restart Orinoco after changing channel modes so gateway intents are recalculated. If Discord rejects the privileged intent, check the Developer Portal setting and the worker's safe configuration error.
 
 ## Read-only Pterodactyl questions
 
@@ -102,7 +103,9 @@ Automated checks are pending. Live gateway behaviour still requires isolated sta
 
 Use the exact image tag and digest recorded in [Discord Staging Runbook](DISCORD_STAGING.md). Test with a private guild and dummy Orinoco accounts only.
 
-Acceptance should cover mention-only and natural participation, deny-by-default channels and DMs, two-user isolation, Welsh/English preferences, duplicate events, queue saturation, rate limits, worker restart, gateway reconnect, unlink/channel revocation while work is queued, and safe logs. Processing acknowledgements are a separate tracked item in issue #56.
+Acceptance should cover mention-only and natural participation, deny-by-default guild channels, enabled/disabled DM support, unlinked general questions, linked customer-only server questions, two-user isolation, Welsh/English preferences, duplicate events, queue saturation, rate limits, worker restart, gateway reconnect, unlink/channel revocation while work is queued, and safe logs. Processing acknowledgements are a separate tracked item in issue #56.
+
+See [Customer-requested Discord actions and audit history](CUSTOMER_ACTIONS.md) for the application-owned capability registry, current read-only limits, administrator audit trail and requirements before any server mutation is enabled.
 
 ## Voice is separate and not implemented
 
