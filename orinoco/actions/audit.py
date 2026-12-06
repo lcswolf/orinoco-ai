@@ -218,18 +218,26 @@ def list_action_events(
         raise ActionAuditError("Invalid action history operation filter.")
     if source is not None and source not in _ALLOWED_SOURCES:
         raise ActionAuditError("Invalid action history source filter.")
+    if (
+        (created_from is not None and (
+            not isinstance(created_from, str)
+            or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", created_from)
+        ))
+        or (created_to is not None and (
+            not isinstance(created_to, str)
+            or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", created_to)
+        ))
+    ):
+        raise ActionAuditError("Action history dates must use YYYY-MM-DD.")
     try:
         start_date = date.fromisoformat(created_from) if created_from is not None else None
         end_date = date.fromisoformat(created_to) if created_to is not None else None
     except ValueError as exc:
         raise ActionAuditError("Action history dates must use YYYY-MM-DD.") from exc
-    if (
-        (created_from is not None and (not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", created_from) or start_date is None))
-        or (created_to is not None and (not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", created_to) or end_date is None))
-    ):
-        raise ActionAuditError("Action history dates must use YYYY-MM-DD.")
     if start_date is not None and end_date is not None and start_date > end_date:
         raise ActionAuditError("Action history start date must not be after its end date.")
+    if end_date == date.max:
+        raise ActionAuditError("Action history end date is out of range.")
     clauses: list[str] = []
     parameters: list[object] = []
     if status is not None:
