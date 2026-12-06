@@ -2011,6 +2011,7 @@ def unlink_discord_account(
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> bool:
     """Revoke a user's Discord link immediately without deleting Orinoco data."""
+    now = datetime.now(UTC).isoformat()
     with _database(database_path) as connection:
         cursor = connection.execute(
             "DELETE FROM discord_account_links WHERE user_id = ?",
@@ -2019,6 +2020,29 @@ def unlink_discord_account(
         connection.execute(
             "DELETE FROM discord_link_codes WHERE user_id = ?",
             (user_id,),
+        )
+        # Unlinking revokes the identity that may confirm a pending server
+        # action. Invalidate approvals atomically so relinking cannot revive them.
+        pending = connection.execute(
+            "SELECT approval_id FROM approval_requests "
+            "WHERE owner_user_id = ? AND status IN ('pending', 'approved')",
+            (user_id,),
+        ).fetchall()
+        connection.execute(
+            """
+            UPDATE approval_requests
+            SET status = 'invalidated', decided_at = ?, decided_by_user_id = NULL
+            WHERE owner_user_id = ? AND status IN ('pending', 'approved')
+            """,
+            (now, user_id),
+        )
+        connection.executemany(
+            """
+            INSERT INTO approval_events
+                (approval_id, actor_user_id, event_type, occurred_at, reason)
+            VALUES (?, NULL, 'invalidated', ?, 'identity_changed')
+            """,
+            [(str(row["approval_id"]), now) for row in pending],
         )
     return cursor.rowcount > 0
 
