@@ -102,6 +102,8 @@ def test_power_action_request_is_audited_and_waits_for_exact_confirmation(
     }
     events = list_action_events(actor_user_id=user.id, database_path=database)
     assert [item["status"] for item in events] == ["awaiting_confirmation", "requested"]
+    assert events[0]["approval_id"] == result["approval_id"]
+    assert events[1]["approval_id"] is None
     assert all(item["source"] == "discord_dm" for item in events)
 
 
