@@ -246,7 +246,10 @@ async def _request_power_action(
         servers = await list_accessible_servers(origin, token)
         selected = _resolve_server(message, servers)
         if selected is None:
-            names = [str(item.get("name", "Unnamed server"))[:100] for item in servers[:20]]
+            names = [
+                f"{str(item.get('name', 'Unnamed server'))[:100]} ({str(item.get('identifier', 'unknown'))[:64]})"
+                for item in servers[:20]
+            ]
             await _record(
                 operation=operation, status="requested", user_id=user_id,
                 discord_user_id=discord_user_id, action_ref=action_ref,
@@ -254,7 +257,7 @@ async def _request_power_action(
                 database_path=database_path,
             )
             if names:
-                return "I found more than one server, or couldn't identify the one you meant. Please send the exact server name: " + ", ".join(names)
+                return "I found more than one server, or couldn't identify the one you meant. Please repeat your request and include one exact server name or identifier, for example: restart Survival World server. Your servers: " + ", ".join(names)
             await _record(
                 operation=operation, status="unavailable", user_id=user_id,
                 discord_user_id=discord_user_id, action_ref=action_ref,
