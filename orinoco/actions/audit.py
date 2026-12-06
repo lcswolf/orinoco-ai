@@ -133,8 +133,8 @@ def record_action_event(
     if server_identifier is not None and not _SAFE_IDENTIFIER.fullmatch(server_identifier):
         raise ActionAuditError("Invalid server identifier.")
     if action_ref is None:
-        action_ref = "ORI-ACT-" + datetime.now(UTC).strftime("%Y%m%d") + "-" + secrets.token_hex(4).upper()
-    if not re.fullmatch(r"ORI-ACT-[0-9]{8}-[A-F0-9]{8}", action_ref):
+        action_ref = "ORI-ACT-" + datetime.now(UTC).strftime("%Y%m%d") + "-" + secrets.token_hex(8).upper()
+    if not re.fullmatch(r"ORI-ACT-[0-9]{8}-[A-F0-9]{16}", action_ref):
         raise ActionAuditError("Invalid action reference.")
     if error_code is not None and not _SAFE_CODE.fullmatch(error_code):
         raise ActionAuditError("Invalid action error code.")
