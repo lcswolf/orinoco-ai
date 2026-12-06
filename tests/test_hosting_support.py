@@ -678,6 +678,15 @@ def test_pterodactyl_power_adapter_posts_only_allowlisted_signal(monkeypatch):
         is_redirect = False
         headers = {}
 
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def aiter_bytes(self):
+            yield b""
+
     class Client:
         def __init__(self, **kwargs):
             assert kwargs["trust_env"] is False
@@ -690,7 +699,8 @@ def test_pterodactyl_power_adapter_posts_only_allowlisted_signal(monkeypatch):
         async def __aexit__(self, *_args):
             return None
 
-        async def post(self, url, **kwargs):
+        def stream(self, method, url, **kwargs):
+            assert method == "POST"
             calls.append((url, kwargs))
             return Response()
 
@@ -767,3 +777,14 @@ def test_customer_action_history_is_scoped_to_signed_in_account(hosting_environm
 
         invalid_limit = client.get("/api/hosting/actions?limit=101")
         assert invalid_limit.status_code == 422
+
+
+def test_pterodactyl_power_adapter_rejects_non_https_panel_origin():
+    import asyncio
+
+    from orinoco.hosting.pterodactyl import PterodactylError, send_server_power_signal
+
+    with pytest.raises(PterodactylError, match="HTTPS"):
+        asyncio.run(send_server_power_signal(
+            "http://panel.example.test", "customer-token", "owned123", "start"
+        ))
