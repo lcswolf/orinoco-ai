@@ -228,9 +228,10 @@ def test_ambiguous_server_requires_the_customer_to_repeat_with_an_exact_identifi
 
     assert "repeat your request" in reply
     assert "serverabc123" in reply and "serverdef456" in reply
-    assert [event["status"] for event in list_action_events(
-        actor_user_id=user.id, database_path=database
-    )] == ["requested"]
+    events = list_action_events(actor_user_id=user.id, database_path=database)
+    assert len(events) == 2
+    assert all(event["status"] == "requested" for event in events)
+    assert events[0]["result_summary"] == "Waiting for the customer to identify one server."
 
 
 def test_missing_per_server_permission_prevents_confirmation_request(
