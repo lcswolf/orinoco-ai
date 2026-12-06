@@ -43,13 +43,13 @@ from orinoco.runtime_settings import get_runtime_setting
 
 _POLICY_VERSION = "pterodactyl-power-v1"
 _POWER_REQUEST = re.compile(
-    r"^\\s*(?:(?:can|could)\\s+you\\s+)?(?:please\\s+)?"
-    r"(?P<verb>start|stop|restart|reboot|cychwyn|stopio|ailgychwyn)\\s+"
-    r"(?:(?:my|our|the|fy|ein)\\s+)?"
-    r"(?:(?:minecraft|rust|game)\\s+)?"
+    r"^\s*(?:(?:can|could)\s+you\s+)?(?:please\s+)?"
+    r"(?P<verb>start|stop|restart|reboot|cychwyn|stopio|ailgychwyn)\s+"
+    r"(?:(?:my|our|the|fy|ein)\s+)?"
+    r"(?:(?:minecraft|rust|game)\s+)?"
     r"(?:server|gweinydd|ngweinydd)"
-    r"(?:\\s+(?:called|named|o'r enw)\\s+[\\w .'-]{1,80})?"
-    r"(?:\\s+please)?\\s*[.!?]*$",
+    r"(?:\s+(?:called|named|o'r enw)\s+[\w .'-]{1,80})?"
+    r"(?:\s+please)?\s*[.!?]*$",
     re.IGNORECASE,
 )
 _SIGNAL_BY_VERB = {
@@ -137,7 +137,7 @@ def _select_action_server(
 ) -> dict[str, object] | None:
     """Resolve an explicit server hint exactly, or allow omission only for one server."""
     hint_match = re.search(
-        r"\\b(?:called|named|o'r enw)\\s+([\\w .'-]{1,80}?)\\s*[.!?]*$",
+        r"\b(?:called|named|o'r enw)\s+([\w .'-]{1,80}?)\s*[.!?]*$",
         message.strip(),
         re.IGNORECASE,
     )
