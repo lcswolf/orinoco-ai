@@ -342,3 +342,54 @@ def test_admin_power_policy_change_invalidates_pending_action_approval(
     approval = get_approval_request(pending["approval_id"], user.id, database_path=database)
     assert approval is not None
     assert approval.status is ApprovalStatus.INVALIDATED
+
+
+def test_discord_unlink_invalidates_pending_power_action_confirmation(
+    power_environment, monkeypatch
+):
+    import asyncio
+    import hashlib
+    from datetime import UTC, datetime, timedelta
+
+    import orinoco.hosting.power_actions as actions
+    from orinoco.approvals.store import ApprovalStatus, get_approval_request
+    from orinoco.db import (
+        create_discord_link_code,
+        consume_discord_link_code,
+        unlink_discord_account,
+    )
+
+    database, user = power_environment
+    async def list_servers(_origin, _token):
+        return [{
+            "identifier": "server001",
+            "name": "Survival",
+            "permissions": ["control.restart"],
+        }]
+
+    async def resources(_origin, _token, _identifier):
+        return {"current_state": "running", "resources": {"uptime": 10000}}
+
+    monkeypatch.setattr(actions, "list_accessible_servers", list_servers)
+    monkeypatch.setattr(actions, "get_server_resources", resources)
+    pending = asyncio.run(actions.create_power_action_request(
+        user_id=user.id,
+        discord_user_id="123456789012345678",
+        message="restart my server",
+        database_path=database,
+    ))
+    code_hash = hashlib.sha256(b"one-time-test-link-code").hexdigest()
+    create_discord_link_code(
+        user.id,
+        code_hash,
+        (datetime.now(UTC) + timedelta(minutes=5)).isoformat(),
+        database_path=database,
+    )
+    consume_discord_link_code(
+        code_hash, "123456789012345678", database_path=database
+    )
+    assert unlink_discord_account(user.id, database_path=database)
+
+    approval = get_approval_request(pending["approval_id"], user.id, database_path=database)
+    assert approval is not None
+    assert approval.status is ApprovalStatus.INVALIDATED
