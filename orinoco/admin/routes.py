@@ -598,6 +598,28 @@ async def read_action_history(
     return {"events": events, "limit": limit, "offset": offset}
 
 
+@router.get("/actions/log")
+async def download_action_log(request: Request) -> Response:
+    """Download the redacted, rotated JSONL action log for administrators."""
+    _require_admin(request)
+    from orinoco.actions.audit import read_action_log
+
+    try:
+        content = read_action_log()
+    except (OSError, UnicodeError) as exc:
+        raise HTTPException(status_code=503, detail="The action log could not be read safely.") from exc
+    return Response(
+        content=content,
+        media_type="application/x-ndjson; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="orinoco-actions.jsonl"',
+            "Cache-Control": "no-store, private",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @router.get("/capabilities")
 async def read_capability_registry(request: Request) -> dict[str, object]:
     """Expose the application-owned capability registry to administrators."""
