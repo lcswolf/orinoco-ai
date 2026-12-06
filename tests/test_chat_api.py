@@ -93,7 +93,7 @@ def test_chat_requires_authentication_and_csrf(tmp_path, monkeypatch) -> None:
             "/api/chat",
             json={"message": "Hello"},
         )
-        assert unauthenticated.status_code == 403
+        assert unauthenticated.status_code == 401
 
         create_user("nugget", "a-long-test-password-123", database_path=database)
         sign_in(client, "nugget", "a-long-test-password-123")
