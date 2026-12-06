@@ -1152,6 +1152,7 @@ async function loadHostingStatus() {
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not load Hosting Support status.");
     await loadHostingMonitoringNotifications();
+    await loadHostingActionHistory();
     if (!result.enabled) {
       status.textContent = "Hosting Support is not enabled by the hosting operator.";
       form.hidden = true;
@@ -1181,6 +1182,59 @@ async function loadHostingStatus() {
     form.hidden = true;
     disconnect.hidden = true;
   }
+}
+
+async function loadHostingActionHistory() {
+  const status = document.getElementById("hosting-action-history-status");
+  const list = document.getElementById("hosting-action-history-list");
+  const refresh = document.getElementById("hosting-action-history-refresh");
+  if (!status || !list) return;
+  if (refresh) refresh.disabled = true;
+  status.textContent = "Loading your action history…";
+  try {
+    const response = await fetch("/api/hosting/actions?limit=50", {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.detail || "Could not load your action history.");
+    list.replaceChildren();
+    if (!payload.events?.length) {
+      list.textContent = "You haven't requested any server actions yet.";
+    } else {
+      for (const event of payload.events) {
+        const item = document.createElement("div");
+        item.className = "discord-channel-policy";
+        const details = document.createElement("span");
+        const parts = [
+          event.action_ref,
+          event.operation,
+          event.status,
+          event.server_identifier ? "Server " + event.server_identifier : "",
+          event.created_at ? new Date(event.created_at).toLocaleString() : "",
+          event.confirmation_state && event.confirmation_state !== "not_required"
+            ? "Confirmation: " + event.confirmation_state : "",
+          event.verification_status && event.verification_status !== "not_checked"
+            ? "Verification: " + event.verification_status : "",
+          event.result_summary || "",
+        ].filter(Boolean);
+        details.textContent = parts.join(" · ");
+        item.appendChild(details);
+        list.appendChild(item);
+      }
+    }
+    status.textContent = "Showing " + payload.events.length + " of your most recent action events.";
+  } catch (error) {
+    list.replaceChildren();
+    status.textContent = error.message || "Could not load your action history.";
+  } finally {
+    if (refresh) refresh.disabled = false;
+  }
+}
+
+const hostingActionHistoryRefresh = document.getElementById("hosting-action-history-refresh");
+if (hostingActionHistoryRefresh) {
+  hostingActionHistoryRefresh.addEventListener("click", loadHostingActionHistory);
 }
 
 async function loadHostingMonitoringOptOuts() {
