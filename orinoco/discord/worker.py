@@ -37,7 +37,7 @@ from orinoco.hosting.manual_minecraft import (
 from orinoco.db import (
     delete_discord_channel_policy,
     delete_discord_panel_account,
-    delete_hosting_client_credential,
+    activate_discord_panel_account,
     get_database_path,
     get_discord_channel_policy,
     get_discord_panel_account,
@@ -48,8 +48,7 @@ from orinoco.db import (
     record_discord_panel_link_attempt,
     list_discord_channel_policies,
     save_discord_panel_account,
-    save_hosting_client_credential,
-    set_discord_panel_default_account,
+    unlink_discord_panel_account,
     set_discord_guest_conversation_id,
 )
 from orinoco.hosting.credentials import encrypt_client_token
@@ -224,7 +223,9 @@ class OrinocoDiscordClient(discord.Client):
                         )
                         if selected is not None and bool(selected["is_default"]):
                             await asyncio.to_thread(
-                                save_hosting_client_credential, customer_user_id, origin, encrypted,
+                                activate_discord_panel_account,
+                                str(modal_interaction.user.id),
+                                identity["id"],
                                 database_path=get_database_path(),
                             )
                         await modal_interaction.followup.send(
@@ -278,20 +279,11 @@ class OrinocoDiscordClient(discord.Client):
             item = matches[0]
             account_id = str(item["panel_account_id"])
             changed = await asyncio.to_thread(
-                set_discord_panel_default_account, discord_id, account_id, database_path=get_database_path()
+                activate_discord_panel_account, discord_id, account_id, database_path=get_database_path()
             )
             if not changed:
                 await interaction.response.send_message("That account is no longer linked. Use /accounts to refresh.", ephemeral=True)
                 return
-            record = await asyncio.to_thread(get_discord_panel_account, discord_id, account_id, database_path=get_database_path())
-            customer_user_id = await asyncio.to_thread(get_or_create_discord_guest_user_id, discord_id, database_path=get_database_path())
-            if record is None:
-                await interaction.response.send_message("That account is no longer available.", ephemeral=True)
-                return
-            await asyncio.to_thread(
-                save_hosting_client_credential, customer_user_id, str(record["panel_origin"]),
-                str(record["encrypted_token"]), database_path=get_database_path(),
-            )
             await interaction.response.send_message(
                 f"{record['panel_username']} is now your active Panel account. Pending server confirmations have been invalidated.",
                 ephemeral=True,
@@ -351,20 +343,15 @@ class OrinocoDiscordClient(discord.Client):
                 return
             target = matches[0]
             was_default = bool(target["is_default"])
-            await asyncio.to_thread(delete_discord_panel_account, discord_id, str(target["panel_account_id"]), database_path=get_database_path())
-            remaining = await asyncio.to_thread(list_discord_panel_accounts, discord_id, database_path=get_database_path())
-            customer_user_id = await asyncio.to_thread(get_or_create_discord_guest_user_id, discord_id, database_path=get_database_path())
-            if was_default:
-                replacement = next((item for item in remaining if item["is_default"]), None)
-                if replacement is None:
-                    await asyncio.to_thread(delete_hosting_client_credential, customer_user_id, database_path=get_database_path())
-                else:
-                    selected = await asyncio.to_thread(get_discord_panel_account, discord_id, str(replacement["panel_account_id"]), database_path=get_database_path())
-                    if selected is not None:
-                        await asyncio.to_thread(
-                            save_hosting_client_credential, customer_user_id, str(selected["panel_origin"]),
-                            str(selected["encrypted_token"]), database_path=get_database_path(),
-                        )
+            await asyncio.to_thread(
+                unlink_discord_panel_account,
+                discord_id,
+                str(target["panel_account_id"]),
+                database_path=get_database_path(),
+            )
+            remaining = await asyncio.to_thread(
+                list_discord_panel_accounts, discord_id, database_path=get_database_path()
+            )
             await interaction.response.send_message(
                 f"{target['panel_username']} has been unlinked. "
                 + (f"{len(remaining)} account(s) remain linked." if remaining else "No Panel accounts remain linked."),
