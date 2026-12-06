@@ -775,6 +775,7 @@ def test_customer_action_history_is_scoped_to_signed_in_account(hosting_environm
         assert events[0]["operation"] == "pterodactyl.server.restart"
         assert "actor_user_id" not in events[0]
         assert "discord_user_id" not in events[0]
+        assert "approval_id" not in events[0]
 
         invalid_limit = client.get("/api/hosting/actions?limit=101")
         assert invalid_limit.status_code == 422
