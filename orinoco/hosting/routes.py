@@ -86,12 +86,21 @@ async def customer_hosting_action_history(
         raise HTTPException(status_code=422, detail="Action history limit must be between 1 and 100.")
     from orinoco.actions.audit import list_action_events
 
+    events = list_action_events(
+        actor_user_id=user.id,
+        limit=limit,
+        database_path=get_database_path(),
+    )
+    customer_fields = (
+        "action_ref", "server_identifier", "operation", "source", "status",
+        "confirmation_state", "result_summary", "error_code",
+        "verification_status", "created_at",
+    )
     return {
-        "events": list_action_events(
-            actor_user_id=user.id,
-            limit=limit,
-            database_path=get_database_path(),
-        )
+        "events": [
+            {field: event.get(field) for field in customer_fields}
+            for event in events
+        ]
     }
 
 
