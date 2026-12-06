@@ -85,14 +85,14 @@ def test_action_audit_filters_are_bounded_and_allowlisted(tmp_path):
     assert len(list_action_events(operation="server.status", database_path=database)) == 1
     assert len(list_action_events(server_identifier="test-server", database_path=database)) == 0
     from datetime import UTC, datetime
-    record_action_event(
+    event = record_action_event(
         operation="server.restart",
         source="discord_dm",
         status="succeeded",
         server_identifier="test-server",
         database_path=database,
     )
-    today = datetime.now(UTC).date().isoformat()
+    today = event["created_at"][:10]
     assert len(list_action_events(source="discord_dm", database_path=database)) == 1
     assert len(list_action_events(
         source="discord_dm", created_from=today, created_to=today,
