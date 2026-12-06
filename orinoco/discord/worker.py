@@ -41,7 +41,12 @@ from orinoco.db import (
     unlink_discord_account,
 )
 from orinoco.discord.ack import DiscordAckSettings, DiscordAckQueueState
-from orinoco.discord.policy import DiscordRateLimiter, should_handle_message, split_discord_message
+from orinoco.discord.policy import (
+    DiscordRateLimiter,
+    channel_policy_allows_message,
+    should_handle_message,
+    split_discord_message,
+)
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.heartbeats import discord_queue_status, write_heartbeat
 from orinoco.runtime_settings import get_runtime_setting
@@ -297,9 +302,9 @@ class OrinocoDiscordClient(discord.Client):
             str(message.channel.id),
             database_path=get_database_path(),
         )
-        if policy is None or not bool(policy["enabled"]):
-            return False
-        if policy["mode"] == "mention_only" and self.user not in message.mentions:
+        if not channel_policy_allows_message(
+            policy, bot_mentioned=self.user in message.mentions
+        ):
             return False
         return True
 
@@ -514,9 +519,9 @@ class OrinocoDiscordClient(discord.Client):
                 str(message.channel.id),
                 database_path=get_database_path(),
             )
-            if policy is None or not bool(policy["enabled"]):
-                return
-            if policy["mode"] == "mention_only" and self.user not in message.mentions:
+            if not channel_policy_allows_message(
+                policy, bot_mentioned=self.user in message.mentions
+            ):
                 return
 
         linked_user_id = await asyncio.to_thread(
@@ -604,7 +609,9 @@ class OrinocoDiscordClient(discord.Client):
                 database_path=get_database_path(),
             )
         if current_user != linked_user_id or (
-            not is_dm and (current_policy is None or not bool(current_policy["enabled"]))
+            not is_dm and not channel_policy_allows_message(
+                current_policy, bot_mentioned=self.user in message.mentions
+            )
         ) or (is_dm and not self.dm_support_enabled):
             return
 
@@ -700,7 +707,9 @@ class OrinocoDiscordClient(discord.Client):
                 database_path=get_database_path(),
             )
         if current_user != linked_user_id or (
-            not is_dm and (current_policy is None or not bool(current_policy["enabled"]))
+            not is_dm and not channel_policy_allows_message(
+                current_policy, bot_mentioned=self.user in message.mentions
+            )
         ) or (is_dm and not self.dm_support_enabled):
             return
 
