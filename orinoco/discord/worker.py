@@ -21,6 +21,13 @@ from orinoco.hosting.context import (
     build_hosting_reference_section,
     requires_linked_hosting_account,
 )
+from orinoco.hosting.power_actions import (
+    PowerActionError,
+    approve_and_execute_power_action,
+    create_power_action_request,
+    parse_power_action_request,
+    reject_power_action_request,
+)
 from orinoco.hosting.manual_minecraft import (
     build_manual_minecraft_reference,
     format_manual_minecraft_reply,
@@ -199,6 +206,72 @@ class OrinocoDiscordClient(discord.Client):
                 "Your Discord account has been unlinked. Your Orinoco conversations and memories remain in your Orinoco account.",
                 ephemeral=True,
             )
+
+        @self.tree.command(name="approve_action", description="Confirm a pending server start, stop or restart")
+        @app_commands.dm_only()
+        @app_commands.describe(approval_id="The 32-character confirmation reference Orinoco sent you")
+        async def approve_action(interaction: discord.Interaction, approval_id: str) -> None:
+            """Approve and execute only the exact customer-owned action in the saved request."""
+            if not self.dm_support_enabled or not bool(
+                get_runtime_setting("hosting.customer_power_actions_enabled")
+            ):
+                await interaction.response.send_message(
+                    "Customer server actions are currently disabled by the administrator.",
+                    ephemeral=True,
+                )
+                return
+            linked_user_id = await asyncio.to_thread(
+                get_discord_linked_user_id,
+                str(interaction.user.id),
+                database_path=get_database_path(),
+            )
+            if linked_user_id is None:
+                await interaction.response.send_message(
+                    "Link your Orinoco account before confirming a server action.",
+                    ephemeral=True,
+                )
+                return
+            await interaction.response.defer(ephemeral=True, thinking=True)
+            try:
+                result = await approve_and_execute_power_action(
+                    approval_id=approval_id,
+                    user_id=linked_user_id,
+                    discord_user_id=str(interaction.user.id),
+                    database_path=get_database_path(),
+                )
+                reply = f"{result['message']} Action reference: {result['action_ref']}."
+            except PowerActionError as exc:
+                reply = str(exc)
+            await interaction.followup.send(reply, ephemeral=True)
+
+        @self.tree.command(name="reject_action", description="Cancel a pending server action")
+        @app_commands.dm_only()
+        @app_commands.describe(approval_id="The 32-character confirmation reference Orinoco sent you")
+        async def reject_action(interaction: discord.Interaction, approval_id: str) -> None:
+            """Reject one pending action for the invoking linked customer only."""
+            linked_user_id = await asyncio.to_thread(
+                get_discord_linked_user_id,
+                str(interaction.user.id),
+                database_path=get_database_path(),
+            )
+            if linked_user_id is None:
+                await interaction.response.send_message(
+                    "Link your Orinoco account before managing a server action.",
+                    ephemeral=True,
+                )
+                return
+            try:
+                result = await asyncio.to_thread(
+                    reject_power_action_request,
+                    approval_id=approval_id,
+                    user_id=linked_user_id,
+                    discord_user_id=str(interaction.user.id),
+                    database_path=get_database_path(),
+                )
+                reply = f"{result['message']} Action reference: {result['action_ref']}."
+            except PowerActionError as exc:
+                reply = str(exc)
+            await interaction.response.send_message(reply, ephemeral=True)
 
         @self.tree.command(name="status", description="Check your Orinoco account link")
         @app_commands.dm_only()
@@ -543,6 +616,44 @@ class OrinocoDiscordClient(discord.Client):
                     message,
                     "I can answer general questions without linking. To check or help with a server hosted by us, first link your Orinoco account using /link in a direct message with me.",
                 )
+            return
+
+        power_signal = parse_power_action_request(content)
+        if power_signal is not None:
+            if not is_dm:
+                await self._send_ack(
+                    message,
+                    "For your privacy, server start, stop and restart requests must be sent to me in a direct message.",
+                )
+                return
+            if linked_user_id is None:
+                await self._send_ack(
+                    message,
+                    "Link your Orinoco account first with /link in this DM. I need your linked Pterodactyl connection before I can request a server action.",
+                )
+                return
+            try:
+                result = await create_power_action_request(
+                    user_id=linked_user_id,
+                    discord_user_id=str(message.author.id),
+                    message=content,
+                    database_path=get_database_path(),
+                )
+            except PowerActionError as exc:
+                await self._send_ack(message, str(exc))
+                return
+            if result["status"] == "awaiting_confirmation":
+                reply = (
+                    f"Action request {result['action_ref']}: {result['signal']} "
+                    f"**{result['server_name']}**. This may interrupt players. "
+                    f"To proceed, use /approve_action with approval_id "
+                    f"`{result['approval_id']}` within five minutes. "
+                    "To cancel, use /reject_action with the same approval ID. "
+                    "I have not changed the server yet."
+                )
+            else:
+                reply = f"{result['message']} Action reference: {result['action_ref']}."
+            await self._send_ack(message, reply)
             return
 
         chat_user_id = linked_user_id
