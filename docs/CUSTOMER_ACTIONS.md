@@ -8,7 +8,7 @@ Discord is the customer interface. Customers can ask general questions in DMs wi
 
 The capability registry in `orinoco/actions/capabilities.py` is application-owned. The language model receives a concise representation of the registry, and administrators can inspect the same registry in the dashboard. The model cannot create capabilities, grant permissions, select arbitrary server IDs or enable an unavailable integration.
 
-Current capabilities include general Discord support, customer-scoped server inventory and resource reads, and explicit public Minecraft status checks. Server power operations, server configuration changes, file management and plugin installation remain unavailable. The Pterodactyl integration is read-only.
+Current capabilities include general Discord support, customer-scoped server inventory and resource reads, and explicit public Minecraft status checks. A narrow start/stop/restart adapter and owner-confirmation workflow are implemented, but are disabled by default and require an explicit administrator opt-in. Server configuration changes, file management and plugin installation remain unavailable.
 
 A capability's implementation status is not permission to use it for every user. Each customer-specific operation must also be checked against the linked Discord identity, current customer account, freshly retrieved server inventory, integration status and the operation's own scope.
 
@@ -31,7 +31,7 @@ Unsupported actions must be recorded as unavailable and explained honestly. A su
 
 ## Administrator audit trail
 
-The Orinoco Admin Dashboard exposes the cross-customer action history and the application capability registry. Customers do not need the web UI; they use Discord. Audit events include a stable action reference, account owner, Discord source identity, target server identifier, canonical operation, source, lifecycle status, confirmation state, safe result summary, error code and verification status.
+The Orinoco Admin Dashboard exposes the cross-customer action history and application capability registry. Signed-in customers can view only their own action history under **My server activity**; they submit and confirm requests through private Discord DMs. Audit events include a stable action reference, account owner, Discord source identity, target server identifier, canonical operation, source, lifecycle status, confirmation state, safe result summary, error code and verification status.
 
 The SQLite `action_audit_events` table is the source of truth. Each lifecycle update is a new event; existing events are not edited. A redacted JSON Lines mirror is written to the private application data directory as `logs/orinoco-actions.jsonl`, with bounded rotation and owner-only permissions. Administrators can view the latest records in the dashboard and download the rotated log.
 
@@ -39,6 +39,6 @@ Do not store Discord message bodies, model prompts or replies, credentials, API 
 
 ## Current implementation status
 
-The audit schema, append-only event writer, bounded JSONL mirror, administrator history endpoint, log download and runtime-aware capability registry are implemented in the current development branch. The Discord DM support path is implemented behind the `discord.dm_support_enabled` setting. Customer server mutations remain disabled: no Pterodactyl write adapter or confirmation executor is included in this foundation.
+The append-only audit schema, bounded JSONL mirror, admin history/log download, customer-scoped history API/UI, runtime-aware capability registry, and a narrow Pterodactyl start/stop/restart workflow are implemented in this development branch. General Discord DMs are controlled by `discord.dm_support_enabled`. Customer power actions require `hosting.customer_power_actions`, which defaults to false and requires a restart after changing. When enabled, actions are available only in DMs, only for servers returned by that customer's linked Client API key, only when the key grants the exact `control.start`, `control.stop` or `control.restart` permission, and only after a five-minute, exact-intent, single-use customer confirmation. The workflow rechecks ownership and permissions before execution and records a separate post-action status check. This remains untested against a live disposable Panel; do not enable it on production until staging acceptance passes. Configuration edits, file operations, plugin installation and panel administration remain unavailable.
 
 All live Discord and Pterodactyl acceptance must use disposable test accounts and servers. Do not test write operations against customer infrastructure.
