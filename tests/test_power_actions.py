@@ -303,3 +303,40 @@ def test_explicit_unknown_server_name_never_falls_back_to_the_only_server(
     assert result["status"] == "unavailable"
     assert "couldn't identify exactly one" in result["message"]
     assert list_action_events(actor_user_id=user.id, database_path=database)[0]["status"] == "unavailable"
+
+
+def test_admin_power_policy_change_invalidates_pending_action_approval(
+    power_environment, monkeypatch
+):
+    import asyncio
+
+    import orinoco.hosting.power_actions as actions
+    from orinoco.approvals.store import ApprovalStatus, get_approval_request
+    from orinoco.db import update_application_settings
+
+    database, user = power_environment
+    async def list_servers(_origin, _token):
+        return [{
+            "identifier": "server001",
+            "name": "Survival",
+            "permissions": ["control.restart"],
+        }]
+
+    async def resources(_origin, _token, _identifier):
+        return {"current_state": "running", "resources": {"uptime": 10000}}
+
+    monkeypatch.setattr(actions, "list_accessible_servers", list_servers)
+    monkeypatch.setattr(actions, "get_server_resources", resources)
+    pending = asyncio.run(actions.create_power_action_request(
+        user_id=user.id,
+        discord_user_id="123456789012345678",
+        message="restart my server",
+        database_path=database,
+    ))
+    update_application_settings(
+        {"hosting.customer_power_actions_enabled": False},
+        database_path=database,
+    )
+    approval = get_approval_request(pending["approval_id"], user.id, database_path=database)
+    assert approval is not None
+    assert approval.status is ApprovalStatus.INVALIDATED
