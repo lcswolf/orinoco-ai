@@ -128,10 +128,14 @@ def get_capabilities() -> list[dict[str, Any]]:
         elif capability_id == "minecraft.public_status":
             enabled = bool(get_runtime_setting("modules.game_server_status"))
         elif capability_id == "pterodactyl.server_power":
+            from orinoco.discord.routes import discord_integration_enabled
+
             enabled = (
                 bool(get_runtime_setting("modules.hosting_support"))
                 and bool(str(get_runtime_setting("hosting.panel_url")).strip())
                 and bool(get_runtime_setting("hosting.customer_power_actions_enabled"))
+                and bool(get_runtime_setting("discord.dm_support_enabled"))
+                and discord_integration_enabled()
             )
         else:
             enabled = False
