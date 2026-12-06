@@ -10,7 +10,6 @@ import json
 import os
 import re
 import secrets
-import stat
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
