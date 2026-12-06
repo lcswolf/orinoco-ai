@@ -240,8 +240,8 @@ class OrinocoDiscordClient(discord.Client):
                     database_path=get_database_path(),
                 )
                 reply = f"{result['message']} Action reference: {result['action_ref']}."
-            except PowerActionError as exc:
-                reply = str(exc)
+            except PowerActionError as error:
+                reply = str(error)
             except Exception as exc:
                 logger.warning("Discord action confirmation failed (%s).", type(exc).__name__)
                 reply = (
@@ -275,8 +275,8 @@ class OrinocoDiscordClient(discord.Client):
                     database_path=get_database_path(),
                 )
                 reply = f"{result['message']} Action reference: {result['action_ref']}."
-            except PowerActionError as exc:
-                reply = str(exc)
+            except PowerActionError as error:
+                reply = str(error)
             except Exception as exc:
                 logger.warning("Discord action cancellation failed (%s).", type(exc).__name__)
                 reply = "I couldn't confirm the cancellation. Please check My server actions history."
@@ -648,8 +648,8 @@ class OrinocoDiscordClient(discord.Client):
                     message=content,
                     database_path=get_database_path(),
                 )
-            except PowerActionError as exc:
-                await self._send_ack(message, str(exc))
+            except PowerActionError as error:
+                await self._send_ack(message, str(error))
                 return
             except Exception as exc:
                 logger.warning("Discord action request failed (%s).", type(exc).__name__)
