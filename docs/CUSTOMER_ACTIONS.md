@@ -39,6 +39,6 @@ Do not store Discord message bodies, model prompts or replies, credentials, API 
 
 ## Current implementation status
 
-The audit schema, append-only event writer, bounded JSONL mirror, administrator history endpoint, log download and static capability registry are implemented in the current development branch. The Discord DM support path is implemented behind the `discord.dm_support_enabled` setting. Customer server mutations remain disabled: no Pterodactyl write adapter or confirmation executor is included in this foundation.
+The audit schema, append-only event writer, bounded JSONL mirror, administrator history endpoint, log download and runtime-aware capability registry are implemented in the current development branch. The Discord DM support path is implemented behind the `discord.dm_support_enabled` setting. Customer server mutations remain disabled: no Pterodactyl write adapter or confirmation executor is included in this foundation.
 
 All live Discord and Pterodactyl acceptance must use disposable test accounts and servers. Do not test write operations against customer infrastructure.
