@@ -25,6 +25,7 @@
         <a class="nav-link active" id="chat-link" href="/" aria-current="page"><span class="nav-icon" aria-hidden="true">◫</span> Chat</a>
         <a class="nav-link" id="memories-link" href="#memories"><span class="nav-icon" aria-hidden="true">◇</span> My memories</a>
         <a class="nav-link" id="documents-link" href="#documents"><span class="nav-icon" aria-hidden="true">▤</span> My documents</a>
+        <a class="nav-link" id="actions-link" href="#actions" aria-disabled="true" class="unavailable"><span class="nav-icon" aria-hidden="true">↻</span> My server activity</a>
         <a class="nav-link" id="research-link" href="#research"><span class="nav-icon" aria-hidden="true">⌕</span> Web research</a>
         <a class="nav-link" id="admin-link" href="#admin" hidden><span class="nav-icon" aria-hidden="true">⚙</span> Admin dashboard</a>
       </nav>
@@ -197,6 +198,29 @@
             <p class="admin-card-footnote">Enable or disable server-level modules in the Pterodactyl Egg. Configuration changes require a backup, validation and a separate restart. No credentials are shown here.</p>
           </article>
         </div>
+      </section>
+      <section class="documents-view" id="actions-view" aria-labelledby="actions-title" hidden>
+        <div class="documents-heading">
+          <div class="welcome-eyebrow"><span class="eyebrow-line"></span> YOUR SERVER ACTIVITY</div>
+          <h1 id="actions-title">My server activity</h1>
+          <p class="welcome-copy">See the server actions you have requested through Orinoco, including pending confirmations, cancellations, failures and verified outcomes. Only your own account history is shown.</p>
+        </div>
+        <div class="settings-actions">
+          <label for="my-actions-status">Filter by status</label>
+          <select id="my-actions-status">
+            <option value="">All activity</option>
+            <option value="awaiting_confirmation">Awaiting confirmation</option>
+            <option value="executing">Executing</option>
+            <option value="succeeded">Succeeded</option>
+            <option value="failed">Failed</option>
+            <option value="cancelled">Cancelled</option>
+            <option value="rejected">Rejected</option>
+            <option value="unavailable">Unavailable</option>
+          </select>
+          <button class="dialog-cancel" id="my-actions-refresh" type="button">Refresh activity</button>
+        </div>
+        <p class="settings-feedback" id="my-actions-feedback" role="status" aria-live="polite">Loading your server activity…</p>
+        <div class="research-results" id="my-actions-list" aria-live="polite"></div>
       </section>
       <section class="research-view" id="research-view" aria-labelledby="research-title" hidden>
         <div class="documents-heading">
