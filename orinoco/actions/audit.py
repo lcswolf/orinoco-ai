@@ -238,6 +238,8 @@ def list_action_events(
 def read_action_log() -> str:
     """Read the bounded, rotated JSONL mirror for an administrator download."""
     current = _log_path()
+    if not current.parent.exists():
+        return ""
     if current.parent.is_symlink():
         raise OSError("Action log directory must not be a symbolic link.")
     directory_stat = current.parent.stat(follow_symlinks=False)
