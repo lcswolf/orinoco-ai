@@ -25,7 +25,8 @@ CREDENTIAL_NAMES = frozenset({
     "pastebin_api_key",
     "whmcs_api_identifier",
     "whmcs_api_secret",
-})
+    "pterodactyl_application_api_key",
+}
 
 ENVIRONMENT_FALLBACKS = {
     "backup_key": "ORINOCO_BACKUP_KEY",
@@ -34,6 +35,7 @@ ENVIRONMENT_FALLBACKS = {
     "pastebin_api_key": "PASTEBIN_API_KEY",
     "whmcs_api_identifier": "ORINOCO_WHMCS_API_IDENTIFIER",
     "whmcs_api_secret": "ORINOCO_WHMCS_API_SECRET",
+    "pterodactyl_application_api_key": "ORINOCO_PTERODACTYL_APPLICATION_API_KEY",
 }
 
 
