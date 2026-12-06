@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 21
+CURRENT_SCHEMA_VERSION = 22
 
 
 class MemoryLimitExceeded(ValueError):
@@ -634,6 +634,39 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 CHECK (length(value_json) <= 8192)
             )
             """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS action_audit_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                action_ref TEXT NOT NULL,
+                actor_user_id INTEGER,
+                discord_user_id TEXT,
+                server_identifier TEXT,
+                operation TEXT NOT NULL,
+                source TEXT NOT NULL CHECK (source IN ('discord_dm', 'discord_guild', 'admin_ui', 'system')),
+                status TEXT NOT NULL CHECK (status IN (
+                    'requested', 'awaiting_confirmation', 'executing', 'succeeded',
+                    'failed', 'cancelled', 'rejected', 'unavailable'
+                )),
+                confirmation_state TEXT NOT NULL DEFAULT 'not_required'
+                    CHECK (confirmation_state IN ('not_required', 'pending', 'confirmed', 'declined')),
+                result_summary TEXT,
+                error_code TEXT,
+                verification_status TEXT NOT NULL DEFAULT 'not_checked'
+                    CHECK (verification_status IN ('not_checked', 'verified', 'unverified', 'failed')),
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_action_audit_created ON action_audit_events(created_at DESC, id DESC)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_action_audit_actor ON action_audit_events(actor_user_id, created_at DESC)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_action_audit_ref ON action_audit_events(action_ref, id)"
         )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
