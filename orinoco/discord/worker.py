@@ -284,6 +284,9 @@ class OrinocoDiscordClient(discord.Client):
             if not self.dm_support_enabled:
                 await interaction.response.send_message("Discord DM support is currently disabled.", ephemeral=True)
                 return
+            if not bool(get_runtime_setting("modules.hosting_support")):
+                await interaction.response.send_message("Pterodactyl Hosting Support is currently disabled by the administrator.", ephemeral=True)
+                return
             discord_id = str(interaction.user.id)
             user_id = await asyncio.to_thread(get_discord_panel_customer_user_id, discord_id, database_path=get_database_path())
             if user_id is None:
