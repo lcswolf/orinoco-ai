@@ -231,7 +231,7 @@ def test_schema_v21_adds_monitoring_capacity_and_private_notifications(tmp_path)
         }
         version = connection.execute("PRAGMA user_version").fetchone()[0]
 
-    assert version == 21
+    assert version == 22
     assert {
         "lease_token", "lease_until", "last_claimed_at",
         "last_latency_ms", "scheduler_lag_seconds", "effective_interval_seconds",
