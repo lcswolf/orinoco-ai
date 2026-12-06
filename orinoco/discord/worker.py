@@ -193,7 +193,11 @@ class OrinocoDiscordClient(discord.Client):
                             database_path=get_database_path(),
                         )
                         if not allowed:
-                            raise ValueError("Too many linking attempts. Please wait ten minutes before trying again.")
+                            await modal_interaction.followup.send(
+                                "Too many linking attempts. Please wait ten minutes before trying again.",
+                                ephemeral=True,
+                            )
+                            return
                         origin = configured_panel_origin()
                         identity = await get_client_account(origin, token)
                         if identity["username"] != supplied_username:
