@@ -9,7 +9,7 @@ import time
 from collections import OrderedDict, deque
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from orinoco.auth.sessions import get_session_user
 from pydantic import BaseModel, Field, field_validator
@@ -129,6 +129,28 @@ def _require_csrf(request: Request) -> None:
 def _current_user(request: Request) -> User:
     """Resolve the active account from a session that has not been revoked."""
     return get_session_user(request)
+
+
+@router.get("/actions")
+async def own_action_history(
+    request: Request,
+    limit: int = Query(default=50, ge=1, le=100),
+    status_filter: str | None = Query(default=None, alias="status"),
+) -> dict[str, object]:
+    """Return only the signed-in customer's own Discord/web action history."""
+    user = _current_user(request)
+    from orinoco.actions.audit import ActionAuditError, list_action_events
+
+    try:
+        events = list_action_events(
+            actor_user_id=user.id,
+            limit=limit,
+            status=status_filter,
+            database_path=get_database_path(),
+        )
+    except ActionAuditError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"events": events, "limit": limit}
 
 
 @router.get("/conversations")
