@@ -6,8 +6,10 @@ from orinoco.actions.capabilities import format_capability_guidance, get_capabil
 def test_registry_does_not_claim_customer_server_mutations_are_available():
     power = get_capability("pterodactyl.server_power")
     assert power is not None
-    assert power["status"] == "unavailable"
-    assert power["mode"] == "disabled"
+    assert power["status"] == "disabled"
+    assert power["implementation_status"] == "implemented"
+    assert power["mode"] == "mutating"
+    assert power["enabled"] is False
     assert power["confirmation_required"] is True
 
 
