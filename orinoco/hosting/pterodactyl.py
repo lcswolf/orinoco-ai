@@ -315,23 +315,27 @@ async def send_server_power_signal(
             trust_env=False,
             follow_redirects=False,
         ) as client:
-            response = await client.post(
+            async with client.stream(
+                "POST",
                 origin + endpoint,
                 headers=headers,
                 json={"signal": signal},
-            )
+            ) as response:
+                if response.is_redirect:
+                    raise PterodactylError("The Panel redirected the power request; no action was accepted.")
+                if response.status_code in {401, 403}:
+                    raise PterodactylError("The Pterodactyl Client API key lacks permission for this operation.")
+                if response.status_code == 429:
+                    raise PterodactylRateLimitError(_retry_after_seconds(response.headers.get("Retry-After")))
+                if response.status_code not in {200, 202, 204}:
+                    raise PterodactylError("The Panel did not accept the server power request.")
+                response_bytes = 0
+                async for chunk in response.aiter_bytes():
+                    response_bytes += len(chunk)
+                    if response_bytes > 4096:
+                        raise PterodactylError("The Panel returned an oversized power response.")
     except (httpx.HTTPError, OSError):
         raise PterodactylError("Orinoco could not reach the configured Pterodactyl Panel.") from None
-    if response.is_redirect:
-        raise PterodactylError("The Panel redirected the power request; no action was accepted.")
-    if response.status_code in {401, 403}:
-        raise PterodactylError("The Pterodactyl Client API key lacks permission for this operation.")
-    if response.status_code == 429:
-        raise PterodactylRateLimitError(_retry_after_seconds(response.headers.get("Retry-After")))
-    if response.status_code not in {200, 202, 204}:
-        raise PterodactylError("The Panel did not accept the server power request.")
-    if len(response.content) > 4096:
-        raise PterodactylError("The Panel returned an oversized power response.")
 
 
 async def get_server_allocations(
