@@ -601,6 +601,8 @@ async def read_action_history(
             event.get("actor_user_id")
             for event in recent
             if isinstance(event.get("actor_user_id"), int)
+            and event.get("status") == "awaiting_confirmation"
+            and event.get("approval_id")
         }
         for owner_id in owner_ids:
             reconcile_customer_power_action_history(int(owner_id))
