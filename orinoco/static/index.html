@@ -462,6 +462,18 @@
         <section class="settings-section diagnostics-panel" id="admin-diagnostics" aria-labelledby="diagnostics-heading">
           <h3 id="diagnostics-heading">System diagnostics</h3>
           <p class="settings-description">Run local, read-only checks on Orinoco, its database, storage and model service. These checks do not change your data or download models.</p>
+          <section class="settings-section" aria-labelledby="action-history-heading">
+            <h4 id="action-history-heading">Customer-requested actions</h4>
+            <p class="settings-description">Administrator-only audit history of actions requested through Discord. Entries include pending, rejected, failed and completed requests. Customer messages and credentials are not stored in this log.</p>
+            <div class="settings-actions">
+              <button class="dialog-cancel" id="action-history-refresh" type="button">Refresh action history</button>
+            </div>
+            <p class="settings-feedback" id="action-history-feedback" role="status" aria-live="polite">Action history has not been loaded.</p>
+            <div class="user-list" id="action-history-list" aria-live="polite"></div>
+            <h4>Orinoco capabilities</h4>
+            <p class="settings-description">The application-controlled capability register. Unavailable operations must not be promised or executed by the AI.</p>
+            <div class="user-list" id="capability-registry-list" aria-live="polite">Capabilities have not been loaded.</div>
+          </section>
           <button class="login-submit" id="diagnostics-run" type="button">Run diagnostics</button>
           <p class="settings-feedback" id="diagnostics-summary" role="status" aria-live="polite">Diagnostics have not been run yet.</p>
           <div class="diagnostics-results" id="diagnostics-results" aria-live="polite"></div>
