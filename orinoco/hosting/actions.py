@@ -74,6 +74,7 @@ def _power_actions_enabled() -> bool:
     """Require both the hosting module and a deliberate administrator opt-in."""
     return bool(
         get_runtime_setting("modules.hosting_support")
+        and get_runtime_setting("discord.dm_support_enabled")
         and get_runtime_setting("hosting.customer_power_actions")
         and str(get_runtime_setting("hosting.panel_url")).strip()
     )
