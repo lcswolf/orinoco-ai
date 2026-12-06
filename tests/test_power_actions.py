@@ -42,6 +42,8 @@ def test_power_action_parser_accepts_only_explicit_supported_requests():
     assert parse_power_action_request("Could you please stop our server?") == "stop"
     assert parse_power_action_request("start my server called Survival") == "start"
     assert parse_power_action_request("ailgychwyn fy ngweinydd") == "restart"
+    assert parse_power_action_request("wnei di ailgychwyn fy ngweinydd?") == "restart"
+    assert parse_power_action_request("alli di ddechrau fy ngweinydd?") is None
     assert parse_power_action_request("stopio fy ngweinydd") == "stop"
     assert parse_power_action_request("dechrau fy ngweinydd") == "start"
     assert parse_power_action_request("diffodd fy ngweinydd") == "stop"
@@ -49,6 +51,8 @@ def test_power_action_parser_accepts_only_explicit_supported_requests():
     assert parse_power_action_request("restart the database") is None
     assert parse_power_action_request("please change my server config") is None
     assert is_power_action_candidate("Could you please restart the server I own?")
+    assert is_power_action_candidate("I need you to restart my server")
+    assert is_power_action_candidate("wnei di ailgychwyn fy ngweinydd?")
     assert not is_power_action_candidate("How do I restart the server?")
 
 
