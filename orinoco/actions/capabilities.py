@@ -12,12 +12,12 @@ _CAPABILITIES: tuple[dict[str, Any], ...] = (
     {
         "id": "discord.general_support",
         "label": "General Discord support",
-        "status": "implemented",
+        "status": "partial",
         "mode": "conversation",
         "scope": "public_help",
         "requires_linked_account": False,
         "confirmation_required": False,
-        "description": "Answer general hosting and game-server questions in approved Discord channels and DMs.",
+        "description": "Answer general hosting and game-server questions in approved Discord guild channels. Private DM support is not enabled yet.",
         "limitations": [],
     },
     {
@@ -117,7 +117,7 @@ def format_capability_guidance() -> str:
     """Build concise factual prompt guidance from the registry."""
     lines = ["Orinoco capability boundaries (application-controlled; do not claim unsupported actions):"]
     for item in _CAPABILITIES:
-        state = "available" if item["status"] == "implemented" else "NOT AVAILABLE"
+        state = "available" if item["status"] == "implemented" else ("partially available" if item["status"] == "partial" else "NOT AVAILABLE")
         lines.append(
             f"- {item['label']}: {state}; mode={item['mode']}; "
             f"linked_account_required={str(item['requires_linked_account']).lower()}; "
