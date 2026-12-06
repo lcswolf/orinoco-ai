@@ -466,6 +466,24 @@
             <h4 id="action-history-heading">Customer-requested actions</h4>
             <p class="settings-description">Administrator-only audit history of actions requested through Discord. Entries include pending, rejected, failed and completed requests. Customer messages and credentials are not stored in this log.</p>
             <div class="settings-actions">
+              <label for="action-history-status">Status</label>
+              <select id="action-history-status">
+                <option value="">All statuses</option>
+                <option value="requested">Requested</option>
+                <option value="awaiting_confirmation">Awaiting confirmation</option>
+                <option value="executing">Executing</option>
+                <option value="succeeded">Succeeded</option>
+                <option value="failed">Failed</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="rejected">Rejected</option>
+                <option value="unavailable">Unavailable</option>
+              </select>
+              <label for="action-history-customer">Customer account ID</label>
+              <input id="action-history-customer" type="number" min="1" max="2147483647" inputmode="numeric" placeholder="Any customer">
+              <label for="action-history-server">Server identifier</label>
+              <input id="action-history-server" type="text" maxlength="128" placeholder="Any server">
+              <label for="action-history-operation">Operation</label>
+              <input id="action-history-operation" type="text" maxlength="80" placeholder="Any operation">
               <button class="dialog-cancel" id="action-history-refresh" type="button">Refresh action history</button>
               <a class="dialog-cancel" href="/api/admin/actions/log">Download action log file</a>
             </div>
