@@ -2077,6 +2077,29 @@ def delete_discord_panel_account(
     return True
 
 
+
+def get_discord_panel_customer_user_id(
+    discord_user_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> int | None:
+    """Return the isolated guest identity only when this Discord user has a linked Panel account."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT g.user_id
+            FROM discord_guest_accounts g
+            JOIN discord_pterodactyl_accounts p ON p.discord_user_id = g.discord_user_id
+            JOIN users u ON u.id = g.user_id
+            WHERE g.discord_user_id = ? AND u.active = 1
+            LIMIT 1
+            """,
+            (discord_user_id,),
+        ).fetchone()
+    return int(row["user_id"]) if row is not None else None
+
+
 def get_or_create_discord_guest_user_id(
     discord_user_id: str,
     *,
