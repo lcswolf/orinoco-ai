@@ -1,6 +1,6 @@
 # Discord Integration
 
-**Status: text integration implemented; live staging acceptance pending.** The code is merged, but a live Discord bot has not yet been connected and accepted.
+**Status: Discord text integration is implemented; Discord-native Pterodactyl linking is under review.** Automated checks pass on the feature branch, but live Discord gateway and disposable Panel acceptance are still pending.
 
 ## Scope and module behaviour
 
