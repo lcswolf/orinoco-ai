@@ -18,6 +18,8 @@ def power_environment(tmp_path, monkeypatch):
     database = tmp_path / "power-actions.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+    monkeypatch.setenv("ENABLE_DISCORD", "true")
+    monkeypatch.setenv("ORINOCO_DISCORD_DM_SUPPORT_ENABLED", "true")
     monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example.test")
     monkeypatch.setenv("ORINOCO_HOSTING_POWER_ACTIONS_ENABLED", "true")
     monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode())
@@ -355,7 +357,10 @@ def test_admin_power_policy_change_invalidates_pending_action_approval(
         database_path=database,
     )
     update_application_settings(
-        {"hosting.customer_power_actions_enabled": False},
+        {
+            "hosting.customer_power_actions_enabled": False,
+            "discord.dm_support_enabled": False,
+        },
         database_path=database,
     )
     approval = get_approval_request(pending["approval_id"], user.id, database_path=database)
