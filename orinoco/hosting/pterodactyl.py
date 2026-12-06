@@ -294,7 +294,7 @@ async def send_server_power_signal(
     """
     if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
         raise PterodactylError("That server identifier is invalid.")
-    if signal not in _POWER_SIGNALS:
+    if not isinstance(signal, str) or signal not in _POWER_SIGNALS:
         raise PterodactylError("That server power operation is not available.")
     try:
         expected_origin = configured_panel_origin()
