@@ -580,6 +580,33 @@ async def revoke_game_server_endpoint_approval(
 
 
 
+@router.get("/actions")
+async def read_action_history(
+    request: Request,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0, le=1000000),
+    status_filter: str | None = Query(default=None, alias="status"),
+) -> dict[str, object]:
+    """Return the cross-customer action audit stream to administrators only."""
+    _require_admin(request)
+    from orinoco.actions.audit import ActionAuditError, list_action_events
+
+    try:
+        events = list_action_events(limit=limit, offset=offset, status=status_filter)
+    except ActionAuditError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"events": events, "limit": limit, "offset": offset}
+
+
+@router.get("/capabilities")
+async def read_capability_registry(request: Request) -> dict[str, object]:
+    """Expose the application-owned capability registry to administrators."""
+    _require_admin(request)
+    from orinoco.actions.capabilities import get_capabilities
+
+    return {"capabilities": get_capabilities()}
+
+
 @router.get("/credentials")
 async def read_operator_credential_status(request: Request) -> dict[str, object]:
     """Return credential presence only; never return encrypted or plaintext values."""
