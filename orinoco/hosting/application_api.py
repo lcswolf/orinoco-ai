@@ -20,7 +20,7 @@ async def verify_application_user_identity(account_id: str, username: str) -> bo
     if not re.fullmatch(r"[1-9][0-9]{0,19}", str(account_id)):
         return False
     expected_username = username.strip().lower()
-    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{1,31}", expected_username):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{2,31}", expected_username):
         return False
     token = get_operator_secret("pterodactyl_application_api_key")
     if not token:
