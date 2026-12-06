@@ -201,7 +201,10 @@ def _intent_from_request(request: Any) -> OperationIntent:
     except (KeyError, TypeError, ValueError):
         raise CustomerPowerActionError("The saved confirmation request is invalid.") from None
     if (
-        intent.provider_id != "pterodactyl"
+        intent.requester_id != str(request.owner_user_id)
+        or intent.tenant_id != f"user:{request.owner_user_id}"
+        or not re.fullmatch(r"[A-Za-z0-9]{1,64}", intent.resource_id)
+        or intent.provider_id != "pterodactyl"
         or intent.operation not in {item[0] for item in _ACTIONS.values()}
         or intent.operation_class is not OperationClass.REVERSIBLE
         or intent.required_capability != "server_power"
@@ -252,6 +255,13 @@ async def _request_power_action(
             )
             if names:
                 return "I found more than one server, or couldn't identify the one you meant. Please send the exact server name: " + ", ".join(names)
+            await _record(
+                operation=operation, status="unavailable", user_id=user_id,
+                discord_user_id=discord_user_id, action_ref=action_ref,
+                result_summary="The linked Pterodactyl account exposed no servers.",
+                error_code="no_accessible_servers",
+                database_path=database_path,
+            )
             return "Your linked Pterodactyl account does not currently expose any servers."
         _operation, permission, signal = action_details
         permissions = await get_server_permissions(origin, token, selected["identifier"])
@@ -537,14 +547,14 @@ async def handle_discord_power_action(
     database_path: Path | None = None,
 ) -> str | None:
     """Handle only strict power/confirm/cancel commands in private Discord DMs."""
-    if not is_dm:
-        return None
     database = database_path or get_database_path()
     confirm_match = _CONFIRM.fullmatch(message)
     cancel_match = _CANCEL.fullmatch(message)
     action = _parse_action(message)
     if confirm_match is None and cancel_match is None and action is None:
         return None
+    if not is_dm:
+        return "For privacy and safety, server power requests and confirmations must be sent to me in a private DM, not a shared channel."
     if user_id is None:
         return "Link your Orinoco account with /link in this DM before requesting or confirming changes to your hosted server."
     try:
