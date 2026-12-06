@@ -47,7 +47,7 @@ Unconfigured guild channels are denied. Direct messages are a separate private s
 
 Natural participation requires the privileged **Message Content Intent** to be enabled in the Discord Developer Portal. The worker requests that intent when DM support is enabled or an enabled guild channel is configured for natural participation. Restart Orinoco after changing channel modes so gateway intents are recalculated. If Discord rejects the privileged intent, check the Developer Portal setting and the worker's safe configuration error.
 
-## Read-only Pterodactyl questions
+## Customer-scoped Pterodactyl support and power actions
 
 The current review branch adds natural-language Pterodactyl context to the shared chat service, so both authenticated web chat and linked Discord chat can use it. This remains draft source until the stacked hosting pull requests are reviewed and merged, and it has not yet been tested against a live Discord gateway or Panel.
 
@@ -60,7 +60,10 @@ The current review branch adds natural-language Pterodactyl context to the share
 - If the customer has disabled DMs, Orinoco refuses to post account details in the guild channel and directs them to enable DMs or use private web chat.
 - If multiple servers could match, Orinoco asks the customer to clarify rather than guessing.
 - Provider data is treated as untrusted reference content. Customer credentials, raw API responses and arbitrary model-selected server IDs are not passed into chat.
-- This integration is read-only. It cannot start, stop, restart, reinstall or modify servers, access customer files, create backups or inspect host-wide node capacity.
+- Server inventory and resource snapshots are read-only. A separate, narrow power-action workflow can start, stop or restart a customer's own server only when the administrator enables **Hosting support → Customer server power actions** (off by default).
+- Power requests are accepted only in private DMs from a linked Orinoco account. The customer must reply with the exact `confirm <approval id>` within five minutes; `cancel <approval id>` revokes the pending request.
+- Orinoco resolves the server only from the customer's fresh Client API inventory, checks the exact per-server `control.start`, `control.stop` or `control.restart` permission, rechecks the account and credential immediately before the call, consumes the approval once, and performs a separate status read afterwards.
+- No arbitrary HTTP, shell, RCON, file, configuration, plugin, backup, reinstall or panel-wide operation is exposed. If the admin toggle is off, the integration remains read-only.
 
 See [Pterodactyl Test Plan](PTERODACTYL_TEST_PLAN.md) for two-customer isolation and live staging acceptance. Do not advertise this as live-ready until those checks pass.
 
@@ -103,9 +106,9 @@ Automated checks are pending. Live gateway behaviour still requires isolated sta
 
 Use the exact image tag and digest recorded in [Discord Staging Runbook](DISCORD_STAGING.md). Test with a private guild and dummy Orinoco accounts only.
 
-Acceptance should cover mention-only and natural participation, deny-by-default guild channels, enabled/disabled DM support, unlinked general questions, linked customer-only server questions, two-user isolation, Welsh/English preferences, duplicate events, queue saturation, rate limits, worker restart, gateway reconnect, unlink/channel revocation while work is queued, and safe logs. Processing acknowledgements are a separate tracked item in issue #56.
+Acceptance should cover mention-only and natural participation, deny-by-default guild channels, enabled/disabled DM support, unlinked general questions, linked customer-only server questions, two-user isolation, Welsh/English preferences, duplicate events, queue saturation, rate limits, worker restart, gateway reconnect, unlink/channel revocation while work is queued, and safe logs. For power actions, test the administrator-off default, exact customer confirmation, expiry, cancellation, replay prevention, lost provider permission, changed credentials, server ownership removal, provider rejection and post-action verification on disposable accounts and servers only. Processing acknowledgements are a separate tracked item in issue #56.
 
-See [Customer-requested Discord actions and audit history](CUSTOMER_ACTIONS.md) for the application-owned capability registry, current read-only limits, administrator audit trail and requirements before any server mutation is enabled.
+See [Customer-requested Discord actions and audit history](CUSTOMER_ACTIONS.md) for the application-owned capability registry, the tightly scoped power-action boundary and the shared customer/admin audit trail.
 
 ## Voice is separate and not implemented
 
