@@ -704,12 +704,15 @@ class OrinocoDiscordClient(discord.Client):
         ) or (is_dm and not self.dm_support_enabled):
             return
 
-        if (private_hosting_request or hosting_reference is not None) and not is_dm:
-            # Guild channels may be visible to other customers. Keep every
-            # personal hosted-server answer private, even if no Panel data was
-            # available for this turn.
-            await self._send_private_hosting_reply(message, turn.answer)
-            return
+        if private_hosting_request or hosting_reference is not None:
+            if not is_dm:
+                # Guild channels may be visible to other customers. Keep every
+                # personal hosted-server answer private, even if no Panel data was
+                # available for this turn.
+                await self._send_private_hosting_reply(message, turn.answer)
+                return
+            # In a DM, the current conversation is already private; continue
+            # through the ordinary reply path below.
 
         reply_text = format_research_sources(turn.answer, turn.web_sources, turn.business_sources)
         chunks = split_discord_message(reply_text)
