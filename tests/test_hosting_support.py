@@ -638,3 +638,90 @@ def test_on_demand_refresh_uses_shared_capacity_when_monitoring_module_is_disabl
         assert release_hosting_monitoring_capacity_lease(
             second, database_path=hosting_environment
         )
+
+
+def test_pterodactyl_server_inventory_exposes_only_allowlisted_user_permissions():
+    from orinoco.hosting.pterodactyl import _sanitise_server
+
+    result = _sanitise_server({
+        "attributes": {
+            "identifier": "owned123",
+            "name": "Customer server",
+            "node": "node-a",
+            "limits": {},
+            "user_permissions": [
+                "control.start",
+                "control.stop",
+                "control.restart",
+                "control.kill",
+                "file.read",
+                "admin.servers.delete",
+                42,
+            ],
+        }
+    })
+    assert result is not None
+    assert result["permissions"] == [
+        "control.restart", "control.start", "control.stop"
+    ]
+
+
+def test_pterodactyl_power_adapter_posts_only_allowlisted_signal(monkeypatch):
+    import asyncio
+
+    import orinoco.hosting.pterodactyl as adapter
+
+    calls = []
+
+    class Response:
+        status_code = 204
+        is_redirect = False
+        headers = {}
+
+    class Client:
+        def __init__(self, **kwargs):
+            assert kwargs["trust_env"] is False
+            assert kwargs["follow_redirects"] is False
+            assert kwargs["timeout"].connect == 4.0
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def post(self, url, **kwargs):
+            calls.append((url, kwargs))
+            return Response()
+
+    monkeypatch.setattr(adapter.httpx, "AsyncClient", Client)
+    asyncio.run(adapter.send_server_power_signal(
+        "https://panel.example.test", "customer-token", "owned123", "restart"
+    ))
+    assert calls == [(
+        "https://panel.example.test/api/client/servers/owned123/power",
+        {
+            "headers": {
+                "Authorization": "Bearer customer-token",
+                "Accept": "Application/vnd.pterodactyl.v1+json",
+                "Content-Type": "application/json",
+            },
+            "json": {"signal": "restart"},
+        },
+    )]
+
+
+@pytest.mark.parametrize("identifier,signal", [
+    ("../account", "start"),
+    ("owned123", "kill"),
+    ("owned123", "console"),
+])
+def test_pterodactyl_power_adapter_rejects_untrusted_target_or_signal(identifier, signal):
+    import asyncio
+
+    from orinoco.hosting.pterodactyl import PterodactylError, send_server_power_signal
+
+    with pytest.raises(PterodactylError):
+        asyncio.run(send_server_power_signal(
+            "https://panel.example.test", "customer-token", identifier, signal
+        ))
