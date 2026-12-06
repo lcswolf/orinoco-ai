@@ -75,6 +75,23 @@ class PowerActionError(ValueError):
     """A safe, customer-displayable action workflow error."""
 
 
+_POWER_ACTION_CANDIDATE = re.compile(
+    r"^\\s*(?:(?:can|could|would)\\s+you\\s+)?(?:please\\s+)?"
+    r"(?:start|stop|restart|reboot|cychwyn|dechrau|stopio|diffodd|ailgychwyn)\\b"
+    r".{0,120}\\b(?:server|gweinydd|ngweinydd)\\b",
+    re.IGNORECASE,
+)
+
+
+def is_power_action_candidate(message: str) -> bool:
+    """Detect direct but not yet unambiguous power requests for safe clarification."""
+    return (
+        isinstance(message, str)
+        and len(message) <= 1800
+        and _POWER_ACTION_CANDIDATE.search(message.strip()) is not None
+    )
+
+
 def parse_power_action_request(message: str) -> str | None:
     """Return a canonical signal only for an explicit, bounded natural-language request."""
     if not isinstance(message, str) or len(message) > 1800:
