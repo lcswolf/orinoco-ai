@@ -59,13 +59,13 @@ _CAPABILITIES: tuple[dict[str, Any], ...] = (
     {
         "id": "pterodactyl.server_power",
         "label": "Start, stop or restart customer servers",
-        "status": "unavailable",
-        "mode": "disabled",
+        "status": "implemented",
+        "mode": "mutating",
         "scope": "linked_customer_servers",
         "requires_linked_account": True,
         "confirmation_required": True,
-        "description": "Customer-requested server power operations are not currently implemented.",
-        "limitations": ["No authorised write adapter is installed.", "Must remain unavailable until confirmation, audit and post-action verification are implemented."],
+        "description": "Start, stop or restart a customer-owned server after exact per-action confirmation, fresh ownership checks, provider permission checks and post-action verification.",
+        "limitations": ["Disabled by default; an administrator must enable Customer server power actions.", "Only start, stop and restart are supported; destructive kill and configuration changes are not."],
     },
     {
         "id": "pterodactyl.server_configuration",
@@ -127,6 +127,12 @@ def get_capabilities() -> list[dict[str, Any]]:
             )
         elif capability_id == "minecraft.public_status":
             enabled = bool(get_runtime_setting("modules.game_server_status"))
+        elif capability_id == "pterodactyl.server_power":
+            enabled = (
+                bool(get_runtime_setting("modules.hosting_support"))
+                and bool(str(get_runtime_setting("hosting.panel_url")).strip())
+                and bool(get_runtime_setting("hosting.customer_power_actions_enabled"))
+            )
         else:
             enabled = False
         item["enabled"] = enabled
