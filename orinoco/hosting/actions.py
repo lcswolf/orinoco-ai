@@ -361,6 +361,17 @@ async def _cancel_power_action(
     except CustomerPowerActionError:
         return "That confirmation reference is not a customer server power request."
     if request.status is not ApprovalStatus.PENDING:
+        if request.status in {ApprovalStatus.EXPIRED, ApprovalStatus.INVALIDATED, ApprovalStatus.REVOKED}:
+            await _record(
+                operation=intent.operation, status="unavailable", user_id=user_id,
+                discord_user_id=discord_user_id,
+                action_ref=str(intent.payload["action_ref"]),
+                server_identifier=intent.resource_id,
+                confirmation_state="pending",
+                result_summary=f"The pending confirmation is {request.status.value}; no provider action was attempted.",
+                error_code=f"approval_{request.status.value}",
+                database_path=database_path,
+            )
         return f"That request is already {request.status.value} and can't be cancelled."
     revoked = await asyncio.to_thread(
         revoke_approval_request, approval_id, user_id, database_path=database_path
@@ -393,6 +404,15 @@ async def _confirm_power_action(
         return "That confirmation reference is not a customer server power request."
     action_ref = str(intent.payload["action_ref"])
     if request.status is not ApprovalStatus.PENDING:
+        if request.status in {ApprovalStatus.EXPIRED, ApprovalStatus.INVALIDATED, ApprovalStatus.REVOKED}:
+            await _record(
+                operation=intent.operation, status="unavailable", user_id=user_id,
+                discord_user_id=discord_user_id, action_ref=action_ref,
+                server_identifier=intent.resource_id, confirmation_state="pending",
+                result_summary=f"The pending confirmation is {request.status.value}; no provider action was attempted.",
+                error_code=f"approval_{request.status.value}",
+                database_path=database_path,
+            )
         return f"That request is {request.status.value}; it cannot be executed again."
     if await _linked_user(discord_user_id, database_path) != user_id:
         await asyncio.to_thread(
