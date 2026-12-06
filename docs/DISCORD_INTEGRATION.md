@@ -83,7 +83,7 @@ A hidden Pterodactyl variable is not a secret vault: processes inside the contai
 
 - Discord IDs are external identifiers, not Orinoco credentials.
 - Every chat event resolves to an isolated Discord guest identity. Customer-specific Panel integrations are loaded only when that Discord identity has a verified Panel account link.
-- Linked users' conversations, memories, documents and response preferences remain scoped to their Orinoco account. Guest conversations are isolated by Discord identity and channel; no guest can see another member's history. A Discord channel is not a shared-memory scope.
+- Discord conversations use isolated guest identities scoped to each Discord member and channel; no member can see another member's history. A Panel link authorises only the linked customer-specific hosting integration, not an Orinoco web account or shared memory. A Discord channel is not a shared-memory scope.
 - Discord commands do not grant administrator privileges. Operator integration credentials and module policy remain administrator-managed in the Orinoco web interface.
 - Unlinking or disabling a channel must prevent subsequent replies for that identity/channel. The worker rechecks link and channel policy before sending.
 - Discord content is untrusted input and cannot override application-owned safety, privacy, access-control or tool permissions.
@@ -105,7 +105,7 @@ Automated checks are pending. Live gateway behaviour still requires isolated sta
 
 ## Staging acceptance
 
-Use the exact image tag and digest recorded in [Discord Staging Runbook](DISCORD_STAGING.md). Test with a private guild and dummy Orinoco accounts only.
+Use the exact image tag and digest recorded in [Discord Staging Runbook](DISCORD_STAGING.md). Test with a private guild, disposable Discord identities and disposable Pterodactyl accounts/servers only.
 
 Acceptance should cover mention-only and natural participation, deny-by-default guild channels, enabled/disabled DM support, unlinked general questions, linked customer-only server questions, two-user isolation, Welsh/English preferences, duplicate events, queue saturation, rate limits, worker restart, gateway reconnect, unlink/channel revocation while work is queued, and safe logs. Processing acknowledgements are a separate tracked item in issue #56.
 
