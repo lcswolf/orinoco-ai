@@ -270,3 +270,31 @@ def test_power_request_denies_when_admin_setting_is_disabled(
     assert result["status"] == "unavailable"
     assert "disabled by the administrator" in result["message"]
     assert list_action_events(actor_user_id=user.id, database_path=database)[0]["status"] == "unavailable"
+
+
+def test_explicit_unknown_server_name_never_falls_back_to_the_only_server(
+    power_environment, monkeypatch
+):
+    import asyncio
+
+    import orinoco.hosting.power_actions as actions
+    from orinoco.actions.audit import list_action_events
+
+    database, user = power_environment
+    async def list_servers(_origin, _token):
+        return [{
+            "identifier": "server001",
+            "name": "Survival",
+            "permissions": ["control.restart"],
+        }]
+
+    monkeypatch.setattr(actions, "list_accessible_servers", list_servers)
+    result = asyncio.run(actions.create_power_action_request(
+        user_id=user.id,
+        discord_user_id="123456789012345678",
+        message="restart my server called Creative",
+        database_path=database,
+    ))
+    assert result["status"] == "unavailable"
+    assert "couldn't identify exactly one" in result["message"]
+    assert list_action_events(actor_user_id=user.id, database_path=database)[0]["status"] == "unavailable"
