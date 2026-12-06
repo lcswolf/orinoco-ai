@@ -2657,7 +2657,16 @@ async function loadAdminActionHistory() {
   refresh.disabled = true;
   feedback.textContent = "Loading action history…";
   try {
-    const response = await fetch("/api/admin/actions?limit=100", {
+    const params = new URLSearchParams({ limit: "100" });
+    const status = document.getElementById("action-history-status")?.value || "";
+    const customer = document.getElementById("action-history-customer")?.value.trim() || "";
+    const server = document.getElementById("action-history-server")?.value.trim() || "";
+    const operation = document.getElementById("action-history-operation")?.value.trim() || "";
+    if (status) params.set("status", status);
+    if (customer) params.set("actor_user_id", customer);
+    if (server) params.set("server_identifier", server);
+    if (operation) params.set("operation", operation);
+    const response = await fetch("/api/admin/actions?" + params.toString(), {
       headers: { Accept: "application/json" },
       credentials: "same-origin",
     });
@@ -2675,7 +2684,7 @@ async function loadAdminActionHistory() {
           event.action_ref,
           event.operation,
           event.status,
-          "Customer " + (event.actor_user_id ?? "unknown"),
+          "Customer " + (event.actor_username || event.actor_user_id || "unknown"),
           event.server_identifier ? "Server " + event.server_identifier : "",
           event.source,
           event.created_at ? new Date(event.created_at).toLocaleString() : "",
