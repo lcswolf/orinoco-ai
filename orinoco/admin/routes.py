@@ -586,13 +586,23 @@ async def read_action_history(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0, le=1000000),
     status_filter: str | None = Query(default=None, alias="status"),
+    actor_user_id: int | None = Query(default=None, ge=1),
+    server_identifier: str | None = Query(default=None, min_length=1, max_length=128),
+    operation: str | None = Query(default=None, min_length=1, max_length=80),
 ) -> dict[str, object]:
     """Return the cross-customer action audit stream to administrators only."""
     _require_admin(request)
     from orinoco.actions.audit import ActionAuditError, list_action_events
 
     try:
-        events = list_action_events(limit=limit, offset=offset, status=status_filter)
+        events = list_action_events(
+            limit=limit,
+            offset=offset,
+            status=status_filter,
+            actor_user_id=actor_user_id,
+            server_identifier=server_identifier,
+            operation=operation,
+        )
     except ActionAuditError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"events": events, "limit": limit, "offset": offset}
