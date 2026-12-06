@@ -127,3 +127,16 @@ def test_active_credential_switch_and_unlink_are_atomic(tmp_path):
 
     assert unlink_discord_panel_account(discord_id, "101", database_path=database) is True
     assert get_hosting_client_credential(guest_id, database_path=database) is None
+
+
+def test_first_link_persists_active_credential_when_guest_identity_preexists(tmp_path):
+    database = tmp_path / "discord-panel-first-link.sqlite3"
+    initialise_database(database)
+    discord_id = "123456789012345678"
+    guest_id = get_or_create_discord_guest_user_id(discord_id, database_path=database)
+    _save(database, discord_id, "101", "WaynePanel", "encrypted-token-one")
+
+    active = get_hosting_client_credential(guest_id, database_path=database)
+    assert active is not None
+    assert active["encrypted_token"] == "encrypted-token-one"
+    assert active["panel_origin"] == "https://panel.example.test"
