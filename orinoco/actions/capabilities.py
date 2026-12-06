@@ -131,6 +131,7 @@ def get_capabilities() -> list[dict[str, Any]]:
         item["status"] = "available" if enabled else "disabled"
     return items
 
+
 def get_capability(capability_id: str) -> dict[str, Any] | None:
     """Return one known capability, never a model-created capability."""
     for item in get_capabilities():
@@ -138,10 +139,11 @@ def get_capability(capability_id: str) -> dict[str, Any] | None:
             return item
     return None
 
+
 def format_capability_guidance() -> str:
     """Build concise factual prompt guidance from the registry."""
     lines = ["Orinoco capability boundaries (application-controlled; do not claim unsupported actions):"]
-    for item in _CAPABILITIES:
+    for item in get_capabilities():
         state = {
             "available": "AVAILABLE",
             "disabled": "IMPLEMENTED BUT DISABLED OR NOT CONFIGURED",
