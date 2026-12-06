@@ -10,11 +10,11 @@ The text module is optional and disabled by default. Without explicit enablement
 
 Implemented text features:
 - Shared transport-neutral chat-turn service reused by web and Discord.
-- Secure Orinoco account linking through short-lived, single-use codes.
+- Discord-native Pterodactyl account linking through a private DM modal; multiple Panel accounts per Discord identity.
 - Public general chat for unlinked Discord members, with isolated guest identities and per-user/channel conversation continuity.
 - Account linking required only for personal hosted-server support and access to customer-specific Panel data.
 - General customer support in DMs when the administrator-controlled Discord DM support setting is enabled.
-- DM-only /link, /unlink and /status account commands.
+- DM-only /link, /accounts, /select_account, /servers, /unlink and /status commands.
 - Administrator-managed guild/channel allowlists.
 - Per-channel mention-only and natural participation modes; mention-only is the default.
 - Per-member/per-guild/channel conversation continuity for both linked accounts and isolated guest identities.
@@ -28,13 +28,26 @@ These features have automated test coverage, but the worker still requires a rea
 
 ## Account linking and commands
 
-1. Sign in to Orinoco using the account that should be linked.
-2. Open Account settings and generate a one-time Discord link code. It is valid for 10 minutes.
-3. Open a direct message with the Orinoco bot and use /link as instructed.
-4. Keep the code private. Never post it in a server channel or send it to an administrator.
-5. /unlink removes the Discord association; /status reports the link status. These commands are DM-only.
+Customers use Orinoco entirely through Discord; they do not need an Orinoco web account.
 
-A linked Discord identity maps to one Orinoco account. Linking is not required for general questions: unlinked members can ask public questions, get hosting advice or ask general Minecraft/technical questions. Their chat uses a separate, non-login guest identity scoped to that Discord member and channel; it does not load or save personal memories, documents or account preferences. Linking is required only when they ask Orinoco to inspect or help with a server hosted by us. Unlinking removes the Discord mapping, not the user's underlying Orinoco account data or existing web conversations.
+1. Open a direct message with the Orinoco bot.
+2. Run `/link`. Orinoco opens a private modal for the customer's Pterodactyl username and their own Client API key.
+3. Orinoco verifies the username against the identity authenticated by the Client API key, then cross-checks the account ID and username using the operator-configured Application API key.
+4. The customer's Client API key is encrypted at rest and associated with the Discord identity and verified Panel account ID. Never paste it into a public channel, ordinary chat, support ticket or Orinoco web interface.
+
+Each Discord identity can link multiple Panel accounts:
+
+- `/accounts` lists linked usernames and marks the active account.
+- `/select_account username` selects the active Panel account.
+- `/servers` lists servers visible to the active account.
+- `/status` reports the linked account count and active account.
+- `/unlink username` removes one account. The username may be omitted only when exactly one account is linked; with multiple accounts, it is required.
+
+A Panel account cannot be linked to a second Discord identity. Failed linking attempts are rate-limited. Replacing or unlinking the active credential invalidates pending server-action approvals. General questions remain available without linking; personal hosted-server support requires a linked Panel account.
+
+The administrator configures the Panel URL and operator-owned Application API key in Orinoco Admin. The Application API key is encrypted at rest and used only for the fixed account-identity cross-check. Customer server inventory and operations always use the selected customer's own Client API key. The web-based customer Client API key form and `POST /api/hosting/connect` endpoint are retired; the endpoint returns HTTP 410.
+
+Existing Orinoco web-account Discord links and web-stored customer Client API credentials are not silently migrated. Customers establish a fresh Discord-native Panel link with `/link`. See [Discord-first Pterodactyl account linking](DISCORD_PTERODACTYL_LINKING.md) for the administrator setup, credential boundary and acceptance plan.
 
 ## Channel policies
 
@@ -49,23 +62,11 @@ Natural participation requires the privileged **Message Content Intent** to be e
 
 ## Customer Pterodactyl support and controlled power actions
 
-The current review branch adds natural-language Pterodactyl context to the shared chat service, so both authenticated web chat and linked Discord chat can use it. This remains draft source until the stacked hosting pull requests are reviewed and merged, and it has not yet been tested against a live Discord gateway or Panel.
+Customer-specific Panel information is available only in private Discord DMs after the customer has linked their own Panel account. Guild channels never receive personal server details. Orinoco refreshes the selected customer's server inventory through that customer's Client API key and checks the exact provider permissions before any supported action.
 
-- The customer must first link their own Pterodactyl Client API key through their authenticated Orinoco web account; never send the key through Discord. General questions do not require account linking, but personal hosted-server support does.
-- A web message is resolved through its authenticated Orinoco session; a Discord message is resolved through its linked Orinoco account before the hosting credential is read.
-- Orinoco refreshes the accessible-server list using that customer's Client API key and selects a server only from that list.
-- Questions such as "Which servers are mine?" and "Is my Minecraft server online?" in web chat or Discord can use that customer's server inventory, configured limits and allowlisted live resource telemetry.
-- Web chat is already private to the authenticated account. In Discord, account-specific Panel answers are sent by DM only; the shared guild channel receives only a generic private-reply notice.
-- Discord Panel turns use a separate conversation record and never reuse or replace the shared guild-channel conversation history. Repeat the server name in each follow-up question.
-- If the customer has disabled DMs, Orinoco refuses to post account details in the guild channel and directs them to enable DMs or use private web chat.
-- If multiple servers could match, Orinoco asks the customer to clarify rather than guessing.
-- Provider data is treated as untrusted reference content. Customer credentials, raw API responses and arbitrary model-selected server IDs are not passed into chat.
-- Customer server start, stop and restart requests are available only in DMs, only when the administrator has enabled **Hosting support → Customer server power actions**, and only for a linked account with a connected Pterodactyl Client API key. Orinoco resolves the target from the customer's freshly fetched server inventory and checks the exact `control.start`, `control.stop` or `control.restart` permission.
-- Orinoco creates an expiring, exact-operation approval. Nothing changes until the same linked customer confirms using `/approve_action` with the approval ID. `/reject_action` cancels a pending request. Approvals are single-use and are revalidated against current account, server ownership, provider permission and admin policy before the API call.
-- The action is recorded in the administrator audit trail and the customer's private Hosting Support → My server actions history. Orinoco reports success only after a fresh status check verifies the expected state. If verification fails, it says so and advises checking the Panel before retrying.
-- Server configuration changes, customer file access, backups, reinstallations, destructive kill signals and host-wide node metrics remain unsupported. The power-action setting is off by default; live acceptance on a disposable Panel is required before enabling it.
+The administrator Application API key is not used to list customer servers or execute customer operations. It is used only to cross-check the Panel identity during linking. Power actions remain disabled by default, require an explicit administrator setting, and are limited to start, stop and restart with exact single-use confirmation through `/approve_action` or `/reject_action`. No arbitrary console commands, destructive operations or configuration changes are supported.
 
-See [Pterodactyl Test Plan](PTERODACTYL_TEST_PLAN.md) for two-customer isolation and live staging acceptance. Do not advertise this as live-ready until those checks pass.
+See [Pterodactyl Test Plan](PTERODACTYL_TEST_PLAN.md) and [Discord-first Pterodactyl account linking](DISCORD_PTERODACTYL_LINKING.md). Live disposable-Panel and Discord acceptance is required before enabling customer power actions.
 
 ## Discord application setup
 
@@ -81,9 +82,9 @@ A hidden Pterodactyl variable is not a secret vault: processes inside the contai
 ## Privacy and authorisation boundaries
 
 - Discord IDs are external identifiers, not Orinoco credentials.
-- Every chat event resolves to either the member's linked Orinoco account or an isolated guest identity. Private context, memories and customer-specific integrations are loaded only for a verified linked account.
+- Every chat event resolves to an isolated Discord guest identity. Customer-specific Panel integrations are loaded only when that Discord identity has a verified Panel account link.
 - Linked users' conversations, memories, documents and response preferences remain scoped to their Orinoco account. Guest conversations are isolated by Discord identity and channel; no guest can see another member's history. A Discord channel is not a shared-memory scope.
-- Discord commands do not grant administrator privileges. Account administration remains in the authenticated Orinoco web interface.
+- Discord commands do not grant administrator privileges. Operator integration credentials and module policy remain administrator-managed in the Orinoco web interface.
 - Unlinking or disabling a channel must prevent subsequent replies for that identity/channel. The worker rechecks link and channel policy before sending.
 - Discord content is untrusted input and cannot override application-owned safety, privacy, access-control or tool permissions.
 - Routine logs must not contain message bodies, prompts, model replies, link codes or bot tokens.
