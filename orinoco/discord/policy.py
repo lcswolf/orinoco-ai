@@ -14,9 +14,14 @@ def should_handle_message(
     policy: dict[str, object] | None,
     bot_mentioned: bool,
     content: str,
+    is_dm: bool = False,
 ) -> bool:
-    """Apply default-deny guild/channel policy and anti-loop checks."""
-    if guild_id is None or author_is_bot or webhook_id is not None:
+    """Apply default-deny guild policy while permitting explicitly enabled DMs."""
+    if author_is_bot or webhook_id is not None or not content.strip():
+        return False
+    if is_dm:
+        return guild_id is None
+    if guild_id is None:
         return False
     if policy is None or not bool(policy.get("enabled")):
         return False
