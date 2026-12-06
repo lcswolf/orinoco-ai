@@ -50,3 +50,34 @@ def test_registry_distinguishes_implemented_but_disabled_from_available(tmp_path
         assert enabled["enabled"] is True
     finally:
         reset_runtime_settings()
+
+
+def test_power_actions_are_reported_disabled_until_operator_enables_them(tmp_path, monkeypatch):
+    from orinoco.runtime_settings import reset_runtime_settings
+
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(tmp_path / "power-capabilities.sqlite3"))
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+    monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example")
+    monkeypatch.setenv("ORINOCO_HOSTING_POWER_ACTIONS_ENABLED", "false")
+    reset_runtime_settings()
+    try:
+        capability = get_capability("pterodactyl.server_power")
+        assert capability is not None
+        assert capability["implementation_status"] == "implemented"
+        assert capability["status"] == "disabled"
+        assert capability["enabled"] is False
+
+        monkeypatch.setenv("ORINOCO_HOSTING_POWER_ACTIONS_ENABLED", "true")
+        reset_runtime_settings()
+        capability = get_capability("pterodactyl.server_power")
+        assert capability is not None
+        assert capability["status"] == "available"
+        assert capability["enabled"] is True
+
+        monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "false")
+        reset_runtime_settings()
+        capability = get_capability("pterodactyl.server_power")
+        assert capability is not None
+        assert capability["status"] == "disabled"
+    finally:
+        reset_runtime_settings()
