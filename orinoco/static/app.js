@@ -1638,26 +1638,11 @@ async function loadDiscordStatus() {
   const status = document.getElementById("discord-link-status");
   const generate = document.getElementById("discord-link-generate");
   const unlink = document.getElementById("discord-link-unlink");
-  try {
-    const response = await fetch("/api/discord/status", { headers: { Accept: "application/json" } });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || "Could not load Discord status.");
-    if (!result.enabled) {
-      status.textContent = "Discord is not enabled on this Orinoco server.";
-    } else if (result.linked) {
-      status.textContent = "Your Orinoco account is linked to Discord.";
-    } else {
-      status.textContent = "Discord is enabled. Your account is not linked yet.";
-    }
-    generate.disabled = !result.enabled || result.linked;
-    unlink.hidden = !result.linked;
-  } catch (error) {
-    status.textContent = error.message || "Could not load Discord status.";
-    generate.disabled = true;
-    unlink.hidden = true;
-  }
+  status.textContent = "Customer linking is handled privately in Discord. Open a DM with Orinoco and use /link; no Orinoco web account or linking code is required.";
+  generate.hidden = true;
+  generate.disabled = true;
+  unlink.hidden = true;
 }
-
 async function loadDiscordChannelPolicies() {
   const list = document.getElementById("discord-channel-list");
   const feedback = document.getElementById("discord-channel-feedback");
