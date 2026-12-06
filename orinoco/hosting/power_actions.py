@@ -44,7 +44,7 @@ from orinoco.runtime_settings import get_runtime_setting
 _POLICY_VERSION = "pterodactyl-power-v1"
 _POWER_REQUEST = re.compile(
     r"^\s*(?:(?:can|could)\s+you\s+)?(?:please\s+)?"
-    r"(?P<verb>start|stop|restart|reboot|cychwyn|stopio|ailgychwyn)\s+"
+    r"(?P<verb>start|stop|restart|reboot|cychwyn|dechrau|stopio|diffodd|ailgychwyn)\s+"
     r"(?:(?:my|our|the|fy|ein)\s+)?"
     r"(?:(?:minecraft|rust|game)\s+)?"
     r"(?:server|gweinydd|ngweinydd)"
@@ -55,8 +55,10 @@ _POWER_REQUEST = re.compile(
 _SIGNAL_BY_VERB = {
     "start": "start",
     "cychwyn": "start",
+    "dechrau": "start",
     "stop": "stop",
     "stopio": "stop",
+    "diffodd": "stop",
     "restart": "restart",
     "reboot": "restart",
     "ailgychwyn": "restart",
