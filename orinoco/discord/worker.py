@@ -630,7 +630,7 @@ class OrinocoDiscordClient(discord.Client):
             ] or None,
             additional_system_guidance=(
                 format_capability_guidance()
-                + "\\n"
+                + "\n"
                 + (HOSTING_CHAT_GUIDANCE if hosting_reference is not None else "")
                 + (
                     "\nFor this turn, a manual Minecraft status result may be attached. "
