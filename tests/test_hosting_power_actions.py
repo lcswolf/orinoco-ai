@@ -198,3 +198,54 @@ def test_unlinked_customer_cannot_request_or_confirm_power_action(tmp_path, monk
     )
     assert "/link" in reply
     assert list_action_events(database_path=database) == []
+
+
+def test_ambiguous_server_requires_the_customer_to_repeat_with_an_exact_identifier(
+    tmp_path, monkeypatch
+):
+    database, user = _setup_customer(tmp_path, monkeypatch)
+
+    async def multiple_servers(_origin, _token):
+        return [
+            {"identifier": "serverabc123", "name": "Survival World"},
+            {"identifier": "serverdef456", "name": "Creative World"},
+        ]
+
+    async def unexpected_permissions(*_args):
+        raise AssertionError("No server should be selected until the customer clarifies.")
+
+    monkeypatch.setattr(actions, "list_accessible_servers", multiple_servers)
+    monkeypatch.setattr(actions, "get_server_permissions", unexpected_permissions)
+    reply = asyncio.run(
+        actions.handle_discord_power_action(
+            user_id=user.id,
+            discord_user_id="123456789012345678",
+            message="restart my server",
+            is_dm=True,
+            database_path=database,
+        )
+    )
+
+    assert "repeat your request" in reply
+    assert "serverabc123" in reply and "serverdef456" in reply
+    assert [event["status"] for event in list_action_events(
+        actor_user_id=user.id, database_path=database
+    )] == ["requested"]
+
+
+def test_missing_per_server_permission_prevents_confirmation_request(
+    tmp_path, monkeypatch
+):
+    database, user = _setup_customer(tmp_path, monkeypatch)
+    monkeypatch.setattr(actions, "list_accessible_servers", _servers)
+
+    async def no_permissions(*_args):
+        return frozenset({"file.read"})
+
+    monkeypatch.setattr(actions, "get_server_permissions", no_permissions)
+    reply = _request(database, user)
+    events = list_action_events(actor_user_id=user.id, database_path=database)
+
+    assert "doesn't have the required permission" in reply
+    assert events[0]["status"] == "unavailable"
+    assert events[0]["error_code"] == "provider_permission_denied"
