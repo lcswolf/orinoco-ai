@@ -38,9 +38,11 @@ const adminPersonaTools = document.getElementById("admin-persona-tools");
 const adminIdentityTools = document.getElementById("admin-identity-tools");
 const memoriesLink = document.getElementById("memories-link");
 const documentsLink = document.getElementById("documents-link");
+const actionsLink = document.getElementById("actions-link");
 const chatLink = document.getElementById("chat-link");
 const chatView = document.querySelector(".welcome");
 const documentsView = document.getElementById("documents-view");
+const actionsView = document.getElementById("actions-view");
 const memoriesView = document.getElementById("memories-view");
 const researchLink = document.getElementById("research-link");
 const researchView = document.getElementById("research-view");
@@ -206,6 +208,8 @@ function showAccount(user) {
     memoriesLink.setAttribute("aria-disabled", "false");
     documentsLink.classList.remove("unavailable");
     documentsLink.setAttribute("aria-disabled", "false");
+    actionsLink.classList.remove("unavailable");
+    actionsLink.setAttribute("aria-disabled", "false");
     researchLink.classList.remove("unavailable");
     researchLink.setAttribute("aria-disabled", "false");
     userName.textContent = user.username;
@@ -231,6 +235,8 @@ function showAccount(user) {
     memoriesLink.setAttribute("aria-disabled", "true");
     documentsLink.classList.add("unavailable");
     documentsLink.setAttribute("aria-disabled", "true");
+    actionsLink.classList.add("unavailable");
+    actionsLink.setAttribute("aria-disabled", "true");
     researchLink.classList.add("unavailable");
     researchLink.setAttribute("aria-disabled", "true");
     userName.textContent = "Not signed in";
@@ -727,7 +733,7 @@ refreshAccount();
 
 // Main workspace navigation and document-library rendering/upload helpers.
 function setActiveNavigation(activeLink) {
-  for (const link of [chatLink, memoriesLink, documentsLink, researchLink, adminLink]) {
+  for (const link of [chatLink, memoriesLink, documentsLink, actionsLink, researchLink, adminLink]) {
     link.classList.toggle("active", link === activeLink);
     if (link === activeLink) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -737,6 +743,7 @@ function setActiveNavigation(activeLink) {
 function showChatView() {
   chatView.hidden = false;
   documentsView.hidden = true;
+  actionsView.hidden = true;
   memoriesView.hidden = true;
   researchView.hidden = true;
   adminView.hidden = true;
@@ -750,6 +757,7 @@ function showDocumentsView() {
   }
   chatView.hidden = true;
   documentsView.hidden = false;
+  actionsView.hidden = true;
   memoriesView.hidden = true;
   researchView.hidden = true;
   adminView.hidden = true;
@@ -771,6 +779,73 @@ function showMemoriesView() {
   loadMemories();
 }
 
+function showActionsView() {
+  if (!currentUser) {
+    loginDialog.showModal();
+    return;
+  }
+  chatView.hidden = true;
+  documentsView.hidden = true;
+  actionsView.hidden = false;
+  memoriesView.hidden = true;
+  researchView.hidden = true;
+  adminView.hidden = true;
+  setActiveNavigation(actionsLink);
+  loadMyActionHistory();
+}
+
+async function loadMyActionHistory() {
+  const list = document.getElementById("my-actions-list");
+  const feedback = document.getElementById("my-actions-feedback");
+  const refresh = document.getElementById("my-actions-refresh");
+  const status = document.getElementById("my-actions-status")?.value || "";
+  if (!list || !feedback) return;
+  if (refresh) refresh.disabled = true;
+  feedback.textContent = "Loading your server activity…";
+  try {
+    const params = new URLSearchParams({ limit: "50" });
+    if (status) params.set("status", status);
+    const response = await fetch("/api/actions?" + params.toString(), {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.detail || "Could not load your server activity.");
+    list.replaceChildren();
+    if (!payload.events?.length) {
+      list.textContent = "No server actions have been recorded for your account yet.";
+    } else {
+      for (const event of payload.events) {
+        const item = document.createElement("article");
+        item.className = "action-history-item";
+        const heading = document.createElement("strong");
+        heading.textContent = event.operation.replaceAll(".", " ") + " · " + event.status.replaceAll("_", " ");
+        const detail = document.createElement("p");
+        const parts = [
+          event.action_ref,
+          event.server_identifier ? "Server " + event.server_identifier : "",
+          event.created_at ? new Date(event.created_at).toLocaleString() : "",
+          event.confirmation_state && event.confirmation_state !== "not_required"
+            ? "Confirmation: " + event.confirmation_state : "",
+          event.verification_status && event.verification_status !== "not_checked"
+            ? "Verification: " + event.verification_status : "",
+          event.result_summary || "",
+          event.error_code ? "Reference: " + event.error_code : "",
+        ].filter(Boolean);
+        detail.textContent = parts.join(" · ");
+        item.append(heading, detail);
+        list.append(item);
+      }
+    }
+    feedback.textContent = "Showing " + payload.events.length + " of your latest activity records.";
+  } catch (error) {
+    list.replaceChildren();
+    feedback.textContent = error.message || "Could not load your server activity.";
+  } finally {
+    if (refresh) refresh.disabled = false;
+  }
+}
+
 function showResearchView() {
   if (!currentUser) {
     loginDialog.showModal();
@@ -778,6 +853,7 @@ function showResearchView() {
   }
   chatView.hidden = true;
   documentsView.hidden = true;
+  actionsView.hidden = true;
   memoriesView.hidden = true;
   researchView.hidden = false;
   adminView.hidden = true;
@@ -829,6 +905,7 @@ function showAdminView() {
   }
   chatView.hidden = true;
   documentsView.hidden = true;
+  actionsView.hidden = true;
   memoriesView.hidden = true;
   researchView.hidden = true;
   adminView.hidden = false;
@@ -960,6 +1037,15 @@ async function uploadDocument(formId, inputId, feedbackId, endpoint) {
     button.disabled = false;
   }
 }
+
+actionsLink.addEventListener("click", event => {
+  event.preventDefault();
+  if (actionsLink.getAttribute("aria-disabled") === "true") return;
+  showActionsView();
+});
+
+document.getElementById("my-actions-refresh")?.addEventListener("click", loadMyActionHistory);
+document.getElementById("my-actions-status")?.addEventListener("change", loadMyActionHistory);
 
 documentsLink.addEventListener("click", event => {
   event.preventDefault();
