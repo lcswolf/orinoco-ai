@@ -231,10 +231,10 @@ class OrinocoDiscordClient(discord.Client):
                         )
                     except Exception as exc:
                         logger.info("Discord Panel link attempt rejected (%s).", type(exc).__name__)
-                        reply = str(exc) if isinstance(exc, ValueError) else (
-                            "I couldn't verify that Panel account. Check the username and Client API key, then try again."
+                        await modal_interaction.followup.send(
+                            "I couldn't verify that Panel account. Check the username and Client API key, then try again.",
+                            ephemeral=True,
                         )
-                        await modal_interaction.followup.send(reply, ephemeral=True)
                     finally:
                         token = ""
 
