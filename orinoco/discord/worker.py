@@ -302,8 +302,11 @@ class OrinocoDiscordClient(discord.Client):
             await interaction.response.defer(ephemeral=True, thinking=True)
             try:
                 from orinoco.hosting.credentials import decrypt_client_token
+                current_origin = configured_panel_origin()
+                if current_origin != str(record["panel_origin"]):
+                    raise RuntimeError("The administrator Panel URL has changed. Please unlink and relink this Panel account.")
                 token_value = decrypt_client_token(str(record["encrypted_token"]))
-                inventory = await list_accessible_servers(str(record["panel_origin"]), token_value)
+                inventory = await list_accessible_servers(current_origin, token_value)
                 reply = f"Servers visible to {record['panel_username']}\n" + (
                     "\n".join(f"- {item['name']} ({item['identifier']})" for item in inventory)
                     if inventory else "No servers were returned for this account."
