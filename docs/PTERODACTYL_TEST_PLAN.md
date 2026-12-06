@@ -206,7 +206,8 @@ Before provisioning a test host, confirm the target region, hourly rate and maxi
 - [ ] Enable Discord only on a disposable staging Orinoco instance and configure DISCORD_TOKEN as a hidden secret; never include it in logs or diagnostics.
 - [ ] Verify /link, /unlink and /status are available in bot DMs only.
 - [ ] Link two separate Orinoco users and verify their memories, documents, preferences and conversations never cross.
-- [ ] Confirm DMs and unconfigured channels are ignored; mention-only is the default.
+- [ ] Confirm unconfigured guild channels are ignored and mention-only is the default.
+- [ ] Confirm general customer questions work in DMs when Discord DM support is enabled; private server information still requires account linking.
 - [ ] Enable one channel in natural mode only after Message Content Intent is enabled in the Discord Developer Portal, then restart Orinoco.
 - [ ] Test queue-full, duplicate event, user/channel rate limit, reconnect and worker restart behaviour.
 - [ ] Unlink a user and disable a channel while a response is queued; verify no reply is emitted after revocation.
