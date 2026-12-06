@@ -12,7 +12,7 @@ import re
 import secrets
 import stat
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -198,6 +198,9 @@ def list_action_events(
     actor_user_id: int | None = None,
     server_identifier: str | None = None,
     operation: str | None = None,
+    source: str | None = None,
+    created_from: str | None = None,
+    created_to: str | None = None,
     database_path: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Return newest audit events with bounded, allowlisted filters."""
@@ -213,6 +216,20 @@ def list_action_events(
         raise ActionAuditError("Invalid action history server filter.")
     if operation is not None and not _SAFE_CODE.fullmatch(operation):
         raise ActionAuditError("Invalid action history operation filter.")
+    if source is not None and source not in _ALLOWED_SOURCES:
+        raise ActionAuditError("Invalid action history source filter.")
+    try:
+        start_date = date.fromisoformat(created_from) if created_from is not None else None
+        end_date = date.fromisoformat(created_to) if created_to is not None else None
+    except ValueError as exc:
+        raise ActionAuditError("Action history dates must use YYYY-MM-DD.") from exc
+    if (
+        (created_from is not None and (not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", created_from) or start_date is None))
+        or (created_to is not None and (not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", created_to) or end_date is None))
+    ):
+        raise ActionAuditError("Action history dates must use YYYY-MM-DD.")
+    if start_date is not None and end_date is not None and start_date > end_date:
+        raise ActionAuditError("Action history start date must not be after its end date.")
     clauses: list[str] = []
     parameters: list[object] = []
     if status is not None:
@@ -227,6 +244,15 @@ def list_action_events(
     if operation is not None:
         clauses.append("e.operation = ?")
         parameters.append(operation)
+    if source is not None:
+        clauses.append("e.source = ?")
+        parameters.append(source)
+    if start_date is not None:
+        clauses.append("e.created_at >= ?")
+        parameters.append(datetime.combine(start_date, time.min, tzinfo=UTC).isoformat())
+    if end_date is not None:
+        clauses.append("e.created_at < ?")
+        parameters.append(datetime.combine(end_date + timedelta(days=1), time.min, tzinfo=UTC).isoformat())
     where = " WHERE " + " AND ".join(clauses) if clauses else ""
     parameters.extend((limit, offset))
     with _database(database_path or get_database_path()) as connection:
