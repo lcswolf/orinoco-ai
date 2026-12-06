@@ -1777,6 +1777,7 @@ async function loadOperatorCredentialStatus() {
       ["credential-s3-status", result.s3_access_key_configured && result.s3_secret_key_configured],
       ["credential-pastebin-status", result.pastebin_api_key_configured],
       ["credential-whmcs-status", result.whmcs_api_identifier_configured && result.whmcs_api_secret_configured],
+      ["credential-pterodactyl-application-feedback", result.pterodactyl_application_api_key_configured],
     ];
     for (const [id, configured] of groupStates) {
       const statusNode = document.getElementById(id);
@@ -1789,6 +1790,7 @@ async function loadOperatorCredentialStatus() {
       pastebin_api_key: result.pastebin_api_key_configured,
       whmcs_api_identifier: result.whmcs_api_identifier_configured,
       whmcs_api_secret: result.whmcs_api_secret_configured,
+      pterodactyl_application_api_key: result.pterodactyl_application_api_key_configured,
     };
     for (const button of document.querySelectorAll("[data-remove-credential]")) {
       button.disabled = !removeStates[button.dataset.removeCredential];
@@ -2827,6 +2829,12 @@ const credentialFormConfigs = [
     buttonId: "credential-pastebin-save",
     feedbackId: "credential-pastebin-feedback",
     fields: { pastebin_api_key: "credential-pastebin" },
+  },
+  {
+    formId: "credential-pterodactyl-application-form",
+    buttonId: "credential-pterodactyl-application-save",
+    feedbackId: "credential-pterodactyl-application-feedback",
+    fields: { pterodactyl_application_api_key: "credential-pterodactyl-application" },
   },
   {
     formId: "credential-whmcs-form",
