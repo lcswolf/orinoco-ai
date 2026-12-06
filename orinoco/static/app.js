@@ -1713,17 +1713,15 @@ async function loadOperatorCredentialStatus() {
       ? "Master encryption key is configured. Each integration can be saved independently."
       : "Master encryption key is missing. All credential save buttons are disabled. Configure ORINOCO_HOSTING_ENCRYPTION_KEY in Pterodactyl, restart Orinoco, then return here.";
     for (const button of saveButtons) button.disabled = !masterReady;
-    const states = [
-      ["backup_key", result.backup_key_configured],
-      ["backup_s3_access_key_id", result.s3_access_key_configured],
-      ["backup_s3_secret_access_key", result.s3_secret_key_configured],
-      ["pastebin_api_key", result.pastebin_api_key_configured],
-      ["whmcs_api_identifier", result.whmcs_api_identifier_configured],
-      ["whmcs_api_secret", result.whmcs_api_secret_configured],
+    const groupStates = [
+      ["credential-backup-status", result.backup_key_configured],
+      ["credential-s3-status", result.s3_access_key_configured && result.s3_secret_key_configured],
+      ["credential-pastebin-status", result.pastebin_api_key_configured],
+      ["credential-whmcs-status", result.whmcs_api_identifier_configured && result.whmcs_api_secret_configured],
     ];
-    for (const [name, configured] of states) {
-      const statusNode = document.getElementById("credential-" + name.replaceAll("_", "-") + "-status");
-      if (statusNode) statusNode.textContent = configured ? "Configured (value hidden)." : "Not configured.";
+    for (const [id, configured] of groupStates) {
+      const statusNode = document.getElementById(id);
+      if (statusNode) statusNode.textContent = configured ? "Configured (value hidden)." : "Not fully configured.";
     }
     const removeStates = {
       backup_key: result.backup_key_configured,
