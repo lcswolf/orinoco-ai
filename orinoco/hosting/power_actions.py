@@ -43,7 +43,7 @@ from orinoco.runtime_settings import get_runtime_setting
 
 _POLICY_VERSION = "pterodactyl-power-v1"
 _POWER_REQUEST = re.compile(
-    r"^\s*(?:(?:can|could)\s+you\s+)?(?:please\s+)?"
+    r"^\s*(?:(?:can|could)\s+you|wnei\s+di|alli\s+di)\s+)?(?:please\s+)?"
     r"(?P<verb>start|stop|restart|reboot|cychwyn|dechrau|stopio|diffodd|ailgychwyn)\s+"
     r"(?:(?:my|our|the|fy|ein)\s+)?"
     r"(?:(?:minecraft|rust|game)\s+)?"
@@ -76,7 +76,7 @@ class PowerActionError(ValueError):
 
 
 _POWER_ACTION_CANDIDATE = re.compile(
-    r"^\s*(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?"
+    r"^\s*(?:(?:can|could|would)\s+you|i\s+(?:need|want)\s+you\s+to|wnei\s+di|alli\s+di)\s+)?(?:please\s+)?"
     r"(?:start|stop|restart|reboot|cychwyn|dechrau|stopio|diffodd|ailgychwyn)\b"
     r".{0,120}\b(?:server|gweinydd|ngweinydd)\b",
     re.IGNORECASE,
