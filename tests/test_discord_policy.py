@@ -23,6 +23,25 @@ def test_discord_policy_defaults_to_deny_and_ignores_bots_webhooks_and_dms():
     ) is False
 
 
+def test_discord_dms_are_permitted_only_when_explicitly_identified_as_dm():
+    assert should_handle_message(
+        guild_id=None, author_is_bot=False, webhook_id=None,
+        policy=None, bot_mentioned=False, content="Can you help me?", is_dm=True,
+    ) is True
+    assert should_handle_message(
+        guild_id=None, author_is_bot=False, webhook_id=None,
+        policy=None, bot_mentioned=False, content="Can you help me?", is_dm=False,
+    ) is False
+    assert should_handle_message(
+        guild_id=None, author_is_bot=True, webhook_id=None,
+        policy=None, bot_mentioned=False, content="Can you help me?", is_dm=True,
+    ) is False
+    assert should_handle_message(
+        guild_id=None, author_is_bot=False, webhook_id="2",
+        policy=None, bot_mentioned=False, content="Can you help me?", is_dm=True,
+    ) is False
+
+
 def test_discord_mention_only_and_natural_channel_modes():
     mention_only = {"enabled": True, "mode": "mention_only"}
     natural = {"enabled": True, "mode": "natural"}
