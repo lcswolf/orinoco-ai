@@ -167,3 +167,42 @@ def test_server_power_signal_denies_permission_errors_without_retry(monkeypatch)
         reset_runtime_settings()
 
     assert calls == ["post"]
+
+
+def test_server_power_signal_marks_server_errors_as_uncertain_and_does_not_retry(monkeypatch):
+    monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example.test")
+    reset_runtime_settings()
+    calls = []
+
+    class FakeResponse:
+        status_code = 500
+        headers = {}
+
+        @property
+        def is_redirect(self):
+            return False
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        @asynccontextmanager
+        async def stream(self, *_args, **_kwargs):
+            calls.append("post")
+            yield FakeResponse()
+
+    monkeypatch.setattr(pterodactyl.httpx, "AsyncClient", lambda **_kwargs: FakeClient())
+    try:
+        with pytest.raises(pterodactyl.PterodactylOutcomeUnknownError, match="Check the server"):
+            asyncio.run(
+                pterodactyl.send_server_power_signal(
+                    "https://panel.example.test", "ptlc_customer", "abc123", "restart"
+                )
+            )
+    finally:
+        reset_runtime_settings()
+
+    assert calls == ["post"]
