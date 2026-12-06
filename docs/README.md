@@ -13,6 +13,7 @@ This page is the documentation starting point. If you are new to Orinoco, begin 
 | Install or use Orinoco (preview/staging only) | [User and Setup Guide](USER_GUIDE.md) |
 | Install with standalone Docker Compose | [Docker Compose installation](DOCKER_COMPOSE.md) |
 | Import and configure the Pterodactyl Egg | [Pterodactyl Egg](PTERODACTYL_EGG.md) |
+| Understand customer server actions, approvals and action history | [Customer Server Actions](CUSTOMER_ACTIONS.md) and [Approval Engine](APPROVAL_ENGINE.md) |
 | Run the current disposable Discord/Pterodactyl staging test | [Discord Staging Runbook](DISCORD_STAGING.md) |
 | Read the superseded shared-VPS test proposal | [Legacy Test VPS Runbook](TEST_VPS_RUNBOOK.md) |
 | Run an alternative standalone Docker test on Linode | [Linode Disposable Test](LINODE_DISPOSABLE_TEST.md) |
