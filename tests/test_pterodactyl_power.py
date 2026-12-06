@@ -2,7 +2,6 @@
 
 import asyncio
 
-import httpx
 import pytest
 
 from orinoco.hosting import pterodactyl
@@ -85,7 +84,7 @@ def test_server_power_signal_uses_fixed_endpoint_and_exact_payload(monkeypatch):
     assert payload == {"signal": "restart"}
 
 
-@pytest.mark.parametrize("signal", ["console", "kill", "delete", "../restart", ""])
+@pytest.mark.parametrize("signal", ["console", "kill", "delete", "../restart", "", None, []])
 def test_server_power_signal_rejects_unsupported_operations_before_network(signal, monkeypatch):
     monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example.test")
     reset_runtime_settings()
