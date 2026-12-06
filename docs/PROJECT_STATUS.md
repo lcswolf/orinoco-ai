@@ -1,6 +1,6 @@
 # Project Status
 
-> **Current verified snapshot (5 December 2026):** PRs #165–#170, #172–#187 are merged on main; latest merged code commit `ad89172dde9024be19b1c461625ed73d3866aa51`. PRs #182–#183 provide explicit per-server consent and the default-off adaptive, fair, read-only monitoring worker. PR #184 shares the global capacity budget and Panel Retry-After backoff between scheduled and user-triggered checks. PR #185 adds opt-in private Orinoco inbox alerts. PR #186 makes monitoring load calculations cgroup/CPU-affinity aware and corrects stale deployment documentation. PR #187 ensures manual resource refreshes cannot bypass shared capacity or provider backoff when proactive monitoring is disabled. Main Python tests after #187 passed **886 tests, 6 warnings** ([run 47504921586](https://github.com/lcswolf/orinoco-ai/actions/runs/47504921586)); all three CodeQL analyses passed ([run 47504921661](https://github.com/lcswolf/orinoco-ai/actions/runs/47504921661)); and the container build/startup smoke test passed ([run 47504921578](https://github.com/lcswolf/orinoco-ai/actions/runs/47504921578)). These are automated validation results only; no live deployment acceptance is implied. Monitoring and inbox alerts are disabled by default. Optional Discord DM delivery is not implemented.
+> **Current verified snapshot (6 December 2026):** PR #207 is merged on `main` at `2d942bb8b10b9b49037e2dc3540c851c45000bb6`. The merged change adds private Discord customer support DMs, capability reporting, admin/customer action history, separately saved integration credentials, and confirmation-gated Pterodactyl start/stop/restart actions. The beta image publishing workflow completed successfully ([run 47706614327](https://github.com/lcswolf/orinoco-ai/actions/runs/47706614327)); GHCR login, build/publish and image reporting all succeeded. Automated checks passed, but live Discord gateway and disposable Panel/Wings acceptance have not yet been completed. Customer power actions remain disabled by default.
 
 **Overall status: active development / staging preview.** The repository now contains the main Discord guest-chat, business knowledge/sales context, customer-scoped Java/Bedrock status integrations and a default-off adaptive hosting monitoring workflow with shared capacity and private in-app alerts. These merges do not constitute live acceptance: Discord gateway, real Panel/Wings, WHMCS credentials/catalogue, public website indexing and customer allocation approval still need disposable staging tests. Orinoco is not production-ready.
 
@@ -117,3 +117,31 @@ The intended update channel is stable. Releases should be versioned, documented 
 ## Next deployment-readiness gate
 
 The disposable Discord test runbook is [DISCORD_STAGING.md](DISCORD_STAGING.md), and broader Panel deployment checks are in [PTERODACTYL_TEST_PLAN.md](PTERODACTYL_TEST_PLAN.md). The project owner has previously imported the Egg through the mobile Panel UI. Current merged CI checks are green, but the latest integration commits have not been deployed or live-accepted. Anonymous GHCR pull verification, live Panel/Wings startup, WHMCS and website setup, Discord gateway acceptance, and customer-owned Java/Bedrock endpoint approval tests remain outstanding. Python runtime and development dependencies are hash-locked; continue to require clean hash-required installs, vulnerability audit, Python tests, CodeQL and container smoke checks on every change.
+
+
+## PR #207 — Discord support and controlled server actions
+
+Implemented on `main` at `2d942bb8b10b9b49037e2dc3540c851c45000bb6`:
+
+- Discord direct messages can provide general support when the administrator-controlled DM setting is enabled. General questions do not require account linking; customer-specific hosting data and server actions do.
+- A capability registry reports what is implemented, enabled and available at runtime. Orinoco must not claim it can perform unsupported operations.
+- Customer power actions are limited to Pterodactyl start, stop and restart. They are disabled by default and require linked identity, customer-owned server resolution, fresh provider permission checks and an exact private one-time confirmation.
+- Approval requests expire, cannot be replayed, and are invalidated when relevant trust or policy state changes. The executor revalidates immediately before the provider call and verifies the resulting state.
+- Customer action history is account-scoped. Administrators receive a broader audit view with filters and a rotated JSONL log download; SQLite remains the authoritative record. Sensitive credentials and private content must not be written to audit logs.
+- Integration credentials have independent save sections. Secret values remain write-only and require the deployment encryption key; missing encryption configuration must be explained rather than bypassed.
+
+### Release and staging state
+
+The beta publish workflow [run 47706614327](https://github.com/lcswolf/orinoco-ai/actions/runs/47706614327) completed successfully for the merge commit. The intended channel is `ghcr.io/lcswolf/orinoco-ai:latest-beta`; resolve and record its immutable digest before deployment. Successful publication does not prove a staging pull, migration or runtime integration works.
+
+Still required in disposable staging:
+
+1. Pull the beta image by verified digest and confirm startup/migrations and persistence.
+2. Verify ordinary Discord DM support with power actions disabled.
+3. Verify unlinked users can ask general questions but cannot inspect or change customer servers.
+4. Link a test account and verify only its own Panel servers are selectable.
+5. Verify default-off refusal, then test request, approval, rejection, expiry, replay, unlink and permission-loss cases with the switch enabled only in staging.
+6. Confirm the actual Pterodactyl state after each permitted action and verify customer/admin audit records and customer isolation.
+7. Check separate credential saves, including the missing-encryption-key explanation and persistence after restart.
+
+No live acceptance or production readiness is implied. Keep customer power actions disabled outside the disposable test environment.
