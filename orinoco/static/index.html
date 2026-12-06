@@ -536,6 +536,7 @@
               <input id="credential-backup-key" type="password" autocomplete="new-password" maxlength="128" placeholder="Paste the backup encryption key">
               <button class="login-submit" id="credential-backup-save" data-credential-save type="submit">Save backup key</button>
               <p id="credential-backup-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
+            <p id="credential-backup-status" class="settings-description" role="status">Checking backup credential status…</p>
             </form>
             <button class="dialog-cancel" type="button" data-remove-credential="backup_key">Remove saved backup key</button>
           </section>
@@ -548,6 +549,7 @@
               <input id="credential-s3-secret" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the restricted bucket secret">
               <button class="login-submit" id="credential-s3-save" data-credential-save type="submit">Save S3 credentials</button>
               <p id="credential-s3-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
+              <p id="credential-s3-status" class="settings-description" role="status">Checking S3 credential status…</p>
             </form>
             <div class="settings-actions">
               <button class="dialog-cancel" type="button" data-remove-credential="backup_s3_access_key_id">Remove S3 access key</button>
@@ -561,6 +563,7 @@
               <input id="credential-pastebin" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the Pastebin API key">
               <button class="login-submit" id="credential-pastebin-save" data-credential-save type="submit">Save Pastebin API key</button>
               <p id="credential-pastebin-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
+              <p id="credential-pastebin-status" class="settings-description" role="status">Checking Pastebin credential status…</p>
             </form>
             <button class="dialog-cancel" type="button" data-remove-credential="pastebin_api_key">Remove saved Pastebin API key</button>
           </section>
@@ -573,6 +576,7 @@
               <input id="credential-whmcs-secret" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the WHMCS API secret">
               <button class="login-submit" id="credential-whmcs-save" data-credential-save type="submit">Save WHMCS credentials</button>
               <p id="credential-whmcs-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
+              <p id="credential-whmcs-status" class="settings-description" role="status">Checking WHMCS credential status…</p>
             </form>
             <div class="settings-actions">
               <button class="dialog-cancel" type="button" data-remove-credential="whmcs_api_identifier">Remove WHMCS API identifier</button>
