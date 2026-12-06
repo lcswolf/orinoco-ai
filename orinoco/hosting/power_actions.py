@@ -76,9 +76,9 @@ class PowerActionError(ValueError):
 
 
 _POWER_ACTION_CANDIDATE = re.compile(
-    r"^\\s*(?:(?:can|could|would)\\s+you\\s+)?(?:please\\s+)?"
-    r"(?:start|stop|restart|reboot|cychwyn|dechrau|stopio|diffodd|ailgychwyn)\\b"
-    r".{0,120}\\b(?:server|gweinydd|ngweinydd)\\b",
+    r"^\s*(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?"
+    r"(?:start|stop|restart|reboot|cychwyn|dechrau|stopio|diffodd|ailgychwyn)\b"
+    r".{0,120}\b(?:server|gweinydd|ngweinydd)\b",
     re.IGNORECASE,
 )
 
