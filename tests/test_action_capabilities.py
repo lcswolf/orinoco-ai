@@ -26,3 +26,26 @@ def test_capability_registry_is_defensive_and_prompt_guidance_is_explicit():
     assert "NOT AVAILABLE" in guidance
     assert "separate verification check passed" in guidance
     assert get_capability("model.created.action") is None
+
+
+def test_registry_distinguishes_implemented_but_disabled_from_available(tmp_path, monkeypatch):
+    from orinoco.runtime_settings import reset_runtime_settings
+
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(tmp_path / "capabilities.sqlite3"))
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "false")
+    reset_runtime_settings()
+    try:
+        disabled = get_capability("hosting.server_resources")
+        assert disabled is not None
+        assert disabled["implementation_status"] == "implemented"
+        assert disabled["status"] == "disabled"
+        assert disabled["enabled"] is False
+
+        monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+        reset_runtime_settings()
+        enabled = get_capability("hosting.server_resources")
+        assert enabled is not None
+        assert enabled["status"] == "available"
+        assert enabled["enabled"] is True
+    finally:
+        reset_runtime_settings()
