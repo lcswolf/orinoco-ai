@@ -73,6 +73,7 @@ def test_customer_power_actions_require_all_admin_and_secret_gates(tmp_path, mon
     monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
     monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example")
     monkeypatch.setenv("ORINOCO_HOSTING_CUSTOMER_POWER_ACTIONS", "true")
+    monkeypatch.setenv("ORINOCO_DISCORD_DM_SUPPORT_ENABLED", "true")
     monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode())
     reset_runtime_settings()
     try:
