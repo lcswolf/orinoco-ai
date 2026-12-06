@@ -130,7 +130,7 @@ async def get_client_account(origin: str, token: str) -> dict[str, str]:
         or not isinstance(account_id, int)
         or account_id < 1
         or not isinstance(username, str)
-        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{1,31}", username)
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{2,31}", username)
     ):
         raise PterodactylError("The Panel did not return a valid account identity.")
     return {"id": str(account_id), "username": username.strip().lower()}
