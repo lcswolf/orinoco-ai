@@ -22,6 +22,18 @@ from orinoco.approvals.policy import OperationClass, OperationIntent
 from orinoco.approvals.store import ApprovalStatus, create_approval_request, get_approval_request
 
 
+
+def _seed_customer_credential(user, database):
+    """Seed an existing credential directly for route tests; web linking is retired."""
+    from orinoco.hosting.credentials import encrypt_client_token
+
+    save_hosting_client_credential(
+        user.id,
+        "https://panel.example.test",
+        encrypt_client_token("ptlc_customer_secret_key_value"),
+        database_path=database,
+    )
+
 def csrf(client):
     return client.get("/api/auth/csrf").json()["csrf_token"]
 
@@ -87,19 +99,11 @@ def test_customer_can_connect_and_list_only_provider_returned_servers(
 
     monkeypatch.setattr(routes, "validate_client_key", validate)
     monkeypatch.setattr(routes, "list_accessible_servers", list_servers)
-    create_user("hostingcustomer", "a-long-test-password-123", database_path=hosting_environment)
+    user = create_user("hostingcustomer", "a-long-test-password-123", database_path=hosting_environment)
+    _seed_customer_credential(user, hosting_environment)
 
     with TestClient(app, base_url="https://testserver") as client:
         sign_in(client, "hostingcustomer", "a-long-test-password-123")
-        connected = client.post(
-            "/api/hosting/connect",
-            headers={"X-CSRF-Token": csrf(client)},
-            json={"client_api_key": "ptlc_customer_secret_key_value"},
-        )
-        assert connected.status_code == 200
-        assert connected.json() == {"connected": True}
-        assert "ptlc_customer_secret_key_value" not in connected.text
-
         servers = client.get("/api/hosting/servers")
         assert servers.status_code == 200
         assert servers.json()["servers"][0]["identifier"] == "abc123"
@@ -134,7 +138,8 @@ def test_hosting_connection_requires_csrf_and_is_disabled_by_default(
             headers={"X-CSRF-Token": csrf(client)},
             json={"client_api_key": "ptlc_customer_secret_key_value"},
         )
-        assert disabled.status_code == 503
+        assert disabled.status_code == 410
+        assert "private Discord DM" in disabled.json()["detail"]
 
 
 def test_hosting_database_migration_adds_customer_credential_table(tmp_path):
@@ -188,16 +193,10 @@ def test_server_resources_rechecks_customer_access_before_provider_lookup(
     reset_runtime_settings()
     load_runtime_settings(database_path=hosting_environment)
     user = create_user("hostingtelemetry", "a-long-test-password-123", database_path=hosting_environment)
+    _seed_customer_credential(user, hosting_environment)
 
     with TestClient(app, base_url="https://testserver") as client:
         sign_in(client, "hostingtelemetry", "a-long-test-password-123")
-        connected = client.post(
-            "/api/hosting/connect",
-            headers={"X-CSRF-Token": csrf(client)},
-            json={"client_api_key": "ptlc_customer_secret_key_value"},
-        )
-        assert connected.status_code == 200
-
         first_capacity = acquire_hosting_monitoring_capacity_lease(
             user.id, "capacityhold1", max_concurrency=2, database_path=hosting_environment
         )
@@ -448,16 +447,10 @@ def test_monitoring_opt_in_requires_customer_owned_server_and_csrf(
     reset_runtime_settings()
     load_runtime_settings(database_path=hosting_environment)
     user = create_user("monitorroute", "a-long-test-password-123", database_path=hosting_environment)
+    _seed_customer_credential(user, hosting_environment)
 
     with TestClient(app, base_url="https://testserver") as client:
         sign_in(client, "monitorroute", "a-long-test-password-123")
-        connected = client.post(
-            "/api/hosting/connect",
-            headers={"X-CSRF-Token": csrf(client)},
-            json={"client_api_key": "ptlc_customer_secret_key_value"},
-        )
-        assert connected.status_code == 200
-
         missing_csrf = client.put(
             "/api/hosting/monitoring/owned123",
             json={"interval_seconds": 900},
@@ -554,16 +547,10 @@ def test_on_demand_panel_rate_limit_pauses_shared_capacity(hosting_environment, 
     reset_runtime_settings()
     load_runtime_settings(database_path=hosting_environment)
     user = create_user("hostingratelimit", "a-long-test-password-123", database_path=hosting_environment)
+    _seed_customer_credential(user, hosting_environment)
 
     with TestClient(app, base_url="https://testserver") as client:
         sign_in(client, "hostingratelimit", "a-long-test-password-123")
-        connected = client.post(
-            "/api/hosting/connect",
-            headers={"X-CSRF-Token": csrf(client)},
-            json={"client_api_key": "ptlc_customer_secret_key_value"},
-        )
-        assert connected.status_code == 200
-
         limited = client.get("/api/hosting/servers/ratelimited1/resources")
         assert limited.status_code == 503
         assert limited.headers["retry-after"] == "120"
@@ -607,16 +594,10 @@ def test_on_demand_refresh_uses_shared_capacity_when_monitoring_module_is_disabl
         "a-long-test-password-123",
         database_path=hosting_environment,
     )
+    _seed_customer_credential(user, hosting_environment)
 
     with TestClient(app, base_url="https://testserver") as client:
         sign_in(client, "hostingmanualbudget", "a-long-test-password-123")
-        connected = client.post(
-            "/api/hosting/connect",
-            headers={"X-CSRF-Token": csrf(client)},
-            json={"client_api_key": "ptlc_customer_secret_key_value"},
-        )
-        assert connected.status_code == 200
-
         first = acquire_hosting_monitoring_capacity_lease(
             user.id, "heldcapacityone", max_concurrency=2,
             database_path=hosting_environment,
