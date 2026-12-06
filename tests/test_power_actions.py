@@ -110,9 +110,14 @@ def test_confirmed_restart_executes_once_and_verifies_fresh_state(
             "permissions": ["control.start", "control.stop", "control.restart"],
         }]
 
+    resource_snapshots = [
+        {"current_state": "running", "resources": {"uptime": 90000}},
+        {"current_state": "running", "resources": {"uptime": 90000}},
+        {"current_state": "running", "resources": {"uptime": 1200}},
+    ]
     async def resources(_origin, _token, identifier):
         assert identifier == "server001"
-        return {"current_state": "running", "resources": {}}
+        return resource_snapshots.pop(0)
 
     sent = []
     async def send_signal(_origin, _token, identifier, signal):
