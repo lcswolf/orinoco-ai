@@ -117,7 +117,7 @@ def test_discord_power_actions_are_intercepted_before_model_inference_and_dm_onl
     assert source.count("@app_commands.dm_only()") >= 5
     assert "create_power_action_request(" in source
     assert "approve_and_execute_power_action(" in source
-    assert "reject_power_action_request(" in source
+    assert "reject_power_action_request," in source
     assert "For your privacy, server start, stop and restart requests must be sent to me in a direct message." in source
 
 
