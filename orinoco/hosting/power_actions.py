@@ -264,6 +264,11 @@ async def create_power_action_request(
             "message": summary,
         }
 
+    if (
+        not bool(get_runtime_setting("modules.discord"))
+        or not bool(get_runtime_setting("discord.dm_support_enabled"))
+    ):
+        return unavailable("Discord private support is currently disabled.")
     if not bool(get_runtime_setting("modules.hosting_support")):
         return unavailable("Cymru Hosting server support is currently disabled.")
     if not bool(get_runtime_setting("hosting.customer_power_actions_enabled")):
@@ -501,8 +506,11 @@ async def approve_and_execute_power_action(
             pass
         return {"status": "failed", "action_ref": action_ref, "message": summary}
 
-    if not bool(get_runtime_setting("modules.hosting_support")) or not bool(
-        get_runtime_setting("hosting.customer_power_actions_enabled")
+    if (
+        not bool(get_runtime_setting("modules.discord"))
+        or not bool(get_runtime_setting("discord.dm_support_enabled"))
+        or not bool(get_runtime_setting("modules.hosting_support"))
+        or not bool(get_runtime_setting("hosting.customer_power_actions_enabled"))
     ):
         return fail("Server power actions were disabled before confirmation. No change was made.", "policy_disabled")
 
