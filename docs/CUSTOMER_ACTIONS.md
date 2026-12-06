@@ -14,7 +14,7 @@ A capability's implementation status is not permission to use it for every user.
 
 ## Action lifecycle requirements
 
-Before any customer-requested mutation is enabled, the implementation must provide all of the following:
+Every customer-requested power mutation must satisfy all of the following:
 
 1. Resolve the Discord identity and require an active linked Orinoco account for private server operations.
 2. Retrieve the customer's current Pterodactyl server inventory and select the target only from that response.
