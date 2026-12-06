@@ -1146,44 +1146,12 @@ async function loadHostingStatus() {
   const status = document.getElementById("hosting-support-status");
   const form = document.getElementById("hosting-connect-form");
   const disconnect = document.getElementById("hosting-disconnect");
-  const feedback = document.getElementById("hosting-support-feedback");
-  try {
-    const response = await fetch("/api/hosting/status", { headers: { Accept: "application/json" } });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || "Could not load Hosting Support status.");
-    await loadHostingMonitoringNotifications();
-    await loadHostingActionHistory();
-    if (!result.enabled) {
-      status.textContent = "Hosting Support is not enabled by the hosting operator.";
-      form.hidden = true;
-      disconnect.hidden = true;
-      document.getElementById("hosting-server-list").replaceChildren();
-      await loadHostingMonitoringOptOuts();
-      return;
-    }
-    status.textContent = result.connected
-      ? "Your Pterodactyl account is connected."
-      : "Connect your Pterodactyl Client API key to get started.";
-    if (result.connected && !result.game_server_status_enabled) {
-      status.textContent += " Minecraft Java and Bedrock ping checks are currently disabled by the administrator.";
-    }
-    form.hidden = result.connected;
-    disconnect.hidden = !result.connected;
-    if (result.connected) {
-      await loadHostingServers(result.game_server_status_enabled, result.monitoring_enabled, result.monitoring_default_interval_seconds);
-      if (!result.monitoring_enabled) await loadHostingMonitoringOptOuts();
-    } else {
-      document.getElementById("hosting-server-list").replaceChildren();
-      await loadHostingMonitoringOptOuts();
-    }
-    feedback.hidden = true;
-  } catch (error) {
-    status.textContent = error.message || "Could not load Hosting Support status.";
-    form.hidden = true;
-    disconnect.hidden = true;
-  }
+  if (status) status.textContent = "Customer Panel accounts are linked privately in Discord. Open a DM with Orinoco and use /link. No customer API key is entered in this web interface.";
+  if (form) form.hidden = true;
+  if (disconnect) disconnect.hidden = true;
+  const serverList = document.getElementById("hosting-server-list");
+  if (serverList) serverList.replaceChildren();
 }
-
 async function loadHostingActionHistory() {
   const status = document.getElementById("hosting-action-history-status");
   const list = document.getElementById("hosting-action-history-list");
