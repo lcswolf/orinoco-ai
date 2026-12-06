@@ -505,7 +505,7 @@ class OrinocoDiscordClient(discord.Client):
             or self.user is None
         ):
             return
-        guild_scope = str(message.guild.id) if message.guild is not None else "1"
+        guild_scope = str(message.guild.id) if message.guild is not None else str(message.channel.id)
         policy = None
         if not is_dm:
             policy = await asyncio.to_thread(
