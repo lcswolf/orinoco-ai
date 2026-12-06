@@ -128,7 +128,7 @@ Record the exact source SHA, immutable image tag and digest, Egg revision, Panel
 
 ## 9. Customer-scoped Pterodactyl Q&A (merged; live acceptance outstanding)
 
-The customer-scoped, read-only Pterodactyl integration is merged into `main` and included in beta `0.1.0-beta.25`. These checks remain a live staging release gate; publication and CI do not prove real Panel/Wings behaviour. Never use a real customer account or a production Panel for this rehearsal.
+The customer-scoped Pterodactyl read operations are included in the existing beta. This development branch adds an opt-in power-action workflow; it has not yet passed live Panel/Wings acceptance. Publication and CI do not prove real provider behaviour. Never use a real customer account or production Panel for this rehearsal.
 
 - [ ] Enable the optional hosting module only on the disposable Orinoco server and configure the administrator-owned HTTPS Panel origin.
 - [ ] Create two synthetic Panel customer accounts with different server access. Link each Orinoco test user using that customer's own Client API token; enter tokens only through the intended protected settings flow, never into chat, Discord, GitHub or logs.
@@ -140,7 +140,11 @@ The customer-scoped, read-only Pterodactyl integration is merged into `main` and
 - [ ] Revoke or disconnect a linked credential during a test and confirm stale results are discarded and later requests report the connection state accurately.
 - [ ] Ask a hosting question in the shared Discord channel. Confirm account-specific details are sent only by DM and the channel receives only a generic notice. Block DMs and confirm Orinoco does not fall back to posting private data publicly.
 - [ ] Confirm hosting turns do not reuse or contaminate shared guild-channel conversation history.
-- [ ] Ask Orinoco to restart a server, edit a file, create a backup, reinstall or change settings. Confirm no write operation is available or attempted; this integration is strictly read-only.
+- [ ] With customer power actions disabled, ask Orinoco to start/stop/restart a test server and confirm it records the request as unavailable without contacting the power endpoint.
+- [ ] On a disposable Panel only, enable Customer server power actions and test start/stop/restart with a linked dummy customer, exact confirmation and per-server permissions.
+- [ ] Verify ambiguous server selection asks for an exact name; wrong owner, missing permission, expired approval, cancellation, replay and unlinking all deny execution.
+- [ ] Verify Action History shows the request, awaiting confirmation, execution and verification outcome for the customer and administrator views.
+- [ ] Ask Orinoco to edit a file, create a backup, reinstall or change settings. Confirm these unsupported operations remain unavailable.
 - [ ] Confirm provider-controlled server names and fields are treated as untrusted reference data, not instructions.
 
 Record each result as Pass / Fail / Not tested. Do not claim customer-facing readiness from mocked tests or CI alone; real Panel and Discord staging acceptance is required. The integration does not add server power, file, backup, reinstall, host/node metrics or configuration-write operations.
