@@ -101,23 +101,49 @@ _CAPABILITIES: tuple[dict[str, Any], ...] = (
 
 
 def get_capabilities() -> list[dict[str, Any]]:
-    """Return a defensive copy of the fixed, application-owned capability registry."""
-    return [dict(item, limitations=list(item["limitations"])) for item in _CAPABILITIES]
+    """Return capabilities with implementation and runtime module state separated."""
+    from orinoco.runtime_settings import get_runtime_setting
 
+    items = [dict(item, limitations=list(item["limitations"])) for item in _CAPABILITIES]
+    for item in items:
+        implementation_status = str(item["status"])
+        item["implementation_status"] = implementation_status
+        if implementation_status != "implemented":
+            item["enabled"] = False
+            item["status"] = "unavailable"
+            continue
+
+        capability_id = str(item["id"])
+        if capability_id == "discord.general_support":
+            from orinoco.discord.routes import discord_integration_enabled
+
+            enabled = discord_integration_enabled()
+        elif capability_id in {"hosting.server_inventory", "hosting.server_resources"}:
+            enabled = bool(get_runtime_setting("modules.hosting_support"))
+        elif capability_id == "minecraft.public_status":
+            enabled = bool(get_runtime_setting("modules.game_server_status"))
+        else:
+            enabled = False
+        item["enabled"] = enabled
+        item["status"] = "available" if enabled else "disabled"
+    return items
 
 def get_capability(capability_id: str) -> dict[str, Any] | None:
     """Return one known capability, never a model-created capability."""
-    for item in _CAPABILITIES:
+    for item in get_capabilities():
         if item["id"] == capability_id:
-            return dict(item, limitations=list(item["limitations"]))
+            return item
     return None
-
 
 def format_capability_guidance() -> str:
     """Build concise factual prompt guidance from the registry."""
     lines = ["Orinoco capability boundaries (application-controlled; do not claim unsupported actions):"]
     for item in _CAPABILITIES:
-        state = "available" if item["status"] == "implemented" else ("partially available" if item["status"] == "partial" else "NOT AVAILABLE")
+        state = {
+            "available": "AVAILABLE",
+            "disabled": "IMPLEMENTED BUT DISABLED OR NOT CONFIGURED",
+            "unavailable": "NOT AVAILABLE",
+        }.get(str(item["status"]), "NOT AVAILABLE")
         lines.append(
             f"- {item['label']}: {state}; mode={item['mode']}; "
             f"linked_account_required={str(item['requires_linked_account']).lower()}; "
