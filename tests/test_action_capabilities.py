@@ -3,12 +3,25 @@
 from orinoco.actions.capabilities import format_capability_guidance, get_capabilities, get_capability
 
 
-def test_registry_does_not_claim_customer_server_mutations_are_available():
-    power = get_capability("pterodactyl.server_power")
-    assert power is not None
-    assert power["status"] == "unavailable"
-    assert power["mode"] == "disabled"
-    assert power["confirmation_required"] is True
+def test_customer_power_actions_are_implemented_but_disabled_by_default(tmp_path, monkeypatch):
+    from orinoco.runtime_settings import reset_runtime_settings
+
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(tmp_path / "power-disabled.sqlite3"))
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+    monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example")
+    monkeypatch.setenv("ORINOCO_HOSTING_CUSTOMER_POWER_ACTIONS", "false")
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", "test-key-present")
+    reset_runtime_settings()
+    try:
+        power = get_capability("pterodactyl.server_power")
+        assert power is not None
+        assert power["implementation_status"] == "implemented"
+        assert power["status"] == "disabled"
+        assert power["enabled"] is False
+        assert power["mode"] == "confirmation_required"
+        assert power["confirmation_required"] is True
+    finally:
+        reset_runtime_settings()
 
 
 def test_registry_reports_read_only_customer_server_scope():
@@ -48,5 +61,24 @@ def test_registry_distinguishes_implemented_but_disabled_from_available(tmp_path
         assert enabled is not None
         assert enabled["status"] == "available"
         assert enabled["enabled"] is True
+    finally:
+        reset_runtime_settings()
+
+
+def test_customer_power_actions_require_all_admin_and_secret_gates(tmp_path, monkeypatch):
+    from cryptography.fernet import Fernet
+    from orinoco.runtime_settings import reset_runtime_settings
+
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(tmp_path / "power-enabled.sqlite3"))
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+    monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example")
+    monkeypatch.setenv("ORINOCO_HOSTING_CUSTOMER_POWER_ACTIONS", "true")
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    reset_runtime_settings()
+    try:
+        power = get_capability("pterodactyl.server_power")
+        assert power is not None
+        assert power["status"] == "available"
+        assert power["enabled"] is True
     finally:
         reset_runtime_settings()
