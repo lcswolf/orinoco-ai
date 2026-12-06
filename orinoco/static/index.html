@@ -347,10 +347,10 @@
       </section>
       <section class="settings-section" id="discord-settings" data-settings-panel="discord-settings" hidden aria-labelledby="discord-link-heading">
         <h3 id="discord-link-heading">Discord account</h3>
-        <p class="settings-description">Connect your existing Orinoco account to Discord. Generate a short-lived code here, then use <code>/link</code> in a direct message with the Orinoco bot. Never share the code in a server channel.</p>
+        <p class="settings-description">Customer linking is now handled entirely in Discord. Open a private DM with Orinoco and use <code>/link</code> to securely connect your Pterodactyl account. You do not need an Orinoco web account.</p>
         <p class="settings-feedback" id="discord-link-status" role="status">Checking Discord integration…</p>
         <div class="settings-actions">
-          <button class="login-submit" id="discord-link-generate" type="button" disabled>Generate linking code</button>
+          <button class="login-submit" id="discord-link-generate" type="button" disabled hidden>Generate linking code</button>
           <button class="dialog-cancel" id="discord-link-unlink" type="button" hidden>Unlink Discord</button>
         </div>
         <div class="settings-form" id="discord-link-code-result" hidden>
