@@ -393,3 +393,47 @@ def test_discord_unlink_invalidates_pending_power_action_confirmation(
     approval = get_approval_request(pending["approval_id"], user.id, database_path=database)
     assert approval is not None
     assert approval.status is ApprovalStatus.INVALIDATED
+
+
+def test_expired_confirmation_is_reflected_in_customer_action_history(
+    power_environment, monkeypatch
+):
+    import asyncio
+    import sqlite3
+    from datetime import UTC, datetime, timedelta
+
+    import orinoco.hosting.power_actions as actions
+    from orinoco.actions.audit import list_action_events
+
+    database, user = power_environment
+    async def list_servers(_origin, _token):
+        return [{
+            "identifier": "server001",
+            "name": "Survival",
+            "permissions": ["control.restart"],
+        }]
+
+    async def resources(_origin, _token, _identifier):
+        return {"current_state": "running", "resources": {"uptime": 10000}}
+
+    monkeypatch.setattr(actions, "list_accessible_servers", list_servers)
+    monkeypatch.setattr(actions, "get_server_resources", resources)
+    pending = asyncio.run(actions.create_power_action_request(
+        user_id=user.id,
+        discord_user_id="123456789012345678",
+        message="restart my server",
+        database_path=database,
+    ))
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE approval_requests SET expires_at = ? WHERE approval_id = ?",
+            ((datetime.now(UTC) - timedelta(seconds=1)).isoformat(), pending["approval_id"]),
+        )
+
+    assert actions.reconcile_customer_power_action_history(
+        user.id, database_path=database
+    ) == 1
+    events = list_action_events(actor_user_id=user.id, database_path=database)
+    assert events[0]["status"] == "cancelled"
+    assert events[0]["error_code"] == "approval_expired"
+    assert events[0]["approval_id"] == pending["approval_id"]
