@@ -95,7 +95,10 @@ def test_confirmed_power_action_executes_once_and_verifies_separate_status(
     database, user = _setup_customer(tmp_path, monkeypatch)
     monkeypatch.setattr(actions, "list_accessible_servers", _servers)
     monkeypatch.setattr(actions, "get_server_permissions", _permissions)
-    monkeypatch.setattr(actions, "_linked_user", lambda *_args: user.id)
+    async def linked_user(*_args):
+        return user.id
+
+    monkeypatch.setattr(actions, "_linked_user", linked_user)
 
     reply = _request(database, user)
     approval_id = re.search(r"confirm ([a-f0-9]{32})", reply).group(1)
