@@ -1,6 +1,7 @@
 """Tests for the narrowly scoped Pterodactyl server power adapter."""
 
 import asyncio
+from contextlib import asynccontextmanager
 
 import pytest
 
@@ -56,6 +57,9 @@ def test_server_power_signal_uses_fixed_endpoint_and_exact_payload(monkeypatch):
         def is_redirect(self):
             return False
 
+        async def aiter_bytes(self):
+            yield b""
+
     class FakeClient:
         async def __aenter__(self):
             return self
@@ -63,9 +67,10 @@ def test_server_power_signal_uses_fixed_endpoint_and_exact_payload(monkeypatch):
         async def __aexit__(self, *_args):
             return None
 
-        async def post(self, url, *, headers, json):
-            calls.append((url, headers, json))
-            return FakeResponse()
+        @asynccontextmanager
+        async def stream(self, method, url, *, headers, json):
+            calls.append((method, url, headers, json))
+            yield FakeResponse()
 
     monkeypatch.setattr(pterodactyl.httpx, "AsyncClient", lambda **_kwargs: FakeClient())
     try:
@@ -78,7 +83,8 @@ def test_server_power_signal_uses_fixed_endpoint_and_exact_payload(monkeypatch):
         reset_runtime_settings()
 
     assert len(calls) == 1
-    url, headers, payload = calls[0]
+    method, url, headers, payload = calls[0]
+    assert method == "POST"
     assert url == "https://panel.example.test/api/client/servers/abc123/power"
     assert headers["Authorization"] == "Bearer ptlc_customer"
     assert payload == {"signal": "restart"}
@@ -144,9 +150,10 @@ def test_server_power_signal_denies_permission_errors_without_retry(monkeypatch)
         async def __aexit__(self, *_args):
             return None
 
-        async def post(self, *_args, **_kwargs):
+        @asynccontextmanager
+        async def stream(self, *_args, **_kwargs):
             calls.append("post")
-            return FakeResponse()
+            yield FakeResponse()
 
     monkeypatch.setattr(pterodactyl.httpx, "AsyncClient", lambda **_kwargs: FakeClient())
     try:
