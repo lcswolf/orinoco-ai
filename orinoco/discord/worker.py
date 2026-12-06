@@ -70,13 +70,14 @@ class OrinocoDiscordClient(discord.Client):
 
     def __init__(self) -> None:
         policies = list_discord_channel_policies(database_path=get_database_path())
-        self.dm_support_enabled = bool(get_runtime_setting("discord.dm_support_enabled"))
+        dm_support_enabled = bool(get_runtime_setting("discord.dm_support_enabled"))
         intents = discord.Intents.default()
-        intents.message_content = self.dm_support_enabled or any(
+        intents.message_content = dm_support_enabled or any(
             bool(item["enabled"]) and item["mode"] == "natural"
             for item in policies
         )
         super().__init__(intents=intents)
+        self.dm_support_enabled = dm_support_enabled
         self.tree = app_commands.CommandTree(self)
         self.queue: asyncio.Queue[tuple[discord.Message, asyncio.Event]] = asyncio.Queue(maxsize=QUEUE_SIZE)
         self.rate_limiter = DiscordRateLimiter(
@@ -363,7 +364,7 @@ class OrinocoDiscordClient(discord.Client):
                 )
             return
         if not self.rate_limiter.allow(str(message.author.id), str(message.channel.id)):
-            if mentioned:
+            if mentioned or is_dm:
                 await message.reply(
                     "Orinoco is receiving messages too quickly. Please wait a little before trying again.",
                     mention_author=False,
