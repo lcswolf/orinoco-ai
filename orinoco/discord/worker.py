@@ -564,7 +564,7 @@ class OrinocoDiscordClient(discord.Client):
                 )
             return
         linked_user_id = await asyncio.to_thread(
-            get_discord_linked_user_id,
+            get_discord_panel_customer_user_id,
             str(message.author.id),
             database_path=get_database_path(),
         )
@@ -712,7 +712,7 @@ class OrinocoDiscordClient(discord.Client):
                 return
 
         linked_user_id = await asyncio.to_thread(
-            get_discord_linked_user_id,
+            get_discord_panel_customer_user_id,
             str(message.author.id),
             database_path=get_database_path(),
         )
@@ -847,7 +847,7 @@ class OrinocoDiscordClient(discord.Client):
         # Recheck account linking and channel policy after the Panel round-trip,
         # before any fetched customer data is passed to local inference.
         current_user = await asyncio.to_thread(
-            get_discord_linked_user_id,
+            get_discord_panel_customer_user_id,
             str(message.author.id),
             database_path=get_database_path(),
         )
@@ -945,7 +945,7 @@ class OrinocoDiscordClient(discord.Client):
         # Recheck link and channel policy before emitting a reply: unlink/disable
         # revokes access immediately, even if inference was already queued.
         current_user = await asyncio.to_thread(
-            get_discord_linked_user_id,
+            get_discord_panel_customer_user_id,
             str(message.author.id),
             database_path=get_database_path(),
         )
