@@ -257,6 +257,83 @@ async def get_server_resources(origin: str, token: str, identifier: str) -> dict
     return {"current_state": state, "resources": resources}
 
 
+_POWER_SIGNALS = frozenset({"start", "stop", "restart"})
+_POWER_PERMISSIONS = {
+    "start": "control.start",
+    "stop": "control.stop",
+    "restart": "control.restart",
+}
+
+
+async def get_server_permissions(
+    origin: str, token: str, identifier: str
+) -> frozenset[str]:
+    """Read only the exact power permissions returned for a customer-visible server."""
+    if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
+        raise PterodactylError("That server identifier is invalid.")
+    payload = await _request_json(origin, token, f"/api/client/servers/{identifier}")
+    attributes = payload.get("attributes")
+    raw_permissions = attributes.get("permissions") if isinstance(attributes, dict) else None
+    if not isinstance(raw_permissions, list) or len(raw_permissions) > 128:
+        raise PterodactylError("The Panel did not return valid server permission details.")
+    return frozenset(
+        item for item in raw_permissions
+        if isinstance(item, str) and len(item) <= 80
+    )
+
+
+async def send_server_power_signal(
+    origin: str, token: str, identifier: str, signal: str
+) -> None:
+    """Send one fixed Pterodactyl Client API power signal without retries.
+
+    This narrow write adapter accepts only start/stop/restart and a server
+    identifier resolved from the authenticated customer's fresh server list.
+    Callers must perform authorization immediately before this request and
+    independently verify the resulting state afterwards.
+    """
+    if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
+        raise PterodactylError("That server identifier is invalid.")
+    if signal not in _POWER_SIGNALS:
+        raise PterodactylError("That server power operation is not available.")
+    try:
+        expected_origin = configured_panel_origin()
+    except RuntimeError as exc:
+        raise PterodactylError("The configured Pterodactyl Panel URL is unavailable.") from exc
+    if origin != expected_origin:
+        raise PterodactylError("The requested Panel does not match the administrator configuration.")
+
+    endpoint = f"/api/client/servers/{identifier}/power"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "Application/vnd.pterodactyl.v1+json",
+        "Content-Type": "application/json",
+    }
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(8.0, connect=4.0),
+            trust_env=False,
+            follow_redirects=False,
+        ) as client:
+            response = await client.post(
+                origin + endpoint,
+                headers=headers,
+                json={"signal": signal},
+            )
+    except (httpx.HTTPError, OSError):
+        raise PterodactylError("Orinoco could not reach the configured Pterodactyl Panel.") from None
+    if response.is_redirect:
+        raise PterodactylError("The Panel redirected the power request; no action was accepted.")
+    if response.status_code in {401, 403}:
+        raise PterodactylError("The Pterodactyl Client API key lacks permission for this operation.")
+    if response.status_code == 429:
+        raise PterodactylRateLimitError(_retry_after_seconds(response.headers.get("Retry-After")))
+    if response.status_code not in {200, 202, 204}:
+        raise PterodactylError("The Panel did not accept the server power request.")
+    if len(response.content) > 4096:
+        raise PterodactylError("The Panel returned an oversized power response.")
+
+
 async def get_server_allocations(
     origin: str, token: str, identifier: str
 ) -> list[dict[str, object]]:
