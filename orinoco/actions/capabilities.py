@@ -12,12 +12,12 @@ _CAPABILITIES: tuple[dict[str, Any], ...] = (
     {
         "id": "discord.general_support",
         "label": "General Discord support",
-        "status": "partial",
+        "status": "implemented",
         "mode": "conversation",
         "scope": "public_help",
         "requires_linked_account": False,
         "confirmation_required": False,
-        "description": "Answer general hosting and game-server questions in approved Discord guild channels. Private DM support is not enabled yet.",
+        "description": "Answer general hosting and game-server questions in approved Discord guild channels and enabled DMs.",
         "limitations": [],
     },
     {
