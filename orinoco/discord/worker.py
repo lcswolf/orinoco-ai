@@ -242,6 +242,12 @@ class OrinocoDiscordClient(discord.Client):
                 reply = f"{result['message']} Action reference: {result['action_ref']}."
             except PowerActionError as exc:
                 reply = str(exc)
+            except Exception as exc:
+                logger.warning("Discord action confirmation failed (%s).", type(exc).__name__)
+                reply = (
+                    "I couldn't safely confirm the final result. Check your Panel and "
+                    "My server actions history before retrying."
+                )
             await interaction.followup.send(reply, ephemeral=True)
 
         @self.tree.command(name="reject_action", description="Cancel a pending server action")
@@ -271,6 +277,9 @@ class OrinocoDiscordClient(discord.Client):
                 reply = f"{result['message']} Action reference: {result['action_ref']}."
             except PowerActionError as exc:
                 reply = str(exc)
+            except Exception as exc:
+                logger.warning("Discord action cancellation failed (%s).", type(exc).__name__)
+                reply = "I couldn't confirm the cancellation. Please check My server actions history."
             await interaction.response.send_message(reply, ephemeral=True)
 
         @self.tree.command(name="status", description="Check your Orinoco account link")
@@ -641,6 +650,13 @@ class OrinocoDiscordClient(discord.Client):
                 )
             except PowerActionError as exc:
                 await self._send_ack(message, str(exc))
+                return
+            except Exception as exc:
+                logger.warning("Discord action request failed (%s).", type(exc).__name__)
+                await self._send_ack(
+                    message,
+                    "I couldn't safely prepare a confirmation request. No server change was made. Please try again or contact Cymru Hosting.",
+                )
                 return
             if result["status"] == "awaiting_confirmation":
                 reply = (
