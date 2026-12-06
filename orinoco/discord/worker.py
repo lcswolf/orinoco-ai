@@ -342,7 +342,6 @@ class OrinocoDiscordClient(discord.Client):
                 await interaction.response.send_message("I couldn't find one matching linked account. Use /accounts.", ephemeral=True)
                 return
             target = matches[0]
-            was_default = bool(target["is_default"])
             await asyncio.to_thread(
                 unlink_discord_panel_account,
                 discord_id,
