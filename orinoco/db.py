@@ -3284,8 +3284,8 @@ def update_application_settings(
             if owner is None:
                 raise ValueError("The settings editor must be an active administrator.")
 
-        # Any change to the power-action trust boundary invalidates every
-        # outstanding approval in the same transaction as the setting update.
+        # Any change to the power-action trust boundary invalidates outstanding
+        # Pterodactyl power approvals in the same transaction as the setting update.
         power_policy_keys = {
             "hosting.customer_power_actions_enabled",
             "modules.hosting_support",
