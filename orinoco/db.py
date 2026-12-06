@@ -2035,7 +2035,8 @@ def unlink_discord_account(
         # action. Invalidate approvals atomically so relinking cannot revive them.
         pending = connection.execute(
             "SELECT approval_id FROM approval_requests "
-            "WHERE owner_user_id = ? AND status IN ('pending', 'approved')",
+            "WHERE owner_user_id = ? AND status IN ('pending', 'approved') "
+            "AND json_extract(intent_json, '$.operation') LIKE 'pterodactyl.server.%'",
             (user_id,),
         ).fetchall()
         connection.execute(
@@ -2043,6 +2044,7 @@ def unlink_discord_account(
             UPDATE approval_requests
             SET status = 'invalidated', decided_at = ?, decided_by_user_id = NULL
             WHERE owner_user_id = ? AND status IN ('pending', 'approved')
+              AND json_extract(intent_json, '$.operation') LIKE 'pterodactyl.server.%'
             """,
             (now, user_id),
         )
@@ -3317,13 +3319,15 @@ def update_application_settings(
         if policy_changed:
             pending = connection.execute(
                 "SELECT approval_id FROM approval_requests "
-                "WHERE status IN ('pending', 'approved')"
+                "WHERE status IN ('pending', 'approved') "
+                "AND json_extract(intent_json, '$.operation') LIKE 'pterodactyl.server.%' "
             ).fetchall()
             connection.execute(
                 """
                 UPDATE approval_requests
                 SET status = 'invalidated', decided_at = ?, decided_by_user_id = NULL
                 WHERE status IN ('pending', 'approved')
+                  AND json_extract(intent_json, '$.operation') LIKE 'pterodactyl.server.%'
                 """,
                 (now,),
             )
