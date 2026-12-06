@@ -59,6 +59,10 @@ def test_power_actions_are_reported_disabled_until_operator_enables_them(tmp_pat
     monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
     monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example")
     monkeypatch.setenv("ORINOCO_HOSTING_POWER_ACTIONS_ENABLED", "false")
+    monkeypatch.setenv("ENABLE_DISCORD", "true")
+    monkeypatch.setenv("ORINOCO_DISCORD_DM_SUPPORT_ENABLED", "true")
+    import orinoco.discord.routes as discord_routes
+    monkeypatch.setattr(discord_routes, "discord_integration_enabled", lambda: True)
     reset_runtime_settings()
     try:
         capability = get_capability("pterodactyl.server_power")
