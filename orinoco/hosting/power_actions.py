@@ -570,20 +570,51 @@ async def approve_and_execute_power_action(
 
     verified = already_target
     if not already_target:
+        initial_resources = snapshot.get("resources")
+        initial_uptime = (
+            initial_resources.get("uptime")
+            if isinstance(initial_resources, dict)
+            else None
+        )
+        transition_seen = False
         for attempt in range(3):
             await asyncio.sleep(1.0 if attempt == 0 else 1.5)
             try:
                 latest = await get_server_resources(record["panel_origin"], token, server_identifier)
             except PterodactylError:
                 continue
-            if latest.get("current_state") == target_state:
+            latest_state = latest.get("current_state")
+            if latest_state in {"starting", "stopping", "offline"}:
+                transition_seen = True
+            if signal == "restart":
+                latest_resources = latest.get("resources")
+                latest_uptime = (
+                    latest_resources.get("uptime")
+                    if isinstance(latest_resources, dict)
+                    else None
+                )
+                uptime_reset = (
+                    isinstance(initial_uptime, (int, float))
+                    and not isinstance(initial_uptime, bool)
+                    and isinstance(latest_uptime, (int, float))
+                    and not isinstance(latest_uptime, bool)
+                    and latest_uptime < initial_uptime
+                )
+                if latest_state == "running" and (transition_seen or uptime_reset):
+                    verified = True
+                    break
+            elif latest_state == target_state:
                 verified = True
                 break
     if verified:
         summary = (
             f"{server_name} was already in the requested state."
             if already_target
-            else f"Panel accepted the {signal} request and a fresh status check verified {target_state}."
+            else (
+                f"Panel accepted the {signal} request and fresh status checks verified "
+                + ("a restart transition" if signal == "restart" else target_state)
+                + "."
+            )
         )
         _record(
             operation=operation,
