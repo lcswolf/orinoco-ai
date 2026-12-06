@@ -266,6 +266,6 @@ def test_duplicate_power_request_reuses_existing_pending_confirmation(tmp_path, 
     assert "already a pending restart request" in second
     events = list_action_events(actor_user_id=user.id, database_path=database)
     assert [event["status"] for event in events] == [
-        "cancelled", "awaiting_confirmation", "requested", "requested"
+        "cancelled", "requested", "awaiting_confirmation", "requested"
     ]
     assert events[0]["error_code"] == "duplicate_pending_action"
