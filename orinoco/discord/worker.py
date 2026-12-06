@@ -35,19 +35,30 @@ from orinoco.hosting.manual_minecraft import (
     parse_manual_minecraft_target,
 )
 from orinoco.db import (
-    consume_discord_link_code,
     delete_discord_channel_policy,
+    delete_discord_panel_account,
+    delete_hosting_client_credential,
     get_database_path,
     get_discord_channel_policy,
-    get_discord_conversation_id,
-    get_discord_linked_user_id,
+    get_discord_panel_account,
+    get_discord_panel_customer_user_id,
     get_or_create_discord_guest_user_id,
     get_discord_guest_conversation_id,
-    set_discord_guest_conversation_id,
+    list_discord_panel_accounts,
     list_discord_channel_policies,
-    set_discord_conversation_id,
-    unlink_discord_account,
+    save_discord_panel_account,
+    save_hosting_client_credential,
+    set_discord_panel_default_account,
+    set_discord_guest_conversation_id,
 )
+from orinoco.hosting.credentials import encrypt_client_token
+from orinoco.hosting.pterodactyl import (
+    PterodactylError,
+    configured_panel_origin,
+    get_client_account,
+    list_accessible_servers,
+)
+from orinoco.hosting.application_api import verify_application_user_identity
 from orinoco.discord.ack import DiscordAckSettings, DiscordAckQueueState
 from orinoco.discord.policy import (
     DiscordRateLimiter,
@@ -152,127 +163,224 @@ class OrinocoDiscordClient(discord.Client):
         await super().close()
 
     def _register_commands(self) -> None:
-        @self.tree.command(name="link", description="Link your existing Orinoco account")
+        @self.tree.command(name="link", description="Link a Pterodactyl account to your Discord identity")
         @app_commands.dm_only()
-        async def link(interaction: discord.Interaction, code: str) -> None:
-            """Consume a short-lived Orinoco linking code in a private bot DM."""
-            if not discord_integration_enabled():
-                await interaction.response.send_message(
-                    "Discord integration is not enabled in Orinoco.",
-                    ephemeral=True,
-                )
+        async def link(interaction: discord.Interaction) -> None:
+            """Collect the customer's Panel username and Client API key in a private modal."""
+            if not discord_integration_enabled() or not bool(get_runtime_setting("modules.hosting_support")):
+                await interaction.response.send_message("Pterodactyl linking is currently disabled by the administrator.", ephemeral=True)
                 return
-            code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
-            try:
-                await asyncio.to_thread(
-                    consume_discord_link_code,
-                    code_hash,
-                    str(interaction.user.id),
-                    database_path=get_database_path(),
+
+            class PanelLinkModal(discord.ui.Modal, title="Link Pterodactyl account"):
+                panel_username = discord.ui.TextInput(
+                    label="Pterodactyl username", placeholder="Your Panel username",
+                    min_length=3, max_length=32, required=True,
                 )
-            except Exception as exc:
-                # Do not log the supplied code or exception text.
-                logger.info("Discord account-link attempt rejected (%s).", type(exc).__name__)
-                await interaction.response.send_message(
-                    "That linking code is invalid, expired or already used. Generate a new one in Orinoco.",
-                    ephemeral=True,
+                client_api_key = discord.ui.TextInput(
+                    label="Your Pterodactyl Client API key", placeholder="ptlc_…",
+                    style=discord.TextStyle.short, min_length=20, max_length=512, required=True,
                 )
+
+                async def on_submit(self, modal_interaction: discord.Interaction) -> None:
+                    await modal_interaction.response.defer(ephemeral=True, thinking=True)
+                    supplied_username = str(self.panel_username.value).strip().lower()
+                    token = str(self.client_api_key.value).strip()
+                    try:
+                        origin = configured_panel_origin()
+                        identity = await get_client_account(origin, token)
+                        if identity["username"] != supplied_username:
+                            raise ValueError("The username does not match the account authenticated by that Client API key.")
+                        if not await verify_application_user_identity(identity["id"], identity["username"]):
+                            raise ValueError("The Panel account could not be cross-checked. Check the username and ask Cymru Hosting if this continues.")
+                        encrypted = encrypt_client_token(token)
+                        await asyncio.to_thread(
+                            save_discord_panel_account, str(modal_interaction.user.id),
+                            identity["id"], identity["username"], origin, encrypted,
+                            database_path=get_database_path(),
+                        )
+                        customer_user_id = await asyncio.to_thread(
+                            get_or_create_discord_guest_user_id, str(modal_interaction.user.id),
+                            database_path=get_database_path(),
+                        )
+                        accounts = await asyncio.to_thread(
+                            list_discord_panel_accounts, str(modal_interaction.user.id),
+                            database_path=get_database_path(),
+                        )
+                        selected = await asyncio.to_thread(
+                            get_discord_panel_account, str(modal_interaction.user.id), identity["id"],
+                            database_path=get_database_path(),
+                        )
+                        if selected is not None and bool(selected["is_default"]):
+                            await asyncio.to_thread(
+                                save_hosting_client_credential, customer_user_id, origin, encrypted,
+                                database_path=get_database_path(),
+                            )
+                        await modal_interaction.followup.send(
+                            f"Pterodactyl account {identity['username']} verified and linked. "
+                            f"You now have {len(accounts)} linked Panel account(s). "
+                            "Use /accounts to view them and /select_account to change the active account.",
+                            ephemeral=True,
+                        )
+                    except Exception as exc:
+                        logger.info("Discord Panel link attempt rejected (%s).", type(exc).__name__)
+                        reply = str(exc) if isinstance(exc, ValueError) else (
+                            "I couldn't verify that Panel account. Check the username and Client API key, then try again."
+                        )
+                        await modal_interaction.followup.send(reply, ephemeral=True)
+                    finally:
+                        token = ""
+
+            await interaction.response.send_modal(PanelLinkModal())
+
+        @self.tree.command(name="accounts", description="List your linked Pterodactyl accounts")
+        @app_commands.dm_only()
+        async def accounts(interaction: discord.Interaction) -> None:
+            records = await asyncio.to_thread(
+                list_discord_panel_accounts, str(interaction.user.id), database_path=get_database_path()
+            )
+            if not records:
+                reply = "No Pterodactyl accounts are linked yet. Use /link in this DM to connect one."
+            else:
+                reply = "**Your linked Pterodactyl accounts**\n" + "\n".join(
+                    f"{'DEFAULT · ' if item['is_default'] else ''}{item['panel_username']}" for item in records
+                )
+                reply += "\nUse /select_account to choose which account Orinoco uses."
+            await interaction.response.send_message(reply, ephemeral=True)
+
+        @self.tree.command(name="select_account", description="Choose your active Pterodactyl account")
+        @app_commands.dm_only()
+        @app_commands.describe(username="The exact Panel username shown by /accounts")
+        async def select_account(interaction: discord.Interaction, username: str) -> None:
+            discord_id = str(interaction.user.id)
+            records = await asyncio.to_thread(list_discord_panel_accounts, discord_id, database_path=get_database_path())
+            matches = [item for item in records if item["panel_username"].lower() == username.strip().lower()]
+            if len(matches) != 1:
+                await interaction.response.send_message("I couldn't find one matching linked account. Use /accounts and enter the exact username.", ephemeral=True)
                 return
+            item = matches[0]
+            account_id = str(item["panel_account_id"])
+            changed = await asyncio.to_thread(
+                set_discord_panel_default_account, discord_id, account_id, database_path=get_database_path()
+            )
+            if not changed:
+                await interaction.response.send_message("That account is no longer linked. Use /accounts to refresh.", ephemeral=True)
+                return
+            record = await asyncio.to_thread(get_discord_panel_account, discord_id, account_id, database_path=get_database_path())
+            customer_user_id = await asyncio.to_thread(get_or_create_discord_guest_user_id, discord_id, database_path=get_database_path())
+            if record is None:
+                await interaction.response.send_message("That account is no longer available.", ephemeral=True)
+                return
+            await asyncio.to_thread(
+                save_hosting_client_credential, customer_user_id, str(record["panel_origin"]),
+                str(record["encrypted_token"]), database_path=get_database_path(),
+            )
             await interaction.response.send_message(
-                "Your Discord account is now linked to Orinoco.",
+                f"{record['panel_username']} is now your active Panel account. Pending server confirmations have been invalidated.",
                 ephemeral=True,
             )
 
-        @self.tree.command(name="unlink", description="Disconnect your Discord account from Orinoco")
+        @self.tree.command(name="servers", description="List servers visible to your active Pterodactyl account")
         @app_commands.dm_only()
-        async def unlink(interaction: discord.Interaction) -> None:
-            """Revoke only the invoking Discord identity's account link."""
-            linked_user_id = await asyncio.to_thread(
-                get_discord_linked_user_id,
-                str(interaction.user.id),
-                database_path=get_database_path(),
-            )
-            if linked_user_id is None:
-                await interaction.response.send_message(
-                    "No Orinoco account is linked to this Discord identity.",
-                    ephemeral=True,
-                )
+        async def servers(interaction: discord.Interaction) -> None:
+            discord_id = str(interaction.user.id)
+            user_id = await asyncio.to_thread(get_discord_panel_customer_user_id, discord_id, database_path=get_database_path())
+            if user_id is None:
+                await interaction.response.send_message("Link a Pterodactyl account first with /link.", ephemeral=True)
                 return
-            await asyncio.to_thread(
-                unlink_discord_account,
-                linked_user_id,
-                database_path=get_database_path(),
-            )
+            record = await asyncio.to_thread(get_discord_panel_account, discord_id, None, database_path=get_database_path())
+            if record is None:
+                await interaction.response.send_message("No active Panel account is available. Use /accounts.", ephemeral=True)
+                return
+            await interaction.response.defer(ephemeral=True, thinking=True)
+            try:
+                from orinoco.hosting.credentials import decrypt_client_token
+                token_value = decrypt_client_token(str(record["encrypted_token"]))
+                inventory = await list_accessible_servers(str(record["panel_origin"]), token_value)
+                reply = f"Servers visible to {record['panel_username']}\n" + (
+                    "\n".join(f"- {item['name']} ({item['identifier']})" for item in inventory)
+                    if inventory else "No servers were returned for this account."
+                )
+            except Exception as exc:
+                logger.info("Discord Panel server listing failed (%s).", type(exc).__name__)
+                reply = "I couldn't retrieve the server list safely. Check the Panel connection and try again."
+            await interaction.followup.send(reply[:1800], ephemeral=True)
+
+        @self.tree.command(name="unlink", description="Unlink one of your Pterodactyl accounts")
+        @app_commands.dm_only()
+        @app_commands.describe(username="Panel username to unlink; omit only when you have one account")
+        async def unlink(interaction: discord.Interaction, username: str | None = None) -> None:
+            discord_id = str(interaction.user.id)
+            records = await asyncio.to_thread(list_discord_panel_accounts, discord_id, database_path=get_database_path())
+            if not records:
+                await interaction.response.send_message("You have no linked Pterodactyl accounts.", ephemeral=True)
+                return
+            if username is None and len(records) > 1:
+                await interaction.response.send_message("You have multiple accounts. Use /unlink and specify the exact Panel username.", ephemeral=True)
+                return
+            target_name = username.strip().lower() if username else str(records[0]["panel_username"]).lower()
+            matches = [item for item in records if item["panel_username"].lower() == target_name]
+            if len(matches) != 1:
+                await interaction.response.send_message("I couldn't find one matching linked account. Use /accounts.", ephemeral=True)
+                return
+            target = matches[0]
+            was_default = bool(target["is_default"])
+            await asyncio.to_thread(delete_discord_panel_account, discord_id, str(target["panel_account_id"]), database_path=get_database_path())
+            remaining = await asyncio.to_thread(list_discord_panel_accounts, discord_id, database_path=get_database_path())
+            customer_user_id = await asyncio.to_thread(get_or_create_discord_guest_user_id, discord_id, database_path=get_database_path())
+            if was_default:
+                replacement = next((item for item in remaining if item["is_default"]), None)
+                if replacement is None:
+                    await asyncio.to_thread(delete_hosting_client_credential, customer_user_id, database_path=get_database_path())
+                else:
+                    selected = await asyncio.to_thread(get_discord_panel_account, discord_id, str(replacement["panel_account_id"]), database_path=get_database_path())
+                    if selected is not None:
+                        await asyncio.to_thread(
+                            save_hosting_client_credential, customer_user_id, str(selected["panel_origin"]),
+                            str(selected["encrypted_token"]), database_path=get_database_path(),
+                        )
             await interaction.response.send_message(
-                "Your Discord account has been unlinked. Your Orinoco conversations and memories remain in your Orinoco account.",
+                f"{target['panel_username']} has been unlinked. "
+                + (f"{len(remaining)} account(s) remain linked." if remaining else "No Panel accounts remain linked."),
                 ephemeral=True,
             )
 
         @self.tree.command(name="approve_action", description="Confirm a pending server start, stop or restart")
         @app_commands.dm_only()
-        @app_commands.describe(approval_id="The 32-character confirmation reference Orinoco sent you")
+        @app_commands.describe(approval_id="The confirmation reference Orinoco sent you")
         async def approve_action(interaction: discord.Interaction, approval_id: str) -> None:
-            """Approve and execute only the exact customer-owned action in the saved request."""
-            if not self.dm_support_enabled or not bool(
-                get_runtime_setting("hosting.customer_power_actions_enabled")
-            ):
-                await interaction.response.send_message(
-                    "Customer server actions are currently disabled by the administrator.",
-                    ephemeral=True,
-                )
+            if not self.dm_support_enabled or not bool(get_runtime_setting("hosting.customer_power_actions_enabled")):
+                await interaction.response.send_message("Customer server actions are currently disabled by the administrator.", ephemeral=True)
                 return
-            linked_user_id = await asyncio.to_thread(
-                get_discord_linked_user_id,
-                str(interaction.user.id),
-                database_path=get_database_path(),
-            )
+            linked_user_id = await asyncio.to_thread(get_discord_panel_customer_user_id, str(interaction.user.id), database_path=get_database_path())
             if linked_user_id is None:
-                await interaction.response.send_message(
-                    "Link your Orinoco account before confirming a server action.",
-                    ephemeral=True,
-                )
+                await interaction.response.send_message("Link your Pterodactyl account with /link before confirming a server action.", ephemeral=True)
                 return
             await interaction.response.defer(ephemeral=True, thinking=True)
             try:
                 result = await approve_and_execute_power_action(
-                    approval_id=approval_id,
-                    user_id=linked_user_id,
-                    discord_user_id=str(interaction.user.id),
-                    database_path=get_database_path(),
+                    approval_id=approval_id, user_id=linked_user_id,
+                    discord_user_id=str(interaction.user.id), database_path=get_database_path(),
                 )
                 reply = f"{result['message']} Action reference: {result['action_ref']}."
             except PowerActionError as error:
                 reply = str(error)
             except Exception as exc:
                 logger.warning("Discord action confirmation failed (%s).", type(exc).__name__)
-                reply = (
-                    "I couldn't safely confirm the final result. Check your Panel and "
-                    "My server actions history before retrying."
-                )
+                reply = "I couldn't safely confirm the final result. Check your Panel before retrying."
             await interaction.followup.send(reply, ephemeral=True)
 
         @self.tree.command(name="reject_action", description="Cancel a pending server action")
         @app_commands.dm_only()
-        @app_commands.describe(approval_id="The 32-character confirmation reference Orinoco sent you")
+        @app_commands.describe(approval_id="The confirmation reference Orinoco sent you")
         async def reject_action(interaction: discord.Interaction, approval_id: str) -> None:
-            """Reject one pending action for the invoking linked customer only."""
-            linked_user_id = await asyncio.to_thread(
-                get_discord_linked_user_id,
-                str(interaction.user.id),
-                database_path=get_database_path(),
-            )
+            linked_user_id = await asyncio.to_thread(get_discord_panel_customer_user_id, str(interaction.user.id), database_path=get_database_path())
             if linked_user_id is None:
-                await interaction.response.send_message(
-                    "Link your Orinoco account before managing a server action.",
-                    ephemeral=True,
-                )
+                await interaction.response.send_message("Link your Pterodactyl account with /link before managing a server action.", ephemeral=True)
                 return
             try:
                 result = await asyncio.to_thread(
-                    reject_power_action_request,
-                    approval_id=approval_id,
-                    user_id=linked_user_id,
-                    discord_user_id=str(interaction.user.id),
+                    reject_power_action_request, approval_id=approval_id,
+                    user_id=linked_user_id, discord_user_id=str(interaction.user.id),
                     database_path=get_database_path(),
                 )
                 reply = f"{result['message']} Action reference: {result['action_ref']}."
@@ -280,23 +388,19 @@ class OrinocoDiscordClient(discord.Client):
                 reply = str(error)
             except Exception as exc:
                 logger.warning("Discord action cancellation failed (%s).", type(exc).__name__)
-                reply = "I couldn't confirm the cancellation. Please check My server actions history."
+                reply = "I couldn't confirm the cancellation. Please check your server action history."
             await interaction.response.send_message(reply, ephemeral=True)
 
-        @self.tree.command(name="status", description="Check your Orinoco account link")
+        @self.tree.command(name="status", description="Check your Pterodactyl account links")
         @app_commands.dm_only()
         async def status(interaction: discord.Interaction) -> None:
-            linked = await asyncio.to_thread(
-                get_discord_linked_user_id,
-                str(interaction.user.id),
-                database_path=get_database_path(),
-            )
-            await interaction.response.send_message(
-                "Your Discord identity is linked to Orinoco."
-                if linked is not None
-                else "No Orinoco account is linked to this Discord identity.",
-                ephemeral=True,
-            )
+            records = await asyncio.to_thread(list_discord_panel_accounts, str(interaction.user.id), database_path=get_database_path())
+            if records:
+                active_name = next((str(item["panel_username"]) for item in records if item["is_default"]), str(records[0]["panel_username"]))
+                reply = f"You have {len(records)} Pterodactyl account(s) linked. Active account: {active_name}."
+            else:
+                reply = "No Pterodactyl account is linked. Use /link in this DM to connect one."
+            await interaction.response.send_message(reply, ephemeral=True)
 
     async def _heartbeat_loop(self) -> None:
         """Report gateway and queue-worker health without message content."""
@@ -709,7 +813,7 @@ class OrinocoDiscordClient(discord.Client):
             )
         else:
             conversation_id = await asyncio.to_thread(
-                get_discord_conversation_id,
+                get_discord_guest_conversation_id,
                 str(message.author.id),
                 guild_scope,
                 str(message.channel.id),
@@ -827,7 +931,7 @@ class OrinocoDiscordClient(discord.Client):
                 )
             else:
                 mapped = await asyncio.to_thread(
-                    set_discord_conversation_id,
+                    set_discord_guest_conversation_id,
                     str(message.author.id),
                     guild_scope,
                     str(message.channel.id),
