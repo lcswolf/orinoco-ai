@@ -3,7 +3,9 @@ import pytest
 
 from orinoco.db import (
     DiscordPanelAccountError,
+    activate_discord_panel_account,
     delete_discord_panel_account,
+    get_hosting_client_credential,
     get_discord_panel_account,
     get_discord_panel_customer_user_id,
     get_or_create_discord_guest_user_id,
@@ -11,6 +13,7 @@ from orinoco.db import (
     list_discord_panel_accounts,
     save_discord_panel_account,
     set_discord_panel_default_account,
+    unlink_discord_panel_account,
 )
 
 
@@ -98,3 +101,29 @@ def test_discord_panel_link_attempts_are_rate_limited_per_identity(tmp_path):
         assert record_discord_panel_link_attempt(discord_id, database_path=database) is True
     assert record_discord_panel_link_attempt(discord_id, database_path=database) is False
     assert record_discord_panel_link_attempt("223456789012345678", database_path=database) is True
+
+
+def test_active_credential_switch_and_unlink_are_atomic(tmp_path):
+    database = tmp_path / "discord-panel-atomic.sqlite3"
+    initialise_database(database)
+    discord_id = "123456789012345678"
+    _save(database, discord_id, "101", "WaynePanel", "encrypted-token-one")
+    _save(database, discord_id, "202", "SecondPanel", "encrypted-token-two")
+    guest_id = get_or_create_discord_guest_user_id(discord_id, database_path=database)
+
+    assert activate_discord_panel_account(discord_id, "101", database_path=database) is True
+    active = get_hosting_client_credential(guest_id, database_path=database)
+    assert active is not None and active["encrypted_token"] == "encrypted-token-one"
+
+    assert activate_discord_panel_account(discord_id, "202", database_path=database) is True
+    active = get_hosting_client_credential(guest_id, database_path=database)
+    assert active is not None and active["encrypted_token"] == "encrypted-token-two"
+
+    assert unlink_discord_panel_account(discord_id, "202", database_path=database) is True
+    remaining = list_discord_panel_accounts(discord_id, database_path=database)
+    active = get_hosting_client_credential(guest_id, database_path=database)
+    assert len(remaining) == 1 and remaining[0]["panel_account_id"] == "101"
+    assert active is not None and active["encrypted_token"] == "encrypted-token-one"
+
+    assert unlink_discord_panel_account(discord_id, "101", database_path=database) is True
+    assert get_hosting_client_credential(guest_id, database_path=database) is None
