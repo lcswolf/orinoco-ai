@@ -111,6 +111,7 @@ def record_action_event(
     discord_user_id: str | None = None,
     server_identifier: str | None = None,
     action_ref: str | None = None,
+    approval_id: str | None = None,
     confirmation_state: str = "not_required",
     result_summary: str | None = None,
     error_code: str | None = None,
@@ -136,6 +137,8 @@ def record_action_event(
         action_ref = "ORI-ACT-" + datetime.now(UTC).strftime("%Y%m%d") + "-" + secrets.token_hex(8).upper()
     if not re.fullmatch(r"ORI-ACT-[0-9]{8}-[A-F0-9]{16}", action_ref):
         raise ActionAuditError("Invalid action reference.")
+    if approval_id is not None and not re.fullmatch(r"[a-f0-9]{32}", approval_id):
+        raise ActionAuditError("Invalid action approval reference.")
     if error_code is not None and not _SAFE_CODE.fullmatch(error_code):
         raise ActionAuditError("Invalid action error code.")
 
@@ -146,13 +149,13 @@ def record_action_event(
         cursor = connection.execute(
             """
             INSERT INTO action_audit_events (
-                action_ref, actor_user_id, discord_user_id, server_identifier,
+                action_ref, approval_id, actor_user_id, discord_user_id, server_identifier,
                 operation, source, status, confirmation_state, result_summary,
                 error_code, verification_status, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                action_ref, actor_user_id, discord_user_id, server_identifier,
+                action_ref, approval_id, actor_user_id, discord_user_id, server_identifier,
                 operation, source, status, confirmation_state, summary,
                 error_code, verification_status, now,
             ),
@@ -162,6 +165,7 @@ def record_action_event(
     event = {
         "event_id": event_id,
         "action_ref": action_ref,
+        "approval_id": approval_id,
         "actor_user_id": actor_user_id,
         "discord_user_id": discord_user_id,
         "server_identifier": server_identifier,
