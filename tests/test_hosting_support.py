@@ -638,3 +638,155 @@ def test_on_demand_refresh_uses_shared_capacity_when_monitoring_module_is_disabl
         assert release_hosting_monitoring_capacity_lease(
             second, database_path=hosting_environment
         )
+
+
+def test_pterodactyl_server_inventory_exposes_only_allowlisted_user_permissions():
+    from orinoco.hosting.pterodactyl import _sanitise_server
+
+    result = _sanitise_server({
+        "attributes": {
+            "identifier": "owned123",
+            "name": "Customer server",
+            "node": "node-a",
+            "limits": {},
+            "user_permissions": [
+                "control.start",
+                "control.stop",
+                "control.restart",
+                "control.kill",
+                "file.read",
+                "admin.servers.delete",
+                42,
+            ],
+        }
+    })
+    assert result is not None
+    assert result["permissions"] == [
+        "control.restart", "control.start", "control.stop"
+    ]
+
+
+def test_pterodactyl_power_adapter_posts_only_allowlisted_signal(monkeypatch):
+    import asyncio
+
+    import orinoco.hosting.pterodactyl as adapter
+
+    calls = []
+
+    class Response:
+        status_code = 204
+        is_redirect = False
+        headers = {}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def aiter_bytes(self):
+            yield b""
+
+    class Client:
+        def __init__(self, **kwargs):
+            assert kwargs["trust_env"] is False
+            assert kwargs["follow_redirects"] is False
+            assert kwargs["timeout"].connect == 4.0
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def stream(self, method, url, **kwargs):
+            assert method == "POST"
+            calls.append((url, kwargs))
+            return Response()
+
+    monkeypatch.setattr(adapter.httpx, "AsyncClient", Client)
+    asyncio.run(adapter.send_server_power_signal(
+        "https://panel.example.test", "customer-token", "owned123", "restart"
+    ))
+    assert calls == [(
+        "https://panel.example.test/api/client/servers/owned123/power",
+        {
+            "headers": {
+                "Authorization": "Bearer customer-token",
+                "Accept": "Application/vnd.pterodactyl.v1+json",
+                "Content-Type": "application/json",
+            },
+            "json": {"signal": "restart"},
+        },
+    )]
+
+
+@pytest.mark.parametrize("identifier,signal", [
+    ("../account", "start"),
+    ("owned123", "kill"),
+    ("owned123", "console"),
+])
+def test_pterodactyl_power_adapter_rejects_untrusted_target_or_signal(identifier, signal):
+    import asyncio
+
+    from orinoco.hosting.pterodactyl import PterodactylError, send_server_power_signal
+
+    with pytest.raises(PterodactylError):
+        asyncio.run(send_server_power_signal(
+            "https://panel.example.test", "customer-token", identifier, signal
+        ))
+
+
+def test_customer_action_history_is_scoped_to_signed_in_account(hosting_environment):
+    from orinoco.actions.audit import record_action_event
+
+    database = hosting_environment
+    first = create_user("actionowner1", "a-long-test-password-123", database_path=database)
+    second = create_user("actionowner2", "another-long-password-456", database_path=database)
+    record_action_event(
+        operation="pterodactyl.server.restart",
+        source="discord_dm",
+        status="succeeded",
+        actor_user_id=first.id,
+        discord_user_id="123456789012345678",
+        server_identifier="server001",
+        result_summary="Restart request verified.",
+        verification_status="verified",
+        database_path=database,
+    )
+    record_action_event(
+        operation="pterodactyl.server.stop",
+        source="discord_dm",
+        status="failed",
+        actor_user_id=second.id,
+        discord_user_id="223456789012345678",
+        server_identifier="server002",
+        result_summary="Provider permission was unavailable.",
+        database_path=database,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "actionowner1", "a-long-test-password-123")
+        response = client.get("/api/hosting/actions")
+        assert response.status_code == 200
+        events = response.json()["events"]
+        assert len(events) == 1
+        assert events[0]["server_identifier"] == "server001"
+        assert events[0]["operation"] == "pterodactyl.server.restart"
+        assert "actor_user_id" not in events[0]
+        assert "discord_user_id" not in events[0]
+        assert "approval_id" not in events[0]
+
+        invalid_limit = client.get("/api/hosting/actions?limit=101")
+        assert invalid_limit.status_code == 422
+
+
+def test_pterodactyl_power_adapter_rejects_non_https_panel_origin():
+    import asyncio
+
+    from orinoco.hosting.pterodactyl import PterodactylError, send_server_power_signal
+
+    with pytest.raises(PterodactylError, match="HTTPS"):
+        asyncio.run(send_server_power_signal(
+            "http://panel.example.test", "customer-token", "owned123", "start"
+        ))

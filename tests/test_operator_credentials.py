@@ -242,7 +242,7 @@ def test_schema_v15_upgrade_adds_operator_credentials_and_discord_guests_without
         connection.execute("PRAGMA user_version = 15")
 
     initialise_database(database)
-    assert CURRENT_SCHEMA_VERSION == 21
+    assert CURRENT_SCHEMA_VERSION == 23
     assert get_user_by_id(admin.id, database_path=database).username == "migrationadmin"
     with sqlite3.connect(database) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}

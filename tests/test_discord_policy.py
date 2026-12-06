@@ -23,6 +23,47 @@ def test_discord_policy_defaults_to_deny_and_ignores_bots_webhooks_and_dms():
     ) is False
 
 
+def test_discord_channel_policy_recheck_honours_mode_changes():
+    from orinoco.discord.policy import channel_policy_allows_message
+
+    natural = {"enabled": True, "mode": "natural"}
+    mention_only = {"enabled": True, "mode": "mention_only"}
+    disabled = {"enabled": False, "mode": "natural"}
+
+    assert channel_policy_allows_message(natural, bot_mentioned=False)
+    assert channel_policy_allows_message(mention_only, bot_mentioned=True)
+    assert not channel_policy_allows_message(mention_only, bot_mentioned=False)
+    assert not channel_policy_allows_message(disabled, bot_mentioned=True)
+    assert not channel_policy_allows_message(None, bot_mentioned=True)
+
+
+def test_discord_worker_rechecks_current_mode_before_inference_and_reply():
+    from pathlib import Path
+
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    assert source.count("channel_policy_allows_message(") >= 4
+    assert "current_policy, bot_mentioned=self.user in message.mentions" in source
+
+
+def test_discord_dms_are_permitted_only_when_explicitly_identified_as_dm():
+    assert should_handle_message(
+        guild_id=None, author_is_bot=False, webhook_id=None,
+        policy=None, bot_mentioned=False, content="Can you help me?", is_dm=True,
+    ) is True
+    assert should_handle_message(
+        guild_id=None, author_is_bot=False, webhook_id=None,
+        policy=None, bot_mentioned=False, content="Can you help me?", is_dm=False,
+    ) is False
+    assert should_handle_message(
+        guild_id=None, author_is_bot=True, webhook_id=None,
+        policy=None, bot_mentioned=False, content="Can you help me?", is_dm=True,
+    ) is False
+    assert should_handle_message(
+        guild_id=None, author_is_bot=False, webhook_id="2",
+        policy=None, bot_mentioned=False, content="Can you help me?", is_dm=True,
+    ) is False
+
+
 def test_discord_mention_only_and_natural_channel_modes():
     mention_only = {"enabled": True, "mode": "mention_only"}
     natural = {"enabled": True, "mode": "natural"}

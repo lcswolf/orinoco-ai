@@ -580,6 +580,82 @@ async def revoke_game_server_endpoint_approval(
 
 
 
+@router.get("/actions")
+async def read_action_history(
+    request: Request,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0, le=1000000),
+    status_filter: str | None = Query(default=None, alias="status"),
+    actor_user_id: int | None = Query(default=None, ge=1),
+    server_identifier: str | None = Query(default=None, min_length=1, max_length=128),
+    operation: str | None = Query(default=None, min_length=1, max_length=80),
+    source: str | None = Query(default=None, min_length=1, max_length=32),
+    created_from: str | None = Query(default=None, min_length=10, max_length=10),
+    created_to: str | None = Query(default=None, min_length=10, max_length=10),
+) -> dict[str, object]:
+    """Return the cross-customer action audit stream to administrators only."""
+    _require_admin(request)
+    from orinoco.actions.audit import ActionAuditError, list_action_events
+    from orinoco.hosting.power_actions import reconcile_customer_power_action_history
+
+    try:
+        recent = list_action_events(limit=500)
+        owner_ids = {
+            event.get("actor_user_id")
+            for event in recent
+            if isinstance(event.get("actor_user_id"), int)
+            and event.get("status") == "awaiting_confirmation"
+            and event.get("approval_id")
+        }
+        for owner_id in owner_ids:
+            reconcile_customer_power_action_history(int(owner_id))
+        events = list_action_events(
+            limit=limit,
+            offset=offset,
+            status=status_filter,
+            actor_user_id=actor_user_id,
+            server_identifier=server_identifier,
+            operation=operation,
+            source=source,
+            created_from=created_from,
+            created_to=created_to,
+        )
+    except ActionAuditError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"events": events, "limit": limit, "offset": offset}
+
+
+@router.get("/actions/log")
+async def download_action_log(request: Request) -> Response:
+    """Download the redacted, rotated JSONL action log for administrators."""
+    _require_admin(request)
+    from orinoco.actions.audit import read_action_log
+
+    try:
+        content = read_action_log()
+    except (OSError, UnicodeError) as exc:
+        raise HTTPException(status_code=503, detail="The action log could not be read safely.") from exc
+    return Response(
+        content=content,
+        media_type="application/x-ndjson; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="orinoco-actions.jsonl"',
+            "Cache-Control": "no-store, private",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get("/capabilities")
+async def read_capability_registry(request: Request) -> dict[str, object]:
+    """Expose the application-owned capability registry to administrators."""
+    _require_admin(request)
+    from orinoco.actions.capabilities import get_capabilities
+
+    return {"capabilities": get_capabilities()}
+
+
 @router.get("/credentials")
 async def read_operator_credential_status(request: Request) -> dict[str, object]:
     """Return credential presence only; never return encrypted or plaintext values."""

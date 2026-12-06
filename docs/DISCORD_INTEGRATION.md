@@ -13,6 +13,7 @@ Implemented text features:
 - Secure Orinoco account linking through short-lived, single-use codes.
 - Public general chat for unlinked Discord members, with isolated guest identities and per-user/channel conversation continuity.
 - Account linking required only for personal hosted-server support and access to customer-specific Panel data.
+- General customer support in DMs when the administrator-controlled Discord DM support setting is enabled.
 - DM-only /link, /unlink and /status account commands.
 - Administrator-managed guild/channel allowlists.
 - Per-channel mention-only and natural participation modes; mention-only is the default.
@@ -42,11 +43,11 @@ Administrators explicitly allowlist the guild and channel in Orinoco's administr
 - **Mention-only:** the bot responds when directly mentioned or addressed using a supported command. This is the recommended initial mode.
 - **Natural participation:** the bot may respond to ordinary messages in that configured channel, subject to the worker's filters and limits.
 
-Unconfigured channels are denied. Direct messages are reserved for account commands and are not ordinary chat. Bot and webhook messages are ignored to prevent loops. General questions in configured channels are available to linked and unlinked members alike.
+Unconfigured guild channels are denied. Direct messages are a separate private support surface and can be enabled or disabled through the Discord settings group. General questions in approved guild channels and enabled DMs are available to linked and unlinked members alike. Customer-specific server information still requires a linked account. Bot and webhook messages are ignored to prevent loops.
 
-Natural participation requires the privileged **Message Content Intent** to be enabled in the Discord Developer Portal. The worker requests that intent only when an enabled channel is configured for natural participation. Restart Orinoco after changing channel modes so gateway intents are recalculated. If Discord rejects the privileged intent, check the Developer Portal setting and the worker's safe configuration error.
+Natural participation requires the privileged **Message Content Intent** to be enabled in the Discord Developer Portal. The worker requests that intent when DM support is enabled or an enabled guild channel is configured for natural participation. Restart Orinoco after changing channel modes so gateway intents are recalculated. If Discord rejects the privileged intent, check the Developer Portal setting and the worker's safe configuration error.
 
-## Read-only Pterodactyl questions
+## Customer Pterodactyl support and controlled power actions
 
 The current review branch adds natural-language Pterodactyl context to the shared chat service, so both authenticated web chat and linked Discord chat can use it. This remains draft source until the stacked hosting pull requests are reviewed and merged, and it has not yet been tested against a live Discord gateway or Panel.
 
@@ -59,7 +60,10 @@ The current review branch adds natural-language Pterodactyl context to the share
 - If the customer has disabled DMs, Orinoco refuses to post account details in the guild channel and directs them to enable DMs or use private web chat.
 - If multiple servers could match, Orinoco asks the customer to clarify rather than guessing.
 - Provider data is treated as untrusted reference content. Customer credentials, raw API responses and arbitrary model-selected server IDs are not passed into chat.
-- This integration is read-only. It cannot start, stop, restart, reinstall or modify servers, access customer files, create backups or inspect host-wide node capacity.
+- Customer server start, stop and restart requests are available only in DMs, only when the administrator has enabled **Hosting support → Customer server power actions**, and only for a linked account with a connected Pterodactyl Client API key. Orinoco resolves the target from the customer's freshly fetched server inventory and checks the exact `control.start`, `control.stop` or `control.restart` permission.
+- Orinoco creates an expiring, exact-operation approval. Nothing changes until the same linked customer confirms using `/approve_action` with the approval ID. `/reject_action` cancels a pending request. Approvals are single-use and are revalidated against current account, server ownership, provider permission and admin policy before the API call.
+- The action is recorded in the administrator audit trail and the customer's private Hosting Support → My server actions history. Orinoco reports success only after a fresh status check verifies the expected state. If verification fails, it says so and advises checking the Panel before retrying.
+- Server configuration changes, customer file access, backups, reinstallations, destructive kill signals and host-wide node metrics remain unsupported. The power-action setting is off by default; live acceptance on a disposable Panel is required before enabling it.
 
 See [Pterodactyl Test Plan](PTERODACTYL_TEST_PLAN.md) for two-customer isolation and live staging acceptance. Do not advertise this as live-ready until those checks pass.
 
@@ -102,7 +106,9 @@ Automated checks are pending. Live gateway behaviour still requires isolated sta
 
 Use the exact image tag and digest recorded in [Discord Staging Runbook](DISCORD_STAGING.md). Test with a private guild and dummy Orinoco accounts only.
 
-Acceptance should cover mention-only and natural participation, deny-by-default channels and DMs, two-user isolation, Welsh/English preferences, duplicate events, queue saturation, rate limits, worker restart, gateway reconnect, unlink/channel revocation while work is queued, and safe logs. Processing acknowledgements are a separate tracked item in issue #56.
+Acceptance should cover mention-only and natural participation, deny-by-default guild channels, enabled/disabled DM support, unlinked general questions, linked customer-only server questions, two-user isolation, Welsh/English preferences, duplicate events, queue saturation, rate limits, worker restart, gateway reconnect, unlink/channel revocation while work is queued, and safe logs. Processing acknowledgements are a separate tracked item in issue #56.
+
+See [Customer-requested Discord actions and audit history](CUSTOMER_ACTIONS.md) for the application-owned capability registry, current read-only limits and gated power actions, administrator audit trail and confirmation and audit requirements for supported server power actions.
 
 ## Voice is separate and not implemented
 

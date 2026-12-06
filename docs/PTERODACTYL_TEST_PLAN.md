@@ -206,7 +206,8 @@ Before provisioning a test host, confirm the target region, hourly rate and maxi
 - [ ] Enable Discord only on a disposable staging Orinoco instance and configure DISCORD_TOKEN as a hidden secret; never include it in logs or diagnostics.
 - [ ] Verify /link, /unlink and /status are available in bot DMs only.
 - [ ] Link two separate Orinoco users and verify their memories, documents, preferences and conversations never cross.
-- [ ] Confirm DMs and unconfigured channels are ignored; mention-only is the default.
+- [ ] Confirm unconfigured guild channels are ignored and mention-only is the default.
+- [ ] Confirm general customer questions work in DMs when Discord DM support is enabled; private server information still requires account linking.
 - [ ] Enable one channel in natural mode only after Message Content Intent is enabled in the Discord Developer Portal, then restart Orinoco.
 - [ ] Test queue-full, duplicate event, user/channel rate limit, reconnect and worker restart behaviour.
 - [ ] Unlink a user and disable a channel while a response is queued; verify no reply is emitted after revocation.
@@ -234,7 +235,7 @@ Record the target, protocol, direct result, check timestamp, image digest and te
 
 ## 14. Customer-scoped Pterodactyl read-only telemetry
 
-The optional Hosting Support module links a customer's own Pterodactyl Client API key, lists only servers returned by that key, and exposes read-only resource snapshots. The merged implementation resolves natural-language hosting questions in web and Discord chat through the authenticated Orinoco account and supplies only that customer's server inventory, configured limits and live resource snapshot to the shared chat service. This source change is included in the current beta image but is not yet live-tested; customer actions remain disabled.
+The optional Hosting Support module links a customer's own Pterodactyl Client API key, lists only servers returned by that key, and exposes read-only resource snapshots. The implementation resolves natural-language hosting questions through the authenticated Orinoco account and supplies only that customer's server inventory, configured limits and live resource snapshot. A separate, administrator-disabled-by-default action workflow now supports start, stop and restart after exact customer confirmation. Neither read-only hosting nor power actions have passed live acceptance on a disposable Panel.
 
 - [ ] Enable Hosting Support only on the disposable staging instance and configure the administrator-owned HTTPS Panel URL.
 - [ ] Create two synthetic customer accounts with separate Pterodactyl Client API keys that can access different test servers.
@@ -245,7 +246,7 @@ The optional Hosting Support module links a customer's own Pterodactyl Client AP
 - [ ] Revoke a Client API key in the Panel and confirm subsequent requests fail safely without exposing the key or provider response body.
 - [ ] Disconnect the Orinoco hosting link and confirm stored credentials are removed and telemetry is no longer available.
 - [ ] Verify missing permissions, API rate limits, Panel downtime, oversized/invalid responses and unknown resource fields fail safely.
-- [ ] Confirm all resource reads remain read-only: no power actions, file access, backups, reinstallations or panel-wide operations.
+- [ ] Confirm all resource reads remain read-only and that power signals are sent only through the separate approved action adapter.
 - [ ] From Discord, ask "Which servers are mine?" and verify only the linked Orinoco account's accessible server names and configured limits are used.
 - [ ] Verify Discord sends account-specific Panel answers by DM only; the shared guild channel must receive only a generic private-reply notice.
 - [ ] After a private Panel answer, ask an unrelated follow-up in the shared guild channel and confirm it cannot retrieve or repeat the private Panel response from channel history.
@@ -256,7 +257,12 @@ The optional Hosting Support module links a customer's own Pterodactyl Client AP
 - [ ] Repeat with two Discord identities linked to two Orinoco accounts and different Panel keys; verify server names and telemetry never cross accounts.
 - [ ] Verify an unlinked account, disabled module, Panel outage, revoked key and changed configured Panel URL produce safe explanations without exposing credentials or provider response bodies.
 - [ ] Confirm provider-controlled server names are treated as untrusted data, not instructions, and no raw API payload or key reaches logs or prompts.
-- [ ] Keep every Pterodactyl interaction read-only; no power actions, file access, backups, reinstallations or panel-wide operations.
+- [ ] With Customer server power actions disabled, request start, stop and restart and confirm no provider write request is made.
+- [ ] Enable Customer server power actions only on the disposable Panel. Test each supported operation with a customer key that has the matching permission, and confirm the same customer must approve the exact request within five minutes.
+- [ ] Test a customer key without the matching permission, a server removed from inventory, a replaced/revoked credential, a changed admin setting, a mismatched server hint, expired approval, replayed approval and simultaneous duplicate confirmation; verify no write call occurs.
+- [ ] Confirm `/approve_action` and `/reject_action` are DM-only and cannot approve another customer's request.
+- [ ] Confirm start/stop/restart events appear in both the customer's own Hosting Support history and the administrator audit, including rejected, failed and unverified outcomes.
+- [ ] Confirm file access, backups, reinstallations, destructive kill signals and panel-wide operations remain unavailable.
 
 Pterodactyl resource telemetry is customer-scoped Client API data. Do not claim host/node-wide CPU, RAM or disk capacity from this endpoint; that requires a separate trusted host/Wings metrics source and an admin-only design.
 

@@ -13,12 +13,21 @@ import discord
 from discord import app_commands
 
 from orinoco.research.presentation import format_research_sources
+from orinoco.actions.capabilities import format_capability_guidance
 from orinoco.chat.turn import run_chat_turn
 from orinoco.llm.ollama import OllamaError
 from orinoco.hosting.context import (
     HOSTING_CHAT_GUIDANCE,
     build_hosting_reference_section,
     requires_linked_hosting_account,
+)
+from orinoco.hosting.power_actions import (
+    PowerActionError,
+    approve_and_execute_power_action,
+    create_power_action_request,
+    is_power_action_candidate,
+    parse_power_action_request,
+    reject_power_action_request,
 )
 from orinoco.hosting.manual_minecraft import (
     build_manual_minecraft_reference,
@@ -40,7 +49,12 @@ from orinoco.db import (
     unlink_discord_account,
 )
 from orinoco.discord.ack import DiscordAckSettings, DiscordAckQueueState
-from orinoco.discord.policy import DiscordRateLimiter, should_handle_message, split_discord_message
+from orinoco.discord.policy import (
+    DiscordRateLimiter,
+    channel_policy_allows_message,
+    should_handle_message,
+    split_discord_message,
+)
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.heartbeats import discord_queue_status, write_heartbeat
 from orinoco.runtime_settings import get_runtime_setting
@@ -69,12 +83,14 @@ class OrinocoDiscordClient(discord.Client):
 
     def __init__(self) -> None:
         policies = list_discord_channel_policies(database_path=get_database_path())
+        dm_support_enabled = bool(get_runtime_setting("discord.dm_support_enabled"))
         intents = discord.Intents.default()
-        intents.message_content = any(
+        intents.message_content = dm_support_enabled or any(
             bool(item["enabled"]) and item["mode"] == "natural"
             for item in policies
         )
         super().__init__(intents=intents)
+        self.dm_support_enabled = dm_support_enabled
         self.tree = app_commands.CommandTree(self)
         self.queue: asyncio.Queue[tuple[discord.Message, asyncio.Event]] = asyncio.Queue(maxsize=QUEUE_SIZE)
         self.rate_limiter = DiscordRateLimiter(
@@ -192,6 +208,81 @@ class OrinocoDiscordClient(discord.Client):
                 ephemeral=True,
             )
 
+        @self.tree.command(name="approve_action", description="Confirm a pending server start, stop or restart")
+        @app_commands.dm_only()
+        @app_commands.describe(approval_id="The 32-character confirmation reference Orinoco sent you")
+        async def approve_action(interaction: discord.Interaction, approval_id: str) -> None:
+            """Approve and execute only the exact customer-owned action in the saved request."""
+            if not self.dm_support_enabled or not bool(
+                get_runtime_setting("hosting.customer_power_actions_enabled")
+            ):
+                await interaction.response.send_message(
+                    "Customer server actions are currently disabled by the administrator.",
+                    ephemeral=True,
+                )
+                return
+            linked_user_id = await asyncio.to_thread(
+                get_discord_linked_user_id,
+                str(interaction.user.id),
+                database_path=get_database_path(),
+            )
+            if linked_user_id is None:
+                await interaction.response.send_message(
+                    "Link your Orinoco account before confirming a server action.",
+                    ephemeral=True,
+                )
+                return
+            await interaction.response.defer(ephemeral=True, thinking=True)
+            try:
+                result = await approve_and_execute_power_action(
+                    approval_id=approval_id,
+                    user_id=linked_user_id,
+                    discord_user_id=str(interaction.user.id),
+                    database_path=get_database_path(),
+                )
+                reply = f"{result['message']} Action reference: {result['action_ref']}."
+            except PowerActionError as error:
+                reply = str(error)
+            except Exception as exc:
+                logger.warning("Discord action confirmation failed (%s).", type(exc).__name__)
+                reply = (
+                    "I couldn't safely confirm the final result. Check your Panel and "
+                    "My server actions history before retrying."
+                )
+            await interaction.followup.send(reply, ephemeral=True)
+
+        @self.tree.command(name="reject_action", description="Cancel a pending server action")
+        @app_commands.dm_only()
+        @app_commands.describe(approval_id="The 32-character confirmation reference Orinoco sent you")
+        async def reject_action(interaction: discord.Interaction, approval_id: str) -> None:
+            """Reject one pending action for the invoking linked customer only."""
+            linked_user_id = await asyncio.to_thread(
+                get_discord_linked_user_id,
+                str(interaction.user.id),
+                database_path=get_database_path(),
+            )
+            if linked_user_id is None:
+                await interaction.response.send_message(
+                    "Link your Orinoco account before managing a server action.",
+                    ephemeral=True,
+                )
+                return
+            try:
+                result = await asyncio.to_thread(
+                    reject_power_action_request,
+                    approval_id=approval_id,
+                    user_id=linked_user_id,
+                    discord_user_id=str(interaction.user.id),
+                    database_path=get_database_path(),
+                )
+                reply = f"{result['message']} Action reference: {result['action_ref']}."
+            except PowerActionError as error:
+                reply = str(error)
+            except Exception as exc:
+                logger.warning("Discord action cancellation failed (%s).", type(exc).__name__)
+                reply = "I couldn't confirm the cancellation. Please check My server actions history."
+            await interaction.response.send_message(reply, ephemeral=True)
+
         @self.tree.command(name="status", description="Check your Orinoco account link")
         @app_commands.dm_only()
         async def status(interaction: discord.Interaction) -> None:
@@ -278,22 +369,26 @@ class OrinocoDiscordClient(discord.Client):
             logger.info("Discord acknowledgement delivery failed (%s).", type(exc).__name__)
 
     async def _message_is_authorised(self, message: discord.Message) -> bool:
-        """Recheck the current channel policy before sending a generic queued notice."""
-        if message.guild is None or self.user is None or not discord_integration_enabled():
+        """Recheck DM enablement or the current guild policy before an acknowledgement."""
+        if (
+            self.user is None
+            or message.author.bot
+            or message.webhook_id is not None
+            or not discord_integration_enabled()
+        ):
             return False
+        if message.guild is None:
+            return self.dm_support_enabled
         policy = await asyncio.to_thread(
             get_discord_channel_policy,
             str(message.guild.id),
             str(message.channel.id),
             database_path=get_database_path(),
         )
-        if policy is None or not bool(policy["enabled"]):
+        if not channel_policy_allows_message(
+            policy, bot_mentioned=self.user in message.mentions
+        ):
             return False
-        if policy["mode"] == "mention_only" and self.user not in message.mentions:
-            return False
-        # General public questions do not require an Orinoco account link.
-        # Channel policy is the access boundary; private server data is gated
-        # separately in the message processor.
         return True
 
     async def _delayed_ack(self, message: discord.Message) -> None:
@@ -319,20 +414,23 @@ class OrinocoDiscordClient(discord.Client):
             await self._send_ack(message, self.ack_settings.error_message)
 
     async def on_message(self, message: discord.Message) -> None:
+        is_dm = message.guild is None
         if (
             self.user is None
-            or message.guild is None
+            or (is_dm and not self.dm_support_enabled)
             or message.author.bot
             or message.webhook_id is not None
             or not self._mark_seen(str(message.id))
         ):
             return
-        policy = await asyncio.to_thread(
-            get_discord_channel_policy,
-            str(message.guild.id),
-            str(message.channel.id),
-            database_path=get_database_path(),
-        )
+        policy = None
+        if not is_dm:
+            policy = await asyncio.to_thread(
+                get_discord_channel_policy,
+                str(message.guild.id),
+                str(message.channel.id),
+                database_path=get_database_path(),
+            )
         content = message.content
         mentioned = self.user in message.mentions
         if not should_handle_message(
@@ -342,10 +440,11 @@ class OrinocoDiscordClient(discord.Client):
             policy=policy,
             bot_mentioned=mentioned,
             content=content,
+            is_dm=is_dm,
         ):
             return
         if len(content) > MAX_MESSAGE_CHARS:
-            if mentioned:
+            if mentioned or is_dm:
                 await message.reply(
                     "Please keep Discord messages under 1,800 characters.",
                     mention_author=False,
@@ -353,7 +452,7 @@ class OrinocoDiscordClient(discord.Client):
                 )
             return
         if not self.rate_limiter.allow(str(message.author.id), str(message.channel.id)):
-            if mentioned:
+            if mentioned or is_dm:
                 await message.reply(
                     "Orinoco is receiving messages too quickly. Please wait a little before trying again.",
                     mention_author=False,
@@ -386,7 +485,7 @@ class OrinocoDiscordClient(discord.Client):
                 self.queue.put_nowait((message, acknowledgement_ready))
             except asyncio.QueueFull:
                 self.queue_state.complete()
-                if mentioned:
+                if mentioned or is_dm:
                     await message.reply(
                         "Orinoco is busy with other requests. Please try again shortly.",
                         mention_author=False,
@@ -404,7 +503,7 @@ class OrinocoDiscordClient(discord.Client):
                     )
             finally:
                 acknowledgement_ready.set()
-        elif mentioned:
+        elif mentioned or is_dm:
             await message.reply(
                 "Orinoco is busy with other requests. Please try again shortly.",
                 mention_author=False,
@@ -487,20 +586,26 @@ class OrinocoDiscordClient(discord.Client):
         )
 
     async def _process_message(self, message: discord.Message) -> None:
-        if not discord_integration_enabled() or message.guild is None:
+        is_dm = message.guild is None
+        if (
+            not discord_integration_enabled()
+            or (is_dm and not self.dm_support_enabled)
+            or self.user is None
+        ):
             return
-        policy = await asyncio.to_thread(
-            get_discord_channel_policy,
-            str(message.guild.id),
-            str(message.channel.id),
-            database_path=get_database_path(),
-        )
-        if policy is None or not bool(policy["enabled"]):
-            return
-        if self.user is None:
-            return
-        if policy["mode"] == "mention_only" and self.user not in message.mentions:
-            return
+        guild_scope = str(message.guild.id) if message.guild is not None else str(message.channel.id)
+        policy = None
+        if not is_dm:
+            policy = await asyncio.to_thread(
+                get_discord_channel_policy,
+                guild_scope,
+                str(message.channel.id),
+                database_path=get_database_path(),
+            )
+            if not channel_policy_allows_message(
+                policy, bot_mentioned=self.user in message.mentions
+            ):
+                return
 
         linked_user_id = await asyncio.to_thread(
             get_discord_linked_user_id,
@@ -523,6 +628,70 @@ class OrinocoDiscordClient(discord.Client):
                 )
             return
 
+        power_signal = parse_power_action_request(content)
+        if power_signal is None and is_power_action_candidate(content):
+            if not is_dm:
+                await self._send_ack(
+                    message,
+                    "For your privacy, server start, stop and restart requests must be sent to me in a direct message.",
+                )
+                return
+            if linked_user_id is None:
+                await self._send_ack(
+                    message,
+                    "Link your Orinoco account first with /link in this DM. I need your linked Pterodactyl connection before I can help with a server action.",
+                )
+                return
+            await self._send_ack(
+                message,
+                "I can only request start, stop or restart when I can identify the exact server. Please say, for example, 'restart my server called Survival'. I cannot change server settings, files or plugins.",
+            )
+            return
+
+        if power_signal is not None:
+            if not is_dm:
+                await self._send_ack(
+                    message,
+                    "For your privacy, server start, stop and restart requests must be sent to me in a direct message.",
+                )
+                return
+            if linked_user_id is None:
+                await self._send_ack(
+                    message,
+                    "Link your Orinoco account first with /link in this DM. I need your linked Pterodactyl connection before I can request a server action.",
+                )
+                return
+            try:
+                result = await create_power_action_request(
+                    user_id=linked_user_id,
+                    discord_user_id=str(message.author.id),
+                    message=content,
+                    database_path=get_database_path(),
+                )
+            except PowerActionError as error:
+                await self._send_ack(message, str(error))
+                return
+            except Exception as exc:
+                logger.warning("Discord action request failed (%s).", type(exc).__name__)
+                await self._send_ack(
+                    message,
+                    "I couldn't safely prepare a confirmation request. No server change was made. Please try again or contact Cymru Hosting.",
+                )
+                return
+            if result["status"] == "awaiting_confirmation":
+                reply = (
+                    f"Action request {result['action_ref']}: {result['signal']} "
+                    f"**{result['server_name']}**. This may interrupt players. "
+                    f"To proceed, use /approve_action with approval_id "
+                    f"`{result['approval_id']}` within five minutes. "
+                    "To cancel, use /reject_action with the same approval ID. "
+                    "I have not changed the server yet."
+                )
+            else:
+                reply = f"{result['message']} Action reference: {result['action_ref']}."
+            await self._send_ack(message, reply)
+            return
+
         chat_user_id = linked_user_id
         if chat_user_id is None:
             chat_user_id = await asyncio.to_thread(
@@ -533,7 +702,7 @@ class OrinocoDiscordClient(discord.Client):
             conversation_id = await asyncio.to_thread(
                 get_discord_guest_conversation_id,
                 str(message.author.id),
-                str(message.guild.id),
+                guild_scope,
                 str(message.channel.id),
                 chat_user_id,
                 database_path=get_database_path(),
@@ -542,7 +711,7 @@ class OrinocoDiscordClient(discord.Client):
             conversation_id = await asyncio.to_thread(
                 get_discord_conversation_id,
                 str(message.author.id),
-                str(message.guild.id),
+                guild_scope,
                 str(message.channel.id),
                 chat_user_id,
                 database_path=get_database_path(),
@@ -578,17 +747,19 @@ class OrinocoDiscordClient(discord.Client):
             str(message.author.id),
             database_path=get_database_path(),
         )
-        current_policy = await asyncio.to_thread(
-            get_discord_channel_policy,
-            str(message.guild.id),
-            str(message.channel.id),
-            database_path=get_database_path(),
-        )
-        if (
-            current_user != linked_user_id
-            or current_policy is None
-            or not bool(current_policy["enabled"])
-        ):
+        current_policy = None
+        if not is_dm:
+            current_policy = await asyncio.to_thread(
+                get_discord_channel_policy,
+                guild_scope,
+                str(message.channel.id),
+                database_path=get_database_path(),
+            )
+        if current_user != linked_user_id or (
+            not is_dm and not channel_policy_allows_message(
+                current_policy, bot_mentioned=self.user in message.mentions
+            )
+        ) or (is_dm and not self.dm_support_enabled):
             return
 
         # A live network result is factual operational data. Return the verified
@@ -612,7 +783,9 @@ class OrinocoDiscordClient(discord.Client):
                 if section is not None
             ] or None,
             additional_system_guidance=(
-                (HOSTING_CHAT_GUIDANCE if hosting_reference is not None else "")
+                format_capability_guidance()
+                + "\n"
+                + (HOSTING_CHAT_GUIDANCE if hosting_reference is not None else "")
                 + (
                     "\nFor this turn, a manual Minecraft status result may be attached. "
                     "Report its exact outcome. A timeout or unreachable endpoint is not "
@@ -646,7 +819,7 @@ class OrinocoDiscordClient(discord.Client):
                 mapped = await asyncio.to_thread(
                     set_discord_guest_conversation_id,
                     str(message.author.id),
-                    str(message.guild.id),
+                    guild_scope,
                     str(message.channel.id),
                     turn.conversation_id,
                     chat_user_id,
@@ -656,7 +829,7 @@ class OrinocoDiscordClient(discord.Client):
                 mapped = await asyncio.to_thread(
                     set_discord_conversation_id,
                     str(message.author.id),
-                    str(message.guild.id),
+                    guild_scope,
                     str(message.channel.id),
                     turn.conversation_id,
                     chat_user_id,
@@ -672,21 +845,30 @@ class OrinocoDiscordClient(discord.Client):
             str(message.author.id),
             database_path=get_database_path(),
         )
-        current_policy = await asyncio.to_thread(
-            get_discord_channel_policy,
-            str(message.guild.id),
-            str(message.channel.id),
-            database_path=get_database_path(),
-        )
-        if current_user != linked_user_id or current_policy is None or not bool(current_policy["enabled"]):
+        current_policy = None
+        if not is_dm:
+            current_policy = await asyncio.to_thread(
+                get_discord_channel_policy,
+                guild_scope,
+                str(message.channel.id),
+                database_path=get_database_path(),
+            )
+        if current_user != linked_user_id or (
+            not is_dm and not channel_policy_allows_message(
+                current_policy, bot_mentioned=self.user in message.mentions
+            )
+        ) or (is_dm and not self.dm_support_enabled):
             return
 
         if private_hosting_request or hosting_reference is not None:
-            # Guild channels may be visible to other customers. Keep every
-            # personal hosted-server answer private, even if no Panel data was
-            # available for this turn.
-            await self._send_private_hosting_reply(message, turn.answer)
-            return
+            if not is_dm:
+                # Guild channels may be visible to other customers. Keep every
+                # personal hosted-server answer private, even if no Panel data was
+                # available for this turn.
+                await self._send_private_hosting_reply(message, turn.answer)
+                return
+            # In a DM, the current conversation is already private; continue
+            # through the ordinary reply path below.
 
         reply_text = format_research_sources(turn.answer, turn.web_sources, turn.business_sources)
         chunks = split_discord_message(reply_text)
@@ -723,7 +905,7 @@ async def run() -> None:
     except discord.LoginFailure:
         logger.error("Discord authentication failed; check the hidden DISCORD_TOKEN setting.")
     except discord.PrivilegedIntentsRequired:
-        logger.error("Discord requires Message Content Intent for a configured natural-participation channel. Enable it in the Developer Portal or switch the channel back to mention-only, then restart Orinoco.")
+        logger.error("Discord requires Message Content Intent for enabled DM support or a natural-participation channel. Enable it in the Developer Portal or disable DM support / use mention-only channels, then restart Orinoco.")
     finally:
         if client.heartbeat_task is not None:
             client.heartbeat_task.cancel()

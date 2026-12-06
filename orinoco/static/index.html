@@ -381,6 +381,15 @@
           <button class="dialog-cancel" id="hosting-disconnect" type="button" hidden>Disconnect Pterodactyl</button>
         </div>
         <div id="hosting-server-list" aria-live="polite"></div>
+        <section class="settings-section" id="hosting-action-history" aria-labelledby="hosting-action-history-heading">
+          <h4 id="hosting-action-history-heading">My server actions</h4>
+          <p class="settings-description">A private history of server actions you requested through Orinoco, including confirmation, cancellation, failure and verified results.</p>
+          <div class="settings-actions">
+            <button class="dialog-cancel" id="hosting-action-history-refresh" type="button">Refresh action history</button>
+          </div>
+          <p class="settings-feedback" id="hosting-action-history-status" role="status" aria-live="polite">Loading your action history…</p>
+          <div id="hosting-action-history-list" aria-live="polite"></div>
+        </section>
         <p class="settings-description">Minecraft Java and Bedrock ping access is available only when enabled by the administrator and after the exact public server allocation and protocol have been approved.</p>
         <p class="settings-feedback" id="hosting-support-feedback" role="status" hidden></p>
       </section>
@@ -462,6 +471,49 @@
         <section class="settings-section diagnostics-panel" id="admin-diagnostics" aria-labelledby="diagnostics-heading">
           <h3 id="diagnostics-heading">System diagnostics</h3>
           <p class="settings-description">Run local, read-only checks on Orinoco, its database, storage and model service. These checks do not change your data or download models.</p>
+          <section class="settings-section" aria-labelledby="action-history-heading">
+            <h4 id="action-history-heading">Customer-requested actions</h4>
+            <p class="settings-description">Administrator-only audit history of actions requested through Discord. Entries include pending, rejected, failed and completed requests. Customer messages and credentials are not stored in this log.</p>
+            <div class="settings-actions">
+              <label for="action-history-status">Status</label>
+              <select id="action-history-status">
+                <option value="">All statuses</option>
+                <option value="requested">Requested</option>
+                <option value="awaiting_confirmation">Awaiting confirmation</option>
+                <option value="executing">Executing</option>
+                <option value="succeeded">Succeeded</option>
+                <option value="failed">Failed</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="rejected">Rejected</option>
+                <option value="unavailable">Unavailable</option>
+              </select>
+              <label for="action-history-source">Source</label>
+              <select id="action-history-source">
+                <option value="">All sources</option>
+                <option value="discord_dm">Discord DM</option>
+                <option value="discord_guild">Discord guild</option>
+                <option value="admin_ui">Admin UI</option>
+                <option value="system">System</option>
+              </select>
+              <label for="action-history-from">From date (UTC)</label>
+              <input id="action-history-from" type="date">
+              <label for="action-history-to">To date (UTC)</label>
+              <input id="action-history-to" type="date">
+              <label for="action-history-customer">Customer account ID</label>
+              <input id="action-history-customer" type="number" min="1" max="2147483647" inputmode="numeric" placeholder="Any customer">
+              <label for="action-history-server">Server identifier</label>
+              <input id="action-history-server" type="text" maxlength="128" placeholder="Any server">
+              <label for="action-history-operation">Operation</label>
+              <input id="action-history-operation" type="text" maxlength="80" placeholder="Any operation">
+              <button class="dialog-cancel" id="action-history-refresh" type="button">Refresh action history</button>
+              <a class="dialog-cancel" href="/api/admin/actions/log">Download action log file</a>
+            </div>
+            <p class="settings-feedback" id="action-history-feedback" role="status" aria-live="polite">Action history has not been loaded.</p>
+            <div class="user-list" id="action-history-list" aria-live="polite"></div>
+            <h4>Orinoco capabilities</h4>
+            <p class="settings-description">The application-controlled capability register. Unavailable operations must not be promised or executed by the AI.</p>
+            <div class="user-list" id="capability-registry-list" aria-live="polite">Capabilities have not been loaded.</div>
+          </section>
           <button class="login-submit" id="diagnostics-run" type="button">Run diagnostics</button>
           <p class="settings-feedback" id="diagnostics-summary" role="status" aria-live="polite">Diagnostics have not been run yet.</p>
           <div class="diagnostics-results" id="diagnostics-results" aria-live="polite"></div>
@@ -496,34 +548,64 @@
         </section>
         <div class="settings-section" aria-labelledby="integration-credentials-heading">
           <h3 id="integration-credentials-heading">Integration credentials</h3>
-          <p class="settings-description">Credentials are encrypted before being stored in Orinoco. Their values are write-only and never returned. WHMCS credentials will be used only for read-only public product catalogue lookups; do not use an administrator account with billing, client, ticket or provisioning permissions. The master encryption key remains a protected deployment secret in Pterodactyl; keep an off-server copy.</p>
+          <p class="settings-description">Each integration has its own save and remove controls. Credentials are encrypted before storage, are write-only and are never returned. The master encryption key remains a protected deployment secret in Pterodactyl; keep an off-server copy.</p>
           <p id="integration-credentials-master-status" class="settings-feedback" role="status" aria-live="polite">Checking encryption configuration…</p>
-          <form class="settings-form" id="integration-credentials-form">
-            <label for="credential-backup-key">Encrypted backup key</label>
-            <input id="credential-backup-key" type="password" autocomplete="new-password" maxlength="128" placeholder="Paste a new backup encryption key">
-            <label for="credential-s3-access">S3 access key ID</label>
-            <input id="credential-s3-access" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the restricted bucket access key">
-            <label for="credential-s3-secret">S3 secret access key</label>
-            <input id="credential-s3-secret" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the restricted bucket secret">
-            <label for="credential-pastebin">Pastebin developer API key</label>
-            <input id="credential-pastebin" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the Pastebin API key">
-            <label for="credential-whmcs-identifier">WHMCS API identifier</label>
-            <input id="credential-whmcs-identifier" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the WHMCS API identifier">
-            <label for="credential-whmcs-secret">WHMCS API secret</label>
-            <input id="credential-whmcs-secret" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the WHMCS API secret">
-            <button class="login-submit" id="integration-credentials-save" type="submit">Save entered credentials</button>
-            <p id="integration-credentials-status" class="settings-feedback" role="status" aria-live="polite"></p>
-            <p id="integration-credentials-feedback" class="settings-feedback" role="status" aria-live="polite" hidden></p>
-          </form>
-          <div class="settings-actions">
+          <section class="settings-section" aria-labelledby="backup-credential-heading">
+            <h4 id="backup-credential-heading">Backup encryption credential</h4>
+            <form class="settings-form" id="credential-backup-form">
+              <label for="credential-backup-key">Backup encryption key</label>
+              <input id="credential-backup-key" type="password" autocomplete="new-password" maxlength="128" placeholder="Paste the backup encryption key">
+              <button class="login-submit" id="credential-backup-save" data-credential-save type="submit">Save backup key</button>
+              <p id="credential-backup-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
+            <p id="credential-backup-status" class="settings-description" role="status">Checking backup credential status…</p>
+            </form>
             <button class="dialog-cancel" type="button" data-remove-credential="backup_key">Remove saved backup key</button>
-            <button class="dialog-cancel" type="button" data-remove-credential="backup_s3_access_key_id">Remove S3 access key</button>
-            <button class="dialog-cancel" type="button" data-remove-credential="backup_s3_secret_access_key">Remove S3 secret key</button>
-            <button class="dialog-cancel" type="button" data-remove-credential="pastebin_api_key">Remove Pastebin API key</button>
-            <button class="dialog-cancel" type="button" data-remove-credential="whmcs_api_identifier">Remove WHMCS API identifier</button>
-            <button class="dialog-cancel" type="button" data-remove-credential="whmcs_api_secret">Remove WHMCS API secret</button>
-          </div>
-          <p class="settings-description">Removing a saved value restores any legacy hidden Egg variable fallback. Credential changes require an Orinoco restart. Configure both S3 keys together before enabling off-site backups. The connection test reads the WHMCS product catalogue for administrators. The catalogue test refreshes a short-lived shared snapshot for web chat and Discord when the Sales assistant is enabled.</p>
+          </section>
+          <section class="settings-section" aria-labelledby="s3-credential-heading">
+            <h4 id="s3-credential-heading">S3 backup storage</h4>
+            <form class="settings-form" id="credential-s3-form">
+              <label for="credential-s3-access">S3 access key ID</label>
+              <input id="credential-s3-access" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the restricted bucket access key">
+              <label for="credential-s3-secret">S3 secret access key</label>
+              <input id="credential-s3-secret" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the restricted bucket secret">
+              <button class="login-submit" id="credential-s3-save" data-credential-save type="submit">Save S3 credentials</button>
+              <p id="credential-s3-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
+              <p id="credential-s3-status" class="settings-description" role="status">Checking S3 credential status…</p>
+            </form>
+            <div class="settings-actions">
+              <button class="dialog-cancel" type="button" data-remove-credential="backup_s3_access_key_id">Remove S3 access key</button>
+              <button class="dialog-cancel" type="button" data-remove-credential="backup_s3_secret_access_key">Remove S3 secret key</button>
+            </div>
+          </section>
+          <section class="settings-section" aria-labelledby="pastebin-credential-heading">
+            <h4 id="pastebin-credential-heading">Pastebin integration</h4>
+            <form class="settings-form" id="credential-pastebin-form">
+              <label for="credential-pastebin">Pastebin developer API key</label>
+              <input id="credential-pastebin" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the Pastebin API key">
+              <button class="login-submit" id="credential-pastebin-save" data-credential-save type="submit">Save Pastebin API key</button>
+              <p id="credential-pastebin-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
+              <p id="credential-pastebin-status" class="settings-description" role="status">Checking Pastebin credential status…</p>
+            </form>
+            <button class="dialog-cancel" type="button" data-remove-credential="pastebin_api_key">Remove saved Pastebin API key</button>
+          </section>
+          <section class="settings-section" aria-labelledby="whmcs-credential-heading">
+            <h4 id="whmcs-credential-heading">WHMCS catalogue integration</h4>
+            <form class="settings-form" id="credential-whmcs-form">
+              <label for="credential-whmcs-identifier">WHMCS API identifier</label>
+              <input id="credential-whmcs-identifier" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the WHMCS API identifier">
+              <label for="credential-whmcs-secret">WHMCS API secret</label>
+              <input id="credential-whmcs-secret" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the WHMCS API secret">
+              <button class="login-submit" id="credential-whmcs-save" data-credential-save type="submit">Save WHMCS credentials</button>
+              <p id="credential-whmcs-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
+              <p id="credential-whmcs-status" class="settings-description" role="status">Checking WHMCS credential status…</p>
+            </form>
+            <div class="settings-actions">
+              <button class="dialog-cancel" type="button" data-remove-credential="whmcs_api_identifier">Remove WHMCS API identifier</button>
+              <button class="dialog-cancel" type="button" data-remove-credential="whmcs_api_secret">Remove WHMCS API secret</button>
+            </div>
+            <p class="settings-description">Use a dedicated WHMCS API role limited to Products → GetProducts, with API Access permission and no billing, client, ticket, order or provisioning permissions.</p>
+          </section>
+          <p class="settings-description">Credential changes require an Orinoco restart. Configure both S3 keys before enabling off-site backups. The WHMCS connection test reads the product catalogue only.</p>
         </div>
         <div class="settings-section" aria-labelledby="business-knowledge-heading">
           <h3 id="business-knowledge-heading">Business knowledge</h3>

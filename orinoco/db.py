@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 21
+CURRENT_SCHEMA_VERSION = 23
 
 
 class MemoryLimitExceeded(ValueError):
@@ -634,6 +634,49 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 CHECK (length(value_json) <= 8192)
             )
             """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS action_audit_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                action_ref TEXT NOT NULL,
+                approval_id TEXT,
+                actor_user_id INTEGER,
+                discord_user_id TEXT,
+                server_identifier TEXT,
+                operation TEXT NOT NULL,
+                source TEXT NOT NULL CHECK (source IN ('discord_dm', 'discord_guild', 'admin_ui', 'system')),
+                status TEXT NOT NULL CHECK (status IN (
+                    'requested', 'awaiting_confirmation', 'executing', 'succeeded',
+                    'failed', 'cancelled', 'rejected', 'unavailable'
+                )),
+                confirmation_state TEXT NOT NULL DEFAULT 'not_required'
+                    CHECK (confirmation_state IN ('not_required', 'pending', 'confirmed', 'declined')),
+                result_summary TEXT,
+                error_code TEXT,
+                verification_status TEXT NOT NULL DEFAULT 'not_checked'
+                    CHECK (verification_status IN ('not_checked', 'verified', 'unverified', 'failed')),
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        action_audit_columns = {
+            str(row["name"])
+            for row in connection.execute("PRAGMA table_info(action_audit_events)").fetchall()
+        }
+        if "approval_id" not in action_audit_columns:
+            connection.execute("ALTER TABLE action_audit_events ADD COLUMN approval_id TEXT")
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_action_audit_approval ON action_audit_events(approval_id, id)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_action_audit_created ON action_audit_events(created_at DESC, id DESC)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_action_audit_actor ON action_audit_events(actor_user_id, created_at DESC)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_action_audit_ref ON action_audit_events(action_ref, id)"
         )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
@@ -1978,6 +2021,7 @@ def unlink_discord_account(
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> bool:
     """Revoke a user's Discord link immediately without deleting Orinoco data."""
+    now = datetime.now(UTC).isoformat()
     with _database(database_path) as connection:
         cursor = connection.execute(
             "DELETE FROM discord_account_links WHERE user_id = ?",
@@ -1986,6 +2030,31 @@ def unlink_discord_account(
         connection.execute(
             "DELETE FROM discord_link_codes WHERE user_id = ?",
             (user_id,),
+        )
+        # Unlinking revokes the identity that may confirm a pending server
+        # action. Invalidate approvals atomically so relinking cannot revive them.
+        pending = connection.execute(
+            "SELECT approval_id FROM approval_requests "
+            "WHERE owner_user_id = ? AND status IN ('pending', 'approved') "
+            "AND json_extract(intent_json, '$.operation') LIKE 'pterodactyl.server.%'",
+            (user_id,),
+        ).fetchall()
+        connection.execute(
+            """
+            UPDATE approval_requests
+            SET status = 'invalidated', decided_at = ?, decided_by_user_id = NULL
+            WHERE owner_user_id = ? AND status IN ('pending', 'approved')
+              AND json_extract(intent_json, '$.operation') LIKE 'pterodactyl.server.%'
+            """,
+            (now, user_id),
+        )
+        connection.executemany(
+            """
+            INSERT INTO approval_events
+                (approval_id, actor_user_id, event_type, occurred_at, reason)
+            VALUES (?, NULL, 'invalidated', ?, 'identity_changed')
+            """,
+            [(str(row["approval_id"]), now) for row in pending],
         )
     return cursor.rowcount > 0
 
@@ -3214,6 +3283,29 @@ def update_application_settings(
             ).fetchone()
             if owner is None:
                 raise ValueError("The settings editor must be an active administrator.")
+
+        # Any change to the power-action trust boundary invalidates outstanding
+        # Pterodactyl power approvals in the same transaction as the setting update.
+        power_policy_keys = {
+            "hosting.customer_power_actions_enabled",
+            "modules.hosting_support",
+            "hosting.panel_url",
+            "modules.discord",
+            "discord.dm_support_enabled",
+        }
+        current_values = {
+            str(row["setting_key"]): str(row["value_json"])
+            for row in connection.execute(
+                "SELECT setting_key, value_json FROM application_settings "
+                "WHERE setting_key IN (?, ?, ?, ?, ?)",
+                tuple(power_policy_keys),
+            ).fetchall()
+        }
+        policy_changed = any(
+            key in power_policy_keys and current_values.get(key) != value
+            for key, value in encoded
+        )
+
         connection.executemany(
             """
             INSERT INTO application_settings
@@ -3226,4 +3318,27 @@ def update_application_settings(
             """,
             [(key, value, now, updated_by_user_id) for key, value in encoded],
         )
+        if policy_changed:
+            pending = connection.execute(
+                "SELECT approval_id FROM approval_requests "
+                "WHERE status IN ('pending', 'approved') "
+                "AND json_extract(intent_json, '$.operation') LIKE 'pterodactyl.server.%' "
+            ).fetchall()
+            connection.execute(
+                """
+                UPDATE approval_requests
+                SET status = 'invalidated', decided_at = ?, decided_by_user_id = NULL
+                WHERE status IN ('pending', 'approved')
+                  AND json_extract(intent_json, '$.operation') LIKE 'pterodactyl.server.%'
+                """,
+                (now,),
+            )
+            connection.executemany(
+                """
+                INSERT INTO approval_events
+                    (approval_id, actor_user_id, event_type, occurred_at, reason)
+                VALUES (?, ?, 'invalidated', ?, 'policy_changed')
+                """,
+                [(str(row["approval_id"]), updated_by_user_id, now) for row in pending],
+            )
     return {key: json.loads(value) for key, value in encoded}

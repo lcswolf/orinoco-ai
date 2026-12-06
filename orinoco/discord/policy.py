@@ -6,6 +6,20 @@ import time
 from collections import OrderedDict, deque
 
 
+def channel_policy_allows_message(
+    policy: dict[str, object] | None,
+    *,
+    bot_mentioned: bool,
+) -> bool:
+    """Apply the current channel mode, including when rechecking queued work."""
+    if policy is None or not bool(policy.get("enabled")):
+        return False
+    mode = policy.get("mode")
+    if mode == "mention_only":
+        return bot_mentioned
+    return mode == "natural"
+
+
 def should_handle_message(
     *,
     guild_id: str | None,
@@ -14,18 +28,16 @@ def should_handle_message(
     policy: dict[str, object] | None,
     bot_mentioned: bool,
     content: str,
+    is_dm: bool = False,
 ) -> bool:
-    """Apply default-deny guild/channel policy and anti-loop checks."""
-    if guild_id is None or author_is_bot or webhook_id is not None:
+    """Apply default-deny guild policy while permitting explicitly enabled DMs."""
+    if author_is_bot or webhook_id is not None or not content.strip():
         return False
-    if policy is None or not bool(policy.get("enabled")):
+    if is_dm:
+        return guild_id is None
+    if guild_id is None:
         return False
-    mode = policy.get("mode")
-    if mode == "mention_only" and not bot_mentioned:
-        return False
-    if mode not in {"mention_only", "natural"}:
-        return False
-    return bool(content.strip())
+    return channel_policy_allows_message(policy, bot_mentioned=bot_mentioned) and bool(content.strip())
 
 
 class DiscordRateLimiter:
