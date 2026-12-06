@@ -84,10 +84,30 @@ def test_action_audit_filters_are_bounded_and_allowlisted(tmp_path):
     assert len(list_action_events(status="unavailable", database_path=database)) == 1
     assert len(list_action_events(operation="server.status", database_path=database)) == 1
     assert len(list_action_events(server_identifier="test-server", database_path=database)) == 0
+    from datetime import UTC, datetime
+    record_action_event(
+        operation="server.restart",
+        source="discord_dm",
+        status="succeeded",
+        server_identifier="test-server",
+        database_path=database,
+    )
+    today = datetime.now(UTC).date().isoformat()
+    assert len(list_action_events(source="discord_dm", database_path=database)) == 1
+    assert len(list_action_events(
+        source="discord_dm", created_from=today, created_to=today,
+        database_path=database,
+    )) == 1
     with pytest.raises(ActionAuditError):
         list_action_events(status="anything", database_path=database)
     with pytest.raises(ActionAuditError):
         list_action_events(limit=501, database_path=database)
+    with pytest.raises(ActionAuditError):
+        list_action_events(source="unknown", database_path=database)
+    with pytest.raises(ActionAuditError):
+        list_action_events(created_from="not-a-date", database_path=database)
+    with pytest.raises(ActionAuditError):
+        list_action_events(created_from="2026-12-07", created_to="2026-12-06", database_path=database)
 
 
 def test_action_log_reader_returns_the_jsonl_mirror(tmp_path, monkeypatch):
