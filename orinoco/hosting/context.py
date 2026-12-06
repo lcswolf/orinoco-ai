@@ -47,7 +47,7 @@ _SERVER_SPECIFIC_SUPPORT_INTENT = re.compile(
 )
 _DIRECT_SERVER_ACTION_INTENT = re.compile(
     r"^\s*(?:(?:can|could) you\s+|please\s+)?"
-    r"(?:start|stop|restart|reboot|cychwyn|dechrau|stopio|diffodd|ailgychwyn)\s+(?:my|our|the|fy|ein)\s+"
+    r"(?:start|stop|restart|reboot|cychwyn|dechrau|ddechrau|stopio|diffodd|ddiffodd|ailgychwyn)\s+(?:my|our|the|fy|ein)\s+"
     r"(?:minecraft\s+)?(?:server|gweinydd|ngweinydd)\b",
     re.IGNORECASE,
 )
