@@ -589,6 +589,9 @@ async def read_action_history(
     actor_user_id: int | None = Query(default=None, ge=1),
     server_identifier: str | None = Query(default=None, min_length=1, max_length=128),
     operation: str | None = Query(default=None, min_length=1, max_length=80),
+    source: str | None = Query(default=None, min_length=1, max_length=32),
+    created_from: str | None = Query(default=None, min_length=10, max_length=10),
+    created_to: str | None = Query(default=None, min_length=10, max_length=10),
 ) -> dict[str, object]:
     """Return the cross-customer action audit stream to administrators only."""
     _require_admin(request)
@@ -613,6 +616,9 @@ async def read_action_history(
             actor_user_id=actor_user_id,
             server_identifier=server_identifier,
             operation=operation,
+            source=source,
+            created_from=created_from,
+            created_to=created_to,
         )
     except ActionAuditError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
