@@ -381,6 +381,15 @@
           <button class="dialog-cancel" id="hosting-disconnect" type="button" hidden>Disconnect Pterodactyl</button>
         </div>
         <div id="hosting-server-list" aria-live="polite"></div>
+        <section class="settings-section" id="hosting-action-history" aria-labelledby="hosting-action-history-heading">
+          <h4 id="hosting-action-history-heading">My server actions</h4>
+          <p class="settings-description">A private history of server actions you requested through Orinoco, including confirmation, cancellation, failure and verified results.</p>
+          <div class="settings-actions">
+            <button class="dialog-cancel" id="hosting-action-history-refresh" type="button">Refresh action history</button>
+          </div>
+          <p class="settings-feedback" id="hosting-action-history-status" role="status" aria-live="polite">Loading your action history…</p>
+          <div id="hosting-action-history-list" aria-live="polite"></div>
+        </section>
         <p class="settings-description">Minecraft Java and Bedrock ping access is available only when enabled by the administrator and after the exact public server allocation and protocol have been approved.</p>
         <p class="settings-feedback" id="hosting-support-feedback" role="status" hidden></p>
       </section>
