@@ -2720,7 +2720,10 @@ async function loadAdminCapabilityRegistry() {
       item.className = "discord-channel-policy";
       const details = document.createElement("span");
       details.textContent = capability.label + " · " + capability.status.toUpperCase()
-        + " · " + capability.mode + " · " + capability.description
+        + " · " + capability.mode
+        + " · Linked account required: " + (capability.requires_linked_account ? "yes" : "no")
+        + " · Confirmation required: " + (capability.confirmation_required ? "yes" : "no")
+        + " · " + capability.description
         + (capability.limitations?.length ? " · " + capability.limitations.join(" ") : "");
       item.appendChild(details);
       list.appendChild(item);
