@@ -70,8 +70,9 @@ class OrinocoDiscordClient(discord.Client):
 
     def __init__(self) -> None:
         policies = list_discord_channel_policies(database_path=get_database_path())
+        self.dm_support_enabled = bool(get_runtime_setting("discord.dm_support_enabled"))
         intents = discord.Intents.default()
-        intents.message_content = any(
+        intents.message_content = self.dm_support_enabled or any(
             bool(item["enabled"]) and item["mode"] == "natural"
             for item in policies
         )
@@ -279,9 +280,16 @@ class OrinocoDiscordClient(discord.Client):
             logger.info("Discord acknowledgement delivery failed (%s).", type(exc).__name__)
 
     async def _message_is_authorised(self, message: discord.Message) -> bool:
-        """Recheck the current channel policy before sending a generic queued notice."""
-        if message.guild is None or self.user is None or not discord_integration_enabled():
+        """Recheck DM enablement or the current guild policy before an acknowledgement."""
+        if (
+            self.user is None
+            or message.author.bot
+            or message.webhook_id is not None
+            or not discord_integration_enabled()
+        ):
             return False
+        if message.guild is None:
+            return self.dm_support_enabled
         policy = await asyncio.to_thread(
             get_discord_channel_policy,
             str(message.guild.id),
@@ -292,9 +300,6 @@ class OrinocoDiscordClient(discord.Client):
             return False
         if policy["mode"] == "mention_only" and self.user not in message.mentions:
             return False
-        # General public questions do not require an Orinoco account link.
-        # Channel policy is the access boundary; private server data is gated
-        # separately in the message processor.
         return True
 
     async def _delayed_ack(self, message: discord.Message) -> None:
@@ -320,20 +325,23 @@ class OrinocoDiscordClient(discord.Client):
             await self._send_ack(message, self.ack_settings.error_message)
 
     async def on_message(self, message: discord.Message) -> None:
+        is_dm = message.guild is None
         if (
             self.user is None
-            or message.guild is None
+            or (is_dm and not self.dm_support_enabled)
             or message.author.bot
             or message.webhook_id is not None
             or not self._mark_seen(str(message.id))
         ):
             return
-        policy = await asyncio.to_thread(
-            get_discord_channel_policy,
-            str(message.guild.id),
-            str(message.channel.id),
-            database_path=get_database_path(),
-        )
+        policy = None
+        if not is_dm:
+            policy = await asyncio.to_thread(
+                get_discord_channel_policy,
+                str(message.guild.id),
+                str(message.channel.id),
+                database_path=get_database_path(),
+            )
         content = message.content
         mentioned = self.user in message.mentions
         if not should_handle_message(
@@ -343,10 +351,11 @@ class OrinocoDiscordClient(discord.Client):
             policy=policy,
             bot_mentioned=mentioned,
             content=content,
+            is_dm=is_dm,
         ):
             return
         if len(content) > MAX_MESSAGE_CHARS:
-            if mentioned:
+            if mentioned or is_dm:
                 await message.reply(
                     "Please keep Discord messages under 1,800 characters.",
                     mention_author=False,
@@ -387,7 +396,7 @@ class OrinocoDiscordClient(discord.Client):
                 self.queue.put_nowait((message, acknowledgement_ready))
             except asyncio.QueueFull:
                 self.queue_state.complete()
-                if mentioned:
+                if mentioned or is_dm:
                     await message.reply(
                         "Orinoco is busy with other requests. Please try again shortly.",
                         mention_author=False,
@@ -405,7 +414,7 @@ class OrinocoDiscordClient(discord.Client):
                     )
             finally:
                 acknowledgement_ready.set()
-        elif mentioned:
+        elif mentioned or is_dm:
             await message.reply(
                 "Orinoco is busy with other requests. Please try again shortly.",
                 mention_author=False,
@@ -488,20 +497,26 @@ class OrinocoDiscordClient(discord.Client):
         )
 
     async def _process_message(self, message: discord.Message) -> None:
-        if not discord_integration_enabled() or message.guild is None:
+        is_dm = message.guild is None
+        if (
+            not discord_integration_enabled()
+            or (is_dm and not self.dm_support_enabled)
+            or self.user is None
+        ):
             return
-        policy = await asyncio.to_thread(
-            get_discord_channel_policy,
-            str(message.guild.id),
-            str(message.channel.id),
-            database_path=get_database_path(),
-        )
-        if policy is None or not bool(policy["enabled"]):
-            return
-        if self.user is None:
-            return
-        if policy["mode"] == "mention_only" and self.user not in message.mentions:
-            return
+        guild_scope = str(message.guild.id) if message.guild is not None else "1"
+        policy = None
+        if not is_dm:
+            policy = await asyncio.to_thread(
+                get_discord_channel_policy,
+                guild_scope,
+                str(message.channel.id),
+                database_path=get_database_path(),
+            )
+            if policy is None or not bool(policy["enabled"]):
+                return
+            if policy["mode"] == "mention_only" and self.user not in message.mentions:
+                return
 
         linked_user_id = await asyncio.to_thread(
             get_discord_linked_user_id,
@@ -534,7 +549,7 @@ class OrinocoDiscordClient(discord.Client):
             conversation_id = await asyncio.to_thread(
                 get_discord_guest_conversation_id,
                 str(message.author.id),
-                str(message.guild.id),
+                guild_scope,
                 str(message.channel.id),
                 chat_user_id,
                 database_path=get_database_path(),
@@ -543,7 +558,7 @@ class OrinocoDiscordClient(discord.Client):
             conversation_id = await asyncio.to_thread(
                 get_discord_conversation_id,
                 str(message.author.id),
-                str(message.guild.id),
+                guild_scope,
                 str(message.channel.id),
                 chat_user_id,
                 database_path=get_database_path(),
@@ -579,17 +594,17 @@ class OrinocoDiscordClient(discord.Client):
             str(message.author.id),
             database_path=get_database_path(),
         )
-        current_policy = await asyncio.to_thread(
-            get_discord_channel_policy,
-            str(message.guild.id),
-            str(message.channel.id),
-            database_path=get_database_path(),
-        )
-        if (
-            current_user != linked_user_id
-            or current_policy is None
-            or not bool(current_policy["enabled"])
-        ):
+        current_policy = None
+        if not is_dm:
+            current_policy = await asyncio.to_thread(
+                get_discord_channel_policy,
+                guild_scope,
+                str(message.channel.id),
+                database_path=get_database_path(),
+            )
+        if current_user != linked_user_id or (
+            not is_dm and (current_policy is None or not bool(current_policy["enabled"]))
+        ) or (is_dm and not self.dm_support_enabled):
             return
 
         # A live network result is factual operational data. Return the verified
@@ -649,7 +664,7 @@ class OrinocoDiscordClient(discord.Client):
                 mapped = await asyncio.to_thread(
                     set_discord_guest_conversation_id,
                     str(message.author.id),
-                    str(message.guild.id),
+                    guild_scope,
                     str(message.channel.id),
                     turn.conversation_id,
                     chat_user_id,
@@ -659,7 +674,7 @@ class OrinocoDiscordClient(discord.Client):
                 mapped = await asyncio.to_thread(
                     set_discord_conversation_id,
                     str(message.author.id),
-                    str(message.guild.id),
+                    guild_scope,
                     str(message.channel.id),
                     turn.conversation_id,
                     chat_user_id,
@@ -675,16 +690,20 @@ class OrinocoDiscordClient(discord.Client):
             str(message.author.id),
             database_path=get_database_path(),
         )
-        current_policy = await asyncio.to_thread(
-            get_discord_channel_policy,
-            str(message.guild.id),
-            str(message.channel.id),
-            database_path=get_database_path(),
-        )
-        if current_user != linked_user_id or current_policy is None or not bool(current_policy["enabled"]):
+        current_policy = None
+        if not is_dm:
+            current_policy = await asyncio.to_thread(
+                get_discord_channel_policy,
+                guild_scope,
+                str(message.channel.id),
+                database_path=get_database_path(),
+            )
+        if current_user != linked_user_id or (
+            not is_dm and (current_policy is None or not bool(current_policy["enabled"]))
+        ) or (is_dm and not self.dm_support_enabled):
             return
 
-        if private_hosting_request or hosting_reference is not None:
+        if (private_hosting_request or hosting_reference is not None) and not is_dm:
             # Guild channels may be visible to other customers. Keep every
             # personal hosted-server answer private, even if no Panel data was
             # available for this turn.
@@ -726,7 +745,7 @@ async def run() -> None:
     except discord.LoginFailure:
         logger.error("Discord authentication failed; check the hidden DISCORD_TOKEN setting.")
     except discord.PrivilegedIntentsRequired:
-        logger.error("Discord requires Message Content Intent for a configured natural-participation channel. Enable it in the Developer Portal or switch the channel back to mention-only, then restart Orinoco.")
+        logger.error("Discord requires Message Content Intent for enabled DM support or a natural-participation channel. Enable it in the Developer Portal or disable DM support / use mention-only channels, then restart Orinoco.")
     finally:
         if client.heartbeat_task is not None:
             client.heartbeat_task.cancel()
