@@ -103,3 +103,27 @@ def test_discord_worker_closes_owned_background_tasks_and_accounts_for_queued_it
     assert "self.queue.get_nowait()" in source
     assert "self.queue.task_done()" in source
     assert "await super().close()" in source
+
+
+def test_discord_power_actions_are_intercepted_before_model_inference_and_dm_only():
+    from pathlib import Path
+
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    assert source.index("power_signal = parse_power_action_request(content)") < source.index(
+        "turn = await run_chat_turn("
+    )
+    assert 'name="approve_action"' in source
+    assert 'name="reject_action"' in source
+    assert source.count("@app_commands.dm_only()") >= 5
+    assert "create_power_action_request(" in source
+    assert "approve_and_execute_power_action(" in source
+    assert "reject_power_action_request(" in source
+    assert "For your privacy, server start, stop and restart requests must be sent to me in a direct message." in source
+
+
+def test_customer_power_action_setting_is_default_off_and_restart_scoped():
+    from pathlib import Path
+
+    source = Path("orinoco/admin/settings_catalog.py").read_text(encoding="utf-8")
+    assert '"hosting.customer_power_actions_enabled"' in source
+    assert '"ORINOCO_HOSTING_POWER_ACTIONS_ENABLED", False' in source
