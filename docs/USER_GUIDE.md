@@ -220,3 +220,10 @@ For security issues, follow [Security](../SECURITY.md). For technical details an
 - The current initial design assumes a single web worker for process-local generation and rate limits.
 
 Always consult [Project Status](PROJECT_STATUS.md), [Discord Staging Runbook](DISCORD_STAGING.md), [Pterodactyl Test Plan](PTERODACTYL_TEST_PLAN.md) and the release notes for the latest verified capabilities before installing or updating.
+
+
+## Customer server action history
+
+Sign in to Orinoco and choose **My server activity** to see the actions requested through your Discord account. The list is scoped to your own Orinoco account and includes pending confirmations, cancellations, rejected or unavailable requests, failures and completed actions. Each entry includes an action reference and the observed verification result.
+
+Start, stop and restart requests are available only through private Discord DMs, only when Cymru Hosting has enabled the **Customer server power actions** setting, and only after you confirm the exact request. The setting is off by default. Orinoco checks that your linked Pterodactyl Client API key can access the server and has the specific power permission. It cannot edit configuration, manage files, install plugins or administer the Panel.
