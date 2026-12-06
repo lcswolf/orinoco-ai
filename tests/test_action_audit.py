@@ -83,3 +83,22 @@ def test_action_audit_filters_are_bounded_and_allowlisted(tmp_path):
         list_action_events(status="anything", database_path=database)
     with pytest.raises(ActionAuditError):
         list_action_events(limit=501, database_path=database)
+
+
+def test_action_log_reader_returns_the_jsonl_mirror(tmp_path, monkeypatch):
+    from orinoco.actions.audit import read_action_log
+
+    database = tmp_path / "orinoco.sqlite3"
+    log = tmp_path / "logs" / "actions.jsonl"
+    monkeypatch.setenv("ORINOCO_ACTION_LOG_PATH", str(log))
+    initialise_database(database)
+    event = record_action_event(
+        operation="server.status",
+        source="discord_dm",
+        status="unavailable",
+        result_summary="Status lookup is not configured.",
+        database_path=database,
+    )
+    lines = read_action_log().splitlines()
+    assert len(lines) == 1
+    assert json.loads(lines[0])["action_ref"] == event["action_ref"]
