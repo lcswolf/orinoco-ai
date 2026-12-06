@@ -231,6 +231,7 @@ function showAccount(user) {
     adminPersonaTools.hidden = true;
     adminIdentityTools.hidden = true;
     sharedDocumentTools.hidden = true;
+    actionsView.hidden = true;
     memoriesLink.classList.add("unavailable");
     memoriesLink.setAttribute("aria-disabled", "true");
     documentsLink.classList.add("unavailable");
@@ -772,6 +773,7 @@ function showMemoriesView() {
   }
   chatView.hidden = true;
   documentsView.hidden = true;
+  actionsView.hidden = true;
   memoriesView.hidden = false;
   researchView.hidden = true;
   adminView.hidden = true;
