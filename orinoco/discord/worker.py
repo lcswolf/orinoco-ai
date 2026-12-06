@@ -168,7 +168,7 @@ class OrinocoDiscordClient(discord.Client):
         @app_commands.dm_only()
         async def link(interaction: discord.Interaction) -> None:
             """Collect the customer's Panel username and Client API key in a private modal."""
-            if not discord_integration_enabled() or not bool(get_runtime_setting("modules.hosting_support")):
+            if not discord_integration_enabled() or not self.dm_support_enabled or not bool(get_runtime_setting("modules.hosting_support")):
                 await interaction.response.send_message("Pterodactyl linking is currently disabled by the administrator.", ephemeral=True)
                 return
 
@@ -243,6 +243,9 @@ class OrinocoDiscordClient(discord.Client):
         @self.tree.command(name="accounts", description="List your linked Pterodactyl accounts")
         @app_commands.dm_only()
         async def accounts(interaction: discord.Interaction) -> None:
+            if not self.dm_support_enabled:
+                await interaction.response.send_message("Discord DM support is currently disabled.", ephemeral=True)
+                return
             records = await asyncio.to_thread(
                 list_discord_panel_accounts, str(interaction.user.id), database_path=get_database_path()
             )
@@ -259,6 +262,9 @@ class OrinocoDiscordClient(discord.Client):
         @app_commands.dm_only()
         @app_commands.describe(username="The exact Panel username shown by /accounts")
         async def select_account(interaction: discord.Interaction, username: str) -> None:
+            if not self.dm_support_enabled:
+                await interaction.response.send_message("Discord DM support is currently disabled.", ephemeral=True)
+                return
             discord_id = str(interaction.user.id)
             records = await asyncio.to_thread(list_discord_panel_accounts, discord_id, database_path=get_database_path())
             matches = [item for item in records if item["panel_username"].lower() == username.strip().lower()]
@@ -290,6 +296,9 @@ class OrinocoDiscordClient(discord.Client):
         @self.tree.command(name="servers", description="List servers visible to your active Pterodactyl account")
         @app_commands.dm_only()
         async def servers(interaction: discord.Interaction) -> None:
+            if not self.dm_support_enabled:
+                await interaction.response.send_message("Discord DM support is currently disabled.", ephemeral=True)
+                return
             discord_id = str(interaction.user.id)
             user_id = await asyncio.to_thread(get_discord_panel_customer_user_id, discord_id, database_path=get_database_path())
             if user_id is None:
@@ -320,6 +329,9 @@ class OrinocoDiscordClient(discord.Client):
         @app_commands.dm_only()
         @app_commands.describe(username="Panel username to unlink; omit only when you have one account")
         async def unlink(interaction: discord.Interaction, username: str | None = None) -> None:
+            if not self.dm_support_enabled:
+                await interaction.response.send_message("Discord DM support is currently disabled.", ephemeral=True)
+                return
             discord_id = str(interaction.user.id)
             records = await asyncio.to_thread(list_discord_panel_accounts, discord_id, database_path=get_database_path())
             if not records:
@@ -405,6 +417,9 @@ class OrinocoDiscordClient(discord.Client):
         @self.tree.command(name="status", description="Check your Pterodactyl account links")
         @app_commands.dm_only()
         async def status(interaction: discord.Interaction) -> None:
+            if not self.dm_support_enabled:
+                await interaction.response.send_message("Discord DM support is currently disabled.", ephemeral=True)
+                return
             records = await asyncio.to_thread(list_discord_panel_accounts, str(interaction.user.id), database_path=get_database_path())
             if records:
                 active_name = next((str(item["panel_username"]) for item in records if item["is_default"]), str(records[0]["panel_username"]))
