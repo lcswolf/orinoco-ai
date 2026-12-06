@@ -35,13 +35,13 @@ def _setup_customer(tmp_path, monkeypatch, *, enabled=True):
     return database, user
 
 
-def _servers(_origin, _token):
+async def _servers(_origin, _token):
     return [
         {"identifier": "serverabc123", "name": "Survival World", "node": "node-a", "limits": {}}
     ]
 
 
-def _permissions(_origin, _token, identifier):
+async def _permissions(_origin, _token, identifier):
     assert identifier == "serverabc123"
     return frozenset({"control.start", "control.stop", "control.restart"})
 
@@ -64,8 +64,8 @@ def test_power_action_requires_explicit_admin_enablement(tmp_path, monkeypatch):
     events = list_action_events(actor_user_id=user.id, database_path=database)
 
     assert "disabled by the Cymru Hosting administrator" in reply
-    assert events[-1]["status"] == "unavailable"
-    assert events[-1]["error_code"] == "power_action_unavailable"
+    assert events[0]["status"] == "unavailable"
+    assert events[0]["error_code"] == "power_action_unavailable"
 
 
 def test_power_action_request_creates_exact_owner_scoped_confirmation(
