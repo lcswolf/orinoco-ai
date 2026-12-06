@@ -46,7 +46,7 @@ def test_action_audit_persists_lifecycle_events_and_jsonl_mirror(tmp_path, monke
     mirrored = [json.loads(line) for line in log.read_text().splitlines()]
     assert len(mirrored) == 2
     assert mirrored[-1]["action_ref"] == requested["action_ref"]
-    assert CURRENT_SCHEMA_VERSION == 22
+    assert CURRENT_SCHEMA_VERSION == 23
 
 
 def test_action_audit_rejects_untrusted_or_sensitive_fields(tmp_path):
