@@ -21,6 +21,7 @@ def _setup_customer(tmp_path, monkeypatch, *, enabled=True):
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     monkeypatch.setenv("ORINOCO_ACTION_LOG_PATH", str(tmp_path / "logs" / "actions.jsonl"))
     monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+    monkeypatch.setenv("ORINOCO_DISCORD_DM_SUPPORT_ENABLED", "true")
     monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example.test")
     monkeypatch.setenv("ORINOCO_HOSTING_CUSTOMER_POWER_ACTIONS", "true" if enabled else "false")
     monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode())
