@@ -249,3 +249,22 @@ def test_missing_per_server_permission_prevents_confirmation_request(
     assert "doesn't have the required permission" in reply
     assert events[0]["status"] == "unavailable"
     assert events[0]["error_code"] == "provider_permission_denied"
+
+
+def test_duplicate_power_request_reuses_existing_pending_confirmation(tmp_path, monkeypatch):
+    database, user = _setup_customer(tmp_path, monkeypatch)
+    monkeypatch.setattr(actions, "list_accessible_servers", _servers)
+    monkeypatch.setattr(actions, "get_server_permissions", _permissions)
+
+    first = _request(database, user)
+    second = _request(database, user)
+    first_id = re.search(r"confirm ([a-f0-9]{32})", first).group(1)
+    second_id = re.search(r"confirm ([a-f0-9]{32})", second).group(1)
+
+    assert first_id == second_id
+    assert "already a pending restart request" in second
+    events = list_action_events(actor_user_id=user.id, database_path=database)
+    assert [event["status"] for event in events] == [
+        "cancelled", "awaiting_confirmation", "requested", "requested"
+    ]
+    assert events[0]["error_code"] == "duplicate_pending_action"
