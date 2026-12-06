@@ -205,29 +205,18 @@ class OrinocoDiscordClient(discord.Client):
                             raise ValueError("The Panel account could not be cross-checked. Check the username and ask Cymru Hosting if this continues.")
                         encrypted = encrypt_client_token(token)
                         await asyncio.to_thread(
-                            save_discord_panel_account, str(modal_interaction.user.id),
-                            identity["id"], identity["username"], origin, encrypted,
+                            get_or_create_discord_guest_user_id, str(modal_interaction.user.id),
                             database_path=get_database_path(),
                         )
-                        customer_user_id = await asyncio.to_thread(
-                            get_or_create_discord_guest_user_id, str(modal_interaction.user.id),
+                        await asyncio.to_thread(
+                            save_discord_panel_account, str(modal_interaction.user.id),
+                            identity["id"], identity["username"], origin, encrypted,
                             database_path=get_database_path(),
                         )
                         accounts = await asyncio.to_thread(
                             list_discord_panel_accounts, str(modal_interaction.user.id),
                             database_path=get_database_path(),
                         )
-                        selected = await asyncio.to_thread(
-                            get_discord_panel_account, str(modal_interaction.user.id), identity["id"],
-                            database_path=get_database_path(),
-                        )
-                        if selected is not None and bool(selected["is_default"]):
-                            await asyncio.to_thread(
-                                activate_discord_panel_account,
-                                str(modal_interaction.user.id),
-                                identity["id"],
-                                database_path=get_database_path(),
-                            )
                         await modal_interaction.followup.send(
                             f"Pterodactyl account {identity['username']} verified and linked. "
                             f"You now have {len(accounts)} linked Panel account(s). "
