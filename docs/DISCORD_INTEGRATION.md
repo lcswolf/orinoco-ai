@@ -47,7 +47,7 @@ Unconfigured guild channels are denied. Direct messages are a separate private s
 
 Natural participation requires the privileged **Message Content Intent** to be enabled in the Discord Developer Portal. The worker requests that intent when DM support is enabled or an enabled guild channel is configured for natural participation. Restart Orinoco after changing channel modes so gateway intents are recalculated. If Discord rejects the privileged intent, check the Developer Portal setting and the worker's safe configuration error.
 
-## Read-only Pterodactyl questions
+## Customer Pterodactyl support and controlled power actions
 
 The current review branch adds natural-language Pterodactyl context to the shared chat service, so both authenticated web chat and linked Discord chat can use it. This remains draft source until the stacked hosting pull requests are reviewed and merged, and it has not yet been tested against a live Discord gateway or Panel.
 
@@ -60,7 +60,10 @@ The current review branch adds natural-language Pterodactyl context to the share
 - If the customer has disabled DMs, Orinoco refuses to post account details in the guild channel and directs them to enable DMs or use private web chat.
 - If multiple servers could match, Orinoco asks the customer to clarify rather than guessing.
 - Provider data is treated as untrusted reference content. Customer credentials, raw API responses and arbitrary model-selected server IDs are not passed into chat.
-- This integration is read-only. It cannot start, stop, restart, reinstall or modify servers, access customer files, create backups or inspect host-wide node capacity.
+- Customer server start, stop and restart requests are available only in DMs, only when the administrator has enabled **Hosting support → Customer server power actions**, and only for a linked account with a connected Pterodactyl Client API key. Orinoco resolves the target from the customer's freshly fetched server inventory and checks the exact `control.start`, `control.stop` or `control.restart` permission.
+- Orinoco creates an expiring, exact-operation approval. Nothing changes until the same linked customer confirms using `/approve_action` with the approval ID. `/reject_action` cancels a pending request. Approvals are single-use and are revalidated against current account, server ownership, provider permission and admin policy before the API call.
+- The action is recorded in the administrator audit trail and the customer's private Hosting Support → My server actions history. Orinoco reports success only after a fresh status check verifies the expected state. If verification fails, it says so and advises checking the Panel before retrying.
+- Server configuration changes, customer file access, backups, reinstallations, destructive kill signals and host-wide node metrics remain unsupported. The power-action setting is off by default; live acceptance on a disposable Panel is required before enabling it.
 
 See [Pterodactyl Test Plan](PTERODACTYL_TEST_PLAN.md) for two-customer isolation and live staging acceptance. Do not advertise this as live-ready until those checks pass.
 
@@ -105,7 +108,7 @@ Use the exact image tag and digest recorded in [Discord Staging Runbook](DISCORD
 
 Acceptance should cover mention-only and natural participation, deny-by-default guild channels, enabled/disabled DM support, unlinked general questions, linked customer-only server questions, two-user isolation, Welsh/English preferences, duplicate events, queue saturation, rate limits, worker restart, gateway reconnect, unlink/channel revocation while work is queued, and safe logs. Processing acknowledgements are a separate tracked item in issue #56.
 
-See [Customer-requested Discord actions and audit history](CUSTOMER_ACTIONS.md) for the application-owned capability registry, current read-only limits, administrator audit trail and requirements before any server mutation is enabled.
+See [Customer-requested Discord actions and audit history](CUSTOMER_ACTIONS.md) for the application-owned capability registry, current read-only limits and gated power actions, administrator audit trail and confirmation and audit requirements for supported server power actions.
 
 ## Voice is separate and not implemented
 
