@@ -2650,6 +2650,88 @@ document.getElementById("summary-form").addEventListener("submit", async (event)
 });
 
 
+async function loadAdminActionHistory() {
+  const list = document.getElementById("action-history-list");
+  const feedback = document.getElementById("action-history-feedback");
+  const refresh = document.getElementById("action-history-refresh");
+  if (!list || !feedback || !refresh) return;
+  refresh.disabled = true;
+  feedback.textContent = "Loading action history…";
+  try {
+    const response = await fetch("/api/admin/actions?limit=100", {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.detail || "Could not load action history.");
+    list.replaceChildren();
+    if (!payload.events?.length) {
+      list.textContent = "No customer-requested actions have been recorded yet.";
+    } else {
+      for (const event of payload.events) {
+        const item = document.createElement("div");
+        item.className = "discord-channel-policy";
+        const details = document.createElement("span");
+        const parts = [
+          event.action_ref,
+          event.operation,
+          event.status,
+          "Customer " + (event.actor_user_id ?? "unknown"),
+          event.server_identifier ? "Server " + event.server_identifier : "",
+          event.source,
+          event.created_at ? new Date(event.created_at).toLocaleString() : "",
+          event.verification_status ? "Verification: " + event.verification_status : "",
+          event.result_summary || "",
+          event.error_code ? "Error: " + event.error_code : "",
+        ].filter(Boolean);
+        details.textContent = parts.join(" · ");
+        item.appendChild(details);
+        list.appendChild(item);
+      }
+    }
+    feedback.textContent = "Showing " + payload.events.length + " most recent audit events.";
+  } catch (error) {
+    list.replaceChildren();
+    feedback.textContent = error.message || "Could not load action history.";
+  } finally {
+    refresh.disabled = false;
+  }
+}
+
+async function loadAdminCapabilityRegistry() {
+  const list = document.getElementById("capability-registry-list");
+  if (!list) return;
+  try {
+    const response = await fetch("/api/admin/capabilities", {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.detail || "Could not load capability registry.");
+    list.replaceChildren();
+    for (const capability of payload.capabilities || []) {
+      const item = document.createElement("div");
+      item.className = "discord-channel-policy";
+      const details = document.createElement("span");
+      details.textContent = capability.label + " · " + capability.status.toUpperCase()
+        + " · " + capability.mode + " · " + capability.description
+        + (capability.limitations?.length ? " · " + capability.limitations.join(" ") : "");
+      item.appendChild(details);
+      list.appendChild(item);
+    }
+  } catch (error) {
+    list.textContent = error.message || "Could not load capability registry.";
+  }
+}
+
+const actionHistoryRefresh = document.getElementById("action-history-refresh");
+if (actionHistoryRefresh) {
+  actionHistoryRefresh.addEventListener("click", async () => {
+    await loadAdminActionHistory();
+    await loadAdminCapabilityRegistry();
+  });
+}
+
 document.getElementById("integration-credentials-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = document.getElementById("integration-credentials-save");
