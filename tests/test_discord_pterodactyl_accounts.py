@@ -86,3 +86,15 @@ def test_unlinking_default_selects_remaining_account_and_guest_identity_is_isola
 
     assert delete_discord_panel_account(discord_id, "202", database_path=database) is True
     assert get_discord_panel_customer_user_id(discord_id, database_path=database) is None
+
+
+def test_discord_panel_link_attempts_are_rate_limited_per_identity(tmp_path):
+    from orinoco.db import record_discord_panel_link_attempt
+
+    database = tmp_path / "discord-panel-rate-limit.sqlite3"
+    initialise_database(database)
+    discord_id = "123456789012345678"
+    for _ in range(5):
+        assert record_discord_panel_link_attempt(discord_id, database_path=database) is True
+    assert record_discord_panel_link_attempt(discord_id, database_path=database) is False
+    assert record_discord_panel_link_attempt("223456789012345678", database_path=database) is True
