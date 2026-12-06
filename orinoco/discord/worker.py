@@ -13,6 +13,7 @@ import discord
 from discord import app_commands
 
 from orinoco.research.presentation import format_research_sources
+from orinoco.actions.capabilities import format_capability_guidance
 from orinoco.chat.turn import run_chat_turn
 from orinoco.llm.ollama import OllamaError
 from orinoco.hosting.context import (
@@ -612,7 +613,9 @@ class OrinocoDiscordClient(discord.Client):
                 if section is not None
             ] or None,
             additional_system_guidance=(
-                (HOSTING_CHAT_GUIDANCE if hosting_reference is not None else "")
+                format_capability_guidance()
+                + "\\n"
+                + (HOSTING_CHAT_GUIDANCE if hosting_reference is not None else "")
                 + (
                     "\nFor this turn, a manual Minecraft status result may be attached. "
                     "Report its exact outcome. A timeout or unreachable endpoint is not "
