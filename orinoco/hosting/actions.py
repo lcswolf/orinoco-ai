@@ -28,6 +28,7 @@ from orinoco.approvals.store import (
     create_approval_request,
     decide_approval_request,
     get_approval_request,
+    list_pending_approval_requests,
     revoke_approval_request,
 )
 from orinoco.db import (
@@ -289,6 +290,32 @@ async def _request_power_action(
             payload={"signal": signal, "action_ref": action_ref},
             policy_version=_POLICY_VERSION,
         )
+        pending_requests = await asyncio.to_thread(
+            list_pending_approval_requests,
+            user_id,
+            limit=50,
+            database_path=database_path,
+        )
+        for pending_request in pending_requests:
+            try:
+                pending_intent = _intent_from_request(pending_request)
+            except CustomerPowerActionError:
+                continue
+            if pending_intent.resource_id == intent.resource_id:
+                await _record(
+                    operation=operation, status="cancelled", user_id=user_id,
+                    discord_user_id=discord_user_id, action_ref=action_ref,
+                    server_identifier=selected["identifier"],
+                    confirmation_state="declined",
+                    result_summary="Duplicate request ignored because an action is already awaiting confirmation for this server.",
+                    error_code="duplicate_pending_action",
+                    database_path=database_path,
+                )
+                return (
+                    f"There is already a pending {pending_intent.payload['signal']} request for this server. "
+                    f"Please use confirm {pending_request.approval_id} or cancel {pending_request.approval_id} before requesting another change. "
+                    f"Existing action reference: {pending_intent.payload['action_ref']}."
+                )
         approval = await asyncio.to_thread(
             create_approval_request,
             user_id,
