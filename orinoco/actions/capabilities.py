@@ -139,6 +139,7 @@ def get_capabilities() -> list[dict[str, Any]]:
                 encryption_key_valid = False
             enabled = bool(
                 get_runtime_setting("modules.hosting_support")
+                and get_runtime_setting("discord.dm_support_enabled")
                 and get_runtime_setting("hosting.customer_power_actions")
                 and str(get_runtime_setting("hosting.panel_url")).strip()
                 and encryption_key_valid
