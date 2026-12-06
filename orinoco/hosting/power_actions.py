@@ -647,6 +647,7 @@ async def approve_and_execute_power_action(
         user_id=user_id,
         discord_user_id=discord_user_id,
         action_ref=action_ref,
+        approval_id=approval_id,
         server_identifier=server_identifier,
         confirmation_state="confirmed",
         summary=summary,
