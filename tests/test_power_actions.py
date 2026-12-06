@@ -36,7 +36,7 @@ def power_environment(tmp_path, monkeypatch):
 
 
 def test_power_action_parser_accepts_only_explicit_supported_requests():
-    from orinoco.hosting.power_actions import parse_power_action_request
+    from orinoco.hosting.power_actions import is_power_action_candidate, parse_power_action_request
 
     assert parse_power_action_request("restart my Minecraft server") == "restart"
     assert parse_power_action_request("Could you please stop our server?") == "stop"
@@ -48,6 +48,8 @@ def test_power_action_parser_accepts_only_explicit_supported_requests():
     assert parse_power_action_request("kill my server") is None
     assert parse_power_action_request("restart the database") is None
     assert parse_power_action_request("please change my server config") is None
+    assert is_power_action_candidate("Could you please restart the server I own?")
+    assert not is_power_action_candidate("How do I restart the server?")
 
 
 def test_power_action_request_is_audited_and_waits_for_exact_confirmation(
