@@ -40,6 +40,8 @@ def test_power_action_parser_accepts_only_explicit_supported_requests():
 
     assert parse_power_action_request("restart my Minecraft server") == "restart"
     assert parse_power_action_request("Could you please stop our server?") == "stop"
+    assert parse_power_action_request("Would you please stop my server?") == "stop"
+    assert parse_power_action_request("I need you to restart my server") == "restart"
     assert parse_power_action_request("start my server called Survival") == "start"
     assert parse_power_action_request("ailgychwyn fy ngweinydd") == "restart"
     assert parse_power_action_request("wnei di ailgychwyn fy ngweinydd?") == "restart"
