@@ -41,7 +41,7 @@ def test_legacy_v1_database_is_upgraded_additively(tmp_path) -> None:
     assert "session_version" in user_columns
     preference_columns = {row[1] for row in connection.execute("PRAGMA table_info(user_preferences)")}
     assert "language" in preference_columns
-    assert {"users", "conversations", "messages", "memories", "documents", "documents_fts", "user_preferences", "assistant_persona", "used_admin_recovery_tokens", "discord_link_codes", "discord_account_links", "discord_channel_policies", "discord_conversations", "approval_requests", "approval_events", "application_settings", "hosting_monitoring_subscriptions"} <= tables
+    assert {"users", "conversations", "messages", "memories", "documents", "documents_fts", "user_preferences", "assistant_persona", "used_admin_recovery_tokens", "discord_link_codes", "discord_account_links", "discord_channel_policies", "discord_conversations", "approval_requests", "approval_events", "application_settings", "hosting_monitoring_subscriptions", "action_audit_events"} <= tables
 
 
 def test_newer_database_schema_is_never_downgraded_or_modified(tmp_path) -> None:
@@ -242,3 +242,24 @@ def test_schema_v21_adds_monitoring_capacity_and_private_notifications(tmp_path)
 
     assert {"event_key", "event_type", "title", "body", "read_at"} <= notification_columns
     assert {"notifications_enabled", "incident_id"} <= subscription_columns
+
+
+def test_schema_v21_adds_append_only_action_audit_events(tmp_path):
+    """An existing v21 database receives the additive action-history table."""
+    database = tmp_path / "schema-v21-actions.sqlite3"
+    initialise_database(database)
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE action_audit_events")
+        connection.execute("PRAGMA user_version = 21")
+
+    initialise_database(database)
+
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        tables = {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+    assert version == 22
+    assert "action_audit_events" in tables
