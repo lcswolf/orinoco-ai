@@ -2,6 +2,7 @@
 
 from fastapi.testclient import TestClient
 
+from orinoco.actions.audit import record_action_event
 from orinoco.chat import routes as chat_routes
 from orinoco.db import create_user, initialise_database
 from orinoco.llm.ollama import OllamaContextError, OllamaError
@@ -710,3 +711,43 @@ def test_chat_api_returns_business_links_for_shared_sales_context(tmp_path, monk
         }]
     finally:
         reset_runtime_settings()
+
+
+def test_customer_action_history_is_authenticated_and_owner_scoped(tmp_path, monkeypatch):
+    database = tmp_path / "customer-action-history.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    owner = create_user("actionowner", "a-long-test-password-123", database_path=database)
+    other = create_user("actionother", "a-long-test-password-123", database_path=database)
+    own_event = record_action_event(
+        operation="pterodactyl.server.restart",
+        source="discord_dm",
+        status="succeeded",
+        actor_user_id=owner.id,
+        server_identifier="ownedserver",
+        result_summary="The restart was accepted and verified.",
+        database_path=database,
+    )
+    record_action_event(
+        operation="pterodactyl.server.stop",
+        source="discord_dm",
+        status="failed",
+        actor_user_id=other.id,
+        server_identifier="otherserver",
+        result_summary="The provider rejected the request.",
+        database_path=database,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        unauthenticated = client.get("/api/actions")
+        assert unauthenticated.status_code == 403
+        sign_in(client, "actionowner", "a-long-test-password-123")
+        response = client.get("/api/actions?limit=10")
+        assert response.status_code == 200
+        events = response.json()["events"]
+        assert len(events) == 1
+        assert events[0]["action_ref"] == own_event["action_ref"]
+        assert events[0]["server_identifier"] == "ownedserver"
+        filtered = client.get("/api/actions?status=failed")
+        assert filtered.status_code == 200
+        assert filtered.json()["events"] == []
