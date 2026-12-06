@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -656,6 +657,85 @@ async def approve_and_execute_power_action(
         database_path=database_path,
     )
     return {"status": "failed", "action_ref": action_ref, "message": summary}
+
+
+def reconcile_customer_power_action_history(
+    user_id: int,
+    *,
+    database_path: Path | None = None,
+) -> int:
+    """Reflect expired/revoked approvals in the customer-visible action history."""
+    database_path = database_path or get_database_path()
+    from orinoco.actions.audit import list_action_events
+
+    events = list_action_events(
+        actor_user_id=user_id,
+        limit=500,
+        database_path=database_path,
+    )
+    latest_by_action: dict[str, dict[str, Any]] = {}
+    for event in events:
+        action_ref = event.get("action_ref")
+        if isinstance(action_ref, str) and action_ref not in latest_by_action:
+            latest_by_action[action_ref] = event
+
+    reconciled = 0
+    for event in latest_by_action.values():
+        if event.get("status") != "awaiting_confirmation":
+            continue
+        approval_id = event.get("approval_id")
+        discord_user_id = event.get("discord_user_id")
+        if (
+            not isinstance(approval_id, str)
+            or not re.fullmatch(r"[a-f0-9]{32}", approval_id)
+            or not isinstance(discord_user_id, str)
+            or not re.fullmatch(r"[0-9]{1,24}", discord_user_id)
+        ):
+            continue
+        try:
+            approval = get_approval_request(
+                approval_id,
+                user_id,
+                database_path=database_path,
+            )
+        except ApprovalError:
+            continue
+        if approval is None or approval.status not in {
+            ApprovalStatus.EXPIRED,
+            ApprovalStatus.INVALIDATED,
+            ApprovalStatus.REVOKED,
+            ApprovalStatus.REJECTED,
+        }:
+            continue
+
+        rejected = approval.status is ApprovalStatus.REJECTED
+        summary = (
+            "The customer declined this action request. No server change was made."
+            if rejected
+            else (
+                "The five-minute confirmation window expired. No server change was made."
+                if approval.status is ApprovalStatus.EXPIRED
+                else "This request was invalidated after an account, connection or administrator policy change. No server change was made."
+            )
+        )
+        _record(
+            operation=str(event["operation"]),
+            status="rejected" if rejected else "cancelled",
+            user_id=user_id,
+            discord_user_id=discord_user_id,
+            action_ref=str(event["action_ref"]),
+            approval_id=approval_id,
+            server_identifier=(
+                str(event["server_identifier"])
+                if event.get("server_identifier") is not None else None
+            ),
+            confirmation_state="declined" if rejected else "pending",
+            summary=summary,
+            error_code=f"approval_{approval.status.value}",
+            database_path=database_path,
+        )
+        reconciled += 1
+    return reconciled
 
 
 def reject_power_action_request(
