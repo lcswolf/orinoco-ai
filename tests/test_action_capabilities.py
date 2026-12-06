@@ -42,6 +42,7 @@ def test_registry_distinguishes_implemented_but_disabled_from_available(tmp_path
         assert disabled["enabled"] is False
 
         monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+        monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example")
         reset_runtime_settings()
         enabled = get_capability("hosting.server_resources")
         assert enabled is not None
