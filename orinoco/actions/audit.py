@@ -10,6 +10,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
@@ -219,3 +220,40 @@ def list_action_events(
             parameters,
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def read_action_log() -> str:
+    """Read the bounded, rotated JSONL mirror for an administrator download."""
+    current = _log_path()
+    paths = [current.with_name(current.name + f".{index}") for index in range(_LOG_BACKUPS, 0, -1)]
+    paths.append(current)
+    chunks: list[str] = []
+    total = 0
+    for path in paths:
+        if not path.exists():
+            continue
+        if path.is_symlink():
+            raise OSError("Action log contains an unsafe symbolic link.")
+        flags = os.O_RDONLY
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        descriptor = os.open(path, flags)
+        try:
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > _LOG_MAX_BYTES:
+                raise OSError("Action log file is not a bounded regular file.")
+            total += metadata.st_size
+            if total > _LOG_MAX_BYTES * (_LOG_BACKUPS + 1):
+                raise OSError("Action log download exceeds its size limit.")
+            data = bytearray()
+            while True:
+                chunk = os.read(descriptor, min(65536, _LOG_MAX_BYTES + 1 - len(data)))
+                if not chunk:
+                    break
+                data.extend(chunk)
+                if len(data) > _LOG_MAX_BYTES:
+                    raise OSError("Action log file exceeds its size limit.")
+            chunks.append(bytes(data).decode("utf-8", errors="strict"))
+        finally:
+            os.close(descriptor)
+    return "".join(chunks)
