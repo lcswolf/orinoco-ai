@@ -192,6 +192,8 @@ def list_action_events(
     offset: int = 0,
     status: str | None = None,
     actor_user_id: int | None = None,
+    server_identifier: str | None = None,
+    operation: str | None = None,
     database_path: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Return newest audit events with bounded, allowlisted filters."""
@@ -203,20 +205,31 @@ def list_action_events(
         raise ActionAuditError("Invalid action history status filter.")
     if actor_user_id is not None and (type(actor_user_id) is not int or actor_user_id < 1):
         raise ActionAuditError("Invalid action history owner filter.")
+    if server_identifier is not None and not _SAFE_IDENTIFIER.fullmatch(server_identifier):
+        raise ActionAuditError("Invalid action history server filter.")
+    if operation is not None and not _SAFE_CODE.fullmatch(operation):
+        raise ActionAuditError("Invalid action history operation filter.")
     clauses: list[str] = []
     parameters: list[object] = []
     if status is not None:
         clauses.append("status = ?")
         parameters.append(status)
     if actor_user_id is not None:
-        clauses.append("actor_user_id = ?")
+        clauses.append("e.actor_user_id = ?")
         parameters.append(actor_user_id)
+    if server_identifier is not None:
+        clauses.append("e.server_identifier = ?")
+        parameters.append(server_identifier)
+    if operation is not None:
+        clauses.append("e.operation = ?")
+        parameters.append(operation)
     where = " WHERE " + " AND ".join(clauses) if clauses else ""
     parameters.extend((limit, offset))
     with _database(database_path or get_database_path()) as connection:
         rows = connection.execute(
-            "SELECT * FROM action_audit_events" + where
-            + " ORDER BY id DESC LIMIT ? OFFSET ?",
+            "SELECT e.*, u.username AS actor_username FROM action_audit_events e "
+            "LEFT JOIN users u ON u.id = e.actor_user_id" + where
+            + " ORDER BY e.id DESC LIMIT ? OFFSET ?",
             parameters,
         ).fetchall()
     return [dict(row) for row in rows]
