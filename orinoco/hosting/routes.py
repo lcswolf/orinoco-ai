@@ -75,6 +75,26 @@ class MonitoringOptInRequest(BaseModel):
     interval_seconds: int | None = Field(default=None, strict=True)
 
 
+@router.get("/actions")
+async def customer_hosting_action_history(
+    request: Request,
+    limit: int = 30,
+) -> dict[str, object]:
+    """Return only the signed-in customer's own action audit events."""
+    user = get_session_user(request)
+    if isinstance(limit, bool) or not 1 <= limit <= 100:
+        raise HTTPException(status_code=422, detail="Action history limit must be between 1 and 100.")
+    from orinoco.actions.audit import list_action_events
+
+    return {
+        "events": list_action_events(
+            actor_user_id=user.id,
+            limit=limit,
+            database_path=get_database_path(),
+        )
+    }
+
+
 @router.get("/status")
 async def hosting_status(request: Request) -> dict[str, object]:
     user = get_session_user(request)
