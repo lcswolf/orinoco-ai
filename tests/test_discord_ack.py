@@ -76,7 +76,7 @@ def test_discord_worker_orders_queue_notice_before_processing_and_rechecks_acces
     assert "await acknowledgement_ready.wait()" in source
     assert "self.queue_state.reserve()" in source
     assert "await self._cancel_ack(message)" in source
-    assert 'policy["mode"] == "mention_only"' in source
+    assert "channel_policy_allows_message(" in source
     assert "allowed_mentions=discord.AllowedMentions.none()" in source
 
 
