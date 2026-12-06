@@ -26,7 +26,7 @@ CREDENTIAL_NAMES = frozenset({
     "whmcs_api_identifier",
     "whmcs_api_secret",
     "pterodactyl_application_api_key",
-}
+})
 
 ENVIRONMENT_FALLBACKS = {
     "backup_key": "ORINOCO_BACKUP_KEY",
