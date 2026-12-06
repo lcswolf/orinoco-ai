@@ -45,6 +45,7 @@ from orinoco.db import (
     get_or_create_discord_guest_user_id,
     get_discord_guest_conversation_id,
     list_discord_panel_accounts,
+    record_discord_panel_link_attempt,
     list_discord_channel_policies,
     save_discord_panel_account,
     save_hosting_client_credential,
@@ -186,6 +187,13 @@ class OrinocoDiscordClient(discord.Client):
                     supplied_username = str(self.panel_username.value).strip().lower()
                     token = str(self.client_api_key.value).strip()
                     try:
+                        allowed = await asyncio.to_thread(
+                            record_discord_panel_link_attempt,
+                            str(modal_interaction.user.id),
+                            database_path=get_database_path(),
+                        )
+                        if not allowed:
+                            raise ValueError("Too many linking attempts. Please wait ten minutes before trying again.")
                         origin = configured_panel_origin()
                         identity = await get_client_account(origin, token)
                         if identity["username"] != supplied_username:
