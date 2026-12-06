@@ -3290,12 +3290,14 @@ def update_application_settings(
             "hosting.customer_power_actions_enabled",
             "modules.hosting_support",
             "hosting.panel_url",
+            "modules.discord",
+            "discord.dm_support_enabled",
         }
         current_values = {
             str(row["setting_key"]): str(row["value_json"])
             for row in connection.execute(
                 "SELECT setting_key, value_json FROM application_settings "
-                "WHERE setting_key IN (?, ?, ?)",
+                "WHERE setting_key IN (?, ?, ?, ?, ?)",
                 tuple(power_policy_keys),
             ).fetchall()
         }
