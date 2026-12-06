@@ -25,6 +25,7 @@ from orinoco.hosting.power_actions import (
     PowerActionError,
     approve_and_execute_power_action,
     create_power_action_request,
+    is_power_action_candidate,
     parse_power_action_request,
     reject_power_action_request,
 )
@@ -628,6 +629,25 @@ class OrinocoDiscordClient(discord.Client):
             return
 
         power_signal = parse_power_action_request(content)
+        if power_signal is None and is_power_action_candidate(content):
+            if not is_dm:
+                await self._send_ack(
+                    message,
+                    "For your privacy, server start, stop and restart requests must be sent to me in a direct message.",
+                )
+                return
+            if linked_user_id is None:
+                await self._send_ack(
+                    message,
+                    "Link your Orinoco account first with /link in this DM. I need your linked Pterodactyl connection before I can help with a server action.",
+                )
+                return
+            await self._send_ack(
+                message,
+                "I can only request start, stop or restart when I can identify the exact server. Please say, for example, 'restart my server called Survival'. I cannot change server settings, files or plugins.",
+            )
+            return
+
         if power_signal is not None:
             if not is_dm:
                 await self._send_ack(
