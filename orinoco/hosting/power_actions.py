@@ -30,7 +30,6 @@ from orinoco.approvals.store import (
     revoke_approval_request,
 )
 from orinoco.db import get_database_path, get_hosting_client_credential
-from orinoco.hosting.context import _select_server
 from orinoco.hosting.credentials import decrypt_client_token
 from orinoco.hosting.pterodactyl import (
     PterodactylError,
@@ -130,6 +129,32 @@ def _intent_from_request(request: Any) -> OperationIntent:
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise PowerActionError("The saved action request is invalid.") from exc
+
+
+def _select_action_server(
+    message: str,
+    servers: list[dict[str, object]],
+) -> dict[str, object] | None:
+    """Resolve an explicit server hint exactly, or allow omission only for one server."""
+    hint_match = re.search(
+        r"\\b(?:called|named|o'r enw)\\s+([\\w .'-]{1,80}?)\\s*[.!?]*$",
+        message.strip(),
+        re.IGNORECASE,
+    )
+    if hint_match is None:
+        return servers[0] if len(servers) == 1 else None
+    hint = hint_match.group(1).strip().casefold()
+    matches = [
+        server for server in servers
+        if (
+            isinstance(server.get("name"), str)
+            and str(server["name"]).strip().casefold() == hint
+        ) or (
+            isinstance(server.get("identifier"), str)
+            and str(server["identifier"]).strip().casefold() == hint
+        )
+    ]
+    return matches[0] if len(matches) == 1 else None
 
 
 def _fresh_credential(user_id: int, database_path: Path) -> dict[str, str]:
@@ -249,7 +274,7 @@ async def create_power_action_request(
     if not _credential_unchanged(user_id, record, database_path):
         return unavailable("Your Pterodactyl connection changed during the request. Please try again.")
 
-    selected = _select_server(message, servers)
+    selected = _select_action_server(message, servers)
     if selected is None:
         return unavailable("I couldn't identify exactly one of your servers. Please repeat the request with its full server name.")
     server_identifier = str(selected["identifier"])
@@ -527,6 +552,11 @@ async def approve_and_execute_power_action(
         database_path=database_path,
     ):
         return fail("This confirmation has already been used or has expired. No change was sent.", "approval_consumed")
+
+    # Close the credential-replacement window as tightly as possible after the
+    # single-use approval is consumed and immediately before the provider call.
+    if not _credential_unchanged(user_id, record, database_path):
+        return fail("Your Pterodactyl connection changed before execution. No change was sent.", "credential_changed")
 
     if not already_target:
         try:
