@@ -235,7 +235,7 @@ Record the target, protocol, direct result, check timestamp, image digest and te
 
 ## 14. Customer-scoped Pterodactyl read-only telemetry
 
-The optional Hosting Support module links a customer's own Pterodactyl Client API key, lists only servers returned by that key, and exposes read-only resource snapshots. The merged implementation resolves natural-language hosting questions in web and Discord chat through the authenticated Orinoco account and supplies only that customer's server inventory, configured limits and live resource snapshot to the shared chat service. This source change is included in the current beta image but is not yet live-tested; customer actions remain disabled.
+The optional Hosting Support module links a customer's own Pterodactyl Client API key, lists only servers returned by that key, and exposes read-only resource snapshots. This branch additionally implements an opt-in start/stop/restart workflow with exact customer confirmation, server ownership re-resolution, per-server Client API permission checks, one-time approval consumption and separate post-action status verification. The workflow is disabled by default and is not yet live-tested.
 
 - [ ] Enable Hosting Support only on the disposable staging instance and configure the administrator-owned HTTPS Panel URL.
 - [ ] Create two synthetic customer accounts with separate Pterodactyl Client API keys that can access different test servers.
@@ -271,7 +271,7 @@ The customer-scoped resource endpoint and natural-language chat integration are 
 - [ ] Confirm the inventory refresh lists only servers visible to the linked credential.
 - [ ] Query resource telemetry for an accessible server and verify the server identifier is selected only from that freshly fetched account inventory, not supplied directly by the model or user.
 - [ ] Try a server identifier accessible only to the other customer and confirm the endpoint returns not-found / no data.
-- [ ] Confirm the resource endpoint is read-only and allowlisted; no power, file, backup, reinstall or configuration mutation endpoints are called.
+- [ ] Confirm resource reads use the allowlisted read-only endpoint. Separately test the fixed power endpoint only when the administrator opt-in is enabled and all customer confirmation/permission checks pass; no other write endpoints may be called.
 - [ ] Verify a disconnect or credential replacement invalidates in-flight results and that a revoked credential cannot be reused.
 - [ ] Confirm missing, disabled and unavailable integration states are explained without inventing telemetry.
 - [ ] Confirm resource measurements and limits are described as belonging to the selected server, never the Panel host or node.
