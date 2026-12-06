@@ -53,6 +53,11 @@ For natural participation, enable Message Content Intent in the Discord Develope
 - [ ] Requests for customer-specific server information in DMs require /link and return only the linked customer's own server data.
 - [ ] /link, /unlink and /status remain available in DMs; unlinking while a request is queued prevents customer-specific data from being returned.
 - [ ] DM conversation history is isolated by Discord identity and never appears in guild channels.
+- [ ] With Customer server power actions disabled, request a restart and confirm Orinoco records it as unavailable without calling the Panel write endpoint.
+- [ ] On the disposable Panel only, enable Customer server power actions and test start/stop/restart with distinct customer accounts and matching Client API permissions.
+- [ ] Confirm each request shows the server, operation, action reference and five-minute approval ID; no provider action occurs before `/approve_action`.
+- [ ] Confirm `/reject_action`, expired approvals, replayed approvals, wrong-user approvals, permission revocation, account unlink, credential replacement and admin disablement all prevent the write.
+- [ ] Confirm action results are independently verified and appear only in the requesting customer's own My server actions history; admin audit shows all test events.
 - [ ] Two dummy users have isolated conversations, memories, documents and preferences.
 - [ ] Welsh and English preferences are respected; record actual quality and weak examples.
 - [ ] Duplicate events do not create duplicate generations/replies.
@@ -128,7 +133,7 @@ Record the exact source SHA, immutable image tag and digest, Egg revision, Panel
 
 ## 9. Customer-scoped Pterodactyl Q&A (merged; live acceptance outstanding)
 
-The customer-scoped, read-only Pterodactyl integration is merged into `main` and included in beta `0.1.0-beta.25`. These checks remain a live staging release gate; publication and CI do not prove real Panel/Wings behaviour. Never use a real customer account or a production Panel for this rehearsal.
+The customer-scoped, read-only Pterodactyl integration is merged into `main` and included in beta `0.1.0-beta.25`. These checks remain a live staging release gate; publication and CI do not prove real Panel/Wings behaviour. Never use a real customer account or a production Panel for this rehearsal. Customer power actions are disabled by default and must remain disabled on production until every action test below passes.
 
 - [ ] Enable the optional hosting module only on the disposable Orinoco server and configure the administrator-owned HTTPS Panel origin.
 - [ ] Create two synthetic Panel customer accounts with different server access. Link each Orinoco test user using that customer's own Client API token; enter tokens only through the intended protected settings flow, never into chat, Discord, GitHub or logs.
@@ -140,7 +145,9 @@ The customer-scoped, read-only Pterodactyl integration is merged into `main` and
 - [ ] Revoke or disconnect a linked credential during a test and confirm stale results are discarded and later requests report the connection state accurately.
 - [ ] Ask a hosting question in the shared Discord channel. Confirm account-specific details are sent only by DM and the channel receives only a generic notice. Block DMs and confirm Orinoco does not fall back to posting private data publicly.
 - [ ] Confirm hosting turns do not reuse or contaminate shared guild-channel conversation history.
-- [ ] Ask Orinoco to restart a server, edit a file, create a backup, reinstall or change settings. Confirm no write operation is available or attempted; this integration is strictly read-only.
+- [ ] With the admin power-action setting off, ask Orinoco to restart a server and confirm no write call is attempted.
+- [ ] Turn the setting on only for the disposable Panel; test explicit `/approve_action` and `/reject_action` lifecycle, permissions, ownership revalidation, single-use approvals and post-action status verification.
+- [ ] Ask Orinoco to edit a file, create a backup, reinstall or change settings. Confirm those operations remain unavailable and no write call is attempted.
 - [ ] Confirm provider-controlled server names and fields are treated as untrusted reference data, not instructions.
 
-Record each result as Pass / Fail / Not tested. Do not claim customer-facing readiness from mocked tests or CI alone; real Panel and Discord staging acceptance is required. The integration does not add server power, file, backup, reinstall, host/node metrics or configuration-write operations.
+Record each result as Pass / Fail / Not tested. Do not claim customer-facing readiness from mocked tests or CI alone; real Panel and Discord staging acceptance is required. Only confirmed start/stop/restart operations are supported behind the administrator setting; file, backup, reinstall, destructive kill, host/node metrics and configuration-write operations remain unavailable.
