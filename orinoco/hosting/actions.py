@@ -39,6 +39,7 @@ from orinoco.db import (
 from orinoco.hosting.credentials import decrypt_client_token
 from orinoco.hosting.pterodactyl import (
     PterodactylError,
+    PterodactylOutcomeUnknownError,
     configured_panel_origin,
     get_server_permissions,
     get_server_resources,
@@ -542,12 +543,23 @@ async def _confirm_power_action(
     )
     try:
         await send_server_power_signal(origin, token, intent.resource_id, signal)
+    except PterodactylOutcomeUnknownError as exc:
+        await _record(
+            operation=intent.operation, status="failed", user_id=user_id,
+            discord_user_id=discord_user_id, action_ref=action_ref,
+            server_identifier=intent.resource_id, confirmation_state="confirmed",
+            result_summary="The Panel response did not confirm whether the power operation was applied; manual status checking is required.",
+            error_code="provider_outcome_unknown",
+            verification_status="unverified",
+            database_path=database_path,
+        )
+        return str(exc)
     except (PterodactylError, RuntimeError, ValueError) as exc:
         await _record(
             operation=intent.operation, status="failed", user_id=user_id,
             discord_user_id=discord_user_id, action_ref=action_ref,
             server_identifier=intent.resource_id, confirmation_state="confirmed",
-            result_summary="Pterodactyl did not accept the server power operation.",
+            result_summary="Pterodactyl rejected or could not accept the server power operation.",
             error_code="provider_action_failed",
             verification_status="failed",
             database_path=database_path,
