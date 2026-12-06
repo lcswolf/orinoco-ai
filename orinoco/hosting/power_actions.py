@@ -436,7 +436,7 @@ async def approve_and_execute_power_action(
     signal = payload.get("signal")
     if (
         not isinstance(action_ref, str)
-        or not re.fullmatch(r"ORI-ACT-[0-9]{8}-[A-F0-9]{8}", action_ref)
+        or not re.fullmatch(r"ORI-ACT-[0-9]{8}-[A-F0-9]{16}", action_ref)
         or signal not in {"start", "stop", "restart"}
         or intent.operation != f"pterodactyl.server.{signal}"
         or intent.requester_id != str(user_id)
@@ -667,7 +667,7 @@ def reject_power_action_request(
     payload = intent.canonical_payload()
     action_ref = payload.get("action_ref")
     if not isinstance(action_ref, str) or not re.fullmatch(
-        r"ORI-ACT-[0-9]{8}-[A-F0-9]{8}", action_ref
+        r"ORI-ACT-[0-9]{8}-[A-F0-9]{16}", action_ref
     ):
         raise PowerActionError("The saved action confirmation is invalid.")
     try:
