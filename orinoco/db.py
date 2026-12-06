@@ -1900,6 +1900,33 @@ def _validate_panel_account_id(value: str) -> str:
     return normalized
 
 
+def _sync_discord_panel_credential(
+    connection: sqlite3.Connection,
+    user_id: int,
+    panel_origin: str,
+    encrypted_token: str,
+    now: str,
+) -> None:
+    """Atomically make the selected Discord Panel credential active for existing hosting services."""
+    connection.execute(
+        """
+        INSERT INTO hosting_client_credentials (user_id, panel_origin, encrypted_token, linked_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+            panel_origin = excluded.panel_origin,
+            encrypted_token = excluded.encrypted_token,
+            linked_at = excluded.linked_at
+        """,
+        (user_id, panel_origin, encrypted_token, now),
+    )
+    _invalidate_account_approvals(connection, user_id, "credential_revoked")
+    connection.execute(
+        "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
+        (now, user_id),
+    )
+    connection.execute("DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?", (user_id,))
+
+
 def save_discord_panel_account(
     discord_user_id: str,
     panel_account_id: str,
@@ -1959,6 +1986,18 @@ def save_discord_panel_account(
                 WHERE discord_user_id = ? AND panel_account_id = ?
                 """,
                 (username, panel_origin, encrypted_token, now, discord_user_id, panel_account_id),
+            )
+        active = connection.execute(
+            "SELECT user_id FROM discord_guest_accounts WHERE discord_user_id = ?",
+            (discord_user_id,),
+        ).fetchone()
+        selected = connection.execute(
+            "SELECT is_default FROM discord_pterodactyl_accounts WHERE discord_user_id = ? AND panel_account_id = ?",
+            (discord_user_id, panel_account_id),
+        ).fetchone()
+        if active is not None and selected is not None and bool(selected["is_default"]):
+            _sync_discord_panel_credential(
+                connection, int(active["user_id"]), panel_origin, encrypted_token, now
             )
 
 
@@ -2051,6 +2090,103 @@ def set_discord_panel_default_account(
             "UPDATE discord_pterodactyl_accounts SET is_default = 1 WHERE discord_user_id = ? AND panel_account_id = ?",
             (discord_user_id, panel_account_id),
         )
+    return True
+
+
+
+def activate_discord_panel_account(
+    discord_user_id: str,
+    panel_account_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Atomically select a linked Panel account and rotate the active hosting credential."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    panel_account_id = _validate_panel_account_id(panel_account_id)
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            """
+            SELECT p.panel_origin, p.encrypted_token, g.user_id
+            FROM discord_pterodactyl_accounts p
+            JOIN discord_guest_accounts g ON g.discord_user_id = p.discord_user_id
+            JOIN users u ON u.id = g.user_id AND u.active = 1
+            WHERE p.discord_user_id = ? AND p.panel_account_id = ?
+            """,
+            (discord_user_id, panel_account_id),
+        ).fetchone()
+        if row is None:
+            return False
+        connection.execute(
+            "UPDATE discord_pterodactyl_accounts SET is_default = 0 WHERE discord_user_id = ?",
+            (discord_user_id,),
+        )
+        connection.execute(
+            "UPDATE discord_pterodactyl_accounts SET is_default = 1 WHERE discord_user_id = ? AND panel_account_id = ?",
+            (discord_user_id, panel_account_id),
+        )
+        _sync_discord_panel_credential(
+            connection, int(row["user_id"]), str(row["panel_origin"]),
+            str(row["encrypted_token"]), now,
+        )
+    return True
+
+
+def unlink_discord_panel_account(
+    discord_user_id: str,
+    panel_account_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Atomically unlink one Panel account and rotate or revoke the active credential."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    panel_account_id = _validate_panel_account_id(panel_account_id)
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            "SELECT is_default FROM discord_pterodactyl_accounts WHERE discord_user_id = ? AND panel_account_id = ?",
+            (discord_user_id, panel_account_id),
+        ).fetchone()
+        if row is None:
+            return False
+        guest = connection.execute(
+            "SELECT user_id FROM discord_guest_accounts WHERE discord_user_id = ?",
+            (discord_user_id,),
+        ).fetchone()
+        connection.execute(
+            "DELETE FROM discord_pterodactyl_accounts WHERE discord_user_id = ? AND panel_account_id = ?",
+            (discord_user_id, panel_account_id),
+        )
+        if bool(row["is_default"]) and guest is not None:
+            user_id = int(guest["user_id"])
+            replacement = connection.execute(
+                """
+                SELECT panel_account_id, panel_origin, encrypted_token
+                FROM discord_pterodactyl_accounts
+                WHERE discord_user_id = ?
+                ORDER BY linked_at ASC LIMIT 1
+                """,
+                (discord_user_id,),
+            ).fetchone()
+            if replacement is None:
+                connection.execute("DELETE FROM hosting_client_credentials WHERE user_id = ?", (user_id,))
+                _invalidate_account_approvals(connection, user_id, "credential_revoked")
+                connection.execute(
+                    "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
+                    (now, user_id),
+                )
+                connection.execute("DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?", (user_id,))
+            else:
+                connection.execute(
+                    "UPDATE discord_pterodactyl_accounts SET is_default = 1 WHERE discord_user_id = ? AND panel_account_id = ?",
+                    (discord_user_id, str(replacement["panel_account_id"])),
+                )
+                _sync_discord_panel_credential(
+                    connection, user_id, str(replacement["panel_origin"]),
+                    str(replacement["encrypted_token"]), now,
+                )
     return True
 
 
