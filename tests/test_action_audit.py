@@ -33,6 +33,7 @@ def test_action_audit_persists_lifecycle_events_and_jsonl_mirror(tmp_path, monke
         discord_user_id="123456789",
         server_identifier="server-uuid-1",
         action_ref=requested["action_ref"],
+        approval_id="a" * 32,
         confirmation_state="confirmed",
         result_summary="Restart accepted and verified by a fresh status check.",
         verification_status="verified",
@@ -43,9 +44,11 @@ def test_action_audit_persists_lifecycle_events_and_jsonl_mirror(tmp_path, monke
     assert [event["status"] for event in events] == ["succeeded", "awaiting_confirmation"]
     assert events[0]["action_ref"] == events[1]["action_ref"] == requested["action_ref"]
     assert completed["verification_status"] == "verified"
+    assert events[0]["approval_id"] == "a" * 32
     mirrored = [json.loads(line) for line in log.read_text().splitlines()]
     assert len(mirrored) == 2
     assert mirrored[-1]["action_ref"] == requested["action_ref"]
+    assert mirrored[-1]["approval_id"] == "a" * 32
     assert CURRENT_SCHEMA_VERSION == 23
 
 
