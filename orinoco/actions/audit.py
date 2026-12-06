@@ -238,6 +238,11 @@ def list_action_events(
 def read_action_log() -> str:
     """Read the bounded, rotated JSONL mirror for an administrator download."""
     current = _log_path()
+    if current.parent.is_symlink():
+        raise OSError("Action log directory must not be a symbolic link.")
+    directory_stat = current.parent.stat(follow_symlinks=False)
+    if not stat.S_ISDIR(directory_stat.st_mode) or directory_stat.st_mode & 0o077:
+        raise OSError("Action log directory permissions are not private.")
     paths = [current.with_name(current.name + f".{index}") for index in range(_LOG_BACKUPS, 0, -1)]
     paths.append(current)
     chunks: list[str] = []
@@ -253,8 +258,12 @@ def read_action_log() -> str:
         descriptor = os.open(path, flags)
         try:
             metadata = os.fstat(descriptor)
-            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > _LOG_MAX_BYTES:
-                raise OSError("Action log file is not a bounded regular file.")
+            if (
+                not stat.S_ISREG(metadata.st_mode)
+                or metadata.st_mode & 0o077
+                or metadata.st_size > _LOG_MAX_BYTES
+            ):
+                raise OSError("Action log file is not a private, bounded regular file.")
             total += metadata.st_size
             if total > _LOG_MAX_BYTES * (_LOG_BACKUPS + 1):
                 raise OSError("Action log download exceeds its size limit.")
