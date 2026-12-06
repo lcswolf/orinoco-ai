@@ -1,0 +1,108 @@
+"""Tests for the restricted Pterodactyl Application API identity adapter."""
+import asyncio
+import json
+
+from orinoco.hosting import application_api, pterodactyl
+
+
+def test_client_api_identity_is_read_from_authenticated_account(monkeypatch):
+    async def fake_request(origin, token, endpoint):
+        assert origin == "https://panel.example.test"
+        assert token == "ptlc-customer-key"
+        assert endpoint == "/api/client/account"
+        return {"attributes": {"id": 123, "username": "WaynePanel"}}
+
+    monkeypatch.setattr(pterodactyl, "_request_json", fake_request)
+    identity = asyncio.run(pterodactyl.get_client_account("https://panel.example.test", "ptlc-customer-key"))
+    assert identity == {"id": "123", "username": "waynepanel"}
+
+
+def test_client_api_identity_rejects_malformed_account_payload(monkeypatch):
+    async def fake_request(_origin, _token, _endpoint):
+        return {"attributes": {"id": "not-an-id", "username": "WaynePanel"}}
+
+    monkeypatch.setattr(pterodactyl, "_request_json", fake_request)
+    try:
+        asyncio.run(pterodactyl.get_client_account("https://panel.example.test", "ptlc-customer-key"))
+    except pterodactyl.PterodactylError:
+        pass
+    else:
+        raise AssertionError("Malformed Panel identity should be rejected")
+
+
+def test_application_api_identity_check_uses_only_fixed_user_read(monkeypatch):
+    calls = []
+
+    class FakeResponse:
+        status_code = 200
+        is_redirect = False
+        headers = {}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def aiter_bytes(self):
+            yield json.dumps({"attributes": {"id": 123, "username": "WaynePanel"}}).encode()
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            calls.append(("client", kwargs))
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def stream(self, method, url, *, headers):
+            calls.append((method, url, headers))
+            return FakeResponse()
+
+    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: "ptla-operator-secret")
+    monkeypatch.setattr(application_api, "configured_panel_origin", lambda: "https://panel.example.test")
+    monkeypatch.setattr(application_api.httpx, "AsyncClient", FakeClient)
+
+    verified = asyncio.run(application_api.verify_application_user_identity("123", "waynepanel"))
+    assert verified is True
+    request = next(item for item in calls if item[0] == "GET")
+    assert request[1] == "https://panel.example.test/api/application/users/123"
+    assert request[2]["Authorization"] == "Bearer ptla-operator-secret"
+
+
+def test_application_api_identity_check_rejects_username_mismatch(monkeypatch):
+    class FakeResponse:
+        status_code = 200
+        is_redirect = False
+        headers = {}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def aiter_bytes(self):
+            yield b'{"attributes":{"id":123,"username":"someoneelse"}}'
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def stream(self, *_args, **_kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: "ptla-operator-secret")
+    monkeypatch.setattr(application_api, "configured_panel_origin", lambda: "https://panel.example.test")
+    monkeypatch.setattr(application_api.httpx, "AsyncClient", FakeClient)
+
+    verified = asyncio.run(application_api.verify_application_user_identity("123", "waynepanel"))
+    assert verified is False
