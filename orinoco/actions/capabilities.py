@@ -18,7 +18,10 @@ _CAPABILITIES: tuple[dict[str, Any], ...] = (
         "requires_linked_account": False,
         "confirmation_required": False,
         "description": "Answer general hosting and game-server questions in approved Discord guild channels and enabled DMs.",
-        "limitations": [],
+        "limitations": [
+            "Guild channels must be allowlisted by an administrator.",
+            "Private DM support can be disabled in Orinoco's Discord settings.",
+        ],
     },
     {
         "id": "hosting.server_inventory",
