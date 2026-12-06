@@ -602,7 +602,7 @@ class OrinocoDiscordClient(discord.Client):
         if linked_user_id is None and private_hosting_request:
             if self._should_notify_unlinked(str(message.author.id)):
                 await message.reply(
-                    "I can answer general questions without linking. To check or help with a server hosted by us, first link your Orinoco account using /link in a direct message with me.",
+                    "I can answer general questions without linking. To check or help with a server hosted by us, first link your Pterodactyl account using /link in a direct message with me.",
                     mention_author=False,
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
@@ -754,7 +754,7 @@ class OrinocoDiscordClient(discord.Client):
             if self._should_notify_unlinked(str(message.author.id)):
                 await self._send_ack(
                     message,
-                    "I can answer general questions without linking. To check or help with a server hosted by us, first link your Orinoco account using /link in a direct message with me.",
+                    "I can answer general questions without linking. To check or help with a server hosted by us, first link your Pterodactyl account using /link in a direct message with me.",
                 )
             return
 
@@ -769,7 +769,7 @@ class OrinocoDiscordClient(discord.Client):
             if linked_user_id is None:
                 await self._send_ack(
                     message,
-                    "Link your Orinoco account first with /link in this DM. I need your linked Pterodactyl connection before I can help with a server action.",
+                    "Link your Pterodactyl account first with /link in this DM. I need your linked Panel connection before I can help with a server action.",
                 )
                 return
             await self._send_ack(
@@ -788,7 +788,7 @@ class OrinocoDiscordClient(discord.Client):
             if linked_user_id is None:
                 await self._send_ack(
                     message,
-                    "Link your Orinoco account first with /link in this DM. I need your linked Pterodactyl connection before I can request a server action.",
+                    "Link your Pterodactyl account first with /link in this DM. I need your linked Panel connection before I can request a server action.",
                 )
                 return
             try:
