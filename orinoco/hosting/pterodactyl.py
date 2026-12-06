@@ -327,10 +327,22 @@ async def send_server_power_signal(
     """
     if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
         raise PterodactylError("That server identifier is invalid.")
-    if signal not in {"start", "stop", "restart"}:
+    if not isinstance(signal, str) or signal not in {"start", "stop", "restart"}:
         raise PterodactylError("That Pterodactyl power operation is not available.")
     if not isinstance(token, str) or not token or len(token) > 512:
         raise PterodactylError("The Pterodactyl Client API key is invalid.")
+    if not isinstance(origin, str):
+        raise PterodactylError("The configured Pterodactyl Panel URL is invalid.")
+    parsed_origin = urlsplit(origin)
+    if (
+        parsed_origin.scheme != "https"
+        or not parsed_origin.hostname
+        or parsed_origin.username is not None
+        or parsed_origin.password is not None
+        or parsed_origin.query
+        or parsed_origin.fragment
+    ):
+        raise PterodactylError("The configured Pterodactyl Panel URL must use HTTPS.")
 
     endpoint = f"/api/client/servers/{identifier}/power"
     headers = {
@@ -344,27 +356,35 @@ async def send_server_power_signal(
             trust_env=False,
             follow_redirects=False,
         ) as client:
-            response = await client.post(
+            async with client.stream(
+                "POST",
                 origin + endpoint,
                 headers=headers,
                 json={"signal": signal},
-            )
-            if response.is_redirect:
-                raise PterodactylError(
-                    "The Panel redirected the power request; check the configured Panel URL."
-                )
-            if response.status_code in {401, 403}:
-                raise PterodactylError(
-                    "The Pterodactyl Client API key lacks permission for this server action."
-                )
-            if response.status_code == 429:
-                raise PterodactylRateLimitError(
-                    _retry_after_seconds(response.headers.get("Retry-After"))
-                )
-            if response.status_code not in {200, 202, 204}:
-                raise PterodactylError(
-                    "The Panel rejected the server action. Check the server state and Client API permissions."
-                )
+            ) as response:
+                if response.is_redirect:
+                    raise PterodactylError(
+                        "The Panel redirected the power request; check the configured Panel URL."
+                    )
+                if response.status_code in {401, 403}:
+                    raise PterodactylError(
+                        "The Pterodactyl Client API key lacks permission for this server action."
+                    )
+                if response.status_code == 429:
+                    raise PterodactylRateLimitError(
+                        _retry_after_seconds(response.headers.get("Retry-After"))
+                    )
+                if response.status_code not in {200, 202, 204}:
+                    raise PterodactylError(
+                        "The Panel rejected the server action. Check the server state and Client API permissions."
+                    )
+                body_size = 0
+                async for chunk in response.aiter_bytes():
+                    body_size += len(chunk)
+                    if body_size > MAX_API_RESPONSE_BYTES:
+                        raise PterodactylError(
+                            "The Panel returned an oversized power-action response."
+                        )
     except PterodactylError:
         raise
     except (httpx.HTTPError, OSError):
