@@ -332,6 +332,46 @@ def decide_approval_request(
     return _request_from_row(updated)
 
 
+def list_pending_approval_requests(
+    owner_user_id: int,
+    *,
+    limit: int = 50,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[ApprovalRequest]:
+    """Return a bounded list of pending requests owned by one active customer."""
+    if (
+        not isinstance(owner_user_id, int)
+        or isinstance(owner_user_id, bool)
+        or owner_user_id < 1
+        or not isinstance(limit, int)
+        or isinstance(limit, bool)
+        or not 1 <= limit <= 100
+    ):
+        raise ApprovalError("The pending approval lookup is invalid.")
+    now = _timestamp(_utc_now())
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        rows = connection.execute(
+            """
+            SELECT approval_id FROM approval_requests
+            WHERE owner_user_id = ? AND status = 'pending'
+            ORDER BY created_at DESC LIMIT ?
+            """,
+            (owner_user_id, limit),
+        ).fetchall()
+        for row in rows:
+            _expire_locked(connection, str(row["approval_id"]), now)
+        current = connection.execute(
+            """
+            SELECT * FROM approval_requests
+            WHERE owner_user_id = ? AND status = 'pending' AND expires_at > ?
+            ORDER BY created_at DESC LIMIT ?
+            """,
+            (owner_user_id, now, limit),
+        ).fetchall()
+    return [_request_from_row(row) for row in current]
+
+
 def find_approved_requests(
     owner_user_id: int,
     intent_digest: str,
