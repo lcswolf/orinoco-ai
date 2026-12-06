@@ -14,6 +14,7 @@ from discord import app_commands
 
 from orinoco.research.presentation import format_research_sources
 from orinoco.actions.capabilities import format_capability_guidance
+from orinoco.hosting.actions import handle_discord_power_action
 from orinoco.chat.turn import run_chat_turn
 from orinoco.llm.ollama import OllamaError
 from orinoco.hosting.context import (
@@ -532,6 +533,16 @@ class OrinocoDiscordClient(discord.Client):
 
         content = re.sub(rf"<@!?{self.user.id}>", "", message.content).strip()
         if not content or len(content) > MAX_MESSAGE_CHARS:
+            return
+        power_action_reply = await handle_discord_power_action(
+            user_id=linked_user_id,
+            discord_user_id=str(message.author.id),
+            message=content,
+            is_dm=is_dm,
+            database_path=get_database_path(),
+        )
+        if power_action_reply is not None:
+            await self._send_ack(message, power_action_reply)
             return
         private_hosting_request = (
             requires_linked_hosting_account(content)
