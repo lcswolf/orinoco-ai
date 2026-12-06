@@ -122,7 +122,9 @@ def get_capabilities() -> list[dict[str, Any]]:
 
             enabled = discord_integration_enabled()
         elif capability_id in {"hosting.server_inventory", "hosting.server_resources"}:
-            enabled = bool(get_runtime_setting("modules.hosting_support"))
+            enabled = bool(get_runtime_setting("modules.hosting_support")) and bool(
+                str(get_runtime_setting("hosting.panel_url")).strip()
+            )
         elif capability_id == "minecraft.public_status":
             enabled = bool(get_runtime_setting("modules.game_server_status"))
         else:
