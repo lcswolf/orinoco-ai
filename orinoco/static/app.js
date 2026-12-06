@@ -2716,13 +2716,19 @@ async function loadAdminActionHistory() {
   try {
     const params = new URLSearchParams({ limit: "100" });
     const status = document.getElementById("action-history-status")?.value || "";
+    const source = document.getElementById("action-history-source")?.value || "";
     const customer = document.getElementById("action-history-customer")?.value.trim() || "";
     const server = document.getElementById("action-history-server")?.value.trim() || "";
     const operation = document.getElementById("action-history-operation")?.value.trim() || "";
+    const createdFrom = document.getElementById("action-history-from")?.value || "";
+    const createdTo = document.getElementById("action-history-to")?.value || "";
     if (status) params.set("status", status);
+    if (source) params.set("source", source);
     if (customer) params.set("actor_user_id", customer);
     if (server) params.set("server_identifier", server);
     if (operation) params.set("operation", operation);
+    if (createdFrom) params.set("created_from", createdFrom);
+    if (createdTo) params.set("created_to", createdTo);
     const response = await fetch("/api/admin/actions?" + params.toString(), {
       headers: { Accept: "application/json" },
       credentials: "same-origin",
