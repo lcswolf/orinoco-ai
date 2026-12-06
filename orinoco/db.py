@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 24
+CURRENT_SCHEMA_VERSION = 25
 
 
 class MemoryLimitExceeded(ValueError):
@@ -462,6 +462,20 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_discord_panel_accounts_user "
             "ON discord_pterodactyl_accounts(discord_user_id, is_default DESC, linked_at ASC)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS discord_panel_link_attempts (
+                attempt_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                discord_user_id TEXT NOT NULL,
+                attempted_at TEXT NOT NULL,
+                CHECK (length(discord_user_id) BETWEEN 1 AND 20)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_panel_link_attempts_user_time "
+            "ON discord_panel_link_attempts(discord_user_id, attempted_at DESC)"
         )
         # v18 adds explicit customer consent for proactive, read-only hosting monitoring.
         connection.execute(
@@ -2076,6 +2090,40 @@ def delete_discord_panel_account(
                 )
     return True
 
+
+
+
+def record_discord_panel_link_attempt(
+    discord_user_id: str,
+    *,
+    limit: int = 5,
+    window_seconds: int = 600,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Persist a bounded per-Discord-user link-attempt window without storing secrets."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    if not 1 <= limit <= 10 or not 60 <= window_seconds <= 3600:
+        raise ValueError("Invalid Discord Panel link rate-limit configuration.")
+    now = datetime.now(UTC)
+    threshold = (now - timedelta(seconds=window_seconds)).isoformat()
+    now_text = now.isoformat()
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute(
+            "DELETE FROM discord_panel_link_attempts WHERE attempted_at < ?",
+            ((now - timedelta(days=1)).isoformat(),),
+        )
+        count = connection.execute(
+            "SELECT COUNT(*) FROM discord_panel_link_attempts WHERE discord_user_id = ? AND attempted_at >= ?",
+            (discord_user_id, threshold),
+        ).fetchone()[0]
+        if int(count) >= limit:
+            return False
+        connection.execute(
+            "INSERT INTO discord_panel_link_attempts (discord_user_id, attempted_at) VALUES (?, ?)",
+            (discord_user_id, now_text),
+        )
+    return True
 
 
 def get_discord_panel_customer_user_id(
