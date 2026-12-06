@@ -1,6 +1,6 @@
 # Approval and Permissions Engine
 
-**Status: policy contract, durable lifecycle primitives and admin endpoint-approval API implemented on the feature branch; browser UI and general provider execution integration remain future phases.**  
+**Status: policy contract, durable lifecycle primitives, admin endpoint-approval API and a narrowly scoped customer Pterodactyl power workflow implemented on the feature branch; live disposable Panel acceptance remains outstanding.**  
 **Tracking:** [#63](https://github.com/lcswolf/orinoco-ai/issues/63)
 
 ## Purpose
@@ -63,7 +63,7 @@ Record the actor, tenant, provider/resource reference, requested operation, poli
 
 ## User experience
 
-Ordinary customers see a simple explanation and a clear approve/reject choice. Advanced policy controls, high-impact operations and cross-customer capabilities remain in administrator settings. A Discord message or ordinary chat reply is not an approval channel unless a separately authenticated, replay-resistant interaction is implemented and tested.
+Ordinary customers see a simple explanation and a clear approve/reject choice. Advanced policy controls, high-impact operations and cross-customer capabilities remain in administrator settings. For the initial Pterodactyl power workflow, the linked account owner confirms a specific pending action by replying `confirm <32-character approval id>` in the same private Discord DM; `cancel <id>` revokes it. The approval is owner-scoped, exact-digest, expires after five minutes and is consumed once. Guild messages are never an execution or confirmation channel. This interaction is covered by mocked tests; live Discord and disposable Panel acceptance remains outstanding.
 
 ## Integration sequence
 
@@ -71,7 +71,7 @@ Ordinary customers see a simple explanation and a clear approve/reject choice. A
 2. **Implemented in this branch:** durable owner-scoped approval requests with bounded expiry (30 seconds–24 hours), an enforced match between the authenticated approval owner and the intent requester, explicit approve/reject/revoke transitions, atomic exact-digest single-use consumption, and a minimal lifecycle audit. Trust-change invalidation conservatively invalidates all pending/approved requests for an account after policy, consent, credential, ownership or provider-permission changes. Approval payloads reject common secret-bearing fields; provider adapters must use secure secret references rather than storing tokens/passwords in approval records. This storage layer does not execute provider calls; live authorization and provider permission must still be re-checked immediately before execution.
 3. **Partially implemented in this branch:** account suspension/reactivation, password changes and recovery resets, plus Pterodactyl credential creation/replacement/revocation now invalidate all outstanding approvals in the same SQLite transaction as the trust change. Admin-only API routes now list, approve/reject and revoke exact game-server endpoint requests with CSRF protection. A browser review interface, provider ownership re-resolution for general operations and the provider execution boundary remain outstanding.
 4. Integrate read-only operations without creating unnecessary approval prompts.
-5. Integrate narrowly scoped reversible customer actions only after explicit administrator enablement and operation-specific approval.
+5. **Implemented on the feature branch:** Pterodactyl start/stop/restart is gated by the administrator-only `hosting.customer_power_actions` setting (off by default), exact per-server Client API permissions, fresh owner-scoped inventory, an exact one-time customer confirmation and a separate post-action status check. Live disposable Panel acceptance is still required.
 6. Consider high-impact administrator operations separately; they are not part of the initial customer release.
 
 ## Required test scenarios
