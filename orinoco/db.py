@@ -3247,6 +3247,27 @@ def update_application_settings(
             ).fetchone()
             if owner is None:
                 raise ValueError("The settings editor must be an active administrator.")
+
+        # Any change to the power-action trust boundary invalidates every
+        # outstanding approval in the same transaction as the setting update.
+        power_policy_keys = {
+            "hosting.customer_power_actions_enabled",
+            "modules.hosting_support",
+            "hosting.panel_url",
+        }
+        current_values = {
+            str(row["setting_key"]): str(row["value_json"])
+            for row in connection.execute(
+                "SELECT setting_key, value_json FROM application_settings "
+                "WHERE setting_key IN (?, ?, ?)",
+                tuple(power_policy_keys),
+            ).fetchall()
+        }
+        policy_changed = any(
+            key in power_policy_keys and current_values.get(key) != value
+            for key, value in encoded
+        )
+
         connection.executemany(
             """
             INSERT INTO application_settings
@@ -3259,4 +3280,25 @@ def update_application_settings(
             """,
             [(key, value, now, updated_by_user_id) for key, value in encoded],
         )
+        if policy_changed:
+            pending = connection.execute(
+                "SELECT approval_id FROM approval_requests "
+                "WHERE status IN ('pending', 'approved')"
+            ).fetchall()
+            connection.execute(
+                """
+                UPDATE approval_requests
+                SET status = 'invalidated', decided_at = ?, decided_by_user_id = NULL
+                WHERE status IN ('pending', 'approved')
+                """,
+                (now,),
+            )
+            connection.executemany(
+                """
+                INSERT INTO approval_events
+                    (approval_id, actor_user_id, event_type, occurred_at, reason)
+                VALUES (?, ?, 'invalidated', ?, 'policy_changed')
+                """,
+                [(str(row["approval_id"]), updated_by_user_id, now) for row in pending],
+            )
     return {key: json.loads(value) for key, value in encoded}
