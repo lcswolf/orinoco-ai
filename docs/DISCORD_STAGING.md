@@ -38,7 +38,7 @@ Import the Egg using [Pterodactyl Egg notes](PTERODACTYL_EGG.md). For the test s
 3. Grant only the channel permissions required: view channel, read message history and send messages.
 4. Set DISCORD_TOKEN as a hidden Pterodactyl variable and ENABLE_DISCORD=true. Never paste the token into ChatGPT, GitHub issues, repository files, screenshots or logs.
 5. Restart Orinoco. The optional hash-locked Discord environment is installed on first enabled startup.
-6. In each dummy Orinoco account, generate a 10-minute one-time link code. Consume it using /link in a direct message with the bot. Never post codes in a server channel.
+6. Configure the administrator-owned HTTPS Panel URL and save the operator Application API key under Admin → Integration credentials. The key must have only the user-read permission needed for the identity cross-check. In a private DM, each disposable customer runs `/link` and submits their own Panel username and Client API key in the modal. Do not create Orinoco web accounts or one-time link codes for this flow.
 7. As Orinoco administrator, allowlist one test guild/channel and keep its mode at mention-only initially. Unconfigured channels remain denied.
 
 For natural participation, enable Message Content Intent in the Discord Developer Portal, change the allowlisted channel's policy in Orinoco, and restart the server so gateway intents are recalculated.
@@ -49,9 +49,9 @@ For natural participation, enable Message Content Intent in the Discord Develope
 - [ ] Mention-only mode ignores ordinary messages and responds when mentioned.
 - [ ] Natural mode works only in the explicitly configured channel with Message Content Intent enabled.
 - [ ] Enable Discord direct-message support and Message Content Intent in the Developer Portal; restart the disposable Orinoco instance.
-- [ ] Unlinked customers can ask general questions in DMs without linking an Orinoco account.
-- [ ] Requests for customer-specific server information in DMs require /link and return only the linked customer's own server data.
-- [ ] /link, /unlink and /status remain available in DMs; unlinking while a request is queued prevents customer-specific data from being returned.
+- [ ] Customers can ask general questions in DMs without linking a Panel account or creating an Orinoco web account.
+- [ ] Requests for customer-specific server information in DMs require a verified `/link` Panel account and return only the selected account's own server data.
+- [ ] `/link`, `/accounts`, `/select_account`, `/servers`, `/status` and `/unlink` work in DMs; `/approve_action` and `/reject_action` are DM-only. Unlinking or switching the active account while a request is queued prevents stale customer-specific data or approvals from being used.
 - [ ] DM conversation history is isolated by Discord identity and never appears in guild channels.
 - [ ] With Customer server power actions disabled, request a restart and confirm Orinoco records it as unavailable without calling the Panel write endpoint.
 - [ ] On the disposable Panel only, enable Customer server power actions and test start/stop/restart with distinct customer accounts and matching Client API permissions.
@@ -64,10 +64,10 @@ For natural participation, enable Message Content Intent in the Discord Develope
 - [ ] Queue saturation and rate limits are bounded and fail gracefully.
 - [ ] Worker restart and gateway reconnect recover without taking down web chat.
 - [ ] Unlinking a user or disabling a channel while work is queued prevents a stale reply.
-- [ ] Logs contain no bot token, link code, message body, prompt or generated response.
+- [ ] Logs contain no bot token, customer Client API key, operator Application API key, message body, prompt or generated response.
 - [ ] A slow request receives one processing acknowledgement and then its final reply; a quick request receives no unnecessary acknowledgement.
 - [ ] A request waiting behind active work receives an explicit queued notice.
-- [ ] Processing failures receive a friendly notice only if the account link and channel policy remain valid.
+- [ ] Processing failures receive a friendly notice only if the Panel account link and channel policy remain valid.
 - [ ] A failed acknowledgement does not duplicate or lose the queued request; duplicate events do not duplicate notices or answers.
 - [ ] Record acknowledgement behaviour from the immutable staging image separately for slow, queued and failed requests.
 - [ ] Voice is marked Not implemented / Not tested.
@@ -131,18 +131,19 @@ Run this section only after the relevant pull requests have been reviewed, merge
 Record the exact source SHA, immutable image tag and digest, Egg revision, Panel/Wings versions, cookie setting used, model, CPU/RAM limits and a Pass/Fail/Not tested result for every item above. Retain only sanitised evidence. Stop and remove only the disposable Orinoco test resources after results have been reviewed. The existing game server must remain untouched.
 
 
-## 9. Customer-scoped Pterodactyl Q&A (merged; live acceptance outstanding)
+## 9. Customer-scoped Pterodactyl Q&A and Discord-native linking (live acceptance outstanding)
 
-The customer-scoped, read-only Pterodactyl integration is merged into `main` and included in beta `0.1.0-beta.25`. These checks remain a live staging release gate; publication and CI do not prove real Panel/Wings behaviour. Never use a real customer account or a production Panel for this rehearsal. Customer power actions are disabled by default and must remain disabled on production until every action test below passes.
+The Discord-native Panel linking implementation is in draft PR #211 and is not included in the historical beta image described above. Run these checks only against a fresh immutable staging image built from the exact reviewed feature-branch commit (or its later merged main commit). CI does not prove real Panel/Discord behaviour. Never use a real customer account or a production Panel for this rehearsal. Customer power actions are disabled by default and must remain disabled on production until every action test below passes.
 
-- [ ] Enable the optional hosting module only on the disposable Orinoco server and configure the administrator-owned HTTPS Panel origin.
-- [ ] Create two synthetic Panel customer accounts with different server access. Link each Orinoco test user using that customer's own Client API token; enter tokens only through the intended protected settings flow, never into chat, Discord, GitHub or logs.
+- [ ] Enable the Discord and Hosting Support modules only on the disposable Orinoco server and configure the administrator-owned HTTPS Panel origin.
+- [ ] Save the operator-owned Application API key in Admin → Integration credentials. Confirm it is write-only in the UI and is used only for `GET /api/application/users/{id}` identity verification.
+- [ ] Create two synthetic Panel customer accounts with different server access and two disposable Discord identities. In each identity's private DM, run `/link` and enter that customer's Panel username and own Client API key in the modal. Never enter either key in ordinary chat, a public channel, the web UI, GitHub or logs.
 - [ ] Ask each user to list their servers. Confirm inventory is limited to servers returned by that user's Client API credential.
 - [ ] Ask for status and resource usage for a uniquely named server. Confirm the live snapshot comes from the allowlisted read-only Client API resource endpoint and includes only the selected server's state, resource measurements and configured limits.
 - [ ] Ask a personal question such as “Is my Minecraft online and how much CPU is it using?” Confirm the intent is recognised. Ask a generic question such as “What is Minecraft?” and confirm it does not trigger a Panel lookup.
 - [ ] If multiple accessible servers exist and the user does not identify one, confirm Orinoco asks for clarification and does not fetch telemetry for an arbitrary server.
 - [ ] Try a guessed identifier belonging to the other test account. Confirm it cannot be read, even if the identifier is known.
-- [ ] Revoke or disconnect a linked credential during a test and confirm stale results are discarded and later requests report the connection state accurately.
+- [ ] Unlink the active Panel account during a test and confirm its stored credential is revoked, pending approvals are invalidated and later requests require a fresh link.
 - [ ] Ask a hosting question in the shared Discord channel. Confirm account-specific details are sent only by DM and the channel receives only a generic notice. Block DMs and confirm Orinoco does not fall back to posting private data publicly.
 - [ ] Confirm hosting turns do not reuse or contaminate shared guild-channel conversation history.
 - [ ] With the admin power-action setting off, ask Orinoco to restart a server and confirm no write call is attempted.
