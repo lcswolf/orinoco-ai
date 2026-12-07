@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import hashlib
 import hmac
-import secrets
-from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from orinoco.discord.credentials import (
@@ -21,20 +18,14 @@ from pydantic import BaseModel, Field, SecretStr, field_validator
 from orinoco.auth.sessions import get_session_user
 from orinoco.db import (
     DiscordLinkError,
-    create_discord_link_code,
     delete_discord_channel_policy,
     get_database_path,
     get_discord_channel_policy,
-    is_discord_account_linked,
     list_discord_channel_policies,
     set_discord_channel_policy,
-    unlink_discord_account,
 )
 
 router = APIRouter(prefix="/api/discord", tags=["discord"])
-LINK_CODE_LIFETIME_SECONDS = 600
-
-
 def discord_integration_enabled() -> bool:
     """The text module is available only when explicitly enabled with a token."""
     enabled = bool(get_runtime_setting("modules.discord"))
@@ -80,56 +71,30 @@ class DiscordChannelPolicyRequest(BaseModel):
 
 
 @router.get("/status")
-async def discord_status(request: Request) -> dict[str, bool]:
-    """Return only whether the module is enabled and the current account is linked."""
-    user = get_session_user(request)
-    return {
-        "enabled": discord_integration_enabled(),
-        "linked": is_discord_account_linked(user.id, database_path=get_database_path()),
-    }
+async def retired_discord_status(request: Request) -> dict[str, bool]:
+    """Retire the old web-account link status; customer linking is Discord-native."""
+    raise HTTPException(
+        status_code=410,
+        detail="Web-account Discord linking has been retired. Use a private Discord DM with Orinoco.",
+    )
 
 
 @router.post("/link-code")
-async def issue_discord_link_code(request: Request) -> dict[str, object]:
-    """Issue a one-time code to a signed-in user; only its hash is persisted."""
-    _require_csrf(request)
-    user = get_session_user(request)
-    if not discord_integration_enabled():
-        raise HTTPException(status_code=503, detail="Discord integration is not enabled.")
-    database_path = get_database_path()
-    if is_discord_account_linked(user.id, database_path=database_path):
-        raise HTTPException(status_code=409, detail="This account is already linked to Discord.")
-
-    code = secrets.token_urlsafe(24)
-    code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
-    expires_at = datetime.now(UTC) + timedelta(seconds=LINK_CODE_LIFETIME_SECONDS)
-    try:
-        create_discord_link_code(
-            user.id,
-            code_hash,
-            expires_at.isoformat(),
-            database_path=database_path,
-        )
-    except DiscordLinkError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return {
-        "code": code,
-        "expires_at": expires_at.isoformat(),
-        "expires_in_seconds": LINK_CODE_LIFETIME_SECONDS,
-    }
+async def retired_discord_link_code(request: Request) -> None:
+    """Retire the old web-issued linking code endpoint."""
+    raise HTTPException(
+        status_code=410,
+        detail="Customer linking now happens in a private Discord DM with /link.",
+    )
 
 
 @router.post("/unlink")
-async def unlink_discord(request: Request) -> dict[str, bool]:
-    """Revoke the current account's Discord identity and outstanding codes."""
-    _require_csrf(request)
-    user = get_session_user(request)
-    return {
-        "unlinked": unlink_discord_account(
-            user.id,
-            database_path=get_database_path(),
-        )
-    }
+async def retired_discord_unlink(request: Request) -> None:
+    """Retire the old web-account unlink endpoint."""
+    raise HTTPException(
+        status_code=410,
+        detail="Manage Pterodactyl account links in a private Discord DM with /unlink.",
+    )
 
 
 @router.get("/admin/credential")

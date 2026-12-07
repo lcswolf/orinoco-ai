@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 23
+CURRENT_SCHEMA_VERSION = 25
 
 
 class MemoryLimitExceeded(ValueError):
@@ -439,6 +439,43 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 linked_at TEXT NOT NULL
             )
             """
+        )
+        # v24 adds Discord-native customer Panel identities. These are deliberately
+        # independent of Orinoco web users and support multiple Panel accounts per Discord user.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS discord_pterodactyl_accounts (
+                discord_user_id TEXT NOT NULL,
+                panel_account_id TEXT NOT NULL CHECK (length(panel_account_id) BETWEEN 1 AND 32),
+                panel_username TEXT NOT NULL CHECK (length(panel_username) BETWEEN 1 AND 32),
+                panel_origin TEXT NOT NULL CHECK (length(panel_origin) BETWEEN 1 AND 512),
+                encrypted_token TEXT NOT NULL CHECK (length(encrypted_token) BETWEEN 1 AND 4096),
+                is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+                linked_at TEXT NOT NULL,
+                last_verified_at TEXT NOT NULL,
+                PRIMARY KEY (discord_user_id, panel_account_id),
+                UNIQUE (panel_account_id),
+                CHECK (length(discord_user_id) BETWEEN 1 AND 20)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_panel_accounts_user "
+            "ON discord_pterodactyl_accounts(discord_user_id, is_default DESC, linked_at ASC)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS discord_panel_link_attempts (
+                attempt_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                discord_user_id TEXT NOT NULL,
+                attempted_at TEXT NOT NULL,
+                CHECK (length(discord_user_id) BETWEEN 1 AND 20)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_panel_link_attempts_user_time "
+            "ON discord_panel_link_attempts(discord_user_id, attempted_at DESC)"
         )
         # v18 adds explicit customer consent for proactive, read-only hosting monitoring.
         connection.execute(
@@ -1848,6 +1885,403 @@ def consume_discord_link_code(
         raise DiscordLinkError(
             "That Discord identity or Orinoco account is already linked."
         ) from exc
+
+
+
+class DiscordPanelAccountError(ValueError):
+    """Raised when a Discord-owned Panel account cannot be linked or selected."""
+
+
+def _validate_panel_account_id(value: str) -> str:
+    """Accept only a bounded numeric Pterodactyl account ID returned by the Panel."""
+    normalized = str(value).strip()
+    if not re.fullmatch(r"[1-9][0-9]{0,19}", normalized):
+        raise DiscordPanelAccountError("The Panel returned an invalid account identity.")
+    return normalized
+
+
+def _sync_discord_panel_credential(
+    connection: sqlite3.Connection,
+    user_id: int,
+    panel_origin: str,
+    encrypted_token: str,
+    now: str,
+) -> None:
+    """Atomically make the selected Discord Panel credential active for existing hosting services."""
+    connection.execute(
+        """
+        INSERT INTO hosting_client_credentials (user_id, panel_origin, encrypted_token, linked_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+            panel_origin = excluded.panel_origin,
+            encrypted_token = excluded.encrypted_token,
+            linked_at = excluded.linked_at
+        """,
+        (user_id, panel_origin, encrypted_token, now),
+    )
+    _invalidate_account_approvals(connection, user_id, "credential_revoked")
+    connection.execute(
+        "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
+        (now, user_id),
+    )
+    connection.execute("DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?", (user_id,))
+
+
+def save_discord_panel_account(
+    discord_user_id: str,
+    panel_account_id: str,
+    panel_username: str,
+    panel_origin: str,
+    encrypted_token: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> None:
+    """Create or rotate one verified Panel account credential for a Discord identity."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    panel_account_id = _validate_panel_account_id(panel_account_id)
+    username = panel_username.strip().lower()
+    if not _USERNAME_PATTERN.fullmatch(username):
+        raise DiscordPanelAccountError("The Panel returned an invalid account username.")
+    if (
+        not panel_origin.startswith("https://")
+        or len(panel_origin) > 512
+        or not encrypted_token
+        or len(encrypted_token) > 4096
+    ):
+        raise DiscordPanelAccountError("Invalid Panel account credential data.")
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        existing = connection.execute(
+            "SELECT discord_user_id FROM discord_pterodactyl_accounts WHERE panel_account_id = ?",
+            (panel_account_id,),
+        ).fetchone()
+        if existing is not None and str(existing["discord_user_id"]) != discord_user_id:
+            raise DiscordPanelAccountError("That Panel account is already linked to another Discord identity.")
+        current = connection.execute(
+            "SELECT 1 FROM discord_pterodactyl_accounts WHERE discord_user_id = ? AND panel_account_id = ?",
+            (discord_user_id, panel_account_id),
+        ).fetchone()
+        if current is None:
+            has_default = connection.execute(
+                "SELECT 1 FROM discord_pterodactyl_accounts WHERE discord_user_id = ? AND is_default = 1",
+                (discord_user_id,),
+            ).fetchone()
+            make_default = 0 if has_default else 1
+            connection.execute(
+                """
+                INSERT INTO discord_pterodactyl_accounts
+                    (discord_user_id, panel_account_id, panel_username, panel_origin,
+                     encrypted_token, is_default, linked_at, last_verified_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (discord_user_id, panel_account_id, username, panel_origin,
+                 encrypted_token, make_default, now, now),
+            )
+        else:
+            connection.execute(
+                """
+                UPDATE discord_pterodactyl_accounts
+                SET panel_username = ?, panel_origin = ?, encrypted_token = ?, last_verified_at = ?
+                WHERE discord_user_id = ? AND panel_account_id = ?
+                """,
+                (username, panel_origin, encrypted_token, now, discord_user_id, panel_account_id),
+            )
+        active = connection.execute(
+            "SELECT user_id FROM discord_guest_accounts WHERE discord_user_id = ?",
+            (discord_user_id,),
+        ).fetchone()
+        selected = connection.execute(
+            "SELECT is_default FROM discord_pterodactyl_accounts WHERE discord_user_id = ? AND panel_account_id = ?",
+            (discord_user_id, panel_account_id),
+        ).fetchone()
+        if active is not None and selected is not None and bool(selected["is_default"]):
+            _sync_discord_panel_credential(
+                connection, int(active["user_id"]), panel_origin, encrypted_token, now
+            )
+
+
+def list_discord_panel_accounts(
+    discord_user_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[dict[str, str | bool]]:
+    """List safe account metadata for one Discord identity; never return credentials."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    with _database(database_path) as connection:
+        rows = connection.execute(
+            """
+            SELECT panel_account_id, panel_username, panel_origin, is_default, linked_at, last_verified_at
+            FROM discord_pterodactyl_accounts
+            WHERE discord_user_id = ?
+            ORDER BY is_default DESC, panel_username COLLATE NOCASE ASC
+            """,
+            (discord_user_id,),
+        ).fetchall()
+    return [{
+        "panel_account_id": str(row["panel_account_id"]),
+        "panel_username": str(row["panel_username"]),
+        "panel_origin": str(row["panel_origin"]),
+        "is_default": bool(row["is_default"]),
+        "linked_at": str(row["linked_at"]),
+        "last_verified_at": str(row["last_verified_at"]),
+    } for row in rows]
+
+
+def get_discord_panel_account(
+    discord_user_id: str,
+    panel_account_id: str | None = None,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, str | bool] | None:
+    """Return one selected Discord-owned Panel credential record."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    with _database(database_path) as connection:
+        if panel_account_id is None:
+            row = connection.execute(
+                """
+                SELECT * FROM discord_pterodactyl_accounts
+                WHERE discord_user_id = ?
+                ORDER BY is_default DESC, linked_at ASC LIMIT 1
+                """,
+                (discord_user_id,),
+            ).fetchone()
+        else:
+            panel_account_id = _validate_panel_account_id(panel_account_id)
+            row = connection.execute(
+                "SELECT * FROM discord_pterodactyl_accounts WHERE discord_user_id = ? AND panel_account_id = ?",
+                (discord_user_id, panel_account_id),
+            ).fetchone()
+    if row is None:
+        return None
+    return {
+        "panel_account_id": str(row["panel_account_id"]),
+        "panel_username": str(row["panel_username"]),
+        "panel_origin": str(row["panel_origin"]),
+        "encrypted_token": str(row["encrypted_token"]),
+        "is_default": bool(row["is_default"]),
+        "linked_at": str(row["linked_at"]),
+        "last_verified_at": str(row["last_verified_at"]),
+    }
+
+
+def set_discord_panel_default_account(
+    discord_user_id: str,
+    panel_account_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Set the default account only when it belongs to the invoking Discord identity."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    panel_account_id = _validate_panel_account_id(panel_account_id)
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        exists = connection.execute(
+            "SELECT 1 FROM discord_pterodactyl_accounts WHERE discord_user_id = ? AND panel_account_id = ?",
+            (discord_user_id, panel_account_id),
+        ).fetchone()
+        if exists is None:
+            return False
+        connection.execute(
+            "UPDATE discord_pterodactyl_accounts SET is_default = 0 WHERE discord_user_id = ?",
+            (discord_user_id,),
+        )
+        connection.execute(
+            "UPDATE discord_pterodactyl_accounts SET is_default = 1 WHERE discord_user_id = ? AND panel_account_id = ?",
+            (discord_user_id, panel_account_id),
+        )
+    return True
+
+
+
+def activate_discord_panel_account(
+    discord_user_id: str,
+    panel_account_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Atomically select a linked Panel account and rotate the active hosting credential."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    panel_account_id = _validate_panel_account_id(panel_account_id)
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            """
+            SELECT p.panel_origin, p.encrypted_token, g.user_id
+            FROM discord_pterodactyl_accounts p
+            JOIN discord_guest_accounts g ON g.discord_user_id = p.discord_user_id
+            JOIN users u ON u.id = g.user_id AND u.active = 1
+            WHERE p.discord_user_id = ? AND p.panel_account_id = ?
+            """,
+            (discord_user_id, panel_account_id),
+        ).fetchone()
+        if row is None:
+            return False
+        connection.execute(
+            "UPDATE discord_pterodactyl_accounts SET is_default = 0 WHERE discord_user_id = ?",
+            (discord_user_id,),
+        )
+        connection.execute(
+            "UPDATE discord_pterodactyl_accounts SET is_default = 1 WHERE discord_user_id = ? AND panel_account_id = ?",
+            (discord_user_id, panel_account_id),
+        )
+        _sync_discord_panel_credential(
+            connection, int(row["user_id"]), str(row["panel_origin"]),
+            str(row["encrypted_token"]), now,
+        )
+    return True
+
+
+def unlink_discord_panel_account(
+    discord_user_id: str,
+    panel_account_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Atomically unlink one Panel account and rotate or revoke the active credential."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    panel_account_id = _validate_panel_account_id(panel_account_id)
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            "SELECT is_default FROM discord_pterodactyl_accounts WHERE discord_user_id = ? AND panel_account_id = ?",
+            (discord_user_id, panel_account_id),
+        ).fetchone()
+        if row is None:
+            return False
+        guest = connection.execute(
+            "SELECT user_id FROM discord_guest_accounts WHERE discord_user_id = ?",
+            (discord_user_id,),
+        ).fetchone()
+        connection.execute(
+            "DELETE FROM discord_pterodactyl_accounts WHERE discord_user_id = ? AND panel_account_id = ?",
+            (discord_user_id, panel_account_id),
+        )
+        if bool(row["is_default"]) and guest is not None:
+            user_id = int(guest["user_id"])
+            replacement = connection.execute(
+                """
+                SELECT panel_account_id, panel_origin, encrypted_token
+                FROM discord_pterodactyl_accounts
+                WHERE discord_user_id = ?
+                ORDER BY linked_at ASC LIMIT 1
+                """,
+                (discord_user_id,),
+            ).fetchone()
+            if replacement is None:
+                connection.execute("DELETE FROM hosting_client_credentials WHERE user_id = ?", (user_id,))
+                _invalidate_account_approvals(connection, user_id, "credential_revoked")
+                connection.execute(
+                    "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
+                    (now, user_id),
+                )
+                connection.execute("DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?", (user_id,))
+            else:
+                connection.execute(
+                    "UPDATE discord_pterodactyl_accounts SET is_default = 1 WHERE discord_user_id = ? AND panel_account_id = ?",
+                    (discord_user_id, str(replacement["panel_account_id"])),
+                )
+                _sync_discord_panel_credential(
+                    connection, user_id, str(replacement["panel_origin"]),
+                    str(replacement["encrypted_token"]), now,
+                )
+    return True
+
+
+def delete_discord_panel_account(
+    discord_user_id: str,
+    panel_account_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Revoke one Discord customer's Panel credential and choose a remaining default."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    panel_account_id = _validate_panel_account_id(panel_account_id)
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            "SELECT is_default FROM discord_pterodactyl_accounts WHERE discord_user_id = ? AND panel_account_id = ?",
+            (discord_user_id, panel_account_id),
+        ).fetchone()
+        if row is None:
+            return False
+        connection.execute(
+            "DELETE FROM discord_pterodactyl_accounts WHERE discord_user_id = ? AND panel_account_id = ?",
+            (discord_user_id, panel_account_id),
+        )
+        if bool(row["is_default"]):
+            replacement = connection.execute(
+                """
+                SELECT panel_account_id FROM discord_pterodactyl_accounts
+                WHERE discord_user_id = ? ORDER BY linked_at ASC LIMIT 1
+                """,
+                (discord_user_id,),
+            ).fetchone()
+            if replacement is not None:
+                connection.execute(
+                    "UPDATE discord_pterodactyl_accounts SET is_default = 1 WHERE discord_user_id = ? AND panel_account_id = ?",
+                    (discord_user_id, str(replacement["panel_account_id"])),
+                )
+    return True
+
+
+
+
+def record_discord_panel_link_attempt(
+    discord_user_id: str,
+    *,
+    limit: int = 5,
+    window_seconds: int = 600,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Persist a bounded per-Discord-user link-attempt window without storing secrets."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    if not 1 <= limit <= 10 or not 60 <= window_seconds <= 3600:
+        raise ValueError("Invalid Discord Panel link rate-limit configuration.")
+    now = datetime.now(UTC)
+    threshold = (now - timedelta(seconds=window_seconds)).isoformat()
+    now_text = now.isoformat()
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute(
+            "DELETE FROM discord_panel_link_attempts WHERE attempted_at < ?",
+            ((now - timedelta(days=1)).isoformat(),),
+        )
+        count = connection.execute(
+            "SELECT COUNT(*) FROM discord_panel_link_attempts WHERE discord_user_id = ? AND attempted_at >= ?",
+            (discord_user_id, threshold),
+        ).fetchone()[0]
+        if int(count) >= limit:
+            return False
+        connection.execute(
+            "INSERT INTO discord_panel_link_attempts (discord_user_id, attempted_at) VALUES (?, ?)",
+            (discord_user_id, now_text),
+        )
+    return True
+
+
+def get_discord_panel_customer_user_id(
+    discord_user_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> int | None:
+    """Return the isolated guest identity only when this Discord user has a linked Panel account."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT g.user_id
+            FROM discord_guest_accounts g
+            JOIN discord_pterodactyl_accounts p ON p.discord_user_id = g.discord_user_id
+            JOIN users u ON u.id = g.user_id
+            WHERE g.discord_user_id = ? AND u.active = 1
+            LIMIT 1
+            """,
+            (discord_user_id,),
+        ).fetchone()
+    return int(row["user_id"]) if row is not None else None
 
 
 def get_or_create_discord_guest_user_id(

@@ -1,0 +1,65 @@
+# Discord-first Pterodactyl account linking
+
+Customer account linking is handled entirely through a private Discord DM. Customers do not need an Orinoco web account and must never enter a customer Client API key in the Orinoco web interface.
+
+## Administrator setup
+
+In the Orinoco administrator UI:
+
+1. Enable the Discord and Hosting Support modules.
+2. Set the operator-owned HTTPS Pterodactyl Panel URL in Hosting Support settings.
+3. Set `ORINOCO_HOSTING_ENCRYPTION_KEY` in the Pterodactyl server environment and restart Orinoco. This key protects saved integration credentials.
+4. In Admin → Integration credentials, save the Pterodactyl **Application API key**.
+5. Give that Application API key only the minimum permission required to read a single user record (the Application API user-read permission). Orinoco uses the fixed `GET /api/application/users/{id}` endpoint to cross-check the customer identity returned by the Client API.
+
+The Application API key is operator-owned, write-only in the admin UI, encrypted at rest, and never sent to Discord, customers, model context, logs, or customer-facing API responses. The administrator API adapter in this release exposes only the fixed identity-read operation.
+
+## Customer linking
+
+The customer opens a direct message with Orinoco and runs:
+
+- `/link` — opens a private Discord modal asking for the Panel username and the customer's own Pterodactyl **Client API key**.
+
+Orinoco:
+
+1. Calls the configured Panel's Client API `/api/client/account` endpoint using the supplied Client API key.
+2. Checks that the returned authenticated username matches the username entered in the modal.
+3. Cross-checks the returned account ID and username using the operator Application API key.
+4. Encrypts the customer Client API key and stores it against the Discord identity and verified Panel account ID.
+
+The customer key is not accepted as a slash-command argument or through the Orinoco web UI. Failed attempts are rate-limited per Discord identity (five attempts per ten minutes). The key is never included in logs or audit events.
+
+## Multiple Panel accounts
+
+One Discord identity may link multiple Panel accounts. A given Panel account ID can be linked to only one Discord identity.
+
+- `/accounts` — list linked usernames and the active account.
+- `/select_account username` — choose the active account by exact Panel username.
+- `/servers` — list servers visible to the active account.
+- `/status` — show linked account count and active account.
+- `/unlink username` — remove one account. If only one account is linked, the username can be omitted. If several are linked, the username is required.
+
+Removing or replacing the active credential invalidates pending server-action approvals. Removing the final Panel account revokes Orinoco's stored active Client API credential.
+
+## Customer permission boundary
+
+All customer server inventory and power actions continue through the selected customer's own Client API credential. The Application API key is never used to list customer servers or execute customer actions. Orinoco refreshes customer-visible inventory and permissions before actions and supports only the separately administrator-enabled start, stop, and restart workflow with explicit confirmation.
+
+General Discord questions remain available without linking. Server-specific customer support requires a linked Panel account. Private account-specific information and actions remain in DMs.
+
+## Migration from the previous web-link flow
+
+Existing Orinoco web-account Discord links and web-stored Client API credentials are not automatically converted into Discord Panel accounts. Customers must use `/link` to establish a verified Discord-native link. This avoids silently assigning legacy credentials to a Discord identity or treating a previous Orinoco web-account link as proof of Panel account ownership.
+
+The retired web-account Discord `GET /api/discord/status`, `POST /api/discord/link-code`, and `POST /api/discord/unlink` endpoints return HTTP 410; they no longer create or revoke customer links. The web-based customer `POST /api/hosting/connect` endpoint also returns HTTP 410 and directs customers to Discord. The admin Application API credential is configured separately under Admin → Integration credentials.
+
+## Acceptance checks before production
+
+- Verify linking with a disposable Panel account and a disposable Discord identity.
+- Confirm a mismatched username is rejected and no key appears in logs, bot messages, audit records, or the web UI.
+- Link two Panel accounts to one Discord identity; switch between them and confirm inventory follows the selected Client API key.
+- Confirm a Panel account cannot be linked to a second Discord identity.
+- Confirm unlinking/replacing an active key invalidates pending approvals.
+- Confirm the Application API key can read the user identity but is not used for customer server listing or power operations.
+- Confirm general Discord questions work without linking, and server-specific requests require linking.
+- Test in a staging Discord server and disposable Pterodactyl environment before production rollout.

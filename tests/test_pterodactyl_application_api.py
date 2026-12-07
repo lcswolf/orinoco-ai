@@ -1,0 +1,219 @@
+"""Tests for the restricted Pterodactyl Application API identity adapter."""
+import asyncio
+import json
+
+from orinoco.hosting import application_api, pterodactyl
+
+
+def test_client_api_identity_is_read_from_authenticated_account(monkeypatch):
+    async def fake_request(origin, token, endpoint):
+        assert origin == "https://panel.example.test"
+        assert token == "ptlc-customer-key"
+        assert endpoint == "/api/client/account"
+        return {"attributes": {"id": 123, "username": "WaynePanel"}}
+
+    monkeypatch.setattr(pterodactyl, "_request_json", fake_request)
+    identity = asyncio.run(pterodactyl.get_client_account("https://panel.example.test", "ptlc-customer-key"))
+    assert identity == {"id": "123", "username": "waynepanel"}
+
+
+def test_client_api_identity_rejects_malformed_account_payload(monkeypatch):
+    async def fake_request(_origin, _token, _endpoint):
+        return {"attributes": {"id": "not-an-id", "username": "WaynePanel"}}
+
+    monkeypatch.setattr(pterodactyl, "_request_json", fake_request)
+    try:
+        asyncio.run(pterodactyl.get_client_account("https://panel.example.test", "ptlc-customer-key"))
+    except pterodactyl.PterodactylError:
+        pass
+    else:
+        raise AssertionError("Malformed Panel identity should be rejected")
+
+
+def test_application_api_identity_check_uses_only_fixed_user_read(monkeypatch):
+    calls = []
+
+    class FakeResponse:
+        status_code = 200
+        is_redirect = False
+        headers = {}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def aiter_bytes(self):
+            yield json.dumps({"attributes": {"id": 123, "username": "WaynePanel"}}).encode()
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            calls.append(("client", kwargs))
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def stream(self, method, url, *, headers):
+            calls.append((method, url, headers))
+            return FakeResponse()
+
+    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: "ptla-operator-secret")
+    monkeypatch.setattr(application_api, "configured_panel_origin", lambda: "https://panel.example.test")
+    monkeypatch.setattr(application_api.httpx, "AsyncClient", FakeClient)
+
+    verified = asyncio.run(application_api.verify_application_user_identity("123", "waynepanel"))
+    assert verified is True
+    request = next(item for item in calls if item[0] == "GET")
+    assert request[1] == "https://panel.example.test/api/application/users/123"
+    assert request[2]["Authorization"] == "Bearer ptla-operator-secret"
+
+
+def test_application_api_identity_check_rejects_username_mismatch(monkeypatch):
+    class FakeResponse:
+        status_code = 200
+        is_redirect = False
+        headers = {}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def aiter_bytes(self):
+            yield b'{"attributes":{"id":123,"username":"someoneelse"}}'
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def stream(self, *_args, **_kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: "ptla-operator-secret")
+    monkeypatch.setattr(application_api, "configured_panel_origin", lambda: "https://panel.example.test")
+    monkeypatch.setattr(application_api.httpx, "AsyncClient", FakeClient)
+
+    verified = asyncio.run(application_api.verify_application_user_identity("123", "waynepanel"))
+    assert verified is False
+
+def test_application_api_missing_operator_key_is_a_configuration_error(monkeypatch):
+    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: None)
+
+    try:
+        asyncio.run(application_api.verify_application_user_identity("123", "waynepanel"))
+    except application_api.ApplicationAPIConfigurationError:
+        pass
+    else:
+        raise AssertionError("A missing operator key must be classified as an administrator configuration error")
+
+
+def test_application_api_rejected_operator_key_is_a_configuration_error(monkeypatch):
+    class FakeResponse:
+        status_code = 403
+        is_redirect = False
+        headers = {}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def stream(self, *_args, **_kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: "ptla-operator-secret")
+    monkeypatch.setattr(application_api, "configured_panel_origin", lambda: "https://panel.example.test")
+    monkeypatch.setattr(application_api.httpx, "AsyncClient", FakeClient)
+
+    try:
+        asyncio.run(application_api.verify_application_user_identity("123", "waynepanel"))
+    except application_api.ApplicationAPIConfigurationError:
+        pass
+    else:
+        raise AssertionError("A rejected operator key must be classified as an administrator configuration error")
+
+def test_operator_panel_url_failure_is_classified_as_configuration_error(monkeypatch):
+    def invalid_panel_url():
+        raise RuntimeError("invalid operator setting")
+
+    monkeypatch.setattr(application_api, "configured_panel_origin", invalid_panel_url)
+
+    try:
+        application_api.configured_operator_panel_origin()
+    except application_api.ApplicationAPIConfigurationError:
+        pass
+    else:
+        raise AssertionError("An invalid operator Panel URL must be classified as a configuration error")
+
+def test_client_api_authentication_failure_has_a_distinct_error(monkeypatch):
+    class FakeResponse:
+        status_code = 401
+        is_redirect = False
+        headers = {}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def stream(self, *_args, **_kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(pterodactyl.httpx, "AsyncClient", FakeClient)
+
+    try:
+        asyncio.run(pterodactyl._request_json(
+            "https://panel.example.test", "ptlc-invalid", "/api/client/account"
+        ))
+    except pterodactyl.PterodactylAuthenticationError:
+        pass
+    else:
+        raise AssertionError("Client API authentication failures must have a distinct safe error type")
+
+
+def test_unreadable_operator_key_is_a_configuration_error(monkeypatch):
+    def unreadable_secret(_name):
+        raise RuntimeError("decryption failed")
+
+    monkeypatch.setattr(application_api, "get_operator_secret", unreadable_secret)
+
+    try:
+        asyncio.run(application_api.verify_application_user_identity("123", "waynepanel"))
+    except application_api.ApplicationAPIConfigurationError:
+        pass
+    else:
+        raise AssertionError("An unreadable operator key must be classified as a configuration error")
+

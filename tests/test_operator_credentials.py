@@ -70,12 +70,22 @@ def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserve
         updated_by_user_id=admin.id,
         database_path=database,
     )
+    save_operator_secret(
+        "pterodactyl_application_api_key",
+        "ptla-example-application-key",
+        updated_by_user_id=admin.id,
+        database_path=database,
+    )
     record = get_operator_credential("pastebin_api_key", database_path=database)
     assert record is not None
     assert "new-pastebin-secret-value" not in record["encrypted_value"]
     assert get_operator_secret("pastebin_api_key", database_path=database) == "new-pastebin-secret-value"
     assert operator_secret_configured("pastebin_api_key", database_path=database)
     assert operator_secret_configured("backup_key", database_path=database)
+    app_key_record = get_operator_credential("pterodactyl_application_api_key", database_path=database)
+    assert app_key_record is not None
+    assert "ptla-example-application-key" not in app_key_record["encrypted_value"]
+    assert get_operator_secret("pterodactyl_application_api_key", database_path=database) == "ptla-example-application-key"
     for name, value in (
         ("whmcs_api_identifier", "example-whmcs-identifier"),
         ("whmcs_api_secret", "example-whmcs-secret"),
@@ -118,6 +128,7 @@ def test_admin_can_save_read_status_and_remove_write_only_credentials(tmp_path, 
         assert before.json()["pastebin_api_key_configured"] is False
         assert before.json()["whmcs_api_identifier_configured"] is False
         assert before.json()["whmcs_api_secret_configured"] is False
+        assert before.json()["pterodactyl_application_api_key_configured"] is False
 
         saved = client.put(
             "/api/admin/credentials",
@@ -126,23 +137,27 @@ def test_admin_can_save_read_status_and_remove_write_only_credentials(tmp_path, 
                 "pastebin_api_key": "test-pastebin-api-key",
                 "whmcs_api_identifier": "test-whmcs-identifier",
                 "whmcs_api_secret": "test-whmcs-secret",
+                "pterodactyl_application_api_key": "ptla-test-application-key",
             },
         )
         assert saved.status_code == 200
         assert saved.json()["saved"] == [
-            "pastebin_api_key", "whmcs_api_identifier", "whmcs_api_secret"
+            "pastebin_api_key", "pterodactyl_application_api_key", "whmcs_api_identifier", "whmcs_api_secret"
         ]
         assert "test-pastebin-api-key" not in saved.text
         assert "test-whmcs-identifier" not in saved.text
         assert "test-whmcs-secret" not in saved.text
+        assert "ptla-test-application-key" not in saved.text
 
         after = client.get("/api/admin/credentials")
         assert after.json()["pastebin_api_key_configured"] is True
         assert after.json()["whmcs_api_identifier_configured"] is True
         assert after.json()["whmcs_api_secret_configured"] is True
+        assert after.json()["pterodactyl_application_api_key_configured"] is True
         assert "test-pastebin-api-key" not in after.text
         assert "test-whmcs-identifier" not in after.text
         assert "test-whmcs-secret" not in after.text
+        assert "ptla-test-application-key" not in after.text
 
         removed = client.delete(
             "/api/admin/credentials/pastebin_api_key",
@@ -242,7 +257,7 @@ def test_schema_v15_upgrade_adds_operator_credentials_and_discord_guests_without
         connection.execute("PRAGMA user_version = 15")
 
     initialise_database(database)
-    assert CURRENT_SCHEMA_VERSION == 23
+    assert CURRENT_SCHEMA_VERSION == 25
     assert get_user_by_id(admin.id, database_path=database).username == "migrationadmin"
     with sqlite3.connect(database) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -289,3 +304,14 @@ def test_whmcs_catalogue_test_route_is_admin_and_csrf_protected(tmp_path, monkey
     assert no_csrf.status_code == 403
     assert missing_credentials.status_code == 503
     assert "Save both WHMCS API credentials" in missing_credentials.json()["detail"]
+
+def test_customer_credential_encryption_requires_operator_master_key(monkeypatch):
+    from orinoco.hosting.credentials import (
+        HostingCredentialConfigurationError,
+        encrypt_client_token,
+    )
+
+    monkeypatch.delenv("ORINOCO_HOSTING_ENCRYPTION_KEY", raising=False)
+    with pytest.raises(HostingCredentialConfigurationError, match="not configured"):
+        encrypt_client_token("ptlc-example-customer-key")
+

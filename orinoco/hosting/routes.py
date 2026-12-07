@@ -120,23 +120,10 @@ async def hosting_status(request: Request) -> dict[str, object]:
 
 @router.post("/connect")
 async def connect_pterodactyl(payload: ConnectRequest, request: Request) -> dict[str, bool]:
-    """Accept the Client API key only in the authenticated HTTPS web form, never Discord chat."""
+    """Retired: customer Panel credentials are collected only through private Discord linking."""
     _require_csrf(request)
-    user = get_session_user(request)
-    if not hosting_support_enabled():
-        raise HTTPException(status_code=503, detail="Hosting Support is not enabled by the operator.")
-    try:
-        origin = configured_panel_origin()
-        token = payload.client_api_key.get_secret_value()
-        await validate_client_key(origin, token)
-        encrypted = encrypt_client_token(token)
-        save_hosting_client_credential(
-            user.id, origin, encrypted, database_path=get_database_path()
-        )
-    except (PterodactylError, RuntimeError, ValueError) as exc:
-        # Provider exceptions are deliberately sanitised and never include request headers or body.
-        raise HTTPException(status_code=422, detail=str(exc)) from None
-    return {"connected": True}
+    get_session_user(request)
+    raise HTTPException(status_code=410, detail="Customer Pterodactyl accounts are linked in a private Discord DM with /link.")
 
 
 @router.get("/servers")

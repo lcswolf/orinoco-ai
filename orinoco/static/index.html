@@ -295,7 +295,7 @@
   <div class="settings-hub-grid">
     <button class="settings-hub-card" type="button" data-settings-open="preferences"><span>◉</span><strong>Response preferences</strong><small>Language, tone, voice and answer detail</small></button>
     <button class="settings-hub-card" type="button" data-settings-open="discord-settings"><span>◈</span><strong>Discord account</strong><small>Link or unlink your Discord account</small></button>
-    <button class="settings-hub-card" type="button" data-settings-open="hosting-settings"><span>▤</span><strong>Hosting support</strong><small>Connect your Pterodactyl account</small></button>
+    <button class="settings-hub-card" type="button" data-settings-open="hosting-settings"><span>▤</span><strong>Hosting support</strong><small>Manage Panel accounts in Discord</small></button>
     <button class="settings-hub-card" type="button" data-settings-open="password-settings"><span>⌑</span><strong>Change password</strong><small>Update your sign-in credentials</small></button>
   </div>
   <div class="settings-hub-admin" id="settings-hub-admin" hidden>
@@ -347,39 +347,18 @@
       </section>
       <section class="settings-section" id="discord-settings" data-settings-panel="discord-settings" hidden aria-labelledby="discord-link-heading">
         <h3 id="discord-link-heading">Discord account</h3>
-        <p class="settings-description">Connect your existing Orinoco account to Discord. Generate a short-lived code here, then use <code>/link</code> in a direct message with the Orinoco bot. Never share the code in a server channel.</p>
+        <p class="settings-description">Customer linking is now handled entirely in Discord. Open a private DM with Orinoco and use <code>/link</code> to securely connect your Pterodactyl account. You do not need an Orinoco web account.</p>
         <p class="settings-feedback" id="discord-link-status" role="status">Checking Discord integration…</p>
-        <div class="settings-actions">
-          <button class="login-submit" id="discord-link-generate" type="button" disabled>Generate linking code</button>
-          <button class="dialog-cancel" id="discord-link-unlink" type="button" hidden>Unlink Discord</button>
-        </div>
-        <div class="settings-form" id="discord-link-code-result" hidden>
-          <label for="discord-link-code">One-time code — copy it now</label>
-          <input id="discord-link-code" type="text" readonly autocomplete="off" spellcheck="false">
-          <div class="settings-actions">
-            <button class="login-submit" id="discord-link-code-copy" type="button">Copy code</button>
-            <button class="dialog-cancel" id="discord-link-code-clear" type="button">Clear code</button>
-          </div>
-        </div>
-        <p class="settings-feedback" id="discord-link-feedback" role="status" hidden></p>
       </section>
       <section class="settings-section" id="hosting-settings" data-settings-panel="hosting-settings" hidden aria-labelledby="hosting-support-heading">
         <h3 id="hosting-support-heading">Hosting support</h3>
-        <p class="settings-description">Connect your own Pterodactyl account so Orinoco can show the servers your Client API key is allowed to access. Enter the key only here over HTTPS — never send it in Discord or chat.</p>
+        <p class="settings-description">Customer Panel accounts are linked privately in Discord. Open a direct message with Orinoco and use /link; no customer API key is entered in this web interface.</p>
         <p class="settings-feedback" id="hosting-support-status" role="status">Checking hosting support…</p>
         <div id="hosting-monitoring-optouts" aria-live="polite" hidden></div>
         <section id="hosting-monitoring-notifications" aria-live="polite" hidden>
           <h3>Private hosting alerts</h3>
           <div id="hosting-monitoring-notifications-list"></div>
         </section>
-        <form class="settings-form" id="hosting-connect-form" hidden>
-          <label for="hosting-client-api-key">Pterodactyl Client API key</label>
-          <input id="hosting-client-api-key" type="password" autocomplete="off" spellcheck="false" minlength="20" maxlength="512" required>
-          <button class="login-submit" id="hosting-connect-submit" type="submit">Connect Pterodactyl account</button>
-        </form>
-        <div class="settings-actions">
-          <button class="dialog-cancel" id="hosting-disconnect" type="button" hidden>Disconnect Pterodactyl</button>
-        </div>
         <div id="hosting-server-list" aria-live="polite"></div>
         <section class="settings-section" id="hosting-action-history" aria-labelledby="hosting-action-history-heading">
           <h4 id="hosting-action-history-heading">My server actions</h4>
@@ -576,6 +555,17 @@
               <button class="dialog-cancel" type="button" data-remove-credential="backup_s3_access_key_id">Remove S3 access key</button>
               <button class="dialog-cancel" type="button" data-remove-credential="backup_s3_secret_access_key">Remove S3 secret key</button>
             </div>
+          </section>
+          <section class="settings-section" aria-labelledby="pterodactyl-application-credential-heading">
+            <h4 id="pterodactyl-application-credential-heading">Pterodactyl administrator integration</h4>
+            <p class="settings-description">Enter the operator-owned Pterodactyl Application API key here. It is encrypted at rest and used only by approved server-side administrative integration functions. Customer Discord requests always use the customer's own Client API key.</p>
+            <form class="settings-form" id="credential-pterodactyl-application-form">
+              <label for="credential-pterodactyl-application">Pterodactyl Application API key</label>
+              <input id="credential-pterodactyl-application" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the Application API key">
+              <button class="login-submit" id="credential-pterodactyl-application-save" data-credential-save type="submit">Save Pterodactyl Application API key</button>
+            </form>
+            <p class="settings-feedback" id="credential-pterodactyl-application-feedback" role="status">Checking credential status…</p>
+            <button class="dialog-cancel" type="button" data-remove-credential="pterodactyl_application_api_key">Remove Pterodactyl Application API key</button>
           </section>
           <section class="settings-section" aria-labelledby="pastebin-credential-heading">
             <h4 id="pastebin-credential-heading">Pastebin integration</h4>

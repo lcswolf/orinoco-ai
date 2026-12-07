@@ -22,6 +22,10 @@ class PterodactylError(ValueError):
     """A safe, user-displayable provider error with no secret or response body."""
 
 
+class PterodactylAuthenticationError(PterodactylError):
+    """The supplied Client API credential was rejected or lacks endpoint permission."""
+
+
 class PterodactylRateLimitError(PterodactylError):
     """A safe rate-limit error retaining a bounded Retry-After delay for schedulers."""
 
@@ -94,7 +98,9 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
                 if response.is_redirect:
                     raise PterodactylError("The Panel redirected the API request; check the configured Panel URL.")
                 if response.status_code in {401, 403}:
-                    raise PterodactylError("The Pterodactyl Client API key was rejected or lacks permission.")
+                    raise PterodactylAuthenticationError(
+                        "The Pterodactyl Client API key was rejected or lacks permission."
+                    )
                 if response.status_code == 429:
                     raise PterodactylRateLimitError(_retry_after_seconds(response.headers.get("Retry-After")))
                 if response.status_code < 200 or response.status_code >= 300:
@@ -117,11 +123,28 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
     return payload
 
 
+async def get_client_account(origin: str, token: str) -> dict[str, str]:
+    """Return the authenticated Panel account identity for a customer Client API key."""
+    payload = await _request_json(origin, token, "/api/client/account")
+    attributes = payload.get("attributes")
+    if not isinstance(attributes, dict):
+        raise PterodactylError("The Panel did not return a valid account response.")
+    account_id = attributes.get("id")
+    username = attributes.get("username")
+    if (
+        isinstance(account_id, bool)
+        or not isinstance(account_id, int)
+        or account_id < 1
+        or not isinstance(username, str)
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{2,31}", username)
+    ):
+        raise PterodactylError("The Panel did not return a valid account identity.")
+    return {"id": str(account_id), "username": username.strip().lower()}
+
+
 async def validate_client_key(origin: str, token: str) -> None:
     """Validate a customer key using the authenticated Client API account endpoint."""
-    payload = await _request_json(origin, token, "/api/client/account")
-    if not isinstance(payload.get("attributes"), dict):
-        raise PterodactylError("The Panel did not return a valid account response.")
+    await get_client_account(origin, token)
 
 
 def _server_list_total_pages(payload: dict, *, expected_page: int | None = None) -> int:

@@ -1144,46 +1144,10 @@ async function loadAdminPersona() {
 
 async function loadHostingStatus() {
   const status = document.getElementById("hosting-support-status");
-  const form = document.getElementById("hosting-connect-form");
-  const disconnect = document.getElementById("hosting-disconnect");
-  const feedback = document.getElementById("hosting-support-feedback");
-  try {
-    const response = await fetch("/api/hosting/status", { headers: { Accept: "application/json" } });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || "Could not load Hosting Support status.");
-    await loadHostingMonitoringNotifications();
-    await loadHostingActionHistory();
-    if (!result.enabled) {
-      status.textContent = "Hosting Support is not enabled by the hosting operator.";
-      form.hidden = true;
-      disconnect.hidden = true;
-      document.getElementById("hosting-server-list").replaceChildren();
-      await loadHostingMonitoringOptOuts();
-      return;
-    }
-    status.textContent = result.connected
-      ? "Your Pterodactyl account is connected."
-      : "Connect your Pterodactyl Client API key to get started.";
-    if (result.connected && !result.game_server_status_enabled) {
-      status.textContent += " Minecraft Java and Bedrock ping checks are currently disabled by the administrator.";
-    }
-    form.hidden = result.connected;
-    disconnect.hidden = !result.connected;
-    if (result.connected) {
-      await loadHostingServers(result.game_server_status_enabled, result.monitoring_enabled, result.monitoring_default_interval_seconds);
-      if (!result.monitoring_enabled) await loadHostingMonitoringOptOuts();
-    } else {
-      document.getElementById("hosting-server-list").replaceChildren();
-      await loadHostingMonitoringOptOuts();
-    }
-    feedback.hidden = true;
-  } catch (error) {
-    status.textContent = error.message || "Could not load Hosting Support status.";
-    form.hidden = true;
-    disconnect.hidden = true;
+  if (status) {
+    status.textContent = "Customer Panel accounts are linked privately in Discord. Open a DM with Orinoco and use /link. No customer API key is entered in this web interface.";
   }
 }
-
 async function loadHostingActionHistory() {
   const status = document.getElementById("hosting-action-history-status");
   const list = document.getElementById("hosting-action-history-list");
@@ -1668,28 +1632,10 @@ async function loadGameServerApprovals() {
 
 async function loadDiscordStatus() {
   const status = document.getElementById("discord-link-status");
-  const generate = document.getElementById("discord-link-generate");
-  const unlink = document.getElementById("discord-link-unlink");
-  try {
-    const response = await fetch("/api/discord/status", { headers: { Accept: "application/json" } });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || "Could not load Discord status.");
-    if (!result.enabled) {
-      status.textContent = "Discord is not enabled on this Orinoco server.";
-    } else if (result.linked) {
-      status.textContent = "Your Orinoco account is linked to Discord.";
-    } else {
-      status.textContent = "Discord is enabled. Your account is not linked yet.";
-    }
-    generate.disabled = !result.enabled || result.linked;
-    unlink.hidden = !result.linked;
-  } catch (error) {
-    status.textContent = error.message || "Could not load Discord status.";
-    generate.disabled = true;
-    unlink.hidden = true;
+  if (status) {
+    status.textContent = "Customer linking is handled privately in Discord. Open a DM with Orinoco and use /link; no Orinoco web account or linking code is required.";
   }
 }
-
 async function loadDiscordChannelPolicies() {
   const list = document.getElementById("discord-channel-list");
   const feedback = document.getElementById("discord-channel-feedback");
@@ -1777,6 +1723,7 @@ async function loadOperatorCredentialStatus() {
       ["credential-s3-status", result.s3_access_key_configured && result.s3_secret_key_configured],
       ["credential-pastebin-status", result.pastebin_api_key_configured],
       ["credential-whmcs-status", result.whmcs_api_identifier_configured && result.whmcs_api_secret_configured],
+      ["credential-pterodactyl-application-feedback", result.pterodactyl_application_api_key_configured],
     ];
     for (const [id, configured] of groupStates) {
       const statusNode = document.getElementById(id);
@@ -1789,6 +1736,7 @@ async function loadOperatorCredentialStatus() {
       pastebin_api_key: result.pastebin_api_key_configured,
       whmcs_api_identifier: result.whmcs_api_identifier_configured,
       whmcs_api_secret: result.whmcs_api_secret_configured,
+      pterodactyl_application_api_key: result.pterodactyl_application_api_key_configured,
     };
     for (const button of document.querySelectorAll("[data-remove-credential]")) {
       button.disabled = !removeStates[button.dataset.removeCredential];
@@ -2091,125 +2039,6 @@ settingsButton.addEventListener("click", async () => {
 });
 
 document.getElementById("settings-close").addEventListener("click", () => settingsDialog.close());
-document.getElementById("settings-dialog").addEventListener("close", () => {
-  document.getElementById("discord-link-code").value = "";
-  document.getElementById("discord-link-code-result").hidden = true;
-  document.getElementById("discord-link-feedback").hidden = true;
-});
-
-
-document.getElementById("hosting-connect-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const button = document.getElementById("hosting-connect-submit");
-  const keyInput = document.getElementById("hosting-client-api-key");
-  const feedback = document.getElementById("hosting-support-feedback");
-  button.disabled = true;
-  try {
-    const csrf = await getCsrfToken();
-    const response = await fetch("/api/hosting/connect", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
-      body: JSON.stringify({ client_api_key: keyInput.value }),
-    });
-    keyInput.value = "";
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || "Could not connect your Pterodactyl account.");
-    showFeedback(feedback, "Pterodactyl account connected securely.");
-    await loadHostingStatus();
-  } catch (error) {
-    keyInput.value = "";
-    showFeedback(feedback, error.message || "Could not connect your Pterodactyl account.", true);
-  } finally {
-    button.disabled = false;
-    keyInput.value = "";
-  }
-});
-
-document.getElementById("hosting-disconnect").addEventListener("click", async () => {
-  const button = document.getElementById("hosting-disconnect");
-  const feedback = document.getElementById("hosting-support-feedback");
-  button.disabled = true;
-  try {
-    const csrf = await getCsrfToken();
-    const response = await fetch("/api/hosting/connect", {
-      method: "DELETE",
-      headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || "Could not disconnect Pterodactyl.");
-    showFeedback(feedback, result.disconnected ? "Pterodactyl account disconnected." : "No Pterodactyl account was connected.");
-    await loadHostingStatus();
-  } catch (error) {
-    showFeedback(feedback, error.message || "Could not disconnect Pterodactyl.", true);
-  } finally {
-    button.disabled = false;
-  }
-});
-
-document.getElementById("discord-link-generate").addEventListener("click", async () => {
-  const button = document.getElementById("discord-link-generate");
-  const feedback = document.getElementById("discord-link-feedback");
-  button.disabled = true;
-  try {
-    const csrf = await getCsrfToken();
-    const response = await fetch("/api/discord/link-code", {
-      method: "POST",
-      headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || "Could not generate a Discord linking code.");
-    document.getElementById("discord-link-code").value = result.code;
-    document.getElementById("discord-link-code-result").hidden = false;
-    showFeedback(feedback, "Copy this code and use /link in a direct message with Orinoco. It expires in 10 minutes and can only be used once.");
-  } catch (error) {
-    showFeedback(feedback, error.message || "Could not generate a Discord linking code.", true);
-  } finally {
-    await loadDiscordStatus();
-  }
-});
-
-document.getElementById("discord-link-code-copy").addEventListener("click", async () => {
-  const feedback = document.getElementById("discord-link-feedback");
-  const code = document.getElementById("discord-link-code").value;
-  try {
-    await navigator.clipboard.writeText(code);
-    showFeedback(feedback, "Linking code copied. Keep it private.");
-  } catch {
-    document.getElementById("discord-link-code").select();
-    showFeedback(feedback, "Select and copy the code manually. Keep it private.");
-  }
-});
-
-document.getElementById("discord-link-code-clear").addEventListener("click", () => {
-  document.getElementById("discord-link-code").value = "";
-  document.getElementById("discord-link-code-result").hidden = true;
-  document.getElementById("discord-link-feedback").hidden = true;
-});
-
-document.getElementById("discord-link-unlink").addEventListener("click", async () => {
-  const button = document.getElementById("discord-link-unlink");
-  const feedback = document.getElementById("discord-link-feedback");
-  button.disabled = true;
-  try {
-    const csrf = await getCsrfToken();
-    const response = await fetch("/api/discord/unlink", {
-      method: "POST",
-      headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || "Could not unlink Discord.");
-    document.getElementById("discord-link-code").value = "";
-    document.getElementById("discord-link-code-result").hidden = true;
-    showFeedback(feedback, result.unlinked ? "Discord has been unlinked. Your Orinoco conversations and memories remain." : "No Discord account was linked.");
-    await loadDiscordStatus();
-  } catch (error) {
-    showFeedback(feedback, error.message || "Could not unlink Discord.", true);
-  } finally {
-    button.disabled = false;
-  }
-});
-
 document.getElementById("discord-credential-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = document.getElementById("discord-credential-save");
@@ -2827,6 +2656,12 @@ const credentialFormConfigs = [
     buttonId: "credential-pastebin-save",
     feedbackId: "credential-pastebin-feedback",
     fields: { pastebin_api_key: "credential-pastebin" },
+  },
+  {
+    formId: "credential-pterodactyl-application-form",
+    buttonId: "credential-pterodactyl-application-save",
+    feedbackId: "credential-pterodactyl-application-feedback",
+    fields: { pterodactyl_application_api_key: "credential-pterodactyl-application" },
   },
   {
     formId: "credential-whmcs-form",

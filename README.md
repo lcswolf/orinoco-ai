@@ -4,7 +4,7 @@
 
 Orinoco is designed for individuals, communities and hosting teams who want an assistant they can run and manage themselves. It uses Ollama for local language-model inference and a custom web interface built for Orinoco.
 
-> **Project status: active development / staging preview.** Main includes the Discord guest Minecraft status, privacy-safe private turns, adaptive CPU tuning, hosting monitoring, private inbox alerts and the latest shared-capacity fixes through PR #187. The latest main checks passed 886 Python tests, all CodeQL analyses and container build/startup smoke testing. Live disposable Pterodactyl, Discord gateway, WHMCS and website acceptance remain outstanding. Orinoco is not production-ready.
+> **Project status: active development / staging preview.** Main includes the Discord guest Minecraft status, privacy-safe private turns, adaptive CPU tuning, hosting monitoring, private inbox alerts and the latest shared-capacity fixes through PR #187. Discord-first Pterodactyl linking is in draft PR #211 and is not yet merged. The latest main checks passed 886 Python tests, all CodeQL analyses and container build/startup smoke testing. Live disposable Pterodactyl, Discord gateway, WHMCS and website acceptance remain outstanding. Orinoco is not production-ready.
 
 ## What Orinoco provides
 

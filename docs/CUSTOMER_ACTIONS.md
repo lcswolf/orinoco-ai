@@ -2,7 +2,7 @@
 
 ## Customer experience
 
-Discord is the customer interface. Customers can ask general questions in DMs without linking an Orinoco account. Account linking is required before Orinoco can retrieve customer-specific Pterodactyl server information. Guild replies must never disclose private server data; customer-specific results are delivered privately.
+Discord is the customer interface. Customers use Discord without an Orinoco web account. General questions in DMs do not require linking; customer-specific Pterodactyl information requires a verified Panel account linked through the private Discord /link modal. Guild replies must never disclose private server data; customer-specific results are delivered privately.
 
 ## Capability boundary
 
@@ -16,7 +16,7 @@ A capability's implementation status is not permission to use it for every user.
 
 Every customer-requested power operation must pass all of the following checks:
 
-1. Resolve the Discord identity and require an active linked Orinoco account for private server operations.
+1. Resolve the Discord identity and require an active verified Discord-to-Panel account link for private server operations.
 2. Retrieve the customer's current Pterodactyl server inventory and select the target only from that response.
 3. Resolve a canonical operation from an application allowlist. Never execute free-form model-generated commands or URLs.
 4. Check the capability registry, integration configuration, customer ownership, provider permissions and server state.
@@ -31,14 +31,14 @@ Unsupported actions must be recorded as unavailable and explained honestly. A su
 
 ## Administrator audit trail
 
-The Orinoco Admin Dashboard exposes the cross-customer action history and the application capability registry. Administrators can filter by customer account, server, canonical operation, lifecycle status, source and date range. Customers request and confirm operations in Discord DMs and can review only their own action history in the authenticated Hosting Support page. Audit events include a stable action reference, account owner, Discord source identity, target server identifier, canonical operation, source, lifecycle status, confirmation state, safe result summary, error code and verification status.
+The Orinoco Admin Dashboard exposes the cross-customer action history and the application capability registry. Administrators can filter by customer account, server, canonical operation, lifecycle status, source and date range. Customers request and confirm operations in Discord DMs. The administrator audit trail remains in the Orinoco Admin Dashboard; a Discord-native customer history command is not yet available. Audit events include a stable action reference, account owner, Discord source identity, target server identifier, canonical operation, source, lifecycle status, confirmation state, safe result summary, error code and verification status.
 
-The SQLite schema v23 `action_audit_events` table is the source of truth. Each lifecycle update is a new event; existing events are not edited. The audit event links to the exact expiring approval ID, allowing expired, revoked and policy-invalidated requests to be reconciled into the customer-visible history. A redacted JSON Lines mirror is written to the private application data directory as `logs/orinoco-actions.jsonl`, with bounded rotation and owner-only permissions. Administrators can view the latest records in the dashboard and download the rotated log.
+The SQLite schema v23 `action_audit_events` table is the source of truth. Each lifecycle update is a new event; existing events are not edited. The audit event links to the exact expiring approval ID, allowing expired, revoked and policy-invalidated requests to be reconciled in the audit trail. A redacted JSON Lines mirror is written to the private application data directory as `logs/orinoco-actions.jsonl`, with bounded rotation and owner-only permissions. Administrators can view the latest records in the dashboard and download the rotated log.
 
 Do not store Discord message bodies, model prompts or replies, credentials, API tokens, linking codes, raw provider responses or tracebacks in action records. The log mirror is operational evidence, not a replacement for the database audit stream. If mirror writing fails, the database record remains authoritative and the failure is reported to the application log.
 
 ## Current implementation status
 
-The audit schema, append-only event writer, bounded JSONL mirror, administrator history endpoint, log download, customer-scoped history endpoint/UI and runtime-aware capability registry are implemented in the development branch. The Pterodactyl adapter exposes only start, stop and restart signals. Requests are bound to the linked customer, exact inventory server, provider permission and expiring single-use approval. Confirmation is via DM-only `/approve_action` or `/reject_action` slash commands. The setting is disabled by default. Live disposable-Panel and Discord acceptance remains mandatory before enabling it for customers.
+The audit schema, append-only event writer, bounded JSONL mirror, administrator history endpoint, log download and runtime-aware capability registry are implemented. The Discord-first Panel account-linking change is under review. The Pterodactyl adapter exposes only start, stop and restart signals. Requests are bound to the linked customer, exact inventory server, provider permission and expiring single-use approval. Confirmation is via DM-only `/approve_action` or `/reject_action` slash commands. The setting is disabled by default. Live disposable-Panel and Discord acceptance remains mandatory before enabling it for customers.
 
 All live Discord and Pterodactyl acceptance must use disposable test accounts and servers. Do not test write operations against customer infrastructure.
