@@ -59,6 +59,7 @@ from orinoco.hosting.pterodactyl import (
 )
 from orinoco.hosting.application_api import (
     ApplicationAPIConfigurationError,
+    configured_operator_panel_origin,
     verify_application_user_identity,
 )
 from orinoco.discord.ack import DiscordAckSettings, DiscordAckQueueState
@@ -199,7 +200,7 @@ class OrinocoDiscordClient(discord.Client):
                                 ephemeral=True,
                             )
                             return
-                        origin = configured_panel_origin()
+                        origin = configured_operator_panel_origin()
                         identity = await get_client_account(origin, token)
                         if identity["username"] != supplied_username:
                             raise ValueError("The username does not match the account authenticated by that Client API key.")

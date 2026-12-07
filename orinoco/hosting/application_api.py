@@ -19,6 +19,16 @@ class ApplicationAPIConfigurationError(RuntimeError):
     """The operator-owned Application API credential or Panel configuration is unusable."""
 
 
+def configured_operator_panel_origin() -> str:
+    """Return the configured Panel origin or classify it as an operator-side failure."""
+    try:
+        return configured_panel_origin()
+    except RuntimeError:
+        raise ApplicationAPIConfigurationError(
+            "The administrator Pterodactyl Panel URL is not configured correctly."
+        ) from None
+
+
 async def verify_application_user_identity(account_id: str, username: str) -> bool:
     """Cross-check a customer-authenticated identity using the operator Application API key."""
     if not re.fullmatch(r"[1-9][0-9]{0,19}", str(account_id)):
@@ -31,12 +41,7 @@ async def verify_application_user_identity(account_id: str, username: str) -> bo
         raise ApplicationAPIConfigurationError(
             "The administrator Pterodactyl Application API key is not configured."
         )
-    try:
-        origin = configured_panel_origin()
-    except RuntimeError:
-        raise ApplicationAPIConfigurationError(
-            "The administrator Pterodactyl Panel URL is not configured correctly."
-        ) from None
+    origin = configured_operator_panel_origin()
     headers = {
         "Authorization": f"Bearer {token}",
         "Accept": "Application/vnd.pterodactyl.v1+json",

@@ -154,3 +154,16 @@ def test_application_api_rejected_operator_key_is_a_configuration_error(monkeypa
     else:
         raise AssertionError("A rejected operator key must be classified as an administrator configuration error")
 
+def test_operator_panel_url_failure_is_classified_as_configuration_error(monkeypatch):
+    def invalid_panel_url():
+        raise RuntimeError("invalid operator setting")
+
+    monkeypatch.setattr(application_api, "configured_panel_origin", invalid_panel_url)
+
+    try:
+        application_api.configured_operator_panel_origin()
+    except application_api.ApplicationAPIConfigurationError:
+        pass
+    else:
+        raise AssertionError("An invalid operator Panel URL must be classified as a configuration error")
+
