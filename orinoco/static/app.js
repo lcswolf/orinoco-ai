@@ -2039,11 +2039,7 @@ settingsButton.addEventListener("click", async () => {
 });
 
 document.getElementById("settings-close").addEventListener("click", () => settingsDialog.close());
-document.getElementById("hosting-connect-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const button = document.getElementById("hosting-connect-submit");
-  const keyInput = document.getElementById("hosting-cdocument.getElementById("discord-credential-form").addEventListener("submit", async (event) => {
+document.getElementById("discord-credential-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = document.getElementById("discord-credential-save");
   const input = document.getElementById("discord-bot-token");
