@@ -106,3 +106,51 @@ def test_application_api_identity_check_rejects_username_mismatch(monkeypatch):
 
     verified = asyncio.run(application_api.verify_application_user_identity("123", "waynepanel"))
     assert verified is False
+
+def test_application_api_missing_operator_key_is_a_configuration_error(monkeypatch):
+    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: None)
+
+    try:
+        asyncio.run(application_api.verify_application_user_identity("123", "waynepanel"))
+    except application_api.ApplicationAPIConfigurationError:
+        pass
+    else:
+        raise AssertionError("A missing operator key must be classified as an administrator configuration error")
+
+
+def test_application_api_rejected_operator_key_is_a_configuration_error(monkeypatch):
+    class FakeResponse:
+        status_code = 403
+        is_redirect = False
+        headers = {}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def stream(self, *_args, **_kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: "ptla-operator-secret")
+    monkeypatch.setattr(application_api, "configured_panel_origin", lambda: "https://panel.example.test")
+    monkeypatch.setattr(application_api.httpx, "AsyncClient", FakeClient)
+
+    try:
+        asyncio.run(application_api.verify_application_user_identity("123", "waynepanel"))
+    except application_api.ApplicationAPIConfigurationError:
+        pass
+    else:
+        raise AssertionError("A rejected operator key must be classified as an administrator configuration error")
+

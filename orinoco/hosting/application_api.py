@@ -15,6 +15,10 @@ from orinoco.hosting.pterodactyl import configured_panel_origin, PterodactylErro
 MAX_RESPONSE_BYTES = 128 * 1024
 
 
+class ApplicationAPIConfigurationError(RuntimeError):
+    """The operator-owned Application API credential or Panel configuration is unusable."""
+
+
 async def verify_application_user_identity(account_id: str, username: str) -> bool:
     """Cross-check a customer-authenticated identity using the operator Application API key."""
     if not re.fullmatch(r"[1-9][0-9]{0,19}", str(account_id)):
@@ -24,8 +28,15 @@ async def verify_application_user_identity(account_id: str, username: str) -> bo
         return False
     token = get_operator_secret("pterodactyl_application_api_key")
     if not token:
-        raise RuntimeError("The administrator Pterodactyl Application API key is not configured.")
-    origin = configured_panel_origin()
+        raise ApplicationAPIConfigurationError(
+            "The administrator Pterodactyl Application API key is not configured."
+        )
+    try:
+        origin = configured_panel_origin()
+    except RuntimeError:
+        raise ApplicationAPIConfigurationError(
+            "The administrator Pterodactactyl Panel URL is not configured correctly."
+        ) from None
     headers = {
         "Authorization": f"Bearer {token}",
         "Accept": "Application/vnd.pterodactyl.v1+json",
@@ -43,7 +54,9 @@ async def verify_application_user_identity(account_id: str, username: str) -> bo
                 if response.is_redirect:
                     raise PterodactylError("The Panel redirected the administrator API request.")
                 if response.status_code in {401, 403}:
-                    raise RuntimeError("The administrator Application API key was rejected or lacks user-read permission.")
+                    raise ApplicationAPIConfigurationError(
+                        "The administrator Application API key was rejected or lacks user-read permission."
+                    )
                 if response.status_code == 404:
                     return False
                 if response.status_code < 200 or response.status_code >= 300:

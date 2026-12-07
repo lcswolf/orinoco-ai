@@ -57,7 +57,10 @@ from orinoco.hosting.pterodactyl import (
     get_client_account,
     list_accessible_servers,
 )
-from orinoco.hosting.application_api import verify_application_user_identity
+from orinoco.hosting.application_api import (
+    ApplicationAPIConfigurationError,
+    verify_application_user_identity,
+)
 from orinoco.discord.ack import DiscordAckSettings, DiscordAckQueueState
 from orinoco.discord.policy import (
     DiscordRateLimiter,
@@ -220,6 +223,16 @@ class OrinocoDiscordClient(discord.Client):
                             f"Pterodactyl account {identity['username']} verified and linked. "
                             f"You now have {len(accounts)} linked Panel account(s). "
                             "Use /accounts to view them and /select_account to change the active account.",
+                            ephemeral=True,
+                        )
+                    except ApplicationAPIConfigurationError:
+                        logger.error(
+                            "Discord Panel linking blocked by administrator Application API configuration.",
+                            extra={"event_code": "discord.panel_link.admin_api_configuration_failed"},
+                        )
+                        await modal_interaction.followup.send(
+                            "Cymru Hosting's Panel verification service is not configured correctly. "
+                            "Please contact support; your Client API key has not been saved.",
                             ephemeral=True,
                         )
                     except Exception as exc:
