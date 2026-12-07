@@ -36,7 +36,12 @@ async def verify_application_user_identity(account_id: str, username: str) -> bo
     expected_username = username.strip().lower()
     if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{2,31}", expected_username):
         return False
-    token = get_operator_secret("pterodactyl_application_api_key")
+    try:
+        token = get_operator_secret("pterodactyl_application_api_key")
+    except RuntimeError:
+        raise ApplicationAPIConfigurationError(
+            "The administrator Pterodactyl Application API key cannot be decrypted."
+        ) from None
     if not token:
         raise ApplicationAPIConfigurationError(
             "The administrator Pterodactyl Application API key is not configured."

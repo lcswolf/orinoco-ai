@@ -52,6 +52,7 @@ from orinoco.db import (
 )
 from orinoco.hosting.credentials import encrypt_client_token
 from orinoco.hosting.pterodactyl import (
+    PterodactylAuthenticationError,
     PterodactylError,
     configured_panel_origin,
     get_client_account,
@@ -232,14 +233,31 @@ class OrinocoDiscordClient(discord.Client):
                             extra={"event_code": "discord.panel_link.admin_api_configuration_failed"},
                         )
                         await modal_interaction.followup.send(
-                            "Cymru Hosting's Panel verification service is not configured correctly. "
+                            "Cymru Hosting's Panel verification service needs administrator attention. "
                             "Please contact support; your Client API key has not been saved.",
+                            ephemeral=True,
+                        )
+                    except PterodactylAuthenticationError:
+                        await modal_interaction.followup.send(
+                            "The Client API key was rejected or does not have permission to verify your Panel account. "
+                            "Check the key in Pterodactyl and try again; it has not been saved.",
+                            ephemeral=True,
+                        )
+                    except PterodactylError:
+                        logger.warning(
+                            "Discord Panel link verification could not complete because the Panel request failed.",
+                            extra={"event_code": "discord.panel_link.panel_request_failed"},
+                        )
+                        await modal_interaction.followup.send(
+                            "The Panel could not complete account verification just now. "
+                            "Please try again later or contact Cymru Hosting support; your key has not been saved.",
                             ephemeral=True,
                         )
                     except Exception as exc:
                         logger.info("Discord Panel link attempt rejected (%s).", type(exc).__name__)
                         await modal_interaction.followup.send(
-                            "I couldn't verify that Panel account. Check the username and Client API key, then try again.",
+                            "The username did not match the account authenticated by that Client API key, "
+                            "or the account details could not be verified. Check them and try again; your key has not been saved.",
                             ephemeral=True,
                         )
                     finally:

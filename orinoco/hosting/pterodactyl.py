@@ -22,6 +22,10 @@ class PterodactylError(ValueError):
     """A safe, user-displayable provider error with no secret or response body."""
 
 
+class PterodactylAuthenticationError(PterodactylError):
+    """The supplied Client API credential was rejected or lacks endpoint permission."""
+
+
 class PterodactylRateLimitError(PterodactylError):
     """A safe rate-limit error retaining a bounded Retry-After delay for schedulers."""
 
@@ -94,7 +98,9 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
                 if response.is_redirect:
                     raise PterodactylError("The Panel redirected the API request; check the configured Panel URL.")
                 if response.status_code in {401, 403}:
-                    raise PterodactylError("The Pterodactyl Client API key was rejected or lacks permission.")
+                    raise PterodactylAuthenticationError(
+                        "The Pterodactyl Client API key was rejected or lacks permission."
+                    )
                 if response.status_code == 429:
                     raise PterodactylRateLimitError(_retry_after_seconds(response.headers.get("Retry-After")))
                 if response.status_code < 200 or response.status_code >= 300:

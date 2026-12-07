@@ -167,3 +167,53 @@ def test_operator_panel_url_failure_is_classified_as_configuration_error(monkeyp
     else:
         raise AssertionError("An invalid operator Panel URL must be classified as a configuration error")
 
+def test_client_api_authentication_failure_has_a_distinct_error(monkeypatch):
+    class FakeResponse:
+        status_code = 401
+        is_redirect = False
+        headers = {}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def stream(self, *_args, **_kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(pterodactyl.httpx, "AsyncClient", FakeClient)
+
+    try:
+        asyncio.run(pterodactyl._request_json(
+            "https://panel.example.test", "ptlc-invalid", "/api/client/account"
+        ))
+    except pterodactyl.PterodactylAuthenticationError:
+        pass
+    else:
+        raise AssertionError("Client API authentication failures must have a distinct safe error type")
+
+
+def test_unreadable_operator_key_is_a_configuration_error(monkeypatch):
+    def unreadable_secret(_name):
+        raise RuntimeError("decryption failed")
+
+    monkeypatch.setattr(application_api, "get_operator_secret", unreadable_secret)
+
+    try:
+        asyncio.run(application_api.verify_application_user_identity("123", "waynepanel"))
+    except application_api.ApplicationAPIConfigurationError:
+        pass
+    else:
+        raise AssertionError("An unreadable operator key must be classified as a configuration error")
+
