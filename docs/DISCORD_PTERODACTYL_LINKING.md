@@ -51,7 +51,7 @@ General Discord questions remain available without linking. Server-specific cust
 
 Existing Orinoco web-account Discord links and web-stored Client API credentials are not automatically converted into Discord Panel accounts. Customers must use `/link` to establish a verified Discord-native link. This avoids silently assigning legacy credentials to a Discord identity or treating a previous Orinoco web-account link as proof of Panel account ownership.
 
-The web-based customer `POST /api/hosting/connect` endpoint now returns HTTP 410 and directs customers to Discord. The admin Application API credential is configured separately under Admin → Integration credentials.
+The retired web-account Discord `GET /api/discord/status`, `POST /api/discord/link-code`, and `POST /api/discord/unlink` endpoints return HTTP 410; they no longer create or revoke customer links. The web-based customer `POST /api/hosting/connect` endpoint also returns HTTP 410 and directs customers to Discord. The admin Application API credential is configured separately under Admin → Integration credentials.
 
 ## Acceptance checks before production
 

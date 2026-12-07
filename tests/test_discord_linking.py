@@ -1,7 +1,6 @@
 """Tests for Discord account linking, channel policies and default-deny behaviour."""
 
 import hashlib
-import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,9 +11,7 @@ from orinoco.db import (
     create_discord_link_code,
     create_user,
     get_discord_channel_policy,
-    get_discord_linked_user_id,
     initialise_database,
-    is_discord_account_linked,
     set_discord_channel_policy,
     unlink_discord_account,
 )
@@ -35,58 +32,19 @@ def sign_in(client, username, password):
     assert response.status_code == 200
 
 
-def test_discord_link_code_is_hashed_single_use_and_revocable(tmp_path, monkeypatch):
-    database = tmp_path / "discord.sqlite3"
+def test_legacy_web_discord_link_endpoints_return_gone(tmp_path, monkeypatch):
+    database = tmp_path / "discord-retired-links.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
-    monkeypatch.setenv("ENABLE_DISCORD", "true")
-    monkeypatch.setenv("DISCORD_TOKEN", "test-token-not-real")
     initialise_database(database)
-    user = create_user("discorduser", "a-long-test-password-123", database_path=database)
 
     with TestClient(app, base_url="https://testserver") as client:
-        sign_in(client, "discorduser", "a-long-test-password-123")
-        response = client.post(
-            "/api/discord/link-code",
-            headers={"X-CSRF-Token": csrf(client)},
-        )
-        assert response.status_code == 200
-        code = response.json()["code"]
-        code_hash = hashlib.sha256(code.encode()).hexdigest()
+        status = client.get("/api/discord/status")
+        link_code = client.post("/api/discord/link-code")
+        unlink = client.post("/api/discord/unlink")
 
-        with sqlite3.connect(database) as connection:
-            rows = connection.execute(
-                "SELECT code_hash FROM discord_link_codes WHERE user_id = ?",
-                (user.id,),
-            ).fetchall()
-        assert rows == [(code_hash,)]
-        assert code not in str(rows)
-
-        linked_user = consume_discord_link_code(
-            code_hash,
-            "123456789012345678",
-            database_path=database,
-        )
-        assert linked_user == user.id
-        assert get_discord_linked_user_id(
-            "123456789012345678",
-            database_path=database,
-        ) == user.id
-        assert client.get("/api/discord/status").json()["linked"] is True
-
-        with pytest.raises(DiscordLinkError, match="invalid or expired"):
-            consume_discord_link_code(
-                code_hash,
-                "123456789012345678",
-                database_path=database,
-            )
-
-        unlinked = client.post(
-            "/api/discord/unlink",
-            headers={"X-CSRF-Token": csrf(client)},
-        )
-        assert unlinked.status_code == 200
-        assert unlinked.json() == {"unlinked": True}
-        assert is_discord_account_linked(user.id, database_path=database) is False
+    for response in (status, link_code, unlink):
+        assert response.status_code == 410
+        assert "private Discord DM" in response.json()["detail"]
 
 
 def test_discord_link_code_expiry_and_unique_identity(tmp_path):
@@ -152,22 +110,18 @@ def test_discord_channel_policy_is_default_deny_and_admin_managed(tmp_path, monk
     assert unlink_discord_account(admin.id, database_path=database) is False
 
 
-def test_discord_linking_is_disabled_without_explicit_enable_and_token(tmp_path, monkeypatch):
+def test_retired_web_linking_endpoints_stay_gone_when_discord_is_disabled(tmp_path, monkeypatch):
     database = tmp_path / "discord-disabled.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     monkeypatch.setenv("ENABLE_DISCORD", "false")
     monkeypatch.delenv("DISCORD_TOKEN", raising=False)
     initialise_database(database)
-    create_user("discorddisabled", "a-long-test-password-123", database_path=database)
 
     with TestClient(app, base_url="https://testserver") as client:
-        sign_in(client, "discorddisabled", "a-long-test-password-123")
-        response = client.post(
-            "/api/discord/link-code",
-            headers={"X-CSRF-Token": csrf(client)},
-        )
-        assert response.status_code == 503
-        assert client.get("/api/discord/status").json()["enabled"] is False
+        response = client.post("/api/discord/link-code")
+
+    assert response.status_code == 410
+    assert "private Discord DM" in response.json()["detail"]
 
 
 def test_discord_channel_policy_api_is_admin_only_and_csrf_protected(tmp_path, monkeypatch):
