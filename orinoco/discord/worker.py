@@ -50,7 +50,10 @@ from orinoco.db import (
     unlink_discord_panel_account,
     set_discord_guest_conversation_id,
 )
-from orinoco.hosting.credentials import encrypt_client_token
+from orinoco.hosting.credentials import (
+    HostingCredentialConfigurationError,
+    encrypt_client_token,
+)
 from orinoco.hosting.pterodactyl import (
     PterodactylAuthenticationError,
     PterodactylError,
@@ -227,13 +230,13 @@ class OrinocoDiscordClient(discord.Client):
                             "Use /accounts to view them and /select_account to change the active account.",
                             ephemeral=True,
                         )
-                    except ApplicationAPIConfigurationError:
+                    except (ApplicationAPIConfigurationError, HostingCredentialConfigurationError):
                         logger.error(
-                            "Discord Panel linking blocked by administrator Application API configuration.",
-                            extra={"event_code": "discord.panel_link.admin_api_configuration_failed"},
+                            "Discord Panel linking blocked by operator-side credential configuration.",
+                            extra={"event_code": "discord.panel_link.operator_configuration_failed"},
                         )
                         await modal_interaction.followup.send(
-                            "Cymru Hosting's Panel verification service needs administrator attention. "
+                            "Cymru Hosting's account-linking service needs administrator attention. "
                             "Please contact support; your Client API key has not been saved.",
                             ephemeral=True,
                         )

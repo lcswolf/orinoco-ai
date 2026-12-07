@@ -7,15 +7,19 @@ import os
 from cryptography.fernet import Fernet, InvalidToken
 
 
+class HostingCredentialConfigurationError(RuntimeError):
+    """The operator has not configured usable encryption for customer credentials."""
+
+
 def _fernet() -> Fernet:
     """Load an operator-provided encryption key; never generate an ephemeral key."""
     key = os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()
     if not key:
-        raise RuntimeError("Hosting credential encryption is not configured.")
+        raise HostingCredentialConfigurationError("Hosting credential encryption is not configured.")
     try:
         return Fernet(key.encode("ascii"))
     except (ValueError, UnicodeEncodeError) as exc:
-        raise RuntimeError("Hosting credential encryption is misconfigured.") from exc
+        raise HostingCredentialConfigurationError("Hosting credential encryption is misconfigured.") from exc
 
 
 def encrypt_client_token(token: str) -> str:

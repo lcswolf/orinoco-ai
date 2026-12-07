@@ -304,3 +304,14 @@ def test_whmcs_catalogue_test_route_is_admin_and_csrf_protected(tmp_path, monkey
     assert no_csrf.status_code == 403
     assert missing_credentials.status_code == 503
     assert "Save both WHMCS API credentials" in missing_credentials.json()["detail"]
+
+def test_customer_credential_encryption_requires_operator_master_key(monkeypatch):
+    from orinoco.hosting.credentials import (
+        HostingCredentialConfigurationError,
+        encrypt_client_token,
+    )
+
+    monkeypatch.delenv("ORINOCO_HOSTING_ENCRYPTION_KEY", raising=False)
+    with pytest.raises(HostingCredentialConfigurationError, match="not configured"):
+        encrypt_client_token("ptlc-example-customer-key")
+
