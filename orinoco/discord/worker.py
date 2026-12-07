@@ -197,6 +197,17 @@ class OrinocoDiscordClient(discord.Client):
                                 ephemeral=True,
                             )
                             return
+                        allowed = await asyncio.to_thread(
+                            record_discord_panel_link_attempt,
+                            str(modal_interaction.user.id),
+                            database_path=get_database_path(),
+                        )
+                        if not allowed:
+                            await modal_interaction.followup.send(
+                                "Too many linking attempts. Please wait ten minutes before trying again.",
+                                ephemeral=True,
+                            )
+                            return
                         origin = configured_panel_origin()
                         identity = await get_client_account(origin, token)
                         if identity["username"] != supplied_username:
