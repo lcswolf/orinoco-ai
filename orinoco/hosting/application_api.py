@@ -35,7 +35,7 @@ async def verify_application_user_identity(account_id: str, username: str) -> bo
         origin = configured_panel_origin()
     except RuntimeError:
         raise ApplicationAPIConfigurationError(
-            "The administrator Pterodactactyl Panel URL is not configured correctly."
+            "The administrator Pterodactyl Panel URL is not configured correctly."
         ) from None
     headers = {
         "Authorization": f"Bearer {token}",
