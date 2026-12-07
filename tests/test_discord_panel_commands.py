@@ -1,0 +1,86 @@
+"""Regression tests for Discord-native Pterodactyl account commands and privacy."""
+
+import ast
+from pathlib import Path
+
+WORKER_PATH = Path("orinoco/discord/worker.py")
+APP_PATH = Path("orinoco/static/app.js")
+HTML_PATH = Path("orinoco/static/index.html")
+
+
+def _discord_commands():
+    tree = ast.parse(WORKER_PATH.read_text(encoding="utf-8"))
+    client = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "OrinocoDiscordClient")
+    register = next(node for node in client.body if isinstance(node, ast.FunctionDef) and node.name == "_register_commands")
+    commands = {}
+    for node in ast.walk(register):
+        if not isinstance(node, ast.AsyncFunctionDef):
+            continue
+        for decorator in node.decorator_list:
+            if not isinstance(decorator, ast.Call) or not isinstance(decorator.func, ast.Attribute):
+                continue
+            if decorator.func.attr != "command":
+                continue
+            name = next(
+                (keyword.value.value for keyword in decorator.keywords
+                 if keyword.arg == "name" and isinstance(keyword.value, ast.Constant)),
+                None,
+            )
+            if name:
+                commands[name] = node
+    return commands
+
+
+def _source_segment(source, node):
+    return ast.get_source_segment(source, node) or ""
+
+
+def test_customer_panel_commands_are_dm_only_and_reply_ephemerally():
+    commands = _discord_commands()
+    expected = {"link", "accounts", "select_account", "servers", "unlink", "approve_action", "reject_action", "status"}
+    assert expected <= commands.keys()
+    worker_source = WORKER_PATH.read_text(encoding="utf-8")
+    for name in expected:
+        command = commands[name]
+        assert "app_commands.dm_only()" in [ast.unparse(item) for item in command.decorator_list], name
+        assert "ephemeral=True" in _source_segment(worker_source, command), name
+
+
+def test_link_command_collects_credentials_only_in_modal_not_slash_arguments():
+    commands = _discord_commands()
+    link = commands["link"]
+    assert [arg.arg for arg in link.args.args + link.args.kwonlyargs] == ["interaction"]
+    source = WORKER_PATH.read_text(encoding="utf-8")
+    assert 'title="Link Pterodactyl account"' in source
+    assert 'label="Pterodactyl username"' in source
+    assert 'label="Your Pterodactyl Client API key"' in source
+    assert "await modal_interaction.response.defer(ephemeral=True, thinking=True)" in source
+    assert "await modal_interaction.followup.send(" in source
+    assert 'finally:\n                        token = ""' in source
+
+
+def test_account_commands_keep_selection_and_unlink_explicit():
+    worker_source = WORKER_PATH.read_text(encoding="utf-8")
+    commands = _discord_commands()
+    select_source = _source_segment(worker_source, commands["select_account"])
+    unlink_source = _source_segment(worker_source, commands["unlink"])
+    assert "activate_discord_panel_account" in select_source
+    assert "Pending server confirmations have been invalidated" in select_source
+    assert "username: str | None = None" in unlink_source
+    assert "multiple accounts" in unlink_source.lower()
+    assert "unlink_discord_panel_account" in unlink_source
+
+
+def test_retired_web_linking_controls_and_handlers_are_removed():
+    app = APP_PATH.read_text(encoding="utf-8")
+    html = HTML_PATH.read_text(encoding="utf-8")
+    retired_markers = (
+        "hosting-connect-form", "hosting-client-api-key", "hosting-connect-submit",
+        "hosting-disconnect", "discord-link-generate", "discord-link-code",
+        "/api/discord/link-code", "/api/discord/unlink", "/api/hosting/connect",
+    )
+    for marker in retired_markers:
+        assert marker not in app, marker
+        assert marker not in html, marker
+    assert "Customer linking is handled privately in Discord" in app
+    assert "Customer Panel accounts are linked privately in Discord" in app

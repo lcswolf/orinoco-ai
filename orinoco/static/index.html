@@ -349,19 +349,6 @@
         <h3 id="discord-link-heading">Discord account</h3>
         <p class="settings-description">Customer linking is now handled entirely in Discord. Open a private DM with Orinoco and use <code>/link</code> to securely connect your Pterodactyl account. You do not need an Orinoco web account.</p>
         <p class="settings-feedback" id="discord-link-status" role="status">Checking Discord integration…</p>
-        <div class="settings-actions">
-          <button class="login-submit" id="discord-link-generate" type="button" disabled hidden>Generate linking code</button>
-          <button class="dialog-cancel" id="discord-link-unlink" type="button" hidden>Unlink Discord</button>
-        </div>
-        <div class="settings-form" id="discord-link-code-result" hidden>
-          <label for="discord-link-code">One-time code — copy it now</label>
-          <input id="discord-link-code" type="text" readonly autocomplete="off" spellcheck="false">
-          <div class="settings-actions">
-            <button class="login-submit" id="discord-link-code-copy" type="button">Copy code</button>
-            <button class="dialog-cancel" id="discord-link-code-clear" type="button">Clear code</button>
-          </div>
-        </div>
-        <p class="settings-feedback" id="discord-link-feedback" role="status" hidden></p>
       </section>
       <section class="settings-section" id="hosting-settings" data-settings-panel="hosting-settings" hidden aria-labelledby="hosting-support-heading">
         <h3 id="hosting-support-heading">Hosting support</h3>
@@ -372,10 +359,6 @@
           <h3>Private hosting alerts</h3>
           <div id="hosting-monitoring-notifications-list"></div>
         </section>
-        <form class="settings-form" id="hosting-connect-form" hidden aria-hidden="true"></form>
-        <div class="settings-actions">
-          <button class="dialog-cancel" id="hosting-disconnect" type="button" hidden>Disconnect Pterodactyl</button>
-        </div>
         <div id="hosting-server-list" aria-live="polite"></div>
         <section class="settings-section" id="hosting-action-history" aria-labelledby="hosting-action-history-heading">
           <h4 id="hosting-action-history-heading">My server actions</h4>
