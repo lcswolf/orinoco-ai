@@ -36,7 +36,6 @@ from orinoco.hosting.manual_minecraft import (
 )
 from orinoco.db import (
     delete_discord_channel_policy,
-    delete_discord_panel_account,
     activate_discord_panel_account,
     get_database_path,
     get_discord_channel_policy,
@@ -197,17 +196,6 @@ class OrinocoDiscordClient(discord.Client):
                                 ephemeral=True,
                             )
                             return
-                        allowed = await asyncio.to_thread(
-                            record_discord_panel_link_attempt,
-                            str(modal_interaction.user.id),
-                            database_path=get_database_path(),
-                        )
-                        if not allowed:
-                            await modal_interaction.followup.send(
-                                "Too many linking attempts. Please wait ten minutes before trying again.",
-                                ephemeral=True,
-                            )
-                            return
                         origin = configured_panel_origin()
                         identity = await get_client_account(origin, token)
                         if identity["username"] != supplied_username:
@@ -285,7 +273,7 @@ class OrinocoDiscordClient(discord.Client):
                 await interaction.response.send_message("That account is no longer linked. Use /accounts to refresh.", ephemeral=True)
                 return
             await interaction.response.send_message(
-                f"{record['panel_username']} is now your active Panel account. Pending server confirmations have been invalidated.",
+                f"{item['panel_username']} is now your active Panel account. Pending server confirmations have been invalidated.",
                 ephemeral=True,
             )
 
