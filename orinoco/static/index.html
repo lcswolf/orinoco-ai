@@ -527,8 +527,9 @@
         </section>
         <div class="settings-section" aria-labelledby="integration-credentials-heading">
           <h3 id="integration-credentials-heading">Integration credentials</h3>
-          <p class="settings-description">Each integration has its own save and remove controls. Credentials are encrypted before storage, are write-only and are never returned. The master encryption key remains a protected deployment secret in Pterodactyl; keep an off-server copy.</p>
+          <p class="settings-description">Credentials are encrypted before storage, are write-only and are never returned. Orinoco creates and protects its encryption key automatically in persistent server storage. Keep regular encrypted backups of your Orinoco data.</p>
           <p id="integration-credentials-master-status" class="settings-feedback" role="status" aria-live="polite">Checking encryption configuration…</p>
+          <button class="login-submit" id="integration-credentials-encryption-setup" type="button" hidden>Set up secure credential storage</button>
           <section class="settings-section" aria-labelledby="backup-credential-heading">
             <h4 id="backup-credential-heading">Backup encryption credential</h4>
             <form class="settings-form" id="credential-backup-form">
@@ -564,7 +565,8 @@
               <input id="credential-pterodactyl-application" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the Application API key">
               <button class="login-submit" id="credential-pterodactyl-application-save" data-credential-save type="submit">Save Pterodactyl Application API key</button>
             </form>
-            <p class="settings-feedback" id="credential-pterodactyl-application-feedback" role="status">Checking credential status…</p>
+            <p class="settings-description" id="credential-pterodactyl-application-status" role="status">Checking credential status…</p>
+            <p class="settings-feedback" id="credential-pterodactyl-application-feedback" role="status" aria-live="polite" hidden></p>
             <button class="dialog-cancel" type="button" data-remove-credential="pterodactyl_application_api_key">Remove Pterodactyl Application API key</button>
           </section>
           <section class="settings-section" aria-labelledby="pastebin-credential-heading">
