@@ -178,6 +178,67 @@ def test_admin_can_save_read_status_and_remove_write_only_credentials(tmp_path, 
             assert removed.status_code == 200
 
 
+def test_admin_can_set_up_persistent_encryption_key_without_environment_variable(tmp_path, monkeypatch):
+    database = tmp_path / "ui-encryption-setup" / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.delenv("ORINOCO_HOSTING_ENCRYPTION_KEY", raising=False)
+    initialise_database(database)
+    create_user("credentialadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "credentialadmin", "a-long-admin-password-123")
+        before = client.get("/api/admin/credentials")
+        assert before.status_code == 200
+        assert before.json()["master_encryption_key_configured"] is False
+
+        setup = client.post(
+            "/api/admin/credentials/encryption/setup",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+        assert setup.status_code == 200
+        assert setup.json() == {"configured": True, "created": True, "restart_required": False}
+
+        key_file = database.parent / ".orinoco-credential-encryption.key"
+        assert key_file.is_file()
+        assert key_file.stat().st_mode & 0o777 == 0o600
+        key_bytes = key_file.read_bytes()
+        assert len(key_bytes) == 44
+
+        saved = client.put(
+            "/api/admin/credentials",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={"pterodactyl_application_api_key": "ptla-test-application-key"},
+        )
+        assert saved.status_code == 200
+
+        after = client.get("/api/admin/credentials")
+        assert after.json()["master_encryption_key_configured"] is True
+        assert after.json()["pterodactyl_application_api_key_configured"] is True
+
+    from orinoco.hosting.credentials import ensure_master_encryption_key
+    assert ensure_master_encryption_key(database_path=database) is False
+    assert key_file.read_bytes() == key_bytes
+
+
+def test_legacy_environment_encryption_key_is_migrated_without_rotation(tmp_path, monkeypatch):
+    database = tmp_path / "legacy-migration" / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    legacy_key = Fernet.generate_key().decode("ascii")
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", legacy_key)
+    initialise_database(database)
+    create_user("credentialadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "credentialadmin", "a-long-admin-password-123")
+        response = client.post(
+            "/api/admin/credentials/encryption/setup",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+    assert response.status_code == 200
+    assert response.json()["configured"] is True
+    assert (database.parent / ".orinoco-credential-encryption.key").read_text() == legacy_key
+
+
 def test_operator_credential_api_requires_admin_and_csrf(tmp_path, monkeypatch):
     database = tmp_path / "operator-credentials-permissions.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
