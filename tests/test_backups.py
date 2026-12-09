@@ -69,7 +69,9 @@ def test_backup_includes_and_restores_credential_encryption_key(tmp_path, monkey
     monkeypatch.setenv("ORINOCO_BACKUP_PATH", str(data / "backups"))
     monkeypatch.setenv("ORINOCO_SESSION_SECRET_PATH", str(data / ".session_secret"))
     monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
-    _initialise_test_database(database)
+    monkeypatch.setenv("ORINOCO_BACKUP_KEY", backups.generate_key())
+    initialise_database(database)
+    create_user("key-backup-user", "a-long-test-password-123", database_path=database)
     from orinoco.hosting.credentials import ensure_master_encryption_key
     ensure_master_encryption_key(database_path=database)
     key_path = data / ".orinoco-credential-encryption.key"
