@@ -66,6 +66,7 @@ def test_backup_includes_and_restores_credential_encryption_key(tmp_path, monkey
     data.mkdir()
     database = data / "orinoco.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ORINOCO_DOCUMENTS_PATH", str(data / "documents"))
     monkeypatch.setenv("ORINOCO_BACKUP_PATH", str(data / "backups"))
     monkeypatch.setenv("ORINOCO_SESSION_SECRET_PATH", str(data / ".session_secret"))
     monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
