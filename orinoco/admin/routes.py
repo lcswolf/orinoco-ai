@@ -663,7 +663,7 @@ async def read_operator_credential_status(request: Request) -> dict[str, object]
     """Return credential presence only; never return encrypted or plaintext values."""
     _require_admin(request)
     from orinoco.operator_credentials import operator_secret_configured
-    from orinoco.hosting.credentials import master_encryption_key_configured
+    from orinoco.hosting.credentials import master_encryption_key_configured, master_encryption_key_persistent
 
     return {
         "backup_key_configured": operator_secret_configured("backup_key"),
@@ -673,7 +673,7 @@ async def read_operator_credential_status(request: Request) -> dict[str, object]
         "whmcs_api_identifier_configured": operator_secret_configured("whmcs_api_identifier"),
         "whmcs_api_secret_configured": operator_secret_configured("whmcs_api_secret"),
         "master_encryption_key_configured": master_encryption_key_configured(),
-        "master_encryption_key_persistent": __import__("orinoco.hosting.credentials", fromlist=["master_encryption_key_persistent"]).master_encryption_key_persistent(),
+        "master_encryption_key_persistent": master_encryption_key_persistent(),
         "pterodactyl_application_api_key_configured": operator_secret_configured("pterodactyl_application_api_key"),
     }
 
