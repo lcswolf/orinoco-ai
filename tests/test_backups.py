@@ -59,6 +59,32 @@ def test_backup_rejects_wrong_encryption_key(tmp_path, monkeypatch) -> None:
         backups.verify_backup(backup)
 
 
+def test_backup_includes_and_restores_credential_encryption_key(tmp_path, monkeypatch) -> None:
+    from cryptography.fernet import Fernet
+
+    data = tmp_path / "data"
+    data.mkdir()
+    database = data / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ORINOCO_BACKUP_PATH", str(data / "backups"))
+    monkeypatch.setenv("ORINOCO_SESSION_SECRET_PATH", str(data / ".session_secret"))
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
+    _initialise_test_database(database)
+    from orinoco.hosting.credentials import ensure_master_encryption_key
+    ensure_master_encryption_key(database_path=database)
+    key_path = data / ".orinoco-credential-encryption.key"
+    original_key = key_path.read_bytes()
+
+    backup = backups.create_backup()
+    key_path.write_bytes(Fernet.generate_key())
+    assert key_path.read_bytes() != original_key
+
+    manifest = backups.restore_backup(backup, confirm=True)
+    assert manifest["credential_encryption_key_included"] is True
+    assert key_path.read_bytes() == original_key
+    assert key_path.stat().st_mode & 0o777 == 0o600
+
+
 def test_backup_restore_recovers_database_documents_and_session_secret(tmp_path, monkeypatch) -> None:
     database, documents, _ = configure_backup_paths(monkeypatch, tmp_path)
     backup = backups.create_backup()
