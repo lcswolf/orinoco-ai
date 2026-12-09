@@ -277,6 +277,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
     """Return a secret-free view of optional modules for administrators."""
     _require_admin(request)
     from orinoco.operator_credentials import operator_secret_configured
+    from orinoco.hosting.credentials import master_encryption_key_configured
 
     modules = [
         _module_status(
@@ -296,7 +297,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
             "Customer-linked, read-only server support integration.",
             bool(get_runtime_setting("modules.hosting_support")),
             bool(str(get_runtime_setting("hosting.panel_url")).strip())
-            and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
+            and master_encryption_key_configured(),
         ),
         _module_status(
             "Proactive hosting monitoring",
@@ -304,7 +305,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
             bool(get_runtime_setting("modules.hosting_monitoring")),
             bool(get_runtime_setting("modules.hosting_support"))
             and bool(str(get_runtime_setting("hosting.panel_url")).strip())
-            and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
+            and master_encryption_key_configured(),
         ),
         _module_status(
             "Business website indexing",
@@ -333,7 +334,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
             bool(get_runtime_setting("modules.game_server_status")),
             bool(get_runtime_setting("modules.hosting_support"))
             and bool(str(get_runtime_setting("hosting.panel_url")).strip())
-            and bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
+            and master_encryption_key_configured(),
         ),
         _module_status(
             "Automatic encrypted backups",
@@ -662,6 +663,7 @@ async def read_operator_credential_status(request: Request) -> dict[str, object]
     """Return credential presence only; never return encrypted or plaintext values."""
     _require_admin(request)
     from orinoco.operator_credentials import operator_secret_configured
+    from orinoco.hosting.credentials import master_encryption_key_configured, master_encryption_key_persistent
 
     return {
         "backup_key_configured": operator_secret_configured("backup_key"),
@@ -670,9 +672,25 @@ async def read_operator_credential_status(request: Request) -> dict[str, object]
         "pastebin_api_key_configured": operator_secret_configured("pastebin_api_key"),
         "whmcs_api_identifier_configured": operator_secret_configured("whmcs_api_identifier"),
         "whmcs_api_secret_configured": operator_secret_configured("whmcs_api_secret"),
-        "master_encryption_key_configured": bool(os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()),
+        "master_encryption_key_configured": master_encryption_key_configured(),
+        "master_encryption_key_persistent": master_encryption_key_persistent(),
         "pterodactyl_application_api_key_configured": operator_secret_configured("pterodactyl_application_api_key"),
     }
+
+
+@router.post("/credentials/encryption/setup")
+async def setup_credential_encryption(request: Request) -> dict[str, object]:
+    """Create the persistent master key once, or migrate the existing legacy key."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.hosting.credentials import ensure_master_encryption_key, master_encryption_key_configured
+
+    try:
+        created = ensure_master_encryption_key(database_path=get_database_path())
+        configured = master_encryption_key_configured(database_path=get_database_path())
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    return {"configured": configured, "created": created, "restart_required": False}
 
 
 @router.put("/credentials")

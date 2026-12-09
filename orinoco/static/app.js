@@ -1714,16 +1714,21 @@ async function loadOperatorCredentialStatus() {
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not load integration credential status.");
     const masterReady = Boolean(result.master_encryption_key_configured);
-    masterStatus.textContent = masterReady
-      ? "Master encryption key is configured. Each integration can be saved independently."
-      : "Master encryption key is missing. All credential save buttons are disabled. Configure ORINOCO_HOSTING_ENCRYPTION_KEY in Pterodactyl, restart Orinoco, then return here.";
+    const masterPersistent = Boolean(result.master_encryption_key_persistent);
+    const setupButton = document.getElementById("integration-credentials-encryption-setup");
+    masterStatus.textContent = masterPersistent
+      ? "Secure credential storage is ready. Integration credentials are encrypted at rest."
+      : masterReady
+        ? "An existing deployment key was detected. You can move it into Orinoco-managed storage without changing it."
+        : "Secure credential storage needs to be set up before integration credentials can be saved.";
+    setupButton.hidden = masterPersistent;
     for (const button of saveButtons) button.disabled = !masterReady;
     const groupStates = [
       ["credential-backup-status", result.backup_key_configured],
       ["credential-s3-status", result.s3_access_key_configured && result.s3_secret_key_configured],
       ["credential-pastebin-status", result.pastebin_api_key_configured],
       ["credential-whmcs-status", result.whmcs_api_identifier_configured && result.whmcs_api_secret_configured],
-      ["credential-pterodactyl-application-feedback", result.pterodactyl_application_api_key_configured],
+      ["credential-pterodactyl-application-status", result.pterodactyl_application_api_key_configured],
     ];
     for (const [id, configured] of groupStates) {
       const statusNode = document.getElementById(id);
@@ -1747,6 +1752,24 @@ async function loadOperatorCredentialStatus() {
     for (const button of document.querySelectorAll("[data-remove-credential]")) button.disabled = true;
   }
 }
+document.getElementById("integration-credentials-encryption-setup").addEventListener("click", async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/admin/credentials/encryption/setup", {
+      method: "POST",
+      headers: { "X-CSRF-Token": await getCsrfToken(), Accept: "application/json" },
+      credentials: "same-origin",
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.detail || "Could not set up secure credential storage.");
+    showFeedback(document.getElementById("integration-credentials-master-status"), "Secure credential storage is ready. You can now save integration credentials.");
+  } catch (error) {
+    showFeedback(document.getElementById("integration-credentials-master-status"), error.message || "Could not set up secure credential storage.", true);
+  } finally {
+    await loadOperatorCredentialStatus();
+  }
+});
 async function loadBusinessWebsiteStatus() {
   const resultNode = document.getElementById("business-website-sync-result");
   try {
