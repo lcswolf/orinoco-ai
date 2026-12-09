@@ -663,6 +663,7 @@ async def read_operator_credential_status(request: Request) -> dict[str, object]
     """Return credential presence only; never return encrypted or plaintext values."""
     _require_admin(request)
     from orinoco.operator_credentials import operator_secret_configured
+    from orinoco.hosting.credentials import master_encryption_key_configured
 
     return {
         "backup_key_configured": operator_secret_configured("backup_key"),
