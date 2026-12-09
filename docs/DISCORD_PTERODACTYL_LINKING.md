@@ -8,7 +8,7 @@ In the Orinoco administrator UI:
 
 1. Enable the Discord and Hosting Support modules.
 2. Set the operator-owned HTTPS Pterodactyl Panel URL in Hosting Support settings.
-3. Set `ORINOCO_HOSTING_ENCRYPTION_KEY` in the Pterodactyl server environment and restart Orinoco. This key protects saved integration credentials.
+3. Open Admin → Integration credentials and select **Set up secure credential storage** if prompted. Orinoco generates a persistent master key in its private data directory; no terminal or Startup-variable editing is required. Back up the Orinoco data directory securely.
 4. In Admin → Integration credentials, save the Pterodactyl **Application API key**.
 5. Give that Application API key only the minimum permission required to read a single user record (the Application API user-read permission). Orinoco uses the fixed `GET /api/application/users/{id}` endpoint to cross-check the customer identity returned by the Client API.
 
