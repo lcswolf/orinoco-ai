@@ -190,6 +190,7 @@ def test_admin_can_set_up_persistent_encryption_key_without_environment_variable
         before = client.get("/api/admin/credentials")
         assert before.status_code == 200
         assert before.json()["master_encryption_key_configured"] is False
+        assert before.json()["master_encryption_key_persistent"] is False
 
         setup = client.post(
             "/api/admin/credentials/encryption/setup",
@@ -213,6 +214,7 @@ def test_admin_can_set_up_persistent_encryption_key_without_environment_variable
 
         after = client.get("/api/admin/credentials")
         assert after.json()["master_encryption_key_configured"] is True
+        assert after.json()["master_encryption_key_persistent"] is True
         assert after.json()["pterodactyl_application_api_key_configured"] is True
 
     from orinoco.hosting.credentials import ensure_master_encryption_key
