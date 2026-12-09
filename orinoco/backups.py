@@ -42,7 +42,7 @@ MAX_SESSION_SECRET_BYTES = 4 * 1024
 MAX_DOCUMENT_FILE_BYTES = 10 * 1024 * 1024
 DEFAULT_BACKUP_ROOT = Path("/home/container/data/backups")
 DEFAULT_SECRET_PATH = Path("/home/container/data/.session_secret")
-ALLOWED_FILES = {"database.sqlite3", "manifest.json", "session_secret"}
+ALLOWED_FILES = {"database.sqlite3", "manifest.json", "session_secret", "credential_encryption_key"}
 ALLOWED_DIRECTORIES = {"documents"}
 
 
@@ -219,6 +219,15 @@ def _build_archive(staging: Path, archive: Path) -> dict[str, object]:
         else:
             (staging / "documents").mkdir()
 
+    from orinoco.hosting.credentials import _key_path
+
+    credential_key_path = _key_path()
+    if credential_key_path.is_symlink():
+        raise BackupError("The credential encryption key path must not be a symbolic link.")
+    if credential_key_path.is_file():
+        shutil.copy2(credential_key_path, staging / "credential_encryption_key")
+        (staging / "credential_encryption_key").chmod(0o600)
+
     secret_path = _session_secret_path()
     if secret_path.is_symlink():
         raise BackupError("The session secret path must not be a symbolic link.")
@@ -238,6 +247,7 @@ def _build_archive(staging: Path, archive: Path) -> dict[str, object]:
         "database_bytes": database_snapshot.stat().st_size,
         "document_file_count": document_count,
         "session_secret_included": (staging / "session_secret").exists(),
+        "credential_encryption_key_included": (staging / "credential_encryption_key").exists(),
         "external_session_secret_configured": bool(os.environ.get("ORINOCO_SECRET_KEY")),
         "selected_model": str(get_runtime_setting("ai.model")),
         "model_weights_included": False,
@@ -247,7 +257,7 @@ def _build_archive(staging: Path, archive: Path) -> dict[str, object]:
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
     with tarfile.open(archive, "w:gz") as tar:
-        for name in ("database.sqlite3", "documents", "session_secret", "manifest.json"):
+        for name in ("database.sqlite3", "documents", "session_secret", "credential_encryption_key", "manifest.json"):
             path = staging / name
             if path.exists():
                 tar.add(path, arcname=name, recursive=True)
@@ -326,6 +336,8 @@ def _read_archive(archive: Path, extraction_root: Path) -> dict[str, object]:
                 raise BackupError("Backup manifest exceeds the 1 MiB safety limit.")
             if name == "session_secret" and member.size > MAX_SESSION_SECRET_BYTES:
                 raise BackupError("Backup session secret exceeds the 4 KiB safety limit.")
+            if name == "credential_encryption_key" and member.size > 128:
+                raise BackupError("Backup credential encryption key exceeds the 128-byte safety limit.")
             if path.parts[0] == "documents" and member.size > MAX_DOCUMENT_FILE_BYTES:
                 raise BackupError("A stored document exceeds the 10 MiB file safety limit.")
 
@@ -447,6 +459,11 @@ def restore_backup(backup_path: Path, *, confirm: bool = False) -> dict[str, obj
     secret_path = _session_secret_path()
     if secret_path.is_symlink():
         raise BackupError("The session secret path must not be a symbolic link.")
+    from orinoco.hosting.credentials import _key_path, _validate_key
+
+    credential_key_path = _key_path(database_path)
+    if credential_key_path.is_symlink():
+        raise BackupError("The credential encryption key path must not be a symbolic link.")
 
     with tempfile.TemporaryDirectory(prefix="orinoco-restore-") as temporary:
         root = Path(temporary)
@@ -462,6 +479,15 @@ def restore_backup(backup_path: Path, *, confirm: bool = False) -> dict[str, obj
         staged_database = root / "database.restore"
         shutil.copy2(extracted / "database.sqlite3", staged_database)
         staged_documents = root / "documents.restore"
+        staged_credential_key = root / "credential-encryption-key.restore"
+        restore_credential_key = (extracted / "credential_encryption_key").exists()
+        if restore_credential_key:
+            try:
+                _validate_key((extracted / "credential_encryption_key").read_bytes())
+            except (OSError, RuntimeError, ValueError) as exc:
+                raise BackupError("Backup contains an invalid credential encryption key.") from exc
+            shutil.copy2(extracted / "credential_encryption_key", staged_credential_key)
+            staged_credential_key.chmod(0o600)
         source_documents = extracted / "documents"
         if source_documents.exists():
             shutil.copytree(source_documents, staged_documents)
@@ -472,11 +498,13 @@ def restore_backup(backup_path: Path, *, confirm: bool = False) -> dict[str, obj
         database_existed = database_path.exists()
         secret_existed = secret_path.exists()
         secret_backup = secret_path.with_suffix(secret_path.suffix + ".pre-restore")
+        credential_key_backup = credential_key_path.with_name(credential_key_path.name + ".pre-restore")
+        credential_key_existed = credential_key_path.exists()
         old_documents = document_root.with_name(document_root.name + ".pre-restore")
 
         # Check every recovery destination before creating any of the copies.
         # is_symlink() also detects dangling links, which exists() does not.
-        for recovery_path in (database_backup, secret_backup, old_documents):
+        for recovery_path in (database_backup, secret_backup, credential_key_backup, old_documents):
             if recovery_path.is_symlink() or recovery_path.exists():
                 raise BackupError(f"Recovery path already exists or is unsafe: {recovery_path}")
 
@@ -486,9 +514,12 @@ def restore_backup(backup_path: Path, *, confirm: bool = False) -> dict[str, obj
                 _copy_database_snapshot(database_backup)
             if secret_existed:
                 shutil.copy2(secret_path, secret_backup)
+            if credential_key_existed:
+                shutil.copy2(credential_key_path, credential_key_backup)
         except Exception:
             database_backup.unlink(missing_ok=True)
             secret_backup.unlink(missing_ok=True)
+            credential_key_backup.unlink(missing_ok=True)
             raise
 
         from orinoco.documents.storage import document_storage_lock
@@ -507,6 +538,10 @@ def restore_backup(backup_path: Path, *, confirm: bool = False) -> dict[str, obj
                     secret_path.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(extracted / "session_secret", secret_path)
                     secret_path.chmod(0o600)
+                if restore_credential_key:
+                    credential_key_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                    shutil.copy2(staged_credential_key, credential_key_path)
+                    credential_key_path.chmod(0o600)
             except Exception:
                 if document_root.exists():
                     shutil.rmtree(document_root)
@@ -521,6 +556,10 @@ def restore_backup(backup_path: Path, *, confirm: bool = False) -> dict[str, obj
                     os.replace(secret_backup, secret_path)
                 elif not secret_existed:
                     secret_path.unlink(missing_ok=True)
+                if credential_key_existed and credential_key_backup.exists():
+                    os.replace(credential_key_backup, credential_key_path)
+                elif not credential_key_existed and restore_credential_key:
+                    credential_key_path.unlink(missing_ok=True)
                 raise
 
     return manifest
