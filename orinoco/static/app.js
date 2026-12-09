@@ -1714,11 +1714,14 @@ async function loadOperatorCredentialStatus() {
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not load integration credential status.");
     const masterReady = Boolean(result.master_encryption_key_configured);
+    const masterPersistent = Boolean(result.master_encryption_key_persistent);
     const setupButton = document.getElementById("integration-credentials-encryption-setup");
-    masterStatus.textContent = masterReady
+    masterStatus.textContent = masterPersistent
       ? "Secure credential storage is ready. Integration credentials are encrypted at rest."
-      : "Secure credential storage needs to be set up before integration credentials can be saved.";
-    setupButton.hidden = masterReady;
+      : masterReady
+        ? "An existing deployment key was detected. You can move it into Orinoco-managed storage without changing it."
+        : "Secure credential storage needs to be set up before integration credentials can be saved.";
+    setupButton.hidden = masterPersistent;
     for (const button of saveButtons) button.disabled = !masterReady;
     const groupStates = [
       ["credential-backup-status", result.backup_key_configured],
