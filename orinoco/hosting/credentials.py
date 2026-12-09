@@ -100,6 +100,15 @@ def master_encryption_key_configured(*, database_path: Path | None = None) -> bo
     return True
 
 
+def master_encryption_key_persistent(*, database_path: Path | None = None) -> bool:
+    """Return whether the managed key file exists and can be read securely."""
+    path = _key_path(database_path)
+    if not path.exists() and not path.is_symlink():
+        return False
+    _read_key_file(path)
+    return True
+
+
 def ensure_master_encryption_key(*, database_path: Path | None = None) -> bool:
     """Create the master key once, or migrate the existing environment key unchanged.
 
