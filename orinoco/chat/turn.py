@@ -111,7 +111,13 @@ def _suppress_unrequested_business_promotion(
         if organisation.casefold() not in sentence.casefold()
     ]
     cleaned = " ".join(retained).strip()
-    if cleaned:
+    # A very short fragment left beside an unsolicited advert is not reliable
+    # evidence of a useful answer: small local models can emit fluent-looking
+    # filler or an emoji after the promotional sentence. Keep substantive
+    # multi-sentence answers, but use the language-aware fallback when only a
+    # fragment remains. This also prevents an orphan emoji becoming the reply.
+    useful_words = re.findall(r"\\b[\\w'-]+\\b", cleaned, flags=re.UNICODE)
+    if len(useful_words) >= 8:
         return cleaned
     language = language_preference if language_preference in {"en", "cy"} else detect_message_language(message)
     if language == "cy":
