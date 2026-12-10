@@ -84,6 +84,58 @@ def _write_key_file(path: Path, value: bytes) -> None:
         raise HostingCredentialConfigurationError("Unable to persist the credential encryption key.") from exc
 
 
+def master_encryption_key_status(*, database_path: Path | None = None) -> dict[str, object]:
+    """Describe key selection without exposing key material or changing stored credentials.
+
+    A present key file always takes precedence over the legacy environment variable.
+    If that file is invalid, report the problem rather than silently falling back to
+    a potentially different key that could make existing ciphertext unrecoverable.
+    """
+    path = _key_path(database_path)
+    file_status = "missing"
+    file_key: bytes | None = None
+    if path.exists() or path.is_symlink():
+        try:
+            file_key = _read_key_file(path)
+            file_status = "valid"
+        except HostingCredentialConfigurationError:
+            file_status = "invalid"
+
+    environment_value = os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()
+    environment_status = "missing"
+    environment_key: bytes | None = None
+    if environment_value:
+        try:
+            environment_key = _validate_key(environment_value.encode("ascii"))
+            environment_status = "valid"
+        except (HostingCredentialConfigurationError, UnicodeEncodeError):
+            environment_status = "invalid"
+
+    file_is_selected = file_status != "missing"
+    selected_source = (
+        "file" if file_is_selected
+        else "environment" if environment_key is not None
+        else "none"
+    )
+    active_key_is_usable = (
+        file_key is not None if file_is_selected
+        else environment_key is not None
+    )
+    keys_match = (
+        hmac.compare_digest(file_key, environment_key)
+        if file_key is not None and environment_key is not None
+        else None
+    )
+    return {
+        "usable": bool(active_key_is_usable),
+        "persistent": file_key is not None,
+        "key_file_status": file_status,
+        "environment_key_status": environment_status,
+        "selected_key_source": selected_source,
+        "file_and_environment_match": keys_match,
+    }
+
+
 def master_encryption_key_configured(*, database_path: Path | None = None) -> bool:
     """Return whether a valid persistent or legacy key is available."""
     path = _key_path(database_path)
