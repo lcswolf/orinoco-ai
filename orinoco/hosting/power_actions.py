@@ -44,12 +44,8 @@ from orinoco.runtime_settings import get_runtime_setting
 _POLICY_VERSION = "pterodactyl-power-v1"
 _POWER_REQUEST = re.compile(
     r"^\s*(?:(?:can|could|would)\s+you\s+|i\s+(?:need|want)\s+you\s+to\s+|wnei\s+di\s+|alli\s+di\s+)?(?:please\s+)?"
-    r"(?P<verb>start|stop|restart|reboot|cychwyn|dechrau|ddechrau|stopio|diffodd|ddiffodd|ailgychwyn)\s+"
-    r"(?:(?:my|our|the|fy|ein)\s+)?"
-    r"(?:(?:minecraft|rust|game)\s+)?"
-    r"(?:server|gweinydd|ngweinydd)"
-    r"(?:\s+(?:called|named|o'r enw)\s+[\w .'-]{1,80})?"
-    r"(?:\s+please)?\s*[.!?]*$",
+    r"(?P<verb>start|stop|restart|reboot|cychwyn|dechrau|ddechrau|stopio|diffodd|ddiffodd|ailgychwyn)\b"
+    r"\s+.{1,120}\s*[.!?]*$",
     re.IGNORECASE,
 )
 _SIGNAL_BY_VERB = {
@@ -80,7 +76,7 @@ class PowerActionError(ValueError):
 _POWER_ACTION_CANDIDATE = re.compile(
     r"^\s*(?:(?:can|could|would)\s+you\s+|i\s+(?:need|want)\s+you\s+to\s+|wnei\s+di\s+|alli\s+di\s+)?(?:please\s+)?"
     r"(?:start|stop|restart|reboot|cychwyn|dechrau|ddechrau|stopio|diffodd|ddiffodd|ailgychwyn)\b"
-    r".{0,120}\b(?:server|gweinydd|ngweinydd)\b",
+    r"(?:\s+.{1,120})?\s*[.!?]*$",
     re.IGNORECASE,
 )
 
@@ -158,26 +154,54 @@ def _select_action_server(
     message: str,
     servers: list[dict[str, object]],
 ) -> dict[str, object] | None:
-    """Resolve an explicit server hint exactly, or allow omission only for one server."""
+    """Resolve an exact Panel server name/identifier; never guess among multiple servers."""
+    normalised = message.strip().casefold()
+    matches: list[dict[str, object]] = []
+    for server in servers:
+        for field in ("name", "identifier"):
+            value = server.get(field)
+            if not isinstance(value, str) or not value.strip():
+                continue
+            candidate = value.strip().casefold()
+            if re.search(rf"(?<![\w]){re.escape(candidate)}(?![\w])", normalised):
+                matches.append(server)
+                break
+    # A server name may be repeated in both its display name and identifier;
+    # deduplicate by the provider identifier before deciding whether it is unique.
+    unique = {
+        str(server.get("identifier")): server
+        for server in matches
+        if isinstance(server.get("identifier"), str)
+    }
+    if len(unique) == 1:
+        return next(iter(unique.values()))
+    if len(unique) > 1:
+        return None
+
+    # Preserve the explicit "called/named X" form, but never fall back to a
+    # different sole server when the customer supplied an unknown target.
     hint_match = re.search(
         r"\b(?:called|named|o'r enw)\s+([\w .'-]{1,80}?)(?:\s+please)?\s*[.!?]*$",
-        message.strip(),
+        normalised,
         re.IGNORECASE,
     )
-    if hint_match is None:
-        return servers[0] if len(servers) == 1 else None
-    hint = hint_match.group(1).strip().casefold()
-    matches = [
-        server for server in servers
-        if (
-            isinstance(server.get("name"), str)
-            and str(server["name"]).strip().casefold() == hint
-        ) or (
-            isinstance(server.get("identifier"), str)
-            and str(server["identifier"]).strip().casefold() == hint
-        )
-    ]
-    return matches[0] if len(matches) == 1 else None
+    if hint_match is not None:
+        return None
+
+    # Remove the action verb and generic possessive/server words. Any remaining
+    # text is an explicit target hint and must match an accessible Panel server.
+    target = re.sub(
+        r"^\s*(?:(?:can|could|would)\s+you\s+|i\s+(?:need|want)\s+you\s+to\s+|wnei\s+di\s+|alli\s+di\s+)?(?:please\s+)?"
+        r"(?:start|stop|restart|reboot|cychwyn|dechrau|ddechrau|stopio|diffodd|ddiffodd|ailgychwyn)\b",
+        "",
+        normalised,
+        flags=re.IGNORECASE,
+    )
+    target = re.sub(r"\b(?:my|our|the|fy|ein|minecraft|rust|game|server|gweinydd|ngweinydd|please)\b", " ", target)
+    target = re.sub(r"[.!?,'’]", " ", target)
+    if target.strip():
+        return None
+    return servers[0] if len(servers) == 1 else None
 
 
 def _fresh_credential(user_id: int, database_path: Path) -> dict[str, str]:
