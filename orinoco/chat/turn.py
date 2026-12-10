@@ -116,7 +116,7 @@ def _suppress_unrequested_business_promotion(
     # filler or an emoji after the promotional sentence. Keep substantive
     # multi-sentence answers, but use the language-aware fallback when only a
     # fragment remains. This also prevents an orphan emoji becoming the reply.
-    useful_words = re.findall(r"\\b[\\w'-]+\\b", cleaned, flags=re.UNICODE)
+    useful_words = re.findall(r"\b[\w'-]+\b", cleaned, flags=re.UNICODE)
     if len(useful_words) >= 8:
         return cleaned
     language = language_preference if language_preference in {"en", "cy"} else detect_message_language(message)
