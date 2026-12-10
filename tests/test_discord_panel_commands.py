@@ -84,3 +84,20 @@ def test_retired_web_linking_controls_and_handlers_are_removed():
         assert marker not in html, marker
     assert "Customer linking is handled privately in Discord" in app
     assert "Customer Panel accounts are linked privately in Discord" in app
+
+
+def test_public_server_sharing_requires_owner_confirmation_and_minimises_data():
+    commands = _discord_commands()
+    assert "share_servers" in commands
+    worker_source = WORKER_PATH.read_text(encoding="utf-8")
+    command_source = _source_segment(worker_source, commands["share_servers"])
+    assert "app_commands.guild_only()" in [ast.unparse(item) for item in commands["share_servers"].decorator_list]
+    assert "ephemeral=True" in command_source
+    assert "Publish server names here" in command_source
+    assert "confirm_interaction.user.id != self.owner_id" in command_source
+    assert "get_discord_panel_customer_user_id" in command_source
+    assert "self.panel_account_id" in command_source
+    assert "list_accessible_servers(latest_origin, latest_token)" in command_source
+    assert "allowed_mentions=discord.AllowedMentions.none()" in command_source
+    assert "Resource usage, identifiers, account details and credentials are never included" in command_source
+    assert "Server sharing cancelled. Nothing was published." in command_source
