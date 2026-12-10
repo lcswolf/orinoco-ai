@@ -2267,21 +2267,79 @@ def get_discord_panel_customer_user_id(
     *,
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> int | None:
-    """Return the isolated guest identity only when this Discord user has a linked Panel account."""
+    """Return the active linked identity, repairing only a missing guest row.
+
+    A Panel account record is the proof of an explicit customer link. If its
+    companion guest identity row is missing, recreate an isolated guest and
+    restore the selected encrypted credential. Never reactivate a disabled
+    identity or create an identity for an unlinked Discord user.
+    """
     discord_user_id = _validate_discord_snowflake(discord_user_id)
+    now = datetime.now(UTC).isoformat()
     with _database(database_path) as connection:
-        row = connection.execute(
+        connection.execute("BEGIN IMMEDIATE")
+        linked = connection.execute(
             """
-            SELECT g.user_id
-            FROM discord_guest_accounts g
-            JOIN discord_pterodactyl_accounts p ON p.discord_user_id = g.discord_user_id
-            JOIN users u ON u.id = g.user_id
-            WHERE g.discord_user_id = ? AND u.active = 1
+            SELECT panel_account_id, panel_origin, encrypted_token
+            FROM discord_pterodactyl_accounts
+            WHERE discord_user_id = ?
+            ORDER BY is_default DESC, linked_at ASC
             LIMIT 1
             """,
             (discord_user_id,),
         ).fetchone()
-    return int(row["user_id"]) if row is not None else None
+        if linked is None:
+            return None
+
+        guest = connection.execute(
+            """
+            SELECT g.user_id, u.active
+            FROM discord_guest_accounts g
+            JOIN users u ON u.id = g.user_id
+            WHERE g.discord_user_id = ?
+            """,
+            (discord_user_id,),
+        ).fetchone()
+        if guest is not None:
+            # Disabled identities are an explicit revocation; never revive them.
+            return int(guest["user_id"]) if bool(guest["active"]) else None
+
+        # The link row survives independently. Rebuild a fresh, non-login
+        # identity rather than losing a customer's verified Panel connection.
+        username = (
+            "discord-guest-"
+            + hashlib.sha256(discord_user_id.encode("ascii")).hexdigest()[:18]
+            + "-"
+            + secrets.token_hex(4)
+        )
+        password_hash = hash_password(secrets.token_urlsafe(48))
+        cursor = connection.execute(
+            """
+            INSERT INTO users (username, password_hash, role, active, created_at)
+            VALUES (?, ?, 'user', 1, ?)
+            """,
+            (username, password_hash, now),
+        )
+        user_id = int(cursor.lastrowid)
+        connection.execute(
+            """
+            INSERT INTO discord_guest_accounts (discord_user_id, user_id, created_at)
+            VALUES (?, ?, ?)
+            """,
+            (discord_user_id, user_id, now),
+        )
+        _sync_discord_panel_credential(
+            connection,
+            user_id,
+            str(linked["panel_origin"]),
+            str(linked["encrypted_token"]),
+            now,
+        )
+    try:
+        database_path.chmod(0o600)
+    except OSError:
+        pass
+    return user_id
 
 
 def get_or_create_discord_guest_user_id(
