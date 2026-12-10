@@ -14,6 +14,7 @@ from orinoco.db import (
     delete_operator_credential,
     get_database_path,
     get_operator_credential,
+    get_operator_credentials,
     save_operator_credentials,
 )
 from orinoco.hosting.credentials import decrypt_client_token, encrypt_client_token
@@ -59,6 +60,29 @@ def operator_secret_configured(name: str, *, database_path: Path | None = None) 
         # A stored ciphertext with a missing/invalid master key is present but
         # unusable; never report it as configured or fall back around it.
         return False
+
+
+def operator_secrets_configured(
+    names: tuple[str, ...] | list[str],
+    *,
+    database_path: Path | None = None,
+) -> dict[str, bool]:
+    """Check a bounded set of operator credentials with one database read."""
+    requested = tuple(dict.fromkeys(names))
+    if any(name not in CREDENTIAL_NAMES for name in requested):
+        raise ValueError("Unknown operator credential.")
+    records = get_operator_credentials(requested, database_path=database_path or get_database_path())
+    configured: dict[str, bool] = {}
+    for name in requested:
+        record = records.get(name)
+        if record is None:
+            configured[name] = bool(os.environ.get(ENVIRONMENT_FALLBACKS[name], "").strip())
+            continue
+        try:
+            configured[name] = bool(decrypt_client_token(record["encrypted_value"]))
+        except RuntimeError:
+            configured[name] = False
+    return configured
 
 
 def save_operator_secrets(
