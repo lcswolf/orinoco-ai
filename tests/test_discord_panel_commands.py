@@ -99,5 +99,6 @@ def test_public_server_sharing_requires_owner_confirmation_and_minimises_data():
     assert "self.panel_account_id" in command_source
     assert "list_accessible_servers(latest_origin, latest_token)" in command_source
     assert "allowed_mentions=discord.AllowedMentions.none()" in command_source
-    assert "Resource usage, identifiers, account details and credentials are never included" in command_source
+    assert "Resource usage, identifiers, account details and credentials" in command_source
+    assert "are never included" in command_source
     assert "Server sharing cancelled. Nothing was published." in command_source
