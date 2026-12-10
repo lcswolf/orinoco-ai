@@ -277,7 +277,9 @@ async def read_module_status(request: Request) -> dict[str, object]:
     """Return a secret-free view of optional modules for administrators."""
     _require_admin(request)
     from orinoco.operator_credentials import operator_secret_configured
-    from orinoco.hosting.credentials import master_encryption_key_configured
+    from orinoco.hosting.credentials import master_encryption_key_status
+    encryption_status = master_encryption_key_status(database_path=get_database_path())
+    encryption_key_usable = bool(encryption_status["usable"])
 
     modules = [
         _module_status(
@@ -297,7 +299,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
             "Customer-linked, read-only server support integration.",
             bool(get_runtime_setting("modules.hosting_support")),
             bool(str(get_runtime_setting("hosting.panel_url")).strip())
-            and master_encryption_key_configured(),
+            and encryption_key_usable,
         ),
         _module_status(
             "Proactive hosting monitoring",
@@ -305,7 +307,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
             bool(get_runtime_setting("modules.hosting_monitoring")),
             bool(get_runtime_setting("modules.hosting_support"))
             and bool(str(get_runtime_setting("hosting.panel_url")).strip())
-            and master_encryption_key_configured(),
+            and encryption_key_usable,
         ),
         _module_status(
             "Business website indexing",
@@ -334,7 +336,7 @@ async def read_module_status(request: Request) -> dict[str, object]:
             bool(get_runtime_setting("modules.game_server_status")),
             bool(get_runtime_setting("modules.hosting_support"))
             and bool(str(get_runtime_setting("hosting.panel_url")).strip())
-            and master_encryption_key_configured(),
+            and encryption_key_usable,
         ),
         _module_status(
             "Automatic encrypted backups",
@@ -663,7 +665,9 @@ async def read_operator_credential_status(request: Request) -> dict[str, object]
     """Return credential presence only; never return encrypted or plaintext values."""
     _require_admin(request)
     from orinoco.operator_credentials import operator_secrets_configured
-    from orinoco.hosting.credentials import master_encryption_key_configured, master_encryption_key_persistent
+    from orinoco.hosting.credentials import master_encryption_key_status
+
+    encryption_status = master_encryption_key_status(database_path=get_database_path())
 
     statuses = operator_secrets_configured((
         "backup_key",
@@ -681,8 +685,9 @@ async def read_operator_credential_status(request: Request) -> dict[str, object]
         "pastebin_api_key_configured": statuses["pastebin_api_key"],
         "whmcs_api_identifier_configured": statuses["whmcs_api_identifier"],
         "whmcs_api_secret_configured": statuses["whmcs_api_secret"],
-        "master_encryption_key_configured": master_encryption_key_configured(database_path=get_database_path()),
-        "master_encryption_key_persistent": master_encryption_key_persistent(database_path=get_database_path()),
+        "master_encryption_key_configured": bool(encryption_status["usable"]),
+        "master_encryption_key_persistent": bool(encryption_status["persistent"]),
+        "master_encryption_key_diagnostics": encryption_status,
         "pterodactyl_application_api_key_configured": statuses["pterodactyl_application_api_key"],
     }
 

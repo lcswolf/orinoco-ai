@@ -1719,13 +1719,21 @@ async function loadOperatorCredentialStatus() {
     if (!response.ok) throw new Error(result.detail || "Could not load integration credential status.");
     const masterReady = Boolean(result.master_encryption_key_configured);
     const masterPersistent = Boolean(result.master_encryption_key_persistent);
+    const keyDiagnostics = result.master_encryption_key_diagnostics || {};
+    const invalidKeyFile = keyDiagnostics.key_file_status === "invalid";
     const setupButton = document.getElementById("integration-credentials-encryption-setup");
-    masterStatus.textContent = masterPersistent
-      ? "Secure credential storage is ready. Integration credentials are encrypted at rest."
-      : masterReady
-        ? "An existing deployment key was detected. You can move it into Orinoco-managed storage without changing it."
-        : "Secure credential storage needs to be set up before integration credentials can be saved.";
-    setupButton.hidden = masterPersistent;
+    masterStatus.textContent = invalidKeyFile
+      ? keyDiagnostics.environment_key_status === "valid"
+        ? "The saved encryption key file is invalid. A valid environment key is present but is not active because the file takes precedence. Do not replace either key until existing credentials have been verified."
+        : "The saved encryption key file is invalid or unreadable. Restore the original key file before changing credentials; do not generate a replacement key."
+      : keyDiagnostics.file_and_environment_match === false
+        ? "The persistent key file is active. The environment key differs and is ignored; keep the persistent key with the database."
+        : masterPersistent
+          ? "Secure credential storage is ready. Integration credentials are encrypted at rest."
+          : masterReady
+            ? "An existing deployment key was detected. You can move it into Orinoco-managed storage without changing it."
+            : "Secure credential storage needs to be set up before integration credentials can be saved.";
+    setupButton.hidden = masterPersistent || invalidKeyFile;
     for (const button of saveButtons) button.disabled = !masterReady;
     const groupStates = [
       ["credential-backup-status", result.backup_key_configured],

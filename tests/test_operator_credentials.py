@@ -222,6 +222,75 @@ def test_admin_can_set_up_persistent_encryption_key_without_environment_variable
     assert key_file.read_bytes() == key_bytes
 
 
+def test_encryption_key_diagnostics_identify_invalid_file_without_falling_back(tmp_path, monkeypatch):
+    from orinoco.hosting.credentials import master_encryption_key_status
+
+    database = tmp_path / "diagnostics" / "orinoco.sqlite3"
+    database.parent.mkdir(parents=True)
+    (database.parent / ".orinoco-credential-encryption.key").write_bytes(b"not-a-fernet-key")
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
+
+    status = master_encryption_key_status(database_path=database)
+
+    assert status == {
+        "usable": False,
+        "persistent": False,
+        "key_file_status": "invalid",
+        "environment_key_status": "valid",
+        "selected_key_source": "file",
+        "file_and_environment_match": None,
+    }
+
+
+def test_encryption_key_diagnostics_report_mismatched_valid_keys(tmp_path, monkeypatch):
+    from orinoco.hosting.credentials import master_encryption_key_status
+
+    database = tmp_path / "diagnostics" / "orinoco.sqlite3"
+    database.parent.mkdir(parents=True)
+    file_key = Fernet.generate_key()
+    environment_key = Fernet.generate_key()
+    (database.parent / ".orinoco-credential-encryption.key").write_bytes(file_key)
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", environment_key.decode("ascii"))
+
+    status = master_encryption_key_status(database_path=database)
+
+    assert status["usable"] is True
+    assert status["persistent"] is True
+    assert status["key_file_status"] == "valid"
+    assert status["environment_key_status"] == "valid"
+    assert status["selected_key_source"] == "file"
+    assert status["file_and_environment_match"] is False
+    assert file_key.decode("ascii") not in repr(status)
+    assert environment_key.decode("ascii") not in repr(status)
+
+
+def test_admin_credential_status_remains_available_for_invalid_key_file(tmp_path, monkeypatch):
+    database = tmp_path / "invalid-key-api" / "orinoco.sqlite3"
+    database.parent.mkdir(parents=True)
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
+    (database.parent / ".orinoco-credential-encryption.key").write_bytes(b"invalid-key")
+    initialise_database(database)
+    create_user(
+        "credentialadmin",
+        "a-long-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "credentialadmin", "a-long-admin-password-123")
+        status = client.get("/api/admin/credentials")
+        modules = client.get("/api/admin/modules")
+
+    assert status.status_code == 200
+    assert status.json()["master_encryption_key_configured"] is False
+    assert status.json()["master_encryption_key_persistent"] is False
+    assert status.json()["master_encryption_key_diagnostics"]["key_file_status"] == "invalid"
+    assert status.json()["master_encryption_key_diagnostics"]["environment_key_status"] == "valid"
+    assert modules.status_code == 200
+
+
 def test_legacy_environment_encryption_key_is_migrated_without_rotation(tmp_path, monkeypatch):
     database = tmp_path / "legacy-migration" / "orinoco.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
