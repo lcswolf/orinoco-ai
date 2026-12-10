@@ -105,7 +105,7 @@ def _suppress_unrequested_business_promotion(
         return answer
     # Remove only the promotional sentence. Preserve the useful conversational
     # answer instead of replacing the user's entire reply with an unrelated quip.
-    sentences = re.split(r"(?<=[.!?])\\s+", answer.strip())
+    sentences = re.split(r"(?<=[.!?])\s+", answer.strip())
     retained = [
         sentence for sentence in sentences
         if organisation.casefold() not in sentence.casefold()
