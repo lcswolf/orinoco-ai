@@ -140,3 +140,55 @@ def test_first_link_persists_active_credential_when_guest_identity_preexists(tmp
     assert active is not None
     assert active["encrypted_token"] == "encrypted-token-one"
     assert active["panel_origin"] == "https://panel.example.test"
+
+
+def test_linked_panel_account_recovers_missing_guest_identity_and_credential(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "discord-panel-recovery.sqlite3"
+    initialise_database(database)
+    discord_id = "123456789012345678"
+    _save(database, discord_id, "101", "WaynePanel", "encrypted-token-one")
+    original_guest_id = get_or_create_discord_guest_user_id(
+        discord_id, database_path=database
+    )
+
+    # Simulate a partial/corrupt database state: the verified Panel link
+    # remains, but its companion Discord guest mapping has disappeared.
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "DELETE FROM discord_guest_accounts WHERE discord_user_id = ?",
+            (discord_id,),
+        )
+
+    recovered_user_id = get_discord_panel_customer_user_id(
+        discord_id, database_path=database
+    )
+    assert recovered_user_id is not None
+    assert recovered_user_id != original_guest_id
+    active = get_hosting_client_credential(
+        recovered_user_id, database_path=database
+    )
+    assert active is not None
+    assert active["panel_origin"] == "https://panel.example.test"
+    assert active["encrypted_token"] == "encrypted-token-one"
+    assert get_discord_panel_customer_user_id(
+        "223456789012345678", database_path=database
+    ) is None
+
+
+def test_linked_panel_account_does_not_reactivate_disabled_guest_identity(tmp_path):
+    database = tmp_path / "discord-panel-disabled.sqlite3"
+    initialise_database(database)
+    discord_id = "123456789012345678"
+    _save(database, discord_id, "101", "WaynePanel", "encrypted-token-one")
+    guest_id = get_or_create_discord_guest_user_id(
+        discord_id, database_path=database
+    )
+
+    with sqlite3.connect(database) as connection:
+        connection.execute("UPDATE users SET active = 0 WHERE id = ?", (guest_id,))
+
+    assert get_discord_panel_customer_user_id(
+        discord_id, database_path=database
+    ) is None
