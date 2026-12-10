@@ -99,7 +99,7 @@ def master_encryption_key_status(*, database_path: Path | None = None) -> dict[s
         try:
             file_key = _read_key_file(path)
             file_status = "valid"
-        except HostingCredentialConfigurationError:
+        except (HostingCredentialConfigurationError, OSError):
             file_status = "invalid"
 
     environment_value = os.environ.get("ORINOCO_HOSTING_ENCRYPTION_KEY", "").strip()
