@@ -103,10 +103,20 @@ def _suppress_unrequested_business_promotion(
         or is_business_question(message)
     ):
         return answer
+    # Remove only the promotional sentence. Preserve the useful conversational
+    # answer instead of replacing the user's entire reply with an unrelated quip.
+    sentences = re.split(r"(?<=[.!?])\\s+", answer.strip())
+    retained = [
+        sentence for sentence in sentences
+        if organisation.casefold() not in sentence.casefold()
+    ]
+    cleaned = " ".join(retained).strip()
+    if cleaned:
+        return cleaned
     language = language_preference if language_preference in {"en", "cy"} else detect_message_language(message)
     if language == "cy":
-        return "Haha, wrth gwrs! Beth sydd ar y fwydlen? 😄"
-    return "Haha, absolutely! What are we having? 😄"
+        return "Dw i yma i helpu. Beth hoffet ti ei wybod? 🙂"
+    return "I'm here to help. What would you like to know? 🙂"
 
 async def run_chat_turn(
     *,
