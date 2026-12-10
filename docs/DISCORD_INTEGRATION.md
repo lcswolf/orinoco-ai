@@ -1,6 +1,6 @@
 # Discord Integration
 
-**Status: Discord text integration is implemented; Discord-native Pterodactyl linking is under review.** Automated checks pass on the feature branch, but live Discord gateway and disposable Panel acceptance are still pending.
+**Status: Discord text integration and Discord-native Pterodactyl account linking are merged on main.** Automated checks pass; live Discord gateway and disposable Panel/Wings acceptance are still pending.
 
 ## Scope and module behaviour
 

@@ -1,6 +1,6 @@
 # Orinoco AI User and Setup Guide
 
-**Status: preview guide.** Orinoco's application and container are under active development. The Discord text integration is implemented, but live Pterodactyl startup and real Discord gateway behaviour remain unverified. The published beta candidate is recorded with its exact commit and digest in [Project Status](PROJECT_STATUS.md) and [Pterodactyl Test Plan](PTERODACTYL_TEST_PLAN.md). Verify that the disposable node can pull that immutable image before testing. Use this guide for controlled staging only; it is not a production-ready deployment guide. Check [Project Status](PROJECT_STATUS.md), the [Post-merge audit](POST_MERGE_AUDIT.md) and [Discord Staging Runbook](DISCORD_STAGING.md) before each test.
+**Status: preview guide.** Orinoco's application and container are under active development. Discord text support and Discord-native Pterodactyl account linking are implemented, but live Pterodactyl startup and real Discord gateway behaviour remain unverified. Customers link through the private `/link` modal in Discord; do not use the retired one-time Orinoco link-code instructions. The published beta candidate is recorded with its exact commit and digest in [Project Status](PROJECT_STATUS.md) and [Pterodactyl Test Plan](PTERODACTYL_TEST_PLAN.md). Verify that the disposable node can pull that immutable image before testing. Use this guide for controlled staging only; it is not a production-ready deployment guide. Check [Project Status](PROJECT_STATUS.md), the [Post-merge audit](POST_MERGE_AUDIT.md) and [Discord Staging Runbook](DISCORD_STAGING.md) before each test.
 
 This guide is intended to cover the complete user journey. The operating goal is Panel-first management: after the VPS, Pterodactyl Panel and Wings are ready, routine Orinoco setup and operation should not require SSH or Docker commands. See [Panel-first Management](PANEL_MANAGEMENT.md) for the requirements and current gaps.
 
@@ -150,7 +150,7 @@ Web search is not available when the service endpoint is blank or the feature is
 
 The optional Discord text worker is implemented, but live acceptance is still pending. Do not enable it on a production server until the disposable staging checks pass.
 
-- An Orinoco user links their own account from Account settings by generating a one-time code, then consuming it with /link in a direct message to the bot. The code expires after 10 minutes and must never be posted in a server channel.
+- Customers link a Pterodactyl account directly in a private DM by running `/link` and completing the private modal with their Panel username and their own Client API key. Never post credentials in a public channel. The operator Application API key is configured separately by an administrator in Admin → Integration credentials and is never shared with customers.
 - /unlink removes the association; /status checks it. These account commands are DM-only.
 - Administrators explicitly allowlist the Discord guild/channel and choose mention-only or natural participation. Mention-only is the default; unconfigured channels and DMs are denied for ordinary chat.
 - Natural participation requires Message Content Intent in the Discord Developer Portal and a restart after changing the channel mode.
