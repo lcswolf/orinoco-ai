@@ -77,7 +77,10 @@ from orinoco.discord.routes import discord_integration_enabled
 from orinoco.heartbeats import discord_queue_status, write_heartbeat
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.discord.credentials import get_discord_bot_token
-from orinoco.discord.runtime_status import (\n    format_orinoco_runtime_status,\n    is_orinoco_runtime_status_request,\n)
+from orinoco.discord.runtime_status import (
+    format_orinoco_runtime_status,
+    is_orinoco_runtime_status_request,
+)
 
 logger = logging.getLogger("orinoco.discord")
 MAX_MESSAGE_CHARS = 1800
