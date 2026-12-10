@@ -4,7 +4,7 @@
 
 Orinoco is designed for individuals, communities and hosting teams who want an assistant they can run and manage themselves. It uses Ollama for local language-model inference and a custom web interface built for Orinoco.
 
-> **Project status: active development / staging preview.** Main includes Discord-native Pterodactyl account linking, customer-scoped server support, confirmation-gated server actions, action audit history, persistent credential encryption setup and the batched integration-credential status fix. Automated checks for the latest credential fix passed; live Discord gateway and disposable Panel/Wings acceptance remain outstanding. Orinoco is not production-ready.
+> **Project status: active development / staging preview.** Main includes Discord-native Pterodactyl account linking, customer-scoped server support, confirmation-gated server actions, action audit history, persistent credential encryption setup, the batched integration-credential status fix and the Discord runtime-status/promotion fix. Automated checks are green; live Discord gateway and disposable Panel/Wings acceptance remain outstanding. Orinoco is not production-ready.
 
 ## What Orinoco provides
 
@@ -49,14 +49,17 @@ Start with the [Documentation Index](docs/README.md).
 
 ## Current build and image status
 
-The current merged source is commit `7c1cb32ba9c02de630ba9b127b391869884c27f9` on `main`.
+The current merged source on `main` is commit `edb4b68f5b0397cac0f08938e343d1919baa629a` (PR #224).
 
 - PR #211 added Discord-native Pterodactyl account linking. Customers use `/link` in a private DM and submit their Panel username and their own Client API key in a Discord modal. The operator Application API key is used only for a fixed identity cross-check.
 - PR #217 added Admin UI setup for persistent credential encryption, including safe migration of an existing key without rotating it.
-- PR #218 batches integration credential status reads and adds a browser timeout so the Admin page cannot remain stuck on “Checking…”.
-- The latest credential-fix merge passed Python tests, all three CodeQL analyses and container build/startup smoke testing. Main-branch post-merge checks are being verified separately.
-- The latest published beta remains the PR #211 image at commit `d3e091e78c6e999350285892a60b3a74aa9f685c`, digest `sha256:bdcab74e311d0797f6e51029201d4bce69f1652bc45d46cfe75917341e0b6226`. It does **not** contain the later PR #217/#218 credential fixes. A fresh beta must be published before retesting those fixes.
-- Live disposable Pterodactyl/Wings and Discord gateway acceptance, plus WHMCS and website acceptance, remain outstanding. Keep customer power actions disabled until the full staging gate passes.
+- PR #218 fixed integration credential status loading with one batched database read and a bounded browser timeout.
+- PR #221 added owner-confirmed sharing of a minimal server-name list to a Discord guild channel. Sharing is private-preview-first and requires an explicit owner confirmation.
+- PR #222 fixed Orinoco runtime-health replies and suppressed unsolicited promotional fallback behaviour. It is merged into `main`.
+- PR #222 and PR #224 each passed Python tests, all three CodeQL analyses and container build/startup smoke checks before merging. PR #224's Python suite reported 969 passed and 6 warnings.
+- The latest published beta is still based on `046409ff5d753678a85c64e8ba7734572bf40b51`, immutable tag `ghcr.io/lcswolf/orinoco-ai:sha-046409ff5d753678a85c64e8ba7734572bf40b51`, digest `sha256:0c536b8ad20fb0627b1b41200f5b027a9484dcb6bf567dac73ecc59b2ee7f883`. It does not include PRs #222 or #224; publishing is a separate manual workflow and has not been run for `edb4b68`.
+- PR #224 added safe diagnostics for invalid or mismatched credential-encryption keys. It does not rotate, replace or expose keys; it is merged into `main`.
+- Live disposable Pterodactyl/Wings, Discord gateway, WHMCS and website acceptance remain outstanding. Customer power actions remain disabled until the staging gate passes.
 
 Orinoco remains a staging-preview project, not production-ready.
 
