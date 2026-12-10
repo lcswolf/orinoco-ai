@@ -2,20 +2,20 @@
 
 **Repository:** `lcswolf/orinoco-ai`  
 **Default branch:** `main`  
-**Audited main commit after PR #222:** `73a02c0cf540314c74a60ca1431d5cea864fff22`
+**Audited main commit after PR #224:** `edb4b68f5b0397cac0f08938e343d1919baa629a`
 
 ## Summary
 
 - The repository is active and not archived.
-- `main` is the source of truth at PR #222.
-- At the initial audit snapshot, PR #222 was the only open pull request. It has since passed all checks and merged; PR #223 is the documentation refresh and PR #224 is the credential-key diagnostics change.
+- `main` is the source of truth at PR #224.
+- At the initial audit snapshot, PR #222 was the only open pull request. It has since passed all checks and merged; PR #224 has since merged; PR #223 is the remaining documentation refresh.
 - The current GitHub branch listing has **212 branch refs** (100 + 100 + 12, including `main`). Most are historical task branches. Branch age alone is not a safe deletion criterion.
-- Main-branch Python tests, CodeQL Python/JavaScript/Actions and container build/startup smoke checks passed for `73a02c0` after PR #222 merged. The previous beta publication passed for `046409f`; no beta has yet been published from `73a02c0`.
+- Main-branch Python tests, CodeQL Python/JavaScript/Actions and container build/startup smoke checks passed for `73a02c0` after PR #222 merged; PR #224 then passed 969 Python tests (6 warnings), all three CodeQL analyses and container build/startup smoke checks before merging as `edb4b68`. The previous beta publication passed for `046409f`; no beta has yet been published from `73a02c0`.
 - The current beta is published; this is not a production release or live deployment.
 
 ## Main branch and published beta
 
-Main commit: `73a02c0cf540314c74a60ca1431d5cea864fff22` (PR #222).
+Main commit: `edb4b68f5b0397cac0f08938e343d1919baa629a` (PR #224).
 
 Published image:
 - Mutable beta tag: `ghcr.io/lcswolf/orinoco-ai:latest-beta`
@@ -23,14 +23,14 @@ Published image:
 - Digest: `sha256:0c536b8ad20fb0627b1b41200f5b027a9484dcb6bf567dac73ecc59b2ee7f883`
 - Publish workflow: [run 48609865377](https://github.com/lcswolf/orinoco-ai/actions/runs/48609865377)
 
-This image includes merged PRs #211, #217, #218 and #221. It does not include merged PR #222. The publish workflow is manual and has not yet been run for the new main commit.
+This image includes merged PRs #211, #217, #218 and #221. It does not include merged PRs #222 or #224. The publish workflow is manual and has not yet been run for the new main commit.
 
 ## Pull request review
 
 | PR | State | Audit disposition |
 |---|---|---|
-| #224 — Diagnose credential encryption key selection safely | Open | Keep open until latest-head tests and CodeQL pass; the change is diagnostic-only and must not rotate or replace keys. |
-| #223 — Refresh repository audit and release baseline | Open | Update this documentation against the merged #222 source and clearly distinguish the old published beta from the current main commit. |
+| #224 — Diagnose credential encryption key selection safely | Merged | Passed 969 Python tests, all CodeQL analyses and container build/startup smoke checks; diagnostic-only and does not rotate or replace keys. |
+| #223 — Refresh repository audit and release baseline | Open | Final documentation refresh; distinguish current main from the older published beta and retain live acceptance gates. |
 | #222 — Fix Discord Orinoco runtime status replies | Merged | Latest-head Python tests, all CodeQL analyses and container build/startup smoke checks passed before merge; post-merge checks also passed on `73a02c0`. |
 | #221 — Owner-confirmed server sharing | Merged | Included in main and the current beta. |
 | #220 — Discord linking and credential staging documentation | Merged | Included in main. |
@@ -65,8 +65,7 @@ Safe cleanup policy:
 
 ## Remaining release gates
 
-1. Complete PR #224 checks and review its key-selection diagnostics; do not rotate or replace a key without verifying every stored ciphertext.
-2. Publish a new immutable beta from `73a02c0` using the manual beta workflow after the release decision.
+1. Publish a new immutable beta from `edb4b68` using the manual beta workflow after the release decision.
 3. Verify the new image digest and pull it on the disposable Pterodactyl test instance.
 4. Retest Discord general questions, customer account linking, server inventory, runtime-health questions, duplicate/fallback replies and owner-confirmed public sharing.
 5. Complete disposable Panel/Wings and WHMCS/website acceptance.
