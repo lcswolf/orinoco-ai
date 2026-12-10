@@ -2,20 +2,20 @@
 
 **Repository:** `lcswolf/orinoco-ai`  
 **Default branch:** `main`  
-**Audited main commit:** `046409ff5d753678a85c64e8ba7734572bf40b51`
+**Audited main commit after PR #222:** `73a02c0cf540314c74a60ca1431d5cea864fff22`
 
 ## Summary
 
 - The repository is active and not archived.
-- `main` is the source of truth at PR #221.
-- Exactly one pull request is open at this snapshot: PR #222, the Discord runtime-status and promotion-response fix.
+- `main` is the source of truth at PR #222.
+- At the initial audit snapshot, PR #222 was the only open pull request. It has since passed all checks and merged; PR #223 is the documentation refresh and PR #224 is the credential-key diagnostics change.
 - The repository has **211 branch refs** across the GitHub branch listing (100 + 100 + 11, including `main`). Most are historical task branches. Branch age alone is not a safe deletion criterion.
-- Main-branch Python tests, CodeQL Python/JavaScript/Actions, container build/startup smoke checks and beta publication all passed for `046409f`.
+- Main-branch Python tests, CodeQL Python/JavaScript/Actions and container build/startup smoke checks passed for `73a02c0` after PR #222 merged. The previous beta publication passed for `046409f`; no beta has yet been published from `73a02c0`.
 - The current beta is published; this is not a production release or live deployment.
 
 ## Main branch and published beta
 
-Main commit: `046409ff5d753678a85c64e8ba7734572bf40b51` (PR #221).
+Main commit: `73a02c0cf540314c74a60ca1431d5cea864fff22` (PR #222).
 
 Published image:
 - Mutable beta tag: `ghcr.io/lcswolf/orinoco-ai:latest-beta`
@@ -23,13 +23,15 @@ Published image:
 - Digest: `sha256:0c536b8ad20fb0627b1b41200f5b027a9484dcb6bf567dac73ecc59b2ee7f883`
 - Publish workflow: [run 48609865377](https://github.com/lcswolf/orinoco-ai/actions/runs/48609865377)
 
-This image includes merged PRs #211, #217, #218 and #221. It does not include open PR #222.
+This image includes merged PRs #211, #217, #218 and #221. It does not include merged PR #222. The publish workflow is manual and has not yet been run for the new main commit.
 
 ## Pull request review
 
 | PR | State | Audit disposition |
 |---|---|---|
-| #222 — Fix Discord Orinoco runtime status replies | Open | Keep open until latest-head Python tests and container build/smoke checks pass. CodeQL has passed on the current head. |
+| #224 — Diagnose credential encryption key selection safely | Open | Keep open until latest-head tests and CodeQL pass; the change is diagnostic-only and must not rotate or replace keys. |
+| #223 — Refresh repository audit and release baseline | Open | Update this documentation against the merged #222 source and clearly distinguish the old published beta from the current main commit. |
+| #222 — Fix Discord Orinoco runtime status replies | Merged | Latest-head Python tests, all CodeQL analyses and container build/startup smoke checks passed before merge; post-merge checks also passed on `73a02c0`. |
 | #221 — Owner-confirmed server sharing | Merged | Included in main and the current beta. |
 | #220 — Discord linking and credential staging documentation | Merged | Included in main. |
 | #219 — Combined dependency refresh | Merged | Included in main. |
@@ -63,8 +65,8 @@ Safe cleanup policy:
 
 ## Remaining release gates
 
-1. Complete PR #222 checks on its latest head, then merge only that exact passing head.
-2. Publish a new immutable beta after PR #222 merges.
+1. Complete PR #224 checks and review its key-selection diagnostics; do not rotate or replace a key without verifying every stored ciphertext.
+2. Publish a new immutable beta from `73a02c0` using the manual beta workflow after the release decision.
 3. Verify the new image digest and pull it on the disposable Pterodactyl test instance.
 4. Retest Discord general questions, customer account linking, server inventory, runtime-health questions, duplicate/fallback replies and owner-confirmed public sharing.
 5. Complete disposable Panel/Wings and WHMCS/website acceptance.
