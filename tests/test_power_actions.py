@@ -50,12 +50,39 @@ def test_power_action_parser_accepts_only_explicit_supported_requests():
     assert parse_power_action_request("dechrau fy ngweinydd") == "start"
     assert parse_power_action_request("diffodd fy ngweinydd") == "stop"
     assert parse_power_action_request("kill my server") is None
-    assert parse_power_action_request("restart the database") is None
+    # The parser recognises an explicit power verb; the provider-backed selector
+    # must still resolve the target to an accessible Panel server before any action.
+    assert parse_power_action_request("restart the database") == "restart"
     assert parse_power_action_request("please change my server config") is None
     assert is_power_action_candidate("Could you please restart the server I own?")
     assert is_power_action_candidate("I need you to restart my server")
     assert is_power_action_candidate("wnei di ailgychwyn fy ngweinydd?")
     assert not is_power_action_candidate("How do I restart the server?")
+
+
+def test_natural_server_name_selects_exact_server_without_server_keyword():
+    from orinoco.hosting.power_actions import _select_action_server, parse_power_action_request
+
+    servers = [
+        {"identifier": "server001", "name": "Crunchy Join Bot"},
+        {"identifier": "server002", "name": "Twitch Bot"},
+    ]
+    message = "Can you restart Crunchy Join Bot"
+    assert parse_power_action_request(message) == "restart"
+    assert _select_action_server(message, servers) == servers[0]
+    assert _select_action_server("restart Twitch Bot", servers) == servers[1]
+
+
+def test_unknown_or_ambiguous_natural_server_target_never_guesses():
+    from orinoco.hosting.power_actions import _select_action_server
+
+    servers = [
+        {"identifier": "server001", "name": "Crunchy Join Bot"},
+        {"identifier": "server002", "name": "Twitch Bot"},
+    ]
+    assert _select_action_server("restart Unknown Bot", servers) is None
+    assert _select_action_server("restart bot", servers) is None
+    assert _select_action_server("restart my server", servers) is None
 
 
 def test_power_action_request_is_audited_and_waits_for_exact_confirmation(
