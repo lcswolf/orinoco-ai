@@ -393,7 +393,7 @@ def test_casual_chat_suppresses_unrequested_operator_promotion(tmp_path, monkeyp
         )
 
     result = asyncio.run(exercise())
-    assert result.answer == "Haha, absolutely! What are we having? 😄"
+    assert result.answer == "A chyfrifau, nuggies, a gweithredu — yn gynnal!"
 
 
 def test_casual_chat_promotion_fallback_respects_welsh_preference(tmp_path, monkeypatch):
@@ -428,7 +428,7 @@ def test_casual_chat_promotion_fallback_respects_welsh_preference(tmp_path, monk
         )
 
     result = asyncio.run(exercise())
-    assert result.answer == "Haha, wrth gwrs! Beth sydd ar y fwydlen? 😄"
+    assert result.answer == "Dw i yma i helpu. Beth hoffet ti ei wybod? 🙂"
 
 
 def test_requested_business_question_keeps_operator_context_answer():
