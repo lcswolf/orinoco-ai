@@ -621,15 +621,18 @@ def test_on_demand_refresh_uses_shared_capacity_when_monitoring_module_is_disabl
         )
 
 
-def test_pterodactyl_server_inventory_exposes_only_allowlisted_user_permissions():
+def test_pterodactyl_server_inventory_reads_subuser_permissions_from_meta():
     from orinoco.hosting.pterodactyl import _sanitise_server
 
     result = _sanitise_server({
         "attributes": {
-            "identifier": "owned123",
+            "identifier": "subuser123",
             "name": "Customer server",
             "node": "node-a",
             "limits": {},
+        },
+        "meta": {
+            "is_server_owner": False,
             "user_permissions": [
                 "control.start",
                 "control.stop",
@@ -639,9 +642,32 @@ def test_pterodactyl_server_inventory_exposes_only_allowlisted_user_permissions(
                 "admin.servers.delete",
                 42,
             ],
-        }
+        },
     })
     assert result is not None
+    assert result["is_server_owner"] is False
+    assert result["permissions"] == [
+        "control.restart", "control.start", "control.stop"
+    ]
+
+
+def test_pterodactyl_server_inventory_expands_owner_wildcard_safely():
+    from orinoco.hosting.pterodactyl import _sanitise_server
+
+    result = _sanitise_server({
+        "attributes": {
+            "identifier": "owned123",
+            "name": "Customer server",
+            "node": "node-a",
+            "limits": {},
+        },
+        "meta": {
+            "is_server_owner": True,
+            "user_permissions": ["*"],
+        },
+    })
+    assert result is not None
+    assert result["is_server_owner"] is True
     assert result["permissions"] == [
         "control.restart", "control.start", "control.stop"
     ]
