@@ -1,4 +1,6 @@
 """Tests for Discord-native multi-account Pterodactyl customer linking."""
+import sqlite3
+
 import pytest
 
 from orinoco.db import (
