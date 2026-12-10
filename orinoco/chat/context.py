@@ -385,10 +385,11 @@ async def build_chat_context(
     # Business knowledge is shared operator content, but only retrieve it for
     # relevant sales/business questions and never mix it into account-private
     # hosting integration turns.
-    if (
-        not additional_reference_sections
-        and not (isinstance(additional_system_guidance, str) and additional_system_guidance.strip())
-    ):
+    if not additional_reference_sections:
+        # Transport-level capability guidance (for example Discord) must not
+        # suppress operator-shared business knowledge. Authenticated integration
+        # references still exclude this path so private customer data cannot be
+        # mixed with public sales context.
         business_context = await build_business_context(
             message,
             database_path=database_path,
