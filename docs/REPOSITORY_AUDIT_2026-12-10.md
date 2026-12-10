@@ -66,7 +66,7 @@ Safe cleanup policy:
 ## Remaining release gates
 
 1. After current-main CI passes, publish a new immutable beta from `c508363` using the manual beta workflow.
-3. Verify the new image digest and pull it on the disposable Pterodactyl test instance.
-4. Retest Discord general questions, customer account linking, server inventory, runtime-health questions, duplicate/fallback replies and owner-confirmed public sharing.
-5. Complete disposable Panel/Wings and WHMCS/website acceptance.
-6. Keep production untouched and customer power actions disabled until the full acceptance gate passes.
+2. Verify the new image digest and pull it on the disposable Pterodactyl test instance.
+3. Retest Discord general questions, customer account linking, server inventory, runtime-health questions, duplicate/fallback replies and owner-confirmed public sharing.
+4. Complete disposable Panel/Wings and WHMCS/website acceptance.
+5. Keep production untouched and customer power actions disabled until the full acceptance gate passes.
