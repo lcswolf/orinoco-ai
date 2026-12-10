@@ -347,6 +347,163 @@ class OrinocoDiscordClient(discord.Client):
                 reply = "I couldn't retrieve the server list safely. Check the Panel connection and try again."
             await interaction.followup.send(reply[:1800], ephemeral=True)
 
+        @self.tree.command(
+            name="share_servers",
+            description="Preview your server names and explicitly choose whether to share them here",
+        )
+        @app_commands.guild_only()
+        async def share_servers(interaction: discord.Interaction) -> None:
+            """Let a linked owner explicitly publish a minimal server-name list to this channel."""
+            if not discord_integration_enabled() or not bool(get_runtime_setting("modules.hosting_support")):
+                await interaction.response.send_message(
+                    "Pterodactyl Hosting Support is currently disabled by the administrator.",
+                    ephemeral=True,
+                )
+                return
+            discord_id = str(interaction.user.id)
+            linked_user_id = await asyncio.to_thread(
+                get_discord_panel_customer_user_id, discord_id, database_path=get_database_path()
+            )
+            if linked_user_id is None:
+                await interaction.response.send_message(
+                    "Link your Pterodactyl account privately with /link in a DM before sharing server information.",
+                    ephemeral=True,
+                )
+                return
+            record = await asyncio.to_thread(
+                get_discord_panel_account, discord_id, None, database_path=get_database_path()
+            )
+            if record is None:
+                await interaction.response.send_message(
+                    "No active Panel account is available. Use /accounts in a DM.",
+                    ephemeral=True,
+                )
+                return
+
+            await interaction.response.defer(ephemeral=True, thinking=True)
+            try:
+                from orinoco.hosting.credentials import decrypt_client_token
+                current_origin = configured_panel_origin()
+                if current_origin != str(record["panel_origin"]):
+                    raise RuntimeError("The configured Panel URL changed.")
+                token_value = decrypt_client_token(str(record["encrypted_token"]))
+                inventory = await list_accessible_servers(current_origin, token_value)
+                names = [
+                    str(item["name"]).strip()[:100]
+                    for item in inventory
+                    if isinstance(item.get("name"), str) and str(item["name"]).strip()
+                ][:50]
+            except Exception as exc:
+                logger.info("Discord public server-share preview failed (%s).", type(exc).__name__)
+                await interaction.followup.send(
+                    "I couldn't safely prepare a server-sharing preview. Nothing was shared.",
+                    ephemeral=True,
+                )
+                return
+
+            preview = (
+                "**Private preview — nothing has been shared.**\n"
+                + (("\n".join(f"• {name}" for name in names)) if names else "No servers were returned.")
+                + "\n\nOnly the server names shown above will be published. Resource usage, identifiers, "
+                  "account details and credentials are never included. Confirm below to post this list "
+                  "in the channel where you ran /share_servers."
+            )
+
+            class ServerShareView(discord.ui.View):
+                def __init__(self) -> None:
+                    super().__init__(timeout=120)
+                    self.owner_id = interaction.user.id
+                    self.panel_account_id = str(record["panel_account_id"])
+                    self.destination_channel_id = interaction.channel_id
+
+                @discord.ui.button(label="Publish server names here", style=discord.ButtonStyle.success)
+                async def publish(
+                    self, button: discord.ui.Button, confirm_interaction: discord.Interaction
+                ) -> None:
+                    if confirm_interaction.user.id != self.owner_id:
+                        await confirm_interaction.response.send_message(
+                            "Only the linked account owner who requested this preview can publish it.",
+                            ephemeral=True,
+                        )
+                        return
+                    await confirm_interaction.response.defer(ephemeral=True, thinking=True)
+                    current_user = await asyncio.to_thread(
+                        get_discord_panel_customer_user_id,
+                        str(confirm_interaction.user.id),
+                        database_path=get_database_path(),
+                    )
+                    current_record = await asyncio.to_thread(
+                        get_discord_panel_account,
+                        str(confirm_interaction.user.id),
+                        None,
+                        database_path=get_database_path(),
+                    )
+                    if (
+                        current_user is None
+                        or current_record is None
+                        or str(current_record["panel_account_id"]) != self.panel_account_id
+                        or str(current_record["panel_origin"]) != str(record["panel_origin"])
+                    ):
+                        await confirm_interaction.followup.send(
+                            "Your active linked Panel account changed. Nothing was shared; run /share_servers again.",
+                            ephemeral=True,
+                        )
+                        self.stop()
+                        return
+                    try:
+                        latest_origin = configured_panel_origin()
+                        if latest_origin != str(current_record["panel_origin"]):
+                            raise RuntimeError("The configured Panel URL changed.")
+                        latest_token = decrypt_client_token(str(current_record["encrypted_token"]))
+                        latest_inventory = await list_accessible_servers(latest_origin, latest_token)
+                        latest_names = [
+                            str(item["name"]).strip()[:100]
+                            for item in latest_inventory
+                            if isinstance(item.get("name"), str) and str(item["name"]).strip()
+                        ][:50]
+                        channel = confirm_interaction.guild.get_channel(self.destination_channel_id) if confirm_interaction.guild else None
+                        if channel is None or not hasattr(channel, "send"):
+                            raise RuntimeError("The original channel is no longer available.")
+                        body = (
+                            f"**Server names shared by {confirm_interaction.user.mention}:**\n"
+                            + ("\n".join(f"• {name}" for name in latest_names) if latest_names else "No servers were returned.")
+                        )
+                        await channel.send(
+                            body[:1800],
+                            allowed_mentions=discord.AllowedMentions.none(),
+                        )
+                    except Exception as exc:
+                        logger.info("Discord public server-share confirmation failed (%s).", type(exc).__name__)
+                        await confirm_interaction.followup.send(
+                            "I couldn't publish the latest server list safely. Nothing was shared.",
+                            ephemeral=True,
+                        )
+                        self.stop()
+                        return
+                    await confirm_interaction.followup.send(
+                        "Your server names have been shared in the original channel. No resource or account details were included.",
+                        ephemeral=True,
+                    )
+                    self.stop()
+
+                @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+                async def cancel(
+                    self, button: discord.ui.Button, cancel_interaction: discord.Interaction
+                ) -> None:
+                    if cancel_interaction.user.id != self.owner_id:
+                        await cancel_interaction.response.send_message(
+                            "Only the person who requested this preview can cancel it.",
+                            ephemeral=True,
+                        )
+                        return
+                    await cancel_interaction.response.edit_message(
+                        content="Server sharing cancelled. Nothing was published.",
+                        view=None,
+                    )
+                    self.stop()
+
+            await interaction.followup.send(preview[:1800], ephemeral=True, view=ServerShareView())
+
         @self.tree.command(name="unlink", description="Unlink one of your Pterodactyl accounts")
         @app_commands.dm_only()
         @app_commands.describe(username="Panel username to unlink; omit only when you have one account")
