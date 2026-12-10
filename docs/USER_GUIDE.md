@@ -150,7 +150,7 @@ Web search is not available when the service endpoint is blank or the feature is
 
 The optional Discord text worker is implemented, but live acceptance is still pending. Do not enable it on a production server until the disposable staging checks pass.
 
-- An Orinoco user links their own account from Account settings by generating a one-time code, then consuming it with /link in a direct message to the bot. The code expires after 10 minutes and must never be posted in a server channel.
+- Customers link a Pterodactyl account directly in a private DM by running `/link` and completing the private modal with their Panel username and their own Client API key. Never post credentials in a public channel. The operator Application API key is configured separately by an administrator in Admin → Integration credentials and is never shared with customers.
 - /unlink removes the association; /status checks it. These account commands are DM-only.
 - Administrators explicitly allowlist the Discord guild/channel and choose mention-only or natural participation. Mention-only is the default; unconfigured channels and DMs are denied for ordinary chat.
 - Natural participation requires Message Content Intent in the Discord Developer Portal and a restart after changing the channel mode.
