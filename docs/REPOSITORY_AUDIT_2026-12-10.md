@@ -29,7 +29,8 @@ This image includes merged PRs #211, #217, #218 and #221. It does not include me
 
 | PR | State | Audit disposition |
 |---|---|---|
-| #225 — Use generic commit-specific staging image tags | Merged | Staging-only workflow correction; all five PR checks passed. No image was published by this PR. |\n| #224 — Diagnose credential encryption key selection safely | Merged | Passed 969 Python tests, all CodeQL analyses and container build/startup smoke checks; diagnostic-only and does not rotate or replace keys. |
+| #225 — Use generic commit-specific staging image tags | Merged | Staging-only workflow correction; all five PR checks passed. No image was published by this PR. |
+| #224 — Diagnose credential encryption key selection safely | Merged | Passed 969 Python tests, all CodeQL analyses and container build/startup smoke checks; diagnostic-only and does not rotate or replace keys. |
 | #223 — Refresh repository audit and release baseline | Merged | README, project status and dated repository audit refreshed. |
 | #222 — Fix Discord Orinoco runtime status replies | Merged | Latest-head Python tests, all CodeQL analyses and container build/startup smoke checks passed before merge; post-merge checks also passed on `73a02c0`. |
 | #221 — Owner-confirmed server sharing | Merged | Included in main and the current beta. |
