@@ -393,7 +393,7 @@ def test_casual_chat_suppresses_unrequested_operator_promotion(tmp_path, monkeyp
         )
 
     result = asyncio.run(exercise())
-    assert result.answer == "A chyfrifau, nuggies, a gweithredu — yn gynnal!"
+    assert result.answer == "I'm here to help. What would you like to know? 🙂"
 
 
 def test_casual_chat_promotion_fallback_respects_welsh_preference(tmp_path, monkeypatch):
@@ -438,3 +438,14 @@ def test_requested_business_question_keeps_operator_context_answer():
         answer, "What services does Cymru Hosting offer?",
         identity={"organisation": "Cymru Hosting"}, language_preference="auto",
     ) == answer
+
+
+
+def test_unrequested_promotion_removes_only_promotional_sentence():
+    from orinoco.chat.turn import _suppress_unrequested_business_promotion
+
+    answer = "Your server question is a good one. Cymru Hosting offers great services. The status needs checking."
+    assert _suppress_unrequested_business_promotion(
+        answer, "How does this work?",
+        identity={"organisation": "Cymru Hosting"}, language_preference="auto",
+    ) == "Your server question is a good one. The status needs checking."
