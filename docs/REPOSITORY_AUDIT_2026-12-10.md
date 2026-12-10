@@ -9,7 +9,7 @@
 - The repository is active and not archived.
 - `main` is the source of truth at PR #222.
 - At the initial audit snapshot, PR #222 was the only open pull request. It has since passed all checks and merged; PR #223 is the documentation refresh and PR #224 is the credential-key diagnostics change.
-- The repository has **211 branch refs** across the GitHub branch listing (100 + 100 + 11, including `main`). Most are historical task branches. Branch age alone is not a safe deletion criterion.
+- The current GitHub branch listing has **212 branch refs** (100 + 100 + 12, including `main`). Most are historical task branches. Branch age alone is not a safe deletion criterion.
 - Main-branch Python tests, CodeQL Python/JavaScript/Actions and container build/startup smoke checks passed for `73a02c0` after PR #222 merged. The previous beta publication passed for `046409f`; no beta has yet been published from `73a02c0`.
 - The current beta is published; this is not a production release or live deployment.
 
