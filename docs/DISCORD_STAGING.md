@@ -4,9 +4,9 @@ This runbook covers a disposable test of the merged Discord text integration. It
 
 ## 1. Staging image status
 
-The latest published beta was built from PR #211 commit `d3e091e78c6e999350285892a60b3a74aa9f685c`. Immutable tag: `ghcr.io/lcswolf/orinoco-ai:sha-d3e091e78c6e999350285892a60b3a74aa9f685c`. OCI image digest: `sha256:bdcab74e311d0797f6e51029201d4bce69f1652bc45d46cfe75917341e0b6226`. Moving tags: `ghcr.io/lcswolf/orinoco-ai:latest-beta` and `:beta`.
+The latest published beta was built from commit `046409ff5d753678a85c64e8ba7734572bf40b51` (PR #221). Immutable tag: `ghcr.io/lcswolf/orinoco-ai:sha-046409ff5d753678a85c64e8ba7734572bf40b51`. OCI image digest: `sha256:0c536b8ad20fb0627b1b41200f5b027a9484dcb6bf567dac73ecc59b2ee7f883`. Moving tags: `ghcr.io/lcswolf/orinoco-ai:latest-beta` and `:beta`. Publish workflow: [run 48609865377](https://github.com/lcswolf/orinoco-ai/actions/runs/48609865377).
 
-**Important:** this published image predates PR #217 and PR #218. It does not include the Admin UI credential-encryption setup or the integration-status loading fix. Do not use it to verify those fixes. Publish a fresh beta from the current reviewed `main` commit, record its immutable tag and digest, and verify the digest on the disposable test node before continuing. Publication and CI do not prove live Panel/Wings behaviour.
+**Important:** this published image includes PRs #211, #217, #218 and #221, but predates PRs #222 and #224. It does not include the Discord runtime-status/promotion fix or safe credential-encryption key diagnostics. Do not use it to verify those fixes. Publish a fresh beta from the reviewed current `main` commit, record its immutable tag and digest, and verify the digest on the disposable test node before continuing. Publication and CI do not prove live Panel/Wings behaviour.
 
 Do not substitute `:stable` or deploy to the production game-server environment.
 
@@ -133,7 +133,7 @@ Record the exact source SHA, immutable image tag and digest, Egg revision, Panel
 
 ## 9. Customer-scoped Pterodactyl Q&A and Discord-native linking (live acceptance outstanding)
 
-Discord-native Panel linking is merged in PR #211. The latest published beta described above contains that linking implementation, but not the later PR #217/#218 credential fixes. Run credential-panel acceptance only against a newly published immutable beta built from reviewed main. CI does not prove real Panel/Discord behaviour. Never use a real customer account or a production Panel for this rehearsal. Customer power actions are disabled by default and must remain disabled on production until every action test below passes.
+Discord-native Panel linking is merged in PR #211. The published beta described above includes the later PR #217/#218 credential fixes, but not PR #222 runtime-status/promotion fixes or PR #224 credential-key diagnostics. Run acceptance of those fixes only against a newly published immutable beta built from reviewed main. CI does not prove real Panel/Discord behaviour. Never use a real customer account or a production Panel for this rehearsal. Customer power actions are disabled by default and must remain disabled on production until every action test below passes.
 
 - [ ] Enable the Discord and Hosting Support modules only on the disposable Orinoco server and configure the administrator-owned HTTPS Panel origin.
 - [ ] Save the operator-owned Application API key in Admin → Integration credentials. Confirm it is write-only in the UI and is used only for `GET /api/application/users/{id}` identity verification.
