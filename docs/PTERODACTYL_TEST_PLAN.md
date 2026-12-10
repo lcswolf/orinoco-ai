@@ -4,7 +4,7 @@
 
 This runbook is for live validation of the Orinoco PTDL_v1 Egg, using Panel 1.13.0 as the current project test baseline. It is not the latest upstream 1.x release; see the version note in [Pterodactyl Egg](PTERODACTYL_EGG.md) and repeat compatibility checks on the latest stable 1.x before production. It is deliberately separate from the automated container smoke test: CI can validate the image and scripts, but it cannot prove that a real Panel, Wings daemon, allocation, server volume, proxy or host behaves correctly.
 
-> **Current published beta:** PR #211 image from commit `d3e091e78c6e999350285892a60b3a74aa9f685c`, immutable tag `ghcr.io/lcswolf/orinoco-ai:sha-d3e091e78c6e999350285892a60b3a74aa9f685c`, digest `sha256:bdcab74e311d0797f6e51029201d4bce69f1652bc45d46cfe75917341e0b6226`. This image does not include the later PR #217/#218 credential fixes. Publish and verify a fresh immutable beta from reviewed main before testing the credential UI.
+ > **Current published beta:** commit `046409ff5d753678a85c64e8ba7734572bf40b51` (PR #221), immutable tag `ghcr.io/lcswolf/orinoco-ai:sha-046409ff5d753678a85c64e8ba7734572bf40b51`, digest `sha256:0c536b8ad20fb0627b1b41200f5b027a9484dcb6bf567dac73ecc59b2ee7f883`. This image includes the PR #217/#218 credential fixes but predates PR #222 and PR #224. Publish and verify a fresh immutable beta from reviewed main before testing those later fixes.
 
 Do not use a production server or real personal data for this rehearsal. Do not publish an image or deploy to a public VPS as part of repository preparation.
 
