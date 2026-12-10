@@ -49,14 +49,16 @@ Start with the [Documentation Index](docs/README.md).
 
 ## Current build and image status
 
-The current merged source is commit `7c1cb32ba9c02de630ba9b127b391869884c27f9` on `main`.
+The current merged source on `main` is commit `046409ff5d753678a85c64e8ba7734572bf40b51` (PR #221).
 
 - PR #211 added Discord-native Pterodactyl account linking. Customers use `/link` in a private DM and submit their Panel username and their own Client API key in a Discord modal. The operator Application API key is used only for a fixed identity cross-check.
 - PR #217 added Admin UI setup for persistent credential encryption, including safe migration of an existing key without rotating it.
-- PR #218 batches integration credential status reads and adds a browser timeout so the Admin page cannot remain stuck on “Checking…”.
-- The latest credential-fix merge passed Python tests, all three CodeQL analyses and container build/startup smoke testing. Main-branch post-merge checks are being verified separately.
-- The latest published beta remains the PR #211 image at commit `d3e091e78c6e999350285892a60b3a74aa9f685c`, digest `sha256:bdcab74e311d0797f6e51029201d4bce69f1652bc45d46cfe75917341e0b6226`. It does **not** contain the later PR #217/#218 credential fixes. A fresh beta must be published before retesting those fixes.
-- Live disposable Pterodactyl/Wings and Discord gateway acceptance, plus WHMCS and website acceptance, remain outstanding. Keep customer power actions disabled until the full staging gate passes.
+- PR #218 fixed integration credential status loading with one batched database read and a bounded browser timeout.
+- PR #221 added owner-confirmed sharing of a minimal server-name list to a Discord guild channel. Sharing is private-preview-first and requires an explicit owner confirmation.
+- Main-branch Python tests, all three CodeQL analyses, container build/startup smoke checks and the beta publish workflow passed for `046409f`.
+- The published beta is `ghcr.io/lcswolf/orinoco-ai:latest-beta`, immutable tag `ghcr.io/lcswolf/orinoco-ai:sha-046409ff5d753678a85c64e8ba7734572bf40b51`, digest `sha256:0c536b8ad20fb0627b1b41200f5b027a9484dcb6bf567dac73ecc59b2ee7f883`. This image includes PR #221, but not the currently open PR #222.
+- PR #222 proposes a fix for Orinoco runtime-health questions and unsolicited promotional fallback behaviour. It remains open pending passing tests and container validation.
+- Live disposable Pterodactyl/Wings, Discord gateway, WHMCS and website acceptance remain outstanding. Customer power actions remain disabled until the staging gate passes.
 
 Orinoco remains a staging-preview project, not production-ready.
 
