@@ -206,19 +206,33 @@ def _sanitise_server(item: object) -> dict[str, object] | None:
             continue
         if isinstance(value, int) or (isinstance(value, float) and math.isfinite(value)):
             safe_limits[key] = value
-    raw_permissions = attributes.get("user_permissions")
+    # Pterodactyl places ownership and effective server permissions in the
+    # top-level resource "meta" object, not in "attributes".
+    meta = item.get("meta") if isinstance(item.get("meta"), dict) else {}
+    is_server_owner = meta.get("is_server_owner") is True
+    raw_permissions = meta.get("user_permissions")
     allowed_permissions = {
         "control.start", "control.stop", "control.restart",
     }
-    permissions = sorted(
-        value for value in raw_permissions
-        if isinstance(value, str) and value in allowed_permissions
-    ) if isinstance(raw_permissions, list) else []
+    if isinstance(raw_permissions, list):
+        # Owners are represented by the provider wildcard ("*"). Expand only
+        # into the narrowly supported power capabilities; never expose kill.
+        permissions = sorted(
+            allowed_permissions
+            if "*" in raw_permissions
+            else {
+                value for value in raw_permissions
+                if isinstance(value, str) and value in allowed_permissions
+            }
+        )
+    else:
+        permissions = []
     return {
         "identifier": identifier,
         "name": name[:100],
         "node": node[:100],
         "limits": safe_limits,
+        "is_server_owner": is_server_owner,
         "permissions": permissions,
     }
 
