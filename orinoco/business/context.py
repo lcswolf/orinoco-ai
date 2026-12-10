@@ -33,6 +33,7 @@ _BUSINESS_PHRASES = (
     "rent a server", "buy a server", "your website",
     "our website", "hosting plans", "hosting packages", "game hosting",
     "minecraft hosting", "website hosting", "shared hosting", "wordpress hosting",
+    "cpanel", "control panel hosting",
     "looking for hosting", "need hosting", "web hosting", "dedicated server", "vps hosting",
     "how much", "what does it cost", "what is the price", "pricing",
     "order link", "buy hosting", "purchase hosting", "price", "prices",
