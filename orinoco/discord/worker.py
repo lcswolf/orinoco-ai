@@ -77,6 +77,10 @@ from orinoco.discord.routes import discord_integration_enabled
 from orinoco.heartbeats import discord_queue_status, write_heartbeat
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.discord.credentials import get_discord_bot_token
+from orinoco.discord.runtime_status import (
+    format_orinoco_runtime_status,
+    is_orinoco_runtime_status_request,
+)
 
 logger = logging.getLogger("orinoco.discord")
 MAX_MESSAGE_CHARS = 1800
@@ -768,9 +772,11 @@ class OrinocoDiscordClient(discord.Client):
             database_path=get_database_path(),
         )
         request_content = re.sub(rf"<@!?{self.user.id}>", "", content).strip()
+        runtime_status_request = is_orinoco_runtime_status_request(request_content)
         private_hosting_request = (
             requires_linked_hosting_account(request_content)
             and not _is_manual_public_minecraft_request(request_content)
+            and not runtime_status_request
         )
         if linked_user_id is None and private_hosting_request:
             if self._should_notify_unlinked(str(message.author.id)):
@@ -919,10 +925,15 @@ class OrinocoDiscordClient(discord.Client):
         content = re.sub(rf"<@!?{self.user.id}>", "", message.content).strip()
         if not content or len(content) > MAX_MESSAGE_CHARS:
             return
+        runtime_status_request = is_orinoco_runtime_status_request(content)
         private_hosting_request = (
             requires_linked_hosting_account(content)
             and not _is_manual_public_minecraft_request(content)
+            and not runtime_status_request
         )
+        if runtime_status_request:
+            await self._send_ack(message, format_orinoco_runtime_status())
+            return
         if linked_user_id is None and private_hosting_request:
             if self._should_notify_unlinked(str(message.author.id)):
                 await self._send_ack(

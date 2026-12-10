@@ -103,10 +103,26 @@ def _suppress_unrequested_business_promotion(
         or is_business_question(message)
     ):
         return answer
+    # Remove only the promotional sentence. Preserve the useful conversational
+    # answer instead of replacing the user's entire reply with an unrelated quip.
+    sentences = re.split(r"(?<=[.!?])\s+", answer.strip())
+    retained = [
+        sentence for sentence in sentences
+        if organisation.casefold() not in sentence.casefold()
+    ]
+    cleaned = " ".join(retained).strip()
+    # A very short fragment left beside an unsolicited advert is not reliable
+    # evidence of a useful answer: small local models can emit fluent-looking
+    # filler or an emoji after the promotional sentence. Keep substantive
+    # multi-sentence answers, but use the language-aware fallback when only a
+    # fragment remains. This also prevents an orphan emoji becoming the reply.
+    useful_words = re.findall(r"\b[\w'-]+\b", cleaned, flags=re.UNICODE)
+    if len(useful_words) >= 8:
+        return cleaned
     language = language_preference if language_preference in {"en", "cy"} else detect_message_language(message)
     if language == "cy":
-        return "Haha, wrth gwrs! Beth sydd ar y fwydlen? 😄"
-    return "Haha, absolutely! What are we having? 😄"
+        return "Dw i yma i helpu. Beth hoffet ti ei wybod? 🙂"
+    return "I'm here to help. What would you like to know? 🙂"
 
 async def run_chat_turn(
     *,
