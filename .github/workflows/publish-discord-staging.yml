@@ -40,11 +40,11 @@ jobs:
           context: .
           file: docker/Dockerfile
           push: true
-          tags: ghcr.io/lcswolf/orinoco-ai:staging-pr102-${{ github.sha }}
+          tags: ghcr.io/lcswolf/orinoco-ai:staging-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/lcswolf/orinoco-ai
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.description=Orinoco PR #102 staging build
+            org.opencontainers.image.description=Orinoco staging build
           provenance: true
           sbom: true
           cache-from: type=gha
@@ -52,7 +52,7 @@ jobs:
 
       - name: Report staging image
         env:
-          IMAGE_TAG: ghcr.io/lcswolf/orinoco-ai:staging-pr102-${{ github.sha }}
+          IMAGE_TAG: ghcr.io/lcswolf/orinoco-ai:staging-${{ github.sha }}
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           echo "Published staging image: $IMAGE_TAG"
