@@ -662,19 +662,28 @@ async def read_capability_registry(request: Request) -> dict[str, object]:
 async def read_operator_credential_status(request: Request) -> dict[str, object]:
     """Return credential presence only; never return encrypted or plaintext values."""
     _require_admin(request)
-    from orinoco.operator_credentials import operator_secret_configured
+    from orinoco.operator_credentials import operator_secrets_configured
     from orinoco.hosting.credentials import master_encryption_key_configured, master_encryption_key_persistent
 
+    statuses = operator_secrets_configured((
+        "backup_key",
+        "backup_s3_access_key_id",
+        "backup_s3_secret_access_key",
+        "pastebin_api_key",
+        "whmcs_api_identifier",
+        "whmcs_api_secret",
+        "pterodactyl_application_api_key",
+    ), database_path=get_database_path())
     return {
-        "backup_key_configured": operator_secret_configured("backup_key"),
-        "s3_access_key_configured": operator_secret_configured("backup_s3_access_key_id"),
-        "s3_secret_key_configured": operator_secret_configured("backup_s3_secret_access_key"),
-        "pastebin_api_key_configured": operator_secret_configured("pastebin_api_key"),
-        "whmcs_api_identifier_configured": operator_secret_configured("whmcs_api_identifier"),
-        "whmcs_api_secret_configured": operator_secret_configured("whmcs_api_secret"),
-        "master_encryption_key_configured": master_encryption_key_configured(),
-        "master_encryption_key_persistent": master_encryption_key_persistent(),
-        "pterodactyl_application_api_key_configured": operator_secret_configured("pterodactyl_application_api_key"),
+        "backup_key_configured": statuses["backup_key"],
+        "s3_access_key_configured": statuses["backup_s3_access_key_id"],
+        "s3_secret_key_configured": statuses["backup_s3_secret_access_key"],
+        "pastebin_api_key_configured": statuses["pastebin_api_key"],
+        "whmcs_api_identifier_configured": statuses["whmcs_api_identifier"],
+        "whmcs_api_secret_configured": statuses["whmcs_api_secret"],
+        "master_encryption_key_configured": master_encryption_key_configured(database_path=get_database_path()),
+        "master_encryption_key_persistent": master_encryption_key_persistent(database_path=get_database_path()),
+        "pterodactyl_application_api_key_configured": statuses["pterodactyl_application_api_key"],
     }
 
 

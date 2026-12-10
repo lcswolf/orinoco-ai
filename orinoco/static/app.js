@@ -1710,7 +1710,11 @@ async function loadOperatorCredentialStatus() {
   const masterStatus = document.getElementById("integration-credentials-master-status");
   const saveButtons = document.querySelectorAll("[data-credential-save]");
   try {
-    const response = await fetch("/api/admin/credentials", { headers: { Accept: "application/json" } });
+    const response = await fetch("/api/admin/credentials", {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+      signal: AbortSignal.timeout(15000),
+    });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not load integration credential status.");
     const masterReady = Boolean(result.master_encryption_key_configured);
@@ -1747,7 +1751,14 @@ async function loadOperatorCredentialStatus() {
       button.disabled = !removeStates[button.dataset.removeCredential];
     }
   } catch (error) {
-    masterStatus.textContent = error.message || "Could not load integration credential status.";
+    const message = error.name === "TimeoutError" || error.name === "AbortError"
+      ? "Credential status check timed out. Check Orinoco's database and server logs, then refresh."
+      : (error.message || "Could not load integration credential status.");
+    masterStatus.textContent = message;
+    for (const id of ["credential-backup-status", "credential-s3-status", "credential-pastebin-status", "credential-whmcs-status", "credential-pterodactyl-application-status"]) {
+      const node = document.getElementById(id);
+      if (node) node.textContent = message;
+    }
     for (const button of saveButtons) button.disabled = true;
     for (const button of document.querySelectorAll("[data-remove-credential]")) button.disabled = true;
   }

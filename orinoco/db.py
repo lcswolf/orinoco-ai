@@ -3656,6 +3656,31 @@ def get_operator_credential(
     }
 
 
+def get_operator_credentials(
+    credential_names: list[str],
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, dict[str, str]]:
+    """Read a bounded set of encrypted operator credentials in one SQLite transaction."""
+    names = list(dict.fromkeys(credential_names))
+    if not names:
+        return {}
+    placeholders = ",".join("?" for _ in names)
+    with _database(database_path) as connection:
+        rows = connection.execute(
+            f"SELECT credential_name, encrypted_value, updated_at "
+            f"FROM operator_credentials WHERE credential_name IN ({placeholders})",
+            names,
+        ).fetchall()
+    return {
+        str(row["credential_name"]): {
+            "encrypted_value": str(row["encrypted_value"]),
+            "updated_at": str(row["updated_at"]),
+        }
+        for row in rows
+    }
+
+
 def delete_operator_credential(
     credential_name: str,
     *,
