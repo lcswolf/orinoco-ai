@@ -214,16 +214,18 @@ def _sanitise_server(item: object) -> dict[str, object] | None:
     allowed_permissions = {
         "control.start", "control.stop", "control.restart",
     }
-    if isinstance(raw_permissions, list):
-        # Owners are represented by the provider wildcard ("*"). Expand only
-        # into the narrowly supported power capabilities; never expose kill.
+    # Pterodactyl marks the account owner independently from the effective
+    # permission list. Some Panel/API responses omit user_permissions for an
+    # owner, so the authoritative owner flag must also grant Orinoco's narrow
+    # supported power controls. Never expose the destructive kill capability.
+    if is_server_owner or (
+        isinstance(raw_permissions, list) and "*" in raw_permissions
+    ):
+        permissions = sorted(allowed_permissions)
+    elif isinstance(raw_permissions, list):
         permissions = sorted(
-            allowed_permissions
-            if "*" in raw_permissions
-            else {
-                value for value in raw_permissions
-                if isinstance(value, str) and value in allowed_permissions
-            }
+            value for value in raw_permissions
+            if isinstance(value, str) and value in allowed_permissions
         )
     else:
         permissions = []

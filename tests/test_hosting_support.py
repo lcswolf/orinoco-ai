@@ -797,3 +797,44 @@ def test_pterodactyl_power_adapter_rejects_non_https_panel_origin():
         asyncio.run(send_server_power_signal(
             "http://panel.example.test", "customer-token", "owned123", "start"
         ))
+
+
+
+def test_pterodactyl_server_inventory_grants_owner_controls_when_permission_list_is_omitted():
+    from orinoco.hosting.pterodactyl import _sanitise_server
+
+    result = _sanitise_server({
+        "attributes": {
+            "identifier": "ownerwithoutlist",
+            "name": "Customer server",
+            "node": "node-a",
+            "limits": {},
+        },
+        "meta": {
+            "is_server_owner": True,
+        },
+    })
+    assert result is not None
+    assert result["is_server_owner"] is True
+    assert result["permissions"] == [
+        "control.restart", "control.start", "control.stop"
+    ]
+
+
+def test_pterodactyl_server_inventory_does_not_infer_owner_from_missing_permissions():
+    from orinoco.hosting.pterodactyl import _sanitise_server
+
+    result = _sanitise_server({
+        "attributes": {
+            "identifier": "subuserwithoutlist",
+            "name": "Customer server",
+            "node": "node-a",
+            "limits": {},
+        },
+        "meta": {
+            "is_server_owner": False,
+        },
+    })
+    assert result is not None
+    assert result["is_server_owner"] is False
+    assert result["permissions"] == []
