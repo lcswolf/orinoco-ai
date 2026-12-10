@@ -10,7 +10,7 @@ This page is the documentation starting point. If you are new to Orinoco, begin 
 | See the latest merged-source audit and outstanding release gates | [Post-merge audit](POST_MERGE_AUDIT.md) |
 | Review the 10 December repository, branch, PR and release audit | [Repository audit](REPOSITORY_AUDIT_2026-12-10.md) |
 | Review branch/PR inventory and safe repository cleanup | [Repository Housekeeping](REPOSITORY_HOUSEKEEPING.md) |
-| See exact verified merged branch refs that can be deleted safely | [Branch Cleanup Candidates (2 Dec 2026)](BRANCH_CLEANUP_CANDIDATES_2026-12-02.md) |
+| See the historical 2 December merged-branch cleanup snapshot (not a current deletion list) | [Branch Cleanup Candidates (2 Dec 2026)](BRANCH_CLEANUP_CANDIDATES_2026-12-02.md) |
 | Install or use Orinoco (preview/staging only) | [User and Setup Guide](USER_GUIDE.md) |
 | Install with standalone Docker Compose | [Docker Compose installation](DOCKER_COMPOSE.md) |
 | Import and configure the Pterodactyl Egg | [Pterodactyl Egg](PTERODACTYL_EGG.md) |
