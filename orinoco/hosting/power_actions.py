@@ -45,7 +45,7 @@ _POLICY_VERSION = "pterodactyl-power-v1"
 _POWER_REQUEST = re.compile(
     r"^\s*(?:(?:can|could|would)\s+you\s+|i\s+(?:need|want)\s+you\s+to\s+|wnei\s+di\s+|alli\s+di\s+)?(?:please\s+)?"
     r"(?P<verb>start|stop|restart|reboot|cychwyn|dechrau|ddechrau|stopio|diffodd|ddiffodd|ailgychwyn)\b"
-    r"(?:\s+.{1,120})?\s*[.!?]*$",
+    r"\s+.{1,120}\s*[.!?]*$",
     re.IGNORECASE,
 )
 _SIGNAL_BY_VERB = {
