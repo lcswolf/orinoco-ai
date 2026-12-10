@@ -76,13 +76,54 @@ from orinoco.discord.policy import (
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.heartbeats import discord_queue_status, write_heartbeat
 from orinoco.runtime_settings import get_runtime_setting
-from orinoco.discord.credentials import get_discord_bot_token
+from orinoco.discord.credentials import get_discord_bot_token\nfrom orinoco.health_watchdog import read_health_state
 
 logger = logging.getLogger("orinoco.discord")
 MAX_MESSAGE_CHARS = 1800
 MAX_SEEN_MESSAGES = 10_000
 MAX_UNLINKED_NOTICES = 10_000
 QUEUE_SIZE = int(get_runtime_setting("discord.queue_size"))
+
+_ORINOCO_RUNTIME_STATUS_INTENT = re.compile(
+    r"\\b(?:orinoco|my ai server|our ai server|ai server|assistant server)\\b.{0,50}\\b"
+    r"(?:status|running|healthy|working|up|down|performance|health)\\b"
+    r"|\\b(?:how is|is)\\s+(?:my|our)\\s+(?:orinoco|ai server)\\b",
+    re.IGNORECASE,
+)
+
+
+def _is_orinoco_runtime_status_request(message: str) -> bool:
+    """Recognise questions about this Orinoco instance, not customer game servers."""
+    return bool(_ORINOCO_RUNTIME_STATUS_INTENT.search(message))
+
+
+def _format_orinoco_runtime_status() -> str:
+    """Report only fresh, allowlisted watchdog observations; never infer metrics."""
+    report = read_health_state()
+    labels = {
+        "web": "Web application",
+        "model_readiness": "Model readiness",
+        "database": "Database",
+        "disk_space": "Disk space",
+        "discord_gateway": "Discord gateway",
+        "discord_queue": "Discord queue",
+        "backup_scheduler": "Backup scheduler",
+    }
+    states = {
+        "healthy": "healthy",
+        "degraded": "degraded",
+        "unhealthy": "unhealthy",
+        "unknown": "unknown or stale",
+    }
+    lines = [f"Orinoco runtime health: {states.get(report.get('status'), 'unknown')}."]
+    for component in report.get("components", []):
+        label = labels.get(component.get("name"))
+        if label:
+            lines.append(f"- {label}: {states.get(component.get('status'), 'unknown')}.")
+    if len(lines) == 1:
+        lines.append("No fresh runtime health checks are available yet.")
+    return "\\n".join(lines)
+
 
 def _is_manual_public_minecraft_request(message: str) -> bool:
     """Identify an explicit one-off public status query before hosting-link gating."""
@@ -768,9 +809,11 @@ class OrinocoDiscordClient(discord.Client):
             database_path=get_database_path(),
         )
         request_content = re.sub(rf"<@!?{self.user.id}>", "", content).strip()
+        runtime_status_request = _is_orinoco_runtime_status_request(request_content)
         private_hosting_request = (
             requires_linked_hosting_account(request_content)
             and not _is_manual_public_minecraft_request(request_content)
+            and not runtime_status_request
         )
         if linked_user_id is None and private_hosting_request:
             if self._should_notify_unlinked(str(message.author.id)):
@@ -919,10 +962,15 @@ class OrinocoDiscordClient(discord.Client):
         content = re.sub(rf"<@!?{self.user.id}>", "", message.content).strip()
         if not content or len(content) > MAX_MESSAGE_CHARS:
             return
+        runtime_status_request = _is_orinoco_runtime_status_request(content)
         private_hosting_request = (
             requires_linked_hosting_account(content)
             and not _is_manual_public_minecraft_request(content)
+            and not runtime_status_request
         )
+        if runtime_status_request:
+            await self._send_ack(message, _format_orinoco_runtime_status())
+            return
         if linked_user_id is None and private_hosting_request:
             if self._should_notify_unlinked(str(message.author.id)):
                 await self._send_ack(
