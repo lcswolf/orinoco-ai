@@ -299,7 +299,8 @@ async def read_module_status(request: Request) -> dict[str, object]:
             "Customer-linked, read-only server support integration.",
             bool(get_runtime_setting("modules.hosting_support")),
             bool(str(get_runtime_setting("hosting.panel_url")).strip())
-            and encryption_key_usable,
+            and encryption_key_usable
+            and operator_secret_configured("pterodactyl_application_api_key"),
         ),
         _module_status(
             "Proactive hosting monitoring",
@@ -307,7 +308,8 @@ async def read_module_status(request: Request) -> dict[str, object]:
             bool(get_runtime_setting("modules.hosting_monitoring")),
             bool(get_runtime_setting("modules.hosting_support"))
             and bool(str(get_runtime_setting("hosting.panel_url")).strip())
-            and encryption_key_usable,
+            and encryption_key_usable
+            and operator_secret_configured("pterodactyl_application_api_key"),
         ),
         _module_status(
             "Business website indexing",
@@ -336,7 +338,8 @@ async def read_module_status(request: Request) -> dict[str, object]:
             bool(get_runtime_setting("modules.game_server_status")),
             bool(get_runtime_setting("modules.hosting_support"))
             and bool(str(get_runtime_setting("hosting.panel_url")).strip())
-            and encryption_key_usable,
+            and encryption_key_usable
+            and operator_secret_configured("pterodactyl_application_api_key"),
         ),
         _module_status(
             "Automatic encrypted backups",
