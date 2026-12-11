@@ -501,7 +501,7 @@ def test_pterodactyl_permission_diagnostics_are_exported_safely(tmp_path):
         "granted_permissions": ["control.start", "control.restart", "control.kill"],
         "customer_name": "PRIVATE_CUSTOMER_NAME",
         "token": "PRIVATE_TOKEN",
-    }) + "\\n", encoding="utf-8")
+    }) + "\n", encoding="utf-8")
 
     records, _ = diagnostics._safe_recent_log_events(log_file)
     payload = json.loads(records)
