@@ -60,7 +60,7 @@ def test_operational_alert_recovery_without_active_alert_is_noop(tmp_path):
     path = tmp_path / "orinoco.sqlite3"
     db.initialise_database(path)
     result = db.record_operational_alert(
-        "llm.llm.model.unavailable", "llm.llm.model.unavailable", "llm", "critical",
+        "llm.model.unavailable", "model.unavailable", "llm", "critical",
         False, database_path=path,
     )
     assert result["event"] is None
@@ -89,9 +89,9 @@ def test_operational_alert_rejects_unbounded_identifiers(tmp_path, kwargs):
 def test_operational_alert_history_is_bounded_and_filters_active(tmp_path):
     path = tmp_path / "orinoco.sqlite3"
     db.initialise_database(path)
-    for index in range(3):
+    for code in ("unavailable", "degraded", "timeout"):
         db.record_operational_alert(
-            ["service.service.unavailable", "service.service.degraded", "service.service.timeout"][index], "service.unavailable", "service", "warning",
+            f"service.{code}", code, "service", "warning",
             True, database_path=path,
         )
     db.record_operational_alert(
