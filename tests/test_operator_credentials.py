@@ -331,6 +331,41 @@ def test_operator_credential_api_requires_admin_and_csrf(tmp_path, monkeypatch):
     assert no_csrf.status_code == 403
 
 
+def test_hosting_module_reports_needs_configuration_without_operator_application_key(tmp_path, monkeypatch):
+    from orinoco.runtime_settings import load_runtime_settings, reset_runtime_settings
+
+    database = tmp_path / "hosting-module-readiness.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+    monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example.test")
+    monkeypatch.setenv(
+        "ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii")
+    )
+    monkeypatch.delenv("ORINOCO_PTERODACTYL_APPLICATION_API_KEY", raising=False)
+    initialise_database(database)
+    reset_runtime_settings()
+    load_runtime_settings(database_path=database)
+    create_user(
+        "hostingmoduleadmin",
+        "a-long-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+
+    try:
+        with TestClient(app, base_url="https://testserver") as client:
+            _sign_in(client, "hostingmoduleadmin", "a-long-admin-password-123")
+            response = client.get("/api/admin/modules")
+        assert response.status_code == 200
+        hosting = next(
+            item for item in response.json()["modules"]
+            if item["name"] == "Pterodactyl hosting support"
+        )
+        assert hosting["state"] == "needs_configuration"
+    finally:
+        reset_runtime_settings()
+
+
 def test_pterodactyl_application_credential_requires_application_key_prefix(tmp_path):
     from orinoco.operator_credentials import save_operator_secret
 
