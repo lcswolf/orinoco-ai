@@ -3932,7 +3932,7 @@ def record_operational_alert(
     expected_alert_key = f"{component}.{alert_code}"
     if not isinstance(alert_key, str) or not _ALERT_KEY_PATTERN.fullmatch(alert_key) or alert_key != expected_alert_key:
         raise ValueError("Operational alert key must match its component and alert code.")
-    if severity not in {"info", "warning", "critical"}:
+    if not isinstance(severity, str) or severity not in {"info", "warning", "critical"}:
         raise ValueError("Invalid operational alert severity.")
     if not isinstance(active, bool):
         raise ValueError("Operational alert state must be boolean.")
