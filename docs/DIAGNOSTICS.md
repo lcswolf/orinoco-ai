@@ -136,3 +136,12 @@ The Pastebin API call has a short timeout, bounded content size and strict respo
 5. Live disposable Pterodactyl test, including the web-UI-unavailable fallback. (Outstanding.)
 
 Do not mark the feature complete until the support ZIP has been inspected for secrets and private content and the complete workflow has been exercised on a disposable Panel instance.
+
+
+## Persistent operational alert state
+
+The database includes a separate, bounded operational-alert store (schema version 26). It records stable alert identifiers, component, severity, active/recovered state, timestamps and occurrence counts. Alert transitions are append-only in a capped 1,000-event history. Repeated active observations update the occurrence count but emit no reminder until the configured cooldown expires; recovery closes an active alert, and a later recurrence opens a new alert episode.
+
+This store is distinct from customer hosting incident notifications and action audit events. It does not store free-form messages, customer names, server names, prompts, credentials or arbitrary diagnostic payloads. The database API exposes a bounded history query (maximum 500 current alert records) and an active-only filter.
+
+This is the persistence and lifecycle foundation only. Periodic producers, administrator alert-history UI, configurable private Discord delivery and delivery-failure handling remain follow-up work. No alert is sent externally by this feature.
