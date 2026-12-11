@@ -210,10 +210,15 @@ def _sanitise_server(item: object) -> dict[str, object] | None:
             continue
         if isinstance(value, int) or (isinstance(value, float) and math.isfinite(value)):
             safe_limits[key] = value
-    # Pterodactyl places ownership and effective server permissions in the
-    # top-level resource "meta" object, not in "attributes".
+    # The server-list endpoint exposes ownership as attributes.server_owner.
+    # The single-server details endpoint exposes it as meta.is_server_owner.
+    # The list response's top-level meta is pagination metadata, not per-server
+    # permissions, so accept both documented ownership locations.
     meta = item.get("meta") if isinstance(item.get("meta"), dict) else {}
-    is_server_owner = meta.get("is_server_owner") is True
+    is_server_owner = (
+        attributes.get("server_owner") is True
+        or meta.get("is_server_owner") is True
+    )
     raw_permissions = meta.get("user_permissions")
     allowed_permissions = {
         "control.start", "control.stop", "control.restart",
