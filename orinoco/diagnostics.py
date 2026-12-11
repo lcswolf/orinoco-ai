@@ -544,9 +544,9 @@ async def build_support_bundle(snapshot_lines: int = 500) -> bytes:
         discord_log_path, limit_bytes=log_limit_bytes, line_limit=snapshot_lines
     )
     truncated = truncated or discord_truncated
-    combined_events = "\\n".join(
-        part.rstrip("\\n") for part in (events, discord_events) if part
-    ) + ("\\n" if events or discord_events else "")
+    combined_events = "\n".join(
+        part.rstrip("\n") for part in (events, discord_events) if part
+    ) + ("\n" if events or discord_events else "")
     console_log = _format_redacted_console_log(combined_events, line_limit=snapshot_lines)
     created = datetime.now(timezone.utc).isoformat()
     manifest = {
