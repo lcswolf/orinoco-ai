@@ -8,13 +8,28 @@ from orinoco.hosting import application_api, pterodactyl
 def test_client_api_identity_is_read_from_authenticated_account(monkeypatch):
     async def fake_request(origin, token, endpoint):
         assert origin == "https://panel.example.test"
-        assert token == "ptlc-customer-key"
+        assert token == "ptlc_customer_key_value"
         assert endpoint == "/api/client/account"
         return {"attributes": {"id": 123, "username": "WaynePanel"}}
 
     monkeypatch.setattr(pterodactyl, "_request_json", fake_request)
-    identity = asyncio.run(pterodactyl.get_client_account("https://panel.example.test", "ptlc-customer-key"))
+    identity = asyncio.run(pterodactyl.get_client_account("https://panel.example.test", "ptlc_customer_key_value"))
     assert identity == {"id": "123", "username": "waynepanel"}
+
+
+def test_client_api_identity_rejects_application_key_before_network_call(monkeypatch):
+    async def unexpected_request(*_args):
+        raise AssertionError("An Application API key must not be sent to the Client API")
+
+    monkeypatch.setattr(pterodactyl, "_request_json", unexpected_request)
+    try:
+        asyncio.run(pterodactyl.get_client_account(
+            "https://panel.example.test", "ptla_operator_key_value"
+        ))
+    except pterodactyl.PterodactylAuthenticationError as exc:
+        assert "ptlc_" in str(exc)
+    else:
+        raise AssertionError("An Application API key must be rejected by the Client API adapter")
 
 
 def test_client_api_identity_rejects_malformed_account_payload(monkeypatch):
@@ -23,7 +38,7 @@ def test_client_api_identity_rejects_malformed_account_payload(monkeypatch):
 
     monkeypatch.setattr(pterodactyl, "_request_json", fake_request)
     try:
-        asyncio.run(pterodactyl.get_client_account("https://panel.example.test", "ptlc-customer-key"))
+        asyncio.run(pterodactyl.get_client_account("https://panel.example.test", "ptlc_customer_key_value"))
     except pterodactyl.PterodactylError:
         pass
     else:
@@ -61,7 +76,7 @@ def test_application_api_identity_check_uses_only_fixed_user_read(monkeypatch):
             calls.append((method, url, headers))
             return FakeResponse()
 
-    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: "ptla-operator-secret")
+    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: "ptla_operator_secret_value")
     monkeypatch.setattr(application_api, "configured_panel_origin", lambda: "https://panel.example.test")
     monkeypatch.setattr(application_api.httpx, "AsyncClient", FakeClient)
 
@@ -100,7 +115,7 @@ def test_application_api_identity_check_rejects_username_mismatch(monkeypatch):
         def stream(self, *_args, **_kwargs):
             return FakeResponse()
 
-    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: "ptla-operator-secret")
+    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: "ptla_operator_secret_value")
     monkeypatch.setattr(application_api, "configured_panel_origin", lambda: "https://panel.example.test")
     monkeypatch.setattr(application_api.httpx, "AsyncClient", FakeClient)
 
@@ -143,7 +158,7 @@ def test_application_api_rejected_operator_key_is_a_configuration_error(monkeypa
         def stream(self, *_args, **_kwargs):
             return FakeResponse()
 
-    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: "ptla-operator-secret")
+    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: "ptla_operator_secret_value")
     monkeypatch.setattr(application_api, "configured_panel_origin", lambda: "https://panel.example.test")
     monkeypatch.setattr(application_api.httpx, "AsyncClient", FakeClient)
 
