@@ -201,3 +201,28 @@ def test_log_directory_is_restricted_and_symlink_is_refused(tmp_path) -> None:
     linked.symlink_to(target, target_is_directory=True)
     with pytest.raises(OSError):
         _prepare_log_directory(linked)
+
+
+def test_json_log_includes_only_allowlisted_pterodactyl_permission_diagnostics() -> None:
+    record = logging.LogRecord(
+        "orinoco.hosting.power_actions", logging.WARNING, __file__, 12,
+        "Pterodactyl permission denied", (), None,
+    )
+    record.event_code = "hosting.power_permission_denied"
+    record.permission_meta_present = True
+    record.owner_flag_present = True
+    record.owner_flag_value = False
+    record.user_permissions_present = True
+    record.user_permissions_is_list = True
+    record.user_permissions_count = 0
+    record.required_permission = "control.restart"
+    record.granted_permissions = ["control.start", "control.kill", "untrusted.permission"]
+    record.customer_name = "PRIVATE_CUSTOMER_DATA"
+    payload = json.loads(JsonFormatter().format(record))
+
+    assert payload["event_code"] == "hosting.power_permission_denied"
+    assert payload["owner_flag_value"] is False
+    assert payload["user_permissions_count"] == 0
+    assert payload["required_permission"] == "control.restart"
+    assert payload["granted_permissions"] == ["control.start"]
+    assert "customer_name" not in payload
