@@ -8,6 +8,7 @@ never a model-generated provider URL, token, resource ID or HTTP payload.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,8 @@ from orinoco.hosting.pterodactyl import (
     send_server_power_signal,
 )
 from orinoco.runtime_settings import get_runtime_setting
+
+logger = logging.getLogger(__name__)
 
 _POLICY_VERSION = "pterodactyl-power-v1"
 _POWER_REQUEST = re.compile(
@@ -352,6 +355,35 @@ async def create_power_action_request(
     required_permission = _REQUIRED_PERMISSION[signal]
     permission_available = isinstance(permissions, list) and required_permission in permissions
     if not permission_available:
+        diagnostic = selected.get("permission_diagnostics")
+        if not isinstance(diagnostic, dict):
+            diagnostic = {}
+        granted_permissions = (
+            sorted(
+                item for item in permissions
+                if isinstance(item, str) and item in {
+                    "control.start", "control.stop", "control.restart"
+                }
+            )
+            if isinstance(permissions, list)
+            else []
+        )
+        logger.warning(
+            "Pterodactyl power action denied by server permission check",
+            extra={
+                "action_ref": action_ref,
+                "server_identifier": server_identifier,
+                "required_permission": required_permission,
+                "is_server_owner": selected.get("is_server_owner") is True,
+                "granted_permissions": granted_permissions,
+                "permission_meta_present": diagnostic.get("meta_present") is True,
+                "owner_flag_present": diagnostic.get("owner_flag_present") is True,
+                "owner_flag_value": diagnostic.get("owner_flag_value") is True,
+                "user_permissions_present": diagnostic.get("user_permissions_present") is True,
+                "user_permissions_is_list": diagnostic.get("user_permissions_is_list") is True,
+                "user_permissions_count": diagnostic.get("user_permissions_count", 0),
+            },
+        )
         return unavailable(
             "Your Pterodactyl account does not have permission to perform that action on this server.",
             server_identifier=server_identifier,

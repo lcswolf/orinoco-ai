@@ -819,6 +819,14 @@ def test_pterodactyl_server_inventory_grants_owner_controls_when_permission_list
     assert result["permissions"] == [
         "control.restart", "control.start", "control.stop"
     ]
+    assert result["permission_diagnostics"] == {
+        "meta_present": True,
+        "owner_flag_present": True,
+        "owner_flag_value": True,
+        "user_permissions_present": False,
+        "user_permissions_is_list": False,
+        "user_permissions_count": 0,
+    }
 
 
 def test_pterodactyl_server_inventory_does_not_infer_owner_from_missing_permissions():
