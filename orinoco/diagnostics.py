@@ -166,9 +166,19 @@ def check_backup_scheduler() -> dict[str, Any]:
     from orinoco.runtime_settings import get_runtime_setting
 
     try:
-        enabled = bool(get_runtime_setting("backups.enabled"))
+        enabled = get_runtime_setting("backups.enabled")
     except Exception:
-        enabled = False
+        return _result(
+            "backup_scheduler", "warning",
+            "Automatic backup configuration could not be read.",
+            enabled=None, state="unknown",
+        )
+    if not isinstance(enabled, bool):
+        return _result(
+            "backup_scheduler", "warning",
+            "Automatic backup configuration is invalid.",
+            enabled=None, state="unknown",
+        )
     if not enabled:
         return _result(
             "backup_scheduler", "skipped",
@@ -178,7 +188,6 @@ def check_backup_scheduler() -> dict[str, Any]:
 
     raw_root = os.environ.get("ORINOCO_BACKUP_PATH", "").strip()
     root = Path(raw_root).expanduser() if raw_root else get_database_path().parent / "backups"
-    status_path = root / ".scheduler-status.json"
     try:
         directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
         directory_fd = os.open(root, directory_flags)
