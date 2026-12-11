@@ -1116,7 +1116,6 @@ class OrinocoDiscordClient(discord.Client):
                 reply = f"{result['message']} Action reference: {result['action_ref']}."
                 await self._send_ack(message, reply)
             return
-            return
 
         chat_user_id = linked_user_id
         if chat_user_id is None:
