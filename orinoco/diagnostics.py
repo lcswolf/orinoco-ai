@@ -338,7 +338,7 @@ def build_error_log() -> str:
     credential redaction cannot prove that those fields contain no user data.
     """
     log_dir = get_database_path().parent / "logs"
-    filenames = ("orinoco.log.3", "orinoco.log.2", "orinoco.log.1", "orinoco.log")
+    filenames = ("orinoco.log.3", "orinoco.log.2", "orinoco.log.1", "orinoco.log", "discord-worker.log.3", "discord-worker.log.2", "discord-worker.log.1", "discord-worker.log")
     total_limit = 512 * 1024
     output: list[str] = [
         "Orinoco error event summary",
@@ -539,7 +539,15 @@ async def build_support_bundle(snapshot_lines: int = 500) -> bytes:
     events, truncated = _safe_recent_log_events(
         log_path, limit_bytes=log_limit_bytes, line_limit=snapshot_lines
     )
-    console_log = _format_redacted_console_log(events, line_limit=snapshot_lines)
+    discord_log_path = log_path.parent / "discord-worker.log"
+    discord_events, discord_truncated = _safe_recent_log_events(
+        discord_log_path, limit_bytes=log_limit_bytes, line_limit=snapshot_lines
+    )
+    truncated = truncated or discord_truncated
+    combined_events = "\\n".join(
+        part.rstrip("\\n") for part in (events, discord_events) if part
+    ) + ("\\n" if events or discord_events else "")
+    console_log = _format_redacted_console_log(combined_events, line_limit=snapshot_lines)
     created = datetime.now(timezone.utc).isoformat()
     manifest = {
         "created_at": created,
@@ -547,12 +555,13 @@ async def build_support_bundle(snapshot_lines: int = 500) -> bytes:
         "files": [
             "diagnostics.json",
             "logs/recent-events.jsonl",
+            "logs/discord-worker-events.jsonl",
             "logs/recent-console.log",
             "manifest.json",
         ],
         "log_window_truncated": truncated,
         "console_log_scope": (
-            f"Redacted mirror of Orinoco application structured stdout; up to {snapshot_lines} lines requested. "
+            f"Redacted mirror of Orinoco web and Discord-worker structured stdout; up to {snapshot_lines} lines requested. "
             "It does not include independent Pterodactyl supervisor, Ollama or llama-server output."
         ),
         "privacy": (
@@ -565,6 +574,7 @@ async def build_support_bundle(snapshot_lines: int = 500) -> bytes:
     with zipfile.ZipFile(output, mode="w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         archive.writestr("diagnostics.json", json.dumps(report, ensure_ascii=True, indent=2))
         archive.writestr("logs/recent-events.jsonl", events)
+        archive.writestr("logs/discord-worker-events.jsonl", discord_events)
         archive.writestr("logs/recent-console.log", console_log)
         archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=True, indent=2))
     bundle = output.getvalue()
