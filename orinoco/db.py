@@ -3902,6 +3902,8 @@ _MAX_OPERATIONAL_ALERTS = 500
 _ALERT_KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,119}$")
 _ALERT_CODE_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,79}$")
 _ALERT_COMPONENT_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,39}$")
+_ALERT_COMPONENTS = {"app", "database", "discord", "llm", "model", "performance", "scheduler", "service", "storage", "web"}
+_ALERT_CODES = {"degraded", "high_cpu", "model_unavailable", "queue_stuck", "request_failed", "startup_failed", "timeout", "unavailable"}
 
 
 def record_operational_alert(
@@ -3921,8 +3923,10 @@ def record_operational_alert(
     """
     if not isinstance(alert_code, str) or not _ALERT_CODE_PATTERN.fullmatch(alert_code):
         raise ValueError("Invalid operational alert code.")
-    if not isinstance(component, str) or not _ALERT_COMPONENT_PATTERN.fullmatch(component):
+    if not isinstance(component, str) or not _ALERT_COMPONENT_PATTERN.fullmatch(component) or component not in _ALERT_COMPONENTS:
         raise ValueError("Invalid operational alert component.")
+    if alert_code not in _ALERT_CODES:
+        raise ValueError("Unknown operational alert code.")
     # Derive identity only from the validated operational component/code pair.
     # This prevents customer, server or other resource identifiers being stored.
     expected_alert_key = f"{component}.{alert_code}"
