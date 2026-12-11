@@ -509,7 +509,7 @@ def test_pterodactyl_permission_diagnostics_are_exported_safely(tmp_path):
     assert payload["owner_flag_value"] is True
     assert payload["user_permissions_count"] == 2
     assert payload["required_permission"] == "control.restart"
-    assert payload["granted_permissions"] == ["control.start", "control.restart"]
+    assert payload["granted_permissions"] == ["control.restart", "control.start"]
     assert "customer_name" not in records
     assert "PRIVATE_TOKEN" not in records
 
