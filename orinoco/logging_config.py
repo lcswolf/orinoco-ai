@@ -86,6 +86,33 @@ class JsonFormatter(logging.Formatter):
                 and (not integer_only or isinstance(value, int))
             ):
                 payload[key] = value
+        # Pterodactyl permission diagnostics are deliberately limited to
+        # booleans, bounded counts and Orinoco's narrow power permission allowlist.
+        for key in (
+            "permission_meta_present",
+            "owner_flag_present",
+            "owner_flag_value",
+            "user_permissions_present",
+            "user_permissions_is_list",
+        ):
+            value = getattr(record, key, None)
+            if isinstance(value, bool):
+                payload[key] = value
+        permission_count = getattr(record, "user_permissions_count", None)
+        if isinstance(permission_count, int) and not isinstance(permission_count, bool) and 0 <= permission_count <= 100:
+            payload["user_permissions_count"] = permission_count
+        required_permission = getattr(record, "required_permission", None)
+        allowed_permissions = {"control.start", "control.stop", "control.restart"}
+        if isinstance(required_permission, str) and required_permission in allowed_permissions:
+            payload["required_permission"] = required_permission
+        granted_permissions = getattr(record, "granted_permissions", None)
+        if isinstance(granted_permissions, (list, tuple, set)):
+            safe_permissions = sorted(
+                value for value in granted_permissions
+                if isinstance(value, str) and value in allowed_permissions
+            )
+            if safe_permissions:
+                payload["granted_permissions"] = safe_permissions
         # Explicitly allowlisted classifications only; never serialize arbitrary extras.
         for key, pattern in (
             ("error_code", r"[a-z0-9_.-]{1,64}"),
