@@ -152,6 +152,7 @@ def test_backup_scheduler_diagnostics_marks_disabled_and_missing_state(tmp_path,
     assert disabled["state"] == "disabled"
 
     monkeypatch.setenv("ORINOCO_BACKUP_ENABLED", "true")
+    reset_runtime_settings()  # Runtime settings are intentionally a process-start snapshot.
     missing = diagnostics.check_backup_scheduler()
     assert missing["status"] == "warning"
     assert missing["state"] == "unknown"
