@@ -46,6 +46,10 @@ async def verify_application_user_identity(account_id: str, username: str) -> bo
         raise ApplicationAPIConfigurationError(
             "The administrator Pterodactyl Application API key is not configured."
         )
+    if not isinstance(token, str) or not token.startswith("ptla_") or len(token) > 512:
+        raise ApplicationAPIConfigurationError(
+            "The saved administrator key must be a Pterodactyl Application API key beginning with ptla_."
+        )
     origin = configured_operator_panel_origin()
     headers = {
         "Authorization": f"Bearer {token}",
