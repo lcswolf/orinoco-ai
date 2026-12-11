@@ -72,7 +72,7 @@ def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserve
     )
     save_operator_secret(
         "pterodactyl_application_api_key",
-        "ptla-example-application-key",
+        "ptla_example_application_key",
         updated_by_user_id=admin.id,
         database_path=database,
     )
@@ -84,8 +84,8 @@ def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserve
     assert operator_secret_configured("backup_key", database_path=database)
     app_key_record = get_operator_credential("pterodactyl_application_api_key", database_path=database)
     assert app_key_record is not None
-    assert "ptla-example-application-key" not in app_key_record["encrypted_value"]
-    assert get_operator_secret("pterodactyl_application_api_key", database_path=database) == "ptla-example-application-key"
+    assert "ptla_example_application_key" not in app_key_record["encrypted_value"]
+    assert get_operator_secret("pterodactyl_application_api_key", database_path=database) == "ptla_example_application_key"
     for name, value in (
         ("whmcs_api_identifier", "example-whmcs-identifier"),
         ("whmcs_api_secret", "example-whmcs-secret"),
@@ -329,6 +329,18 @@ def test_operator_credential_api_requires_admin_and_csrf(tmp_path, monkeypatch):
     assert anonymous.status_code in {401, 403}
     assert ordinary.status_code == 403
     assert no_csrf.status_code == 403
+
+
+def test_pterodactyl_application_credential_requires_application_key_prefix(tmp_path):
+    from orinoco.operator_credentials import save_operator_secret
+
+    with pytest.raises(ValueError, match="Application API key beginning with ptla_"):
+        save_operator_secret(
+            "pterodactyl_application_api_key",
+            "ptlc_customer_key_value",
+            updated_by_user_id=1,
+            database_path=tmp_path / "credentials.sqlite3",
+        )
 
 
 def test_operator_credential_rejects_unknown_names_and_missing_master_key(tmp_path, monkeypatch):
