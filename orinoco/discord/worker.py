@@ -675,10 +675,10 @@ class OrinocoDiscordClient(discord.Client):
 
     async def _send_ack(
         self, message: discord.Message, text: str, *, view: discord.ui.View | None = None
-    ) -> None:
+    ) -> discord.Message | None:
         """Send a user-visible acknowledgement without risking duplicate work."""
         try:
-            await message.reply(
+            return await message.reply(
                 text,
                 mention_author=False,
                 allowed_mentions=discord.AllowedMentions.none(),
@@ -686,6 +686,7 @@ class OrinocoDiscordClient(discord.Client):
             )
         except Exception as exc:
             logger.info("Discord acknowledgement delivery failed (%s).", type(exc).__name__)
+            return None
 
     async def _message_is_authorised(self, message: discord.Message) -> bool:
         """Recheck DM enablement or the current guild policy before an acknowledgement."""
@@ -1110,7 +1111,7 @@ class OrinocoDiscordClient(discord.Client):
                     "Choose Approve or Reject below. This request expires in five minutes. "
                     f"Reference: {result['action_ref']}."
                 )
-                await self._send_ack(message, reply, view=view)
+                view.message = await self._send_ack(message, reply, view=view)
             else:
                 reply = f"{result['message']} Action reference: {result['action_ref']}."
                 await self._send_ack(message, reply)
