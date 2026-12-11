@@ -63,3 +63,11 @@ The retired web-account Discord `GET /api/discord/status`, `POST /api/discord/li
 - Confirm the Application API key can read the user identity but is not used for customer server listing or power operations.
 - Confirm general Discord questions work without linking, and server-specific requests require linking.
 - Test in a staging Discord server and disposable Pterodactyl environment before production rollout.
+
+## Troubleshooting API credentials
+
+- The operator key entered under Admin → Integration credentials must be a Pterodactyl **Application API key** beginning with `ptla_`. For the current identity cross-check, grant only the Application API permission to read users (commonly shown as `user.read` on Panel 1.x). Do not use a customer Client key in this field or grant broad panel-management permissions.
+- Each customer must submit their own **Client API key** beginning with `ptlc_` in the private Discord `/link` modal. A `ptla_` key is not a substitute.
+- If a customer Client key has an allowed-IP restriction, the Orinoco server's outbound public IP must be included. Otherwise the Panel may reject the request even when the key and username are correct.
+- The administrator-configured Panel URL must be the HTTPS address used to access the Panel. Check for reverse-proxy redirects, an incorrect hostname/path, and TLS certificate problems. Orinoco deliberately does not follow API redirects.
+- A credential's presence in Admin is not proof that the Panel accepts it. The definitive check occurs during `/link`, when Orinoco calls the Client account endpoint and then the Application user-identity endpoint. A failed check does not save the customer's key.
