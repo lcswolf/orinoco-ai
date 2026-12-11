@@ -69,6 +69,32 @@ def test_queue_state_marks_every_request_after_the_first_as_queued():
     assert state.reserve() is False
 
 
+def test_queue_state_tracks_oldest_wait_and_active_processing_duration():
+    state = DiscordAckQueueState()
+    assert state.reserve(now=10.0) is False
+    assert state.reserve(now=12.0) is True
+    assert state.snapshot(now=15.0) == {
+        "queue_depth": 2,
+        "oldest_wait_seconds": 5.0,
+        "processing_seconds": 0.0,
+    }
+    state.start(now=16.0)
+    assert state.snapshot(now=21.0) == {
+        "queue_depth": 1,
+        "oldest_wait_seconds": 4.0,
+        "processing_seconds": 5.0,
+    }
+    state.complete()
+    state.start(now=22.0)
+    assert state.snapshot(now=25.0)["processing_seconds"] == 3.0
+    state.complete()
+    assert state.snapshot(now=30.0) == {
+        "queue_depth": 0,
+        "oldest_wait_seconds": 0.0,
+        "processing_seconds": 0.0,
+    }
+
+
 def test_discord_worker_orders_queue_notice_before_processing_and_rechecks_access():
     from pathlib import Path
 
