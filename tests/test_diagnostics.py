@@ -142,7 +142,7 @@ def test_support_bundle_excludes_free_form_log_messages_and_is_a_valid_zip(tmp_p
             "user_permissions_count": 0,
             "granted_permissions": ["control.start", "control.restart", "control.kill"],
             "message": "PRIVATE_DISCORD_CONTENT",
-        }) + "\\n",
+        }) + "\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(diagnostics, "get_database_path", lambda: database)
