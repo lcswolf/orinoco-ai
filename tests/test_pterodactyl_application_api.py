@@ -87,6 +87,18 @@ def test_application_api_identity_check_uses_only_fixed_user_read(monkeypatch):
     assert request[2]["Authorization"] == "Bearer ptla-operator-secret"
 
 
+def test_application_api_rejects_client_key_before_network_call(monkeypatch):
+    monkeypatch.setattr(
+        application_api, "get_operator_secret", lambda _name: "ptlc_customer_key_value"
+    )
+    try:
+        asyncio.run(application_api.verify_application_user_identity("123", "waynepanel"))
+    except application_api.ApplicationAPIConfigurationError as exc:
+        assert "ptla_" in str(exc)
+    else:
+        raise AssertionError("A Client API key must not be accepted as the operator Application API key")
+
+
 def test_application_api_identity_check_rejects_username_mismatch(monkeypatch):
     class FakeResponse:
         status_code = 200
