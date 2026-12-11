@@ -19,6 +19,7 @@ DEFAULT_HEARTBEAT_DIR = Path("/tmp/orinoco-heartbeats")
 MAX_HEARTBEAT_BYTES = 2048
 _COMPONENT = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 _STATES = {"pass", "warning", "fail"}
+_DISCORD_QUEUE_METRICS = {"queue_depth", "oldest_wait_seconds", "processing_seconds"}
 
 
 def _directory() -> Path:
@@ -41,6 +42,7 @@ def write_heartbeat(
     *,
     now: datetime | None = None,
     directory: Path | None = None,
+    details: dict[str, int | float] | None = None,
 ) -> None:
     """Atomically write one bounded, owner-only heartbeat."""
     if not isinstance(status, str) or status not in _STATES:
@@ -52,14 +54,19 @@ def write_heartbeat(
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if target.parent.is_symlink() or target.is_symlink():
         raise OSError("Heartbeat paths must not be symbolic links.")
-    payload = json.dumps(
-        {
-            "component": component,
-            "status": status,
-            "observed_at": current.astimezone(timezone.utc).isoformat(),
-        },
-        separators=(",", ":"),
-    ).encode("utf-8")
+    record: dict[str, Any] = {
+        "component": component,
+        "status": status,
+        "observed_at": current.astimezone(timezone.utc).isoformat(),
+    }
+    if details is not None:
+        if component != "discord_queue" or not isinstance(details, dict) or set(details) - _DISCORD_QUEUE_METRICS:
+            raise ValueError("Unsupported heartbeat details.")
+        for key, value in details.items():
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 86400:
+                raise ValueError("Invalid Discord queue metric.")
+            record[key] = round(value, 1) if isinstance(value, float) else value
+    payload = json.dumps(record, separators=(",", ":")).encode("utf-8")
     if len(payload) > MAX_HEARTBEAT_BYTES:
         raise ValueError("Heartbeat exceeded its size limit.")
     descriptor, temporary_name = tempfile.mkstemp(
@@ -87,7 +94,7 @@ def read_heartbeat(
     *,
     now: datetime | None = None,
     directory: Path | None = None,
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """Read one heartbeat as a safe health observation; absent data is unknown."""
     current = now or datetime.now(timezone.utc)
     if current.tzinfo is None or current.utcoffset() is None:
@@ -126,11 +133,17 @@ def read_heartbeat(
         parsed = parsed.astimezone(timezone.utc)
         if parsed > current.astimezone(timezone.utc):
             return unknown
-        return {
+        result: dict[str, Any] = {
             "name": f"worker.{component}",
             "status": status,
             "observed_at": parsed.isoformat(),
         }
+        if component == "discord_queue":
+            for key in _DISCORD_QUEUE_METRICS:
+                value = payload.get(key)
+                if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 86400:
+                    result[key] = value
+        return result
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
         return unknown
 
@@ -194,7 +207,13 @@ def read_expected_heartbeats(
     ]
 
 
-def discord_queue_status(worker_running: bool, queue_depth: int, queue_capacity: int) -> str:
+def discord_queue_status(
+    worker_running: bool,
+    queue_depth: int,
+    queue_capacity: int,
+    oldest_wait_seconds: float = 0.0,
+    processing_seconds: float = 0.0,
+) -> str:
     """Classify Discord queue-worker liveness and bounded queue pressure."""
     if (
         not isinstance(worker_running, bool)
@@ -205,10 +224,20 @@ def discord_queue_status(worker_running: bool, queue_depth: int, queue_capacity:
         or queue_depth < 0
         or queue_capacity < 1
         or queue_depth > queue_capacity
+        or isinstance(oldest_wait_seconds, bool)
+        or not isinstance(oldest_wait_seconds, (int, float))
+        or not 0 <= oldest_wait_seconds <= 86400
+        or isinstance(processing_seconds, bool)
+        or not isinstance(processing_seconds, (int, float))
+        or not 0 <= processing_seconds <= 86400
     ):
         raise ValueError("Invalid Discord queue health values.")
     if not worker_running:
         return "fail"
-    if queue_depth >= max(1, queue_capacity - 2):
+    if (
+        queue_depth >= max(1, queue_capacity - 2)
+        or oldest_wait_seconds >= 120
+        or processing_seconds >= 300
+    ):
         return "warning"
     return "pass"

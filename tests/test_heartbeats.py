@@ -29,6 +29,31 @@ def test_heartbeat_write_is_private_and_contains_only_allowlisted_fields(tmp_pat
     assert read_heartbeat("discord", now=NOW, directory=tmp_path)["status"] == "pass"
 
 
+def test_discord_queue_heartbeat_round_trips_only_allowlisted_metrics(tmp_path):
+    write_heartbeat(
+        "discord_queue", "warning", now=NOW, directory=tmp_path,
+        details={"queue_depth": 3, "oldest_wait_seconds": 121.5, "processing_seconds": 12.0},
+    )
+    result = read_heartbeat("discord_queue", now=NOW, directory=tmp_path)
+    assert result["queue_depth"] == 3
+    assert result["oldest_wait_seconds"] == 121.5
+    assert result["processing_seconds"] == 12.0
+
+    with pytest.raises(ValueError):
+        write_heartbeat("discord_queue", details={"message": "private content"}, directory=tmp_path)
+    with pytest.raises(ValueError):
+        write_heartbeat("discord", details={"queue_depth": 1}, directory=tmp_path)
+
+
+def test_discord_queue_status_warns_on_old_wait_or_long_active_work():
+    from orinoco.heartbeats import discord_queue_status
+
+    assert discord_queue_status(True, 0, 8, 119, 0) == "pass"
+    assert discord_queue_status(True, 0, 8, 120, 0) == "warning"
+    assert discord_queue_status(True, 0, 8, 0, 300) == "warning"
+    assert discord_queue_status(False, 0, 8, 0, 0) == "fail"
+
+
 def test_heartbeat_missing_malformed_or_future_is_unknown(tmp_path):
     assert read_heartbeat("backup_scheduler", now=NOW, directory=tmp_path)["status"] == "unknown"
 

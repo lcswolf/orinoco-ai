@@ -70,11 +70,21 @@ def aggregate_health(
         state = _SOURCE_STATES.get(source_status) if isinstance(source_status, str) else None
         if state is None or timestamp is None or timestamp > current or timestamp < oldest_allowed:
             state = "unknown"
-        components.append({
+        component = {
             "name": name,
             "status": state,
             "observed_at": timestamp.isoformat() if timestamp is not None else "",
-        })
+        }
+        if name == "worker.discord_queue":
+            for key in ("queue_depth", "oldest_wait_seconds", "processing_seconds"):
+                value = item.get(key)
+                if (
+                    isinstance(value, (int, float))
+                    and not isinstance(value, bool)
+                    and 0 <= value <= 86400
+                ):
+                    component[key] = value
+        components.append(component)
 
     states = {item["status"] for item in components}
     if "unhealthy" in states:
