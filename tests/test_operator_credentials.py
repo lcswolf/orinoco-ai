@@ -137,7 +137,7 @@ def test_admin_can_save_read_status_and_remove_write_only_credentials(tmp_path, 
                 "pastebin_api_key": "test-pastebin-api-key",
                 "whmcs_api_identifier": "test-whmcs-identifier",
                 "whmcs_api_secret": "test-whmcs-secret",
-                "pterodactyl_application_api_key": "ptla-test-application-key",
+                "pterodactyl_application_api_key": "ptla_test_application_key",
             },
         )
         assert saved.status_code == 200
@@ -147,7 +147,7 @@ def test_admin_can_save_read_status_and_remove_write_only_credentials(tmp_path, 
         assert "test-pastebin-api-key" not in saved.text
         assert "test-whmcs-identifier" not in saved.text
         assert "test-whmcs-secret" not in saved.text
-        assert "ptla-test-application-key" not in saved.text
+        assert "ptla_test_application_key" not in saved.text
 
         after = client.get("/api/admin/credentials")
         assert after.json()["pastebin_api_key_configured"] is True
@@ -157,7 +157,7 @@ def test_admin_can_save_read_status_and_remove_write_only_credentials(tmp_path, 
         assert "test-pastebin-api-key" not in after.text
         assert "test-whmcs-identifier" not in after.text
         assert "test-whmcs-secret" not in after.text
-        assert "ptla-test-application-key" not in after.text
+        assert "ptla_test_application_key" not in after.text
 
         removed = client.delete(
             "/api/admin/credentials/pastebin_api_key",
@@ -208,7 +208,7 @@ def test_admin_can_set_up_persistent_encryption_key_without_environment_variable
         saved = client.put(
             "/api/admin/credentials",
             headers={"X-CSRF-Token": _csrf(client)},
-            json={"pterodactyl_application_api_key": "ptla-test-application-key"},
+            json={"pterodactyl_application_api_key": "ptla_test_application_key"},
         )
         assert saved.status_code == 200
 
