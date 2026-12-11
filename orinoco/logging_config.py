@@ -199,8 +199,14 @@ def _attach_redaction_filter_to_existing_handlers() -> None:
                 handler.addFilter(redactor)
 
 
-def configure_logging() -> None:
-    """Configure redacted stdout and bounded persistent logs for Pterodactyl."""
+def configure_logging(*, log_filename: str = "orinoco.log") -> None:
+    """Configure redacted stdout and a process-specific bounded persistent log.
+
+    Separate supervised processes must use separate files: RotatingFileHandler
+    rotation is not safe when multiple processes write to the same file.
+    """
+    if log_filename not in {"orinoco.log", "discord-worker.log"}:
+        raise ValueError("Unsupported Orinoco log filename.")
     root = logging.getLogger()
     if getattr(root, "_orinoco_logging_configured", False):
         return
@@ -216,7 +222,7 @@ def configure_logging() -> None:
         directory = _log_directory()
         _prepare_log_directory(directory)
         file_handler = PrivateRotatingFileHandler(
-            directory / "orinoco.log",
+            directory / log_filename,
             maxBytes=1024 * 1024,
             backupCount=3,
             encoding="utf-8",
