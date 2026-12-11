@@ -86,6 +86,21 @@ def test_retired_web_linking_controls_and_handlers_are_removed():
     assert "Customer Panel accounts are linked privately in Discord" in app
 
 
+def test_server_share_cancel_callback_receives_interaction_before_button():
+    tree = ast.parse(WORKER_PATH.read_text(encoding="utf-8"))
+    cancel = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef)
+        and node.name == "cancel"
+        and any(argument.arg == "cancel_interaction" for argument in node.args.args)
+    )
+    assert [argument.arg for argument in cancel.args.args] == [
+        "self", "cancel_interaction", "button"
+    ]
+    assert ast.unparse(cancel.args.args[1].annotation) == "discord.Interaction"
+    assert ast.unparse(cancel.args.args[2].annotation) == "discord.ui.Button"
+
+
 def test_public_server_sharing_requires_owner_confirmation_and_minimises_data():
     commands = _discord_commands()
     assert "share_servers" in commands

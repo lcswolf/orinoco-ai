@@ -495,7 +495,7 @@ class OrinocoDiscordClient(discord.Client):
 
                 @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
                 async def cancel(
-                    self, button: discord.ui.Button, cancel_interaction: discord.Interaction
+                    self, cancel_interaction: discord.Interaction, button: discord.ui.Button
                 ) -> None:
                     if cancel_interaction.user.id != self.owner_id:
                         await cancel_interaction.response.send_message(
