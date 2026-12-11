@@ -101,6 +101,8 @@ def save_operator_secrets(
         if not isinstance(value, str) or not value.strip() or len(value) > 512:
             raise ValueError("Enter a valid credential value (1–512 characters).")
         normalized = value.strip()
+        if name == "pterodactyl_application_api_key" and not normalized.startswith("ptla_"):
+            raise ValueError("The Pterodactyl administrator credential must be an Application API key beginning with ptla_.")
         if name == "backup_key":
             try:
                 decoded = base64.b64decode(normalized.encode("ascii"), altchars=b"-_", validate=True)
