@@ -495,6 +495,33 @@ def _format_redacted_console_log(events: str, line_limit: int = 500) -> str:
             value = record.get(key)
             if isinstance(value, str) and re.fullmatch(pattern, value):
                 detail += f" {output_key}={value}"
+        if event_code == "hosting.power_permission_denied":
+            required = record.get("required_permission")
+            if isinstance(required, str) and required in {"control.start", "control.stop", "control.restart"}:
+                detail += f" required={required}"
+            owner_flag = record.get("owner_flag_value")
+            if isinstance(owner_flag, bool):
+                detail += f" owner={str(owner_flag).lower()}"
+            for key, output_key in (
+                ("permission_meta_present", "meta_present"),
+                ("owner_flag_present", "owner_flag_present"),
+                ("user_permissions_present", "permissions_present"),
+                ("user_permissions_is_list", "permissions_is_list"),
+            ):
+                value = record.get(key)
+                if isinstance(value, bool):
+                    detail += f" {output_key}={str(value).lower()}"
+            permission_count = record.get("user_permissions_count")
+            if isinstance(permission_count, int) and not isinstance(permission_count, bool) and 0 <= permission_count <= 100:
+                detail += f" permissions_count={permission_count}"
+            granted = record.get("granted_permissions")
+            if isinstance(granted, (list, tuple, set)):
+                safe_granted = sorted(
+                    item for item in granted
+                    if isinstance(item, str) and item in {"control.start", "control.stop", "control.restart"}
+                )
+                if safe_granted:
+                    detail += f" granted={','.join(safe_granted)}"
         http_status = record.get("http_status")
         if isinstance(http_status, int) and not isinstance(http_status, bool) and 100 <= http_status <= 599:
             detail += f" http_status={http_status}"
