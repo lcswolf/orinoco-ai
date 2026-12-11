@@ -84,7 +84,7 @@ def test_application_api_identity_check_uses_only_fixed_user_read(monkeypatch):
     assert verified is True
     request = next(item for item in calls if item[0] == "GET")
     assert request[1] == "https://panel.example.test/api/application/users/123"
-    assert request[2]["Authorization"] == "Bearer ptla-operator-secret"
+    assert request[2]["Authorization"] == "Bearer ptla_operator_secret_value"
 
 
 def test_application_api_rejects_client_key_before_network_call(monkeypatch):
