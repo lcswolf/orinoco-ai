@@ -108,3 +108,12 @@ def test_operational_alert_store_never_evicts_active_records(tmp_path, monkeypat
     with pytest.raises(RuntimeError, match="capacity reached"):
         _record(path, "service", "timeout")
     assert len(db.list_operational_alerts(limit=500, database_path=path)) == 2
+
+
+def test_operational_alert_rejects_non_string_severity(tmp_path):
+    path = tmp_path / "orinoco.sqlite3"
+    db.initialise_database(path)
+    with pytest.raises(ValueError, match="severity"):
+        db.record_operational_alert(
+            "discord.queue_stuck", "queue_stuck", "discord", [], True, database_path=path,
+        )
