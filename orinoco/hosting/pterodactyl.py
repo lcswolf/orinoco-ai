@@ -125,6 +125,10 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
 
 async def get_client_account(origin: str, token: str) -> dict[str, str]:
     """Return the authenticated Panel account identity for a customer Client API key."""
+    if not isinstance(token, str) or not token.startswith("ptlc_") or len(token) > 512:
+        raise PterodactylAuthenticationError(
+            "Enter a Pterodactyl Client API key beginning with ptlc_."
+        )
     payload = await _request_json(origin, token, "/api/client/account")
     attributes = payload.get("attributes")
     if not isinstance(attributes, dict):
