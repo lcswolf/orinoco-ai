@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import time
+from collections import deque
 from dataclasses import dataclass
 from typing import Mapping
 
@@ -21,21 +23,45 @@ class DiscordAckSettings:
 
 
 class DiscordAckQueueState:
-    """Track accepted work, including the active request, on the event loop."""
+    """Track accepted, waiting and active work using monotonic timestamps."""
 
     def __init__(self) -> None:
         self.pending = 0
+        self._waiting: deque[float] = deque()
+        self._active_since: float | None = None
 
-    def reserve(self) -> bool:
-        """Reserve one accepted request; return whether work was already pending."""
+    def reserve(self, *, now: float | None = None) -> bool:
+        """Reserve one accepted request and timestamp its queue entry."""
         queued_behind_work = self.pending > 0
         self.pending += 1
+        self._waiting.append(time.monotonic() if now is None else now)
         return queued_behind_work
 
+    def start(self, *, now: float | None = None) -> None:
+        """Mark the oldest waiting request as active."""
+        if self._waiting:
+            self._waiting.popleft()
+        self._active_since = time.monotonic() if now is None else now
+
     def complete(self) -> None:
-        """Release one request after its worker lifecycle has finished."""
+        """Release the active request, or an abandoned waiting reservation."""
+        if self._active_since is not None:
+            self._active_since = None
+        elif self._waiting:
+            self._waiting.popleft()
         if self.pending:
             self.pending -= 1
+
+    def snapshot(self, *, now: float | None = None) -> dict[str, int | float]:
+        """Return bounded queue progress metrics without request identifiers."""
+        current = time.monotonic() if now is None else now
+        oldest_wait = max(0.0, current - self._waiting[0]) if self._waiting else 0.0
+        processing = max(0.0, current - self._active_since) if self._active_since is not None else 0.0
+        return {
+            "queue_depth": len(self._waiting),
+            "oldest_wait_seconds": round(min(oldest_wait, 86400.0), 1),
+            "processing_seconds": round(min(processing, 86400.0), 1),
+        }
 
 
 def _message(env: Mapping[str, str], key: str, default: str) -> str:
