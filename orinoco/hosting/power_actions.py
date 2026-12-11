@@ -718,8 +718,10 @@ async def approve_and_execute_power_action(
             else None
         )
         transition_seen = False
-        for attempt in range(3):
-            await asyncio.sleep(1.0 if attempt == 0 else 1.5)
+        # Restart transitions can take considerably longer than a few seconds.
+        # Poll for up to 30 seconds, but never resend the power signal on timeout.
+        for attempt in range(15):
+            await asyncio.sleep(2.0)
             try:
                 latest = await get_server_resources(record["panel_origin"], token, server_identifier)
             except PterodactylError:
