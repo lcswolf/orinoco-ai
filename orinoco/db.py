@@ -3898,7 +3898,8 @@ def update_application_settings(
 
 
 
-_ALERT_KEY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$")
+_MAX_OPERATIONAL_ALERTS = 500
+_ALERT_KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,119}$")
 _ALERT_CODE_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,79}$")
 _ALERT_COMPONENT_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,39}$")
 
@@ -3918,12 +3919,15 @@ def record_operational_alert(
     Only stable operational identifiers and timestamps are stored. Human-readable
     messages, customer identifiers and arbitrary diagnostic payloads are excluded.
     """
-    if not isinstance(alert_key, str) or not _ALERT_KEY_PATTERN.fullmatch(alert_key):
-        raise ValueError("Invalid operational alert key.")
     if not isinstance(alert_code, str) or not _ALERT_CODE_PATTERN.fullmatch(alert_code):
         raise ValueError("Invalid operational alert code.")
     if not isinstance(component, str) or not _ALERT_COMPONENT_PATTERN.fullmatch(component):
         raise ValueError("Invalid operational alert component.")
+    # Derive identity only from the validated operational component/code pair.
+    # This prevents customer, server or other resource identifiers being stored.
+    expected_alert_key = f"{component}.{alert_code}"
+    if not isinstance(alert_key, str) or not _ALERT_KEY_PATTERN.fullmatch(alert_key) or alert_key != expected_alert_key:
+        raise ValueError("Operational alert key must match its component and alert code.")
     if severity not in {"info", "warning", "critical"}:
         raise ValueError("Invalid operational alert severity.")
     if not isinstance(active, bool):
@@ -3940,6 +3944,19 @@ def record_operational_alert(
         event_type: str | None = None
         if active:
             if row is None:
+                # Prune recovered episodes first; never evict an active alert.
+                count = int(connection.execute("SELECT COUNT(*) FROM operational_alerts").fetchone()[0])
+                if count >= _MAX_OPERATIONAL_ALERTS:
+                    excess = count - _MAX_OPERATIONAL_ALERTS + 1
+                    connection.execute(
+                        "DELETE FROM operational_alerts WHERE alert_key IN ("
+                        "SELECT alert_key FROM operational_alerts WHERE status = 'recovered' "
+                        "ORDER BY last_seen_at ASC, alert_key ASC LIMIT ?)",
+                        (excess,),
+                    )
+                    remaining = int(connection.execute("SELECT COUNT(*) FROM operational_alerts").fetchone()[0])
+                    if remaining >= _MAX_OPERATIONAL_ALERTS:
+                        raise RuntimeError("Operational alert capacity reached; no recovered alerts are available to prune.")
                 event_type = "opened"
                 connection.execute(
                     """
