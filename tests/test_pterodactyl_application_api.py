@@ -244,3 +244,23 @@ def test_unreadable_operator_key_is_a_configuration_error(monkeypatch):
     else:
         raise AssertionError("An unreadable operator key must be classified as a configuration error")
 
+
+
+
+def test_server_list_owner_flag_in_attributes_grants_only_supported_power_permissions():
+    server = pterodactyl._sanitise_server({
+        "object": "server",
+        "attributes": {
+            "server_owner": True,
+            "identifier": "1a7ce997",
+            "name": "Twitch Bot",
+        },
+        # The list endpoint uses top-level meta for pagination, not server permissions.
+        "meta": {"pagination": {"total": 1, "current_page": 1}},
+    })
+
+    assert server is not None
+    assert server["is_server_owner"] is True
+    assert server["permissions"] == [
+        "control.restart", "control.start", "control.stop"
+    ]
