@@ -618,7 +618,7 @@ class OrinocoDiscordClient(discord.Client):
                 progress = self.queue_state.snapshot()
                 queue_status = discord_queue_status(
                     queue_running,
-                    self.queue.qsize(),
+                    progress["queue_depth"],
                     self.queue.maxsize,
                     progress["oldest_wait_seconds"],
                     progress["processing_seconds"],
