@@ -207,7 +207,13 @@ def read_expected_heartbeats(
     ]
 
 
-def discord_queue_status(\n    worker_running: bool, queue_depth: int, queue_capacity: int,\n    oldest_wait_seconds: float = 0.0, processing_seconds: float = 0.0,\n) -> str:
+def discord_queue_status(
+    worker_running: bool,
+    queue_depth: int,
+    queue_capacity: int,
+    oldest_wait_seconds: float = 0.0,
+    processing_seconds: float = 0.0,
+) -> str:
     """Classify Discord queue-worker liveness and bounded queue pressure."""
     if (
         not isinstance(worker_running, bool)
@@ -228,5 +234,10 @@ def discord_queue_status(\n    worker_running: bool, queue_depth: int, queue_cap
         raise ValueError("Invalid Discord queue health values.")
     if not worker_running:
         return "fail"
-    if (\n        queue_depth >= max(1, queue_capacity - 2)\n        or oldest_wait_seconds >= 120\n        or processing_seconds >= 300\n    ):\n        return "warning"
+    if (
+        queue_depth >= max(1, queue_capacity - 2)
+        or oldest_wait_seconds >= 120
+        or processing_seconds >= 300
+    ):
+        return "warning"
     return "pass"
