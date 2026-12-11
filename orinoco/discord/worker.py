@@ -673,13 +673,16 @@ class OrinocoDiscordClient(discord.Client):
             self.unlinked_notices.popitem(last=False)
         return True
 
-    async def _send_ack(self, message: discord.Message, text: str) -> None:
+    async def _send_ack(
+        self, message: discord.Message, text: str, *, view: discord.ui.View | None = None
+    ) -> None:
         """Send a user-visible acknowledgement without risking duplicate work."""
         try:
             await message.reply(
                 text,
                 mention_author=False,
                 allowed_mentions=discord.AllowedMentions.none(),
+                view=view,
             )
         except Exception as exc:
             logger.info("Discord acknowledgement delivery failed (%s).", type(exc).__name__)
@@ -1003,17 +1006,115 @@ class OrinocoDiscordClient(discord.Client):
                 )
                 return
             if result["status"] == "awaiting_confirmation":
+                approval_id = str(result["approval_id"])
+                requester_discord_id = str(message.author.id)
+
+                class PowerActionApprovalView(discord.ui.View):
+                    def __init__(self) -> None:
+                        super().__init__(timeout=300)
+                        self.message: discord.Message | None = None
+
+                    async def _finish(self, interaction: discord.Interaction) -> None:
+                        self.disable_all_items()
+                        if interaction.message is not None:
+                            try:
+                                await interaction.message.edit(view=self)
+                            except discord.HTTPException:
+                                logger.info("Could not disable completed power-action buttons.")
+
+                    @discord.ui.button(label="Approve", style=discord.ButtonStyle.success)
+                    async def approve_button(
+                        self, interaction: discord.Interaction, button: discord.ui.Button
+                    ) -> None:
+                        if str(interaction.user.id) != requester_discord_id:
+                            await interaction.response.send_message(
+                                "Only the person who requested this server action can approve it.",
+                                ephemeral=True,
+                            )
+                            return
+                        await interaction.response.defer(ephemeral=True, thinking=True)
+                        try:
+                            linked_id = await asyncio.to_thread(
+                                get_discord_panel_customer_user_id,
+                                requester_discord_id,
+                                database_path=get_database_path(),
+                            )
+                            if linked_id is None:
+                                raise PowerActionError("Your linked Pterodactyl account is no longer available.")
+                            outcome = await approve_and_execute_power_action(
+                                approval_id=approval_id,
+                                user_id=linked_id,
+                                discord_user_id=requester_discord_id,
+                                database_path=get_database_path(),
+                            )
+                            response_text = (
+                                f"{outcome['message']} Action reference: {outcome['action_ref']}."
+                            )
+                        except PowerActionError as error:
+                            response_text = str(error)
+                        except Exception as exc:
+                            logger.warning("Discord button approval failed (%s).", type(exc).__name__)
+                            response_text = "I couldn't safely confirm the result. Please check your Panel before retrying."
+                        await self._finish(interaction)
+                        await interaction.followup.send(response_text, ephemeral=True)
+
+                    @discord.ui.button(label="Reject", style=discord.ButtonStyle.danger)
+                    async def reject_button(
+                        self, interaction: discord.Interaction, button: discord.ui.Button
+                    ) -> None:
+                        if str(interaction.user.id) != requester_discord_id:
+                            await interaction.response.send_message(
+                                "Only the person who requested this server action can reject it.",
+                                ephemeral=True,
+                            )
+                            return
+                        await interaction.response.defer(ephemeral=True, thinking=True)
+                        try:
+                            linked_id = await asyncio.to_thread(
+                                get_discord_panel_customer_user_id,
+                                requester_discord_id,
+                                database_path=get_database_path(),
+                            )
+                            if linked_id is None:
+                                raise PowerActionError("Your linked Pterodactyl account is no longer available.")
+                            outcome = await asyncio.to_thread(
+                                reject_power_action_request,
+                                approval_id=approval_id,
+                                user_id=linked_id,
+                                discord_user_id=requester_discord_id,
+                                database_path=get_database_path(),
+                            )
+                            response_text = (
+                                f"{outcome['message']} Action reference: {outcome['action_ref']}."
+                            )
+                        except PowerActionError as error:
+                            response_text = str(error)
+                        except Exception as exc:
+                            logger.warning("Discord button rejection failed (%s).", type(exc).__name__)
+                            response_text = "I couldn't confirm the cancellation. Please check your action history."
+                        await self._finish(interaction)
+                        await interaction.followup.send(response_text, ephemeral=True)
+
+                    async def on_timeout(self) -> None:
+                        self.disable_all_items()
+                        if self.message is not None:
+                            try:
+                                await self.message.edit(view=self)
+                            except discord.HTTPException:
+                                logger.info("Could not disable expired power-action buttons.")
+
+                view = PowerActionApprovalView()
                 reply = (
-                    f"Action request {result['action_ref']}: {result['signal']} "
-                    f"**{result['server_name']}**. This may interrupt players. "
-                    f"To proceed, use /approve_action with approval_id "
-                    f"`{result['approval_id']}` within five minutes. "
-                    "To cancel, use /reject_action with the same approval ID. "
-                    "I have not changed the server yet."
+                    f"**Confirm {result['signal']} for {result['server_name']}?** "
+                    "This may interrupt players. Orinoco has not changed the server. "
+                    "Choose Approve or Reject below. This request expires in five minutes. "
+                    f"Reference: {result['action_ref']}."
                 )
+                await self._send_ack(message, reply, view=view)
             else:
                 reply = f"{result['message']} Action reference: {result['action_ref']}."
-            await self._send_ack(message, reply)
+                await self._send_ack(message, reply)
+            return
             return
 
         chat_user_id = linked_user_id
