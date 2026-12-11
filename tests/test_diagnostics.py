@@ -127,6 +127,24 @@ def test_support_bundle_excludes_free_form_log_messages_and_is_a_valid_zip(tmp_p
         }) + "\n",
         encoding="utf-8",
     )
+    (log_dir / "discord-worker.log").write_text(
+        json.dumps({
+            "timestamp": "2026-11-26T12:01:00+00:00",
+            "level": "WARNING",
+            "logger": "orinoco.hosting.power_actions",
+            "event_code": "hosting.power_permission_denied",
+            "required_permission": "control.restart",
+            "owner_flag_value": True,
+            "permission_meta_present": True,
+            "owner_flag_present": True,
+            "user_permissions_present": False,
+            "user_permissions_is_list": False,
+            "user_permissions_count": 0,
+            "granted_permissions": ["control.start", "control.restart", "control.kill"],
+            "message": "PRIVATE_DISCORD_CONTENT",
+        }) + "\\n",
+        encoding="utf-8",
+    )
     monkeypatch.setattr(diagnostics, "get_database_path", lambda: database)
 
     async def fake_report():
@@ -139,11 +157,17 @@ def test_support_bundle_excludes_free_form_log_messages_and_is_a_valid_zip(tmp_p
     archive_path.write_bytes(bundle)
     with zipfile.ZipFile(archive_path) as archive:
         assert set(archive.namelist()) == {
-            "diagnostics.json", "logs/recent-events.jsonl", "logs/recent-console.log", "manifest.json"
+            "diagnostics.json", "logs/recent-events.jsonl", "logs/discord-worker-events.jsonl",
+            "logs/recent-console.log", "manifest.json"
         }
         exported = "\n".join(archive.read(name).decode("utf-8") for name in archive.namelist())
         assert "test.failure" in exported
+        discord_events = archive.read("logs/discord-worker-events.jsonl").decode("utf-8")
+        assert "hosting.power_permission_denied" in discord_events
+        assert '"owner_flag_value":true' in discord_events
+        assert "PRIVATE_DISCORD_CONTENT" not in exported
         console_log = archive.read("logs/recent-console.log").decode("utf-8")
+        assert "hosting.power_permission_denied" in console_log
         assert "Orinoco application console log (redacted)" in console_log
         assert "test.failure" in console_log
         assert "PRIVATE_CHAT_MESSAGE_DO_NOT_EXPORT" not in console_log
