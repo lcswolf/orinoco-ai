@@ -161,9 +161,133 @@ async def check_ollama(model: str | None = None) -> dict[str, Any]:
         return _result("ollama", "fail", "The local model service could not be reached.")
 
 
+def check_backup_scheduler() -> dict[str, Any]:
+    """Read bounded, non-secret backup scheduler state without following links."""
+    from orinoco.runtime_settings import get_runtime_setting
+
+    try:
+        enabled = get_runtime_setting("backups.enabled")
+    except Exception:
+        return _result(
+            "backup_scheduler", "warning",
+            "Automatic backup configuration could not be read.",
+            enabled=None, state="unknown",
+        )
+    if not isinstance(enabled, bool):
+        return _result(
+            "backup_scheduler", "warning",
+            "Automatic backup configuration is invalid.",
+            enabled=None, state="unknown",
+        )
+    if not enabled:
+        return _result(
+            "backup_scheduler", "skipped",
+            "Automatic backups are disabled; use the configured Pterodactyl backup process if applicable.",
+            enabled=False, state="disabled",
+        )
+
+    raw_root = os.environ.get("ORINOCO_BACKUP_PATH", "").strip()
+    root = Path(raw_root).expanduser() if raw_root else get_database_path().parent / "backups"
+    try:
+        directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        directory_fd = os.open(root, directory_flags)
+    except OSError:
+        return _result(
+            "backup_scheduler", "warning",
+            "Backup scheduler status is not available yet.",
+            enabled=True, state="unknown",
+        )
+    try:
+        try:
+            descriptor = os.open(
+                ".scheduler-status.json",
+                os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0),
+                dir_fd=directory_fd,
+            )
+        except OSError:
+            return _result(
+                "backup_scheduler", "warning",
+                "Backup scheduler has not recorded a completed status yet.",
+                enabled=True, state="unknown",
+            )
+        try:
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 8192:
+                raise ValueError("unsafe status file")
+            raw = os.read(descriptor, 8193)
+            if len(raw) > 8192:
+                raise ValueError("oversized status file")
+        finally:
+            os.close(descriptor)
+    except (OSError, ValueError):
+        return _result(
+            "backup_scheduler", "warning",
+            "Backup scheduler status could not be read safely.",
+            enabled=True, state="unknown",
+        )
+    finally:
+        os.close(directory_fd)
+
+    try:
+        state = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        state = None
+    if not isinstance(state, dict):
+        return _result(
+            "backup_scheduler", "warning",
+            "Backup scheduler status is malformed.",
+            enabled=True, state="unknown",
+        )
+
+    def safe_timestamp(key: str) -> str | None:
+        value = state.get(key)
+        if not isinstance(value, str) or len(value) > 64:
+            return None
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            return None
+        return parsed.astimezone(timezone.utc).isoformat()
+
+    last_attempt = safe_timestamp("last_attempt_at")
+    last_success = safe_timestamp("last_success_at")
+    last_error = state.get("last_error")
+    failed = isinstance(last_error, str) and bool(last_error.strip())
+    status = "failed" if failed else ("success" if last_success else "pending")
+    check_status = "warning" if failed or not last_success else "pass"
+    details: dict[str, Any] = {
+        "enabled": True,
+        "state": status,
+        "last_attempt_at": last_attempt,
+        "last_success_at": last_success,
+    }
+    # Export only the exception class, never the error message or remote response.
+    if failed:
+        error_type = last_error.split(":", 1)[0].strip()
+        if re.fullmatch(r"[A-Za-z][A-Za-z0-9_.]{0,79}", error_type):
+            details["last_error_type"] = error_type
+    upload = state.get("last_upload")
+    if isinstance(upload, dict) and isinstance(upload.get("verified"), bool):
+        details["remote_upload_verified"] = upload["verified"]
+    pruned = state.get("last_pruned_count")
+    if isinstance(pruned, int) and not isinstance(pruned, bool) and 0 <= pruned <= 100000:
+        details["last_pruned_count"] = pruned
+
+    summary = (
+        "The most recent backup attempt failed; inspect the local scheduler log for details."
+        if failed else
+        "The most recent backup completed successfully."
+        if last_success else
+        "Automatic backups are enabled but no successful backup is recorded yet."
+    )
+    return _result("backup_scheduler", check_status, summary, **details)
+
+
 async def run_diagnostics() -> dict[str, Any]:
     """Collect safe, read-only checks and a minimal version summary."""
-    checks = [check_database(), *check_storage(), await check_ollama()]
+    checks = [check_database(), *check_storage(), await check_ollama(), check_backup_scheduler()]
     overall = "fail" if any(item["status"] == "fail" for item in checks) else (
         "warning" if any(item["status"] == "warning" for item in checks) else "pass"
     )

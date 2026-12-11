@@ -46,7 +46,7 @@ Include only bounded, allowlisted diagnostics:
 - Health/readiness status and component check outcomes.
 - Sanitized configuration summary: validated feature enabled/disabled flags, selected model name, context setting and timezone. Invalid values are omitted; raw environment values, credentials and filesystem paths are not exported.
 - A bounded sample of recent structured event metadata (timestamp, level, logger, event code and request ID). Free-form messages and exception text are deliberately excluded from the ZIP.
-- Backup scheduler history is not included in this first iteration; it will be added after its data and privacy boundaries are reviewed.
+- Backup scheduler status is read from its bounded private status file and included in diagnostics/support bundles: enabled/disabled/unknown/failed/success state, validated attempt/success timestamps, optional exception class, remote-upload verification and bounded prune count. Raw error messages, backup filenames, bucket names, object keys and credentials are excluded.
 - Disk availability for relevant data paths when supported.
 - A manifest describing bundle creation time, included files, truncation and redaction policy.
 
@@ -76,7 +76,7 @@ Checks should be read-only, time-bounded and report useful explanations:
 - Ollama process/API reachable; configured model present; model readiness state. If chat fails while readiness passes, inspect the model-request exception and response validation path; readiness proves the model is installed, not that every generation returns valid user-facing content.
 - Required persistent directories exist and are writable.
 - Disk space for data and model storage where the platform exposes it.
-- Backup scheduler state and last success/failure (planned follow-up; not yet surfaced by the current diagnostics panel).
+- Backup scheduler state and last success/failure, including a safe failure classification; no backup content or secret storage metadata is read.
 - Optional integrations only when enabled; report disabled integrations as skipped, not failed.
 - Application liveness/readiness and process supervisor status where available.
 

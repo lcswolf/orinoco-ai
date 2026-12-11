@@ -105,9 +105,73 @@ def test_run_diagnostics_combines_results(monkeypatch):
     result = anyio.run(diagnostics.run_diagnostics)
 
     assert result["status"] == "warning"
-    assert [item["name"] for item in result["checks"]] == ["database", "ollama"]
+    assert [item["name"] for item in result["checks"]] == ["database", "ollama", "backup_scheduler"]
     assert result["resources"]["cpu_count"] >= 1
     assert result["resources"]["ai_threads"] >= 1
+
+
+
+
+def test_backup_scheduler_diagnostics_exports_only_safe_status(tmp_path, monkeypatch):
+    reset_runtime_settings()
+    backup_root = tmp_path / "backups"
+    backup_root.mkdir()
+    monkeypatch.setenv("ORINOCO_BACKUP_ENABLED", "true")
+    monkeypatch.setenv("ORINOCO_BACKUP_PATH", str(backup_root))
+    (backup_root / ".scheduler-status.json").write_text(json.dumps({
+        "last_attempt_at": "2026-12-11T03:00:00+00:00",
+        "last_success_at": "2026-12-11T03:01:00+00:00",
+        "last_error": "BackupError: PRIVATE_REMOTE_RESPONSE password=do-not-export",
+        "last_upload": {"bucket": "private-bucket", "key": "private/object", "verified": False},
+        "last_pruned_count": 3,
+        "last_backup": "orinoco-20261211T030000Z.oribak",
+    }), encoding="utf-8")
+
+    result = diagnostics.check_backup_scheduler()
+    exported = json.dumps(result)
+
+    assert result["name"] == "backup_scheduler"
+    assert result["status"] == "warning"
+    assert result["state"] == "failed"
+    assert result["last_error_type"] == "BackupError"
+    assert result["last_pruned_count"] == 3
+    assert result["remote_upload_verified"] is False
+    assert "PRIVATE_REMOTE_RESPONSE" not in exported
+    assert "private-bucket" not in exported
+    assert "private/object" not in exported
+    assert "do-not-export" not in exported
+
+
+def test_backup_scheduler_diagnostics_marks_disabled_and_missing_state(tmp_path, monkeypatch):
+    reset_runtime_settings()
+    monkeypatch.setenv("ORINOCO_BACKUP_ENABLED", "false")
+    monkeypatch.setenv("ORINOCO_BACKUP_PATH", str(tmp_path / "backups"))
+
+    disabled = diagnostics.check_backup_scheduler()
+    assert disabled["status"] == "skipped"
+    assert disabled["state"] == "disabled"
+
+    monkeypatch.setenv("ORINOCO_BACKUP_ENABLED", "true")
+    reset_runtime_settings()  # Runtime settings are intentionally a process-start snapshot.
+    missing = diagnostics.check_backup_scheduler()
+    assert missing["status"] == "warning"
+    assert missing["state"] == "unknown"
+
+
+def test_backup_scheduler_diagnostics_refuses_symlink_status(tmp_path, monkeypatch):
+    reset_runtime_settings()
+    backup_root = tmp_path / "backups"
+    backup_root.mkdir()
+    outside = tmp_path / "outside.json"
+    outside.write_text(json.dumps({"last_success_at": "2026-12-11T03:00:00+00:00"}), encoding="utf-8")
+    (backup_root / ".scheduler-status.json").symlink_to(outside)
+    monkeypatch.setenv("ORINOCO_BACKUP_ENABLED", "true")
+    monkeypatch.setenv("ORINOCO_BACKUP_PATH", str(backup_root))
+
+    result = diagnostics.check_backup_scheduler()
+
+    assert result["status"] == "warning"
+    assert result["state"] == "unknown"
 
 
 
