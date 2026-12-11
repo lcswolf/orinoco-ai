@@ -481,3 +481,41 @@ def test_redacted_console_log_contains_safe_event_context_only():
     assert "PRIVATE_PROMPT_AND_REPLY" not in exported
     assert "private traceback" not in exported
     assert "Pterodactyl supervisor console" in exported
+
+
+def test_pterodactyl_permission_diagnostics_are_exported_safely(tmp_path):
+    log_file = tmp_path / "orinoco.log"
+    log_file.write_text(json.dumps({
+        "timestamp": "2026-12-11T15:38:00+00:00",
+        "level": "WARNING",
+        "logger": "orinoco.hosting.power_actions",
+        "event_code": "hosting.power_permission_denied",
+        "request_id": "0123456789abcdef0123456789abcdef",
+        "permission_meta_present": True,
+        "owner_flag_present": True,
+        "owner_flag_value": True,
+        "user_permissions_present": True,
+        "user_permissions_is_list": True,
+        "user_permissions_count": 2,
+        "required_permission": "control.restart",
+        "granted_permissions": ["control.start", "control.restart", "control.kill"],
+        "customer_name": "PRIVATE_CUSTOMER_NAME",
+        "token": "PRIVATE_TOKEN",
+    }) + "\n", encoding="utf-8")
+
+    records, _ = diagnostics._safe_recent_log_events(log_file)
+    payload = json.loads(records)
+    assert payload["event_code"] == "hosting.power_permission_denied"
+    assert payload["owner_flag_value"] is True
+    assert payload["user_permissions_count"] == 2
+    assert payload["required_permission"] == "control.restart"
+    assert payload["granted_permissions"] == ["control.restart", "control.start"]
+    assert "customer_name" not in records
+    assert "PRIVATE_TOKEN" not in records
+
+    console = diagnostics._format_redacted_console_log(records)
+    assert "hosting.power_permission_denied" in console
+    assert "owner=true" in console
+    assert "required=control.restart" in console
+    assert "permissions_count=2" in console
+    assert "control.kill" not in console
