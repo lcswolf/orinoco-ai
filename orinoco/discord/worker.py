@@ -625,7 +625,7 @@ class OrinocoDiscordClient(discord.Client):
                 )
                 write_heartbeat(
                     "discord_queue", queue_status,
-                    details={"queue_depth": self.queue.qsize(), **progress},
+                    details=progress,
                 )
             except OSError as exc:
                 logger.info("Discord heartbeat write failed (%s).", type(exc).__name__)
