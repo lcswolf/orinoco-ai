@@ -105,7 +105,7 @@ def test_run_diagnostics_combines_results(monkeypatch):
     result = anyio.run(diagnostics.run_diagnostics)
 
     assert result["status"] == "warning"
-    assert [item["name"] for item in result["checks"]] == ["database", "ollama"]
+    assert [item["name"] for item in result["checks"]] == ["database", "ollama", "backup_scheduler"]
     assert result["resources"]["cpu_count"] >= 1
     assert result["resources"]["ai_threads"] >= 1
 
