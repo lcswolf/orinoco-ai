@@ -46,7 +46,7 @@ _FIELD_RULES: dict[str, tuple[type, float, float, str | None]] = {
 }
 _ALLOWED_DRAFT_SIGNALS = {
     "reasoning_tag", "analysis_prefix", "instruction_narration",
-    "planning_language", "draft_heading",
+    "planning_language", "draft_heading", "repetitive_output",
 }
 
 def _safe_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
