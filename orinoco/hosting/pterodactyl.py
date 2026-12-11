@@ -236,6 +236,15 @@ def _sanitise_server(item: object) -> dict[str, object] | None:
         "limits": safe_limits,
         "is_server_owner": is_server_owner,
         "permissions": permissions,
+        # Safe permission-shape diagnostics; never retain or expose raw Panel data.
+        "permission_diagnostics": {
+            "meta_present": isinstance(item.get("meta"), dict),
+            "owner_flag_present": "is_server_owner" in meta,
+            "owner_flag_value": is_server_owner,
+            "user_permissions_present": "user_permissions" in meta,
+            "user_permissions_is_list": isinstance(raw_permissions, list),
+            "user_permissions_count": len(raw_permissions) if isinstance(raw_permissions, list) else 0,
+        },
     }
 
 
