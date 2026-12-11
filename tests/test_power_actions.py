@@ -551,3 +551,48 @@ def test_start_request_for_already_running_server_is_a_verified_noop(
     event = list_action_events(actor_user_id=user.id, database_path=database)[0]
     assert event["status"] == "succeeded"
     assert event["verification_status"] == "verified"
+
+
+def test_permission_denial_is_reported_without_creating_action_reference(
+    power_environment, monkeypatch, caplog
+):
+    import asyncio
+    import logging
+
+    import orinoco.hosting.power_actions as actions
+    from orinoco.actions.audit import list_action_events
+
+    database, user = power_environment
+
+    async def list_servers(_origin, _token):
+        return [{
+            "identifier": "server001",
+            "name": "Survival",
+            "permissions": [],
+            "is_server_owner": False,
+            "permission_diagnostics": {
+                "meta_present": True,
+                "owner_flag_present": True,
+                "owner_flag_value": False,
+                "user_permissions_present": True,
+                "user_permissions_is_list": True,
+                "user_permissions_count": 0,
+            },
+        }]
+
+    monkeypatch.setattr(actions, "list_accessible_servers", list_servers)
+    with caplog.at_level(logging.WARNING, logger="orinoco.hosting.power_actions"):
+        result = asyncio.run(actions.create_power_action_request(
+            user_id=user.id,
+            discord_user_id="123456789012345678",
+            message="restart my server called Survival",
+            database_path=database,
+        ))
+
+    assert result["status"] == "unavailable"
+    assert "does not have permission" in result["message"]
+    assert "UnboundLocalError" not in caplog.text
+    assert "Pterodactyl power action denied by server permission check" in caplog.text
+    events = list_action_events(actor_user_id=user.id, database_path=database)
+    assert events[0]["status"] == "unavailable"
+    assert events[0]["server_identifier"] == "server001"
