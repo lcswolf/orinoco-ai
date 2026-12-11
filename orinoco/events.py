@@ -80,7 +80,13 @@ def emit_event(logger: logging.Logger, event_code: str, **metadata: Any) -> None
     definition = EVENTS.get(event_code)
     if definition is None:
         raise ValueError(f"Unknown Orinoco event code: {event_code}")
-    logger.log(definition.level, definition.message, extra={
+    safe = _safe_metadata(metadata)
+    suffix = " ".join(
+        f"{key}={','.join(value) if isinstance(value, list) else value}"
+        for key, value in sorted(safe.items())
+    )
+    message = f"{definition.message} ({suffix})" if suffix else definition.message
+    logger.log(definition.level, message, extra={
         "event_code": event_code,
-        **_safe_metadata(metadata),
+        **safe,
     })
