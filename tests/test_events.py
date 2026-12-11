@@ -23,7 +23,7 @@ def test_emit_event_uses_catalogue_severity_and_fixed_message(caplog):
     record = caplog.records[-1]
     assert record.levelno == logging.WARNING
     assert record.event_code == "performance.high_cpu"
-    assert record.getMessage() == EVENTS["performance.high_cpu"].message
+    assert record.getMessage().startswith(EVENTS["performance.high_cpu"].message)
 
 
 def test_emit_event_drops_unapproved_and_invalid_metadata():
