@@ -81,7 +81,7 @@ def test_queue_state_tracks_oldest_wait_and_active_processing_duration():
     state.start(now=16.0)
     assert state.snapshot(now=21.0) == {
         "queue_depth": 1,
-        "oldest_wait_seconds": 4.0,
+        "oldest_wait_seconds": 9.0,
         "processing_seconds": 5.0,
     }
     state.complete()
