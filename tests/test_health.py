@@ -175,6 +175,23 @@ def test_aggregate_health_returns_healthy_and_drops_untrusted_metadata():
     assert "summary" not in str(result)
 
 
+def test_aggregate_health_preserves_only_bounded_discord_queue_metrics():
+    observation = health_observation("worker.discord_queue")
+    observation.update({
+        "queue_depth": 4,
+        "oldest_wait_seconds": 125.0,
+        "processing_seconds": 8.0,
+        "message": "PRIVATE_CONTENT",
+        "user_id": "PRIVATE_USER",
+    })
+    result = aggregate_health([observation], now=NOW)
+    component = result["components"][0]
+    assert component["queue_depth"] == 4
+    assert component["oldest_wait_seconds"] == 125.0
+    assert component["processing_seconds"] == 8.0
+    assert "message" not in component
+    assert "user_id" not in component
+
 def test_aggregate_health_distinguishes_degraded_and_unhealthy():
     assert aggregate_health([health_observation(status="warning")], now=NOW)["status"] == "degraded"
     assert aggregate_health([health_observation(status="fail")], now=NOW)["status"] == "unhealthy"
