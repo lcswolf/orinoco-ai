@@ -371,7 +371,6 @@ async def create_power_action_request(
         logger.warning(
             "Pterodactyl power action denied by server permission check",
             extra={
-                "action_ref": action_ref,
                 "server_identifier": server_identifier,
                 "required_permission": required_permission,
                 "is_server_owner": selected.get("is_server_owner") is True,
