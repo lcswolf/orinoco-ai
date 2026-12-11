@@ -615,12 +615,18 @@ class OrinocoDiscordClient(discord.Client):
                 write_heartbeat("discord", "pass" if self.is_ready() else "warning")
                 queue_task = self.worker_task
                 queue_running = queue_task is not None and not queue_task.done()
+                progress = self.queue_state.snapshot()
                 queue_status = discord_queue_status(
                     queue_running,
                     self.queue.qsize(),
                     self.queue.maxsize,
+                    progress["oldest_wait_seconds"],
+                    progress["processing_seconds"],
                 )
-                write_heartbeat("discord_queue", queue_status)
+                write_heartbeat(
+                    "discord_queue", queue_status,
+                    details={"queue_depth": self.queue.qsize(), **progress},
+                )
             except OSError as exc:
                 logger.info("Discord heartbeat write failed (%s).", type(exc).__name__)
             await asyncio.sleep(20)
@@ -827,6 +833,7 @@ class OrinocoDiscordClient(discord.Client):
             message, acknowledgement_ready = await self.queue.get()
             try:
                 await acknowledgement_ready.wait()
+                self.queue_state.start()
                 try:
                     await self._process_message(message)
                 except asyncio.CancelledError:
