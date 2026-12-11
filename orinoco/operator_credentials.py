@@ -29,6 +29,15 @@ CREDENTIAL_NAMES = frozenset({
     "pterodactyl_application_api_key",
 })
 
+def _usable_credential_value(name: str, value: str) -> bool:
+    """Check presence and provider-specific key type without exposing secret material."""
+    if not isinstance(value, str) or not value:
+        return False
+    if name == "pterodactyl_application_api_key":
+        return value.startswith("ptla_") and len(value) <= 512
+    return True
+
+
 ENVIRONMENT_FALLBACKS = {
     "backup_key": "ORINOCO_BACKUP_KEY",
     "backup_s3_access_key_id": "ORINOCO_BACKUP_S3_ACCESS_KEY_ID",
@@ -55,7 +64,7 @@ def operator_secret_configured(name: str, *, database_path: Path | None = None) 
     if name not in CREDENTIAL_NAMES:
         raise ValueError("Unknown operator credential.")
     try:
-        return bool(get_operator_secret(name, database_path=database_path))
+        return _usable_credential_value(name, get_operator_secret(name, database_path=database_path))
     except RuntimeError:
         # A stored ciphertext with a missing/invalid master key is present but
         # unusable; never report it as configured or fall back around it.
@@ -76,10 +85,10 @@ def operator_secrets_configured(
     for name in requested:
         record = records.get(name)
         if record is None:
-            configured[name] = bool(os.environ.get(ENVIRONMENT_FALLBACKS[name], "").strip())
+            configured[name] = _usable_credential_value(name, os.environ.get(ENVIRONMENT_FALLBACKS[name], "").strip())
             continue
         try:
-            configured[name] = bool(decrypt_client_token(record["encrypted_value"]))
+            configured[name] = _usable_credential_value(name, decrypt_client_token(record["encrypted_value"]))
         except RuntimeError:
             configured[name] = False
     return configured
