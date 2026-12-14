@@ -1,5 +1,10 @@
 """Tests for bounded Discord processing acknowledgement configuration."""
 
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+
 from orinoco.discord.ack import (
     DEFAULT_ERROR_MESSAGE,
     DEFAULT_PROCESSING_MESSAGE,
@@ -153,3 +158,91 @@ def test_customer_power_action_setting_is_default_off_and_restart_scoped():
     source = Path("orinoco/admin/settings_catalog.py").read_text(encoding="utf-8")
     assert '"hosting.customer_power_actions_enabled"' in source
     assert '"ORINOCO_HOSTING_POWER_ACTIONS_ENABLED", False' in source
+
+
+def test_discord_queue_worker_recovers_after_one_message_fails():
+    from orinoco.discord.worker import OrinocoDiscordClient
+
+    async def scenario():
+        queue = asyncio.Queue()
+        state = DiscordAckQueueState()
+        processed = []
+        failed = []
+        cancelled_acks = []
+
+        async def process(message):
+            processed.append(message)
+            if message == "first":
+                raise RuntimeError("private exception details")
+
+        async def failure_notice(message):
+            failed.append(message)
+
+        async def cancel_ack(message):
+            cancelled_acks.append(message)
+
+        harness = SimpleNamespace(
+            queue=queue,
+            queue_state=state,
+            _process_message=process,
+            _send_failure_notice=failure_notice,
+            _cancel_ack=cancel_ack,
+        )
+        for message in ("first", "second"):
+            state.reserve()
+            ready = asyncio.Event()
+            ready.set()
+            queue.put_nowait((message, ready))
+
+        worker = asyncio.create_task(OrinocoDiscordClient._queue_worker(harness))
+        await asyncio.wait_for(queue.join(), timeout=1)
+        worker.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await worker
+
+        assert processed == ["first", "second"]
+        assert failed == ["first"]
+        assert cancelled_acks == ["first", "second"]
+        assert state.pending == 0
+
+    asyncio.run(scenario())
+
+
+def test_discord_queue_worker_cancellation_releases_active_queue_item():
+    from orinoco.discord.worker import OrinocoDiscordClient
+
+    async def scenario():
+        queue = asyncio.Queue()
+        state = DiscordAckQueueState()
+        processing_started = asyncio.Event()
+
+        async def process(_message):
+            processing_started.set()
+            await asyncio.Event().wait()
+
+        async def no_op(_message):
+            return None
+
+        harness = SimpleNamespace(
+            queue=queue,
+            queue_state=state,
+            _process_message=process,
+            _send_failure_notice=no_op,
+            _cancel_ack=no_op,
+        )
+        state.reserve()
+        ready = asyncio.Event()
+        ready.set()
+        queue.put_nowait(("cancel-me", ready))
+
+        worker = asyncio.create_task(OrinocoDiscordClient._queue_worker(harness))
+        await asyncio.wait_for(processing_started.wait(), timeout=1)
+        worker.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await worker
+        await asyncio.wait_for(queue.join(), timeout=1)
+
+        assert state.pending == 0
+        assert state.snapshot()["queue_depth"] == 0
+
+    asyncio.run(scenario())
