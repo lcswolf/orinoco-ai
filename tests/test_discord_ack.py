@@ -354,7 +354,7 @@ def test_discord_unlink_during_inference_suppresses_the_reply(monkeypatch):
             nonlocal account_lookups
             account_lookups += 1
             # The account is linked before inference and unlinked while it runs.
-            return "customer-123" if account_lookups <= 2 else None
+            return "customer-123" if account_lookups == 1 else None
 
         async def run_chat_turn_stub(**_kwargs):
             inference_started.set()
