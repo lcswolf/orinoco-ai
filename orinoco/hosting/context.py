@@ -232,8 +232,9 @@ async def build_hosting_reference_section(
         return (
             "Hosting integration status: this Orinoco account has no linked "
             "Pterodactyl Client API credential. No Panel data was queried. "
-            "Explain that the account owner must connect it in Orinoco's "
-            "Hosting Support settings."
+            "Explain that the account owner must open a private Discord DM "
+            "with Orinoco and use /link to connect their Panel account. "
+            "Never ask them to post the key in chat or enter it in the web UI."
         )
 
     try:

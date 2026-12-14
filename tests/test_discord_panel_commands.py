@@ -86,6 +86,21 @@ def test_retired_web_linking_controls_and_handlers_are_removed():
     assert "Customer Panel accounts are linked privately in Discord" in app
 
 
+def test_server_share_cancel_callback_receives_interaction_before_button():
+    tree = ast.parse(WORKER_PATH.read_text(encoding="utf-8"))
+    cancel = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef)
+        and node.name == "cancel"
+        and any(argument.arg == "cancel_interaction" for argument in node.args.args)
+    )
+    assert [argument.arg for argument in cancel.args.args] == [
+        "self", "cancel_interaction", "button"
+    ]
+    assert ast.unparse(cancel.args.args[1].annotation) == "discord.Interaction"
+    assert ast.unparse(cancel.args.args[2].annotation) == "discord.ui.Button"
+
+
 def test_public_server_sharing_requires_owner_confirmation_and_minimises_data():
     commands = _discord_commands()
     assert "share_servers" in commands
@@ -103,3 +118,21 @@ def test_public_server_sharing_requires_owner_confirmation_and_minimises_data():
     assert "account details and credentials" in command_source
     assert "are never included" in command_source
     assert "Server sharing cancelled. Nothing was published." in command_source
+
+
+def test_power_action_approval_view_disables_buttons_without_unsupported_view_method():
+    tree = ast.parse(WORKER_PATH.read_text(encoding="utf-8"))
+    view = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef) and node.name == "PowerActionApprovalView"
+    )
+    methods = {
+        node.name: node for node in view.body
+        if isinstance(node, ast.AsyncFunctionDef)
+    }
+    assert {"_finish", "on_timeout"} <= methods.keys()
+    for name in ("_finish", "on_timeout"):
+        source = _source_segment(WORKER_PATH.read_text(encoding="utf-8"), methods[name])
+        assert "for item in self.children" in source, name
+        assert "item.disabled = True" in source, name
+        assert "disable_all_items" not in source, name

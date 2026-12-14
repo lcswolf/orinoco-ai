@@ -559,10 +559,10 @@
           </section>
           <section class="settings-section" aria-labelledby="pterodactyl-application-credential-heading">
             <h4 id="pterodactyl-application-credential-heading">Pterodactyl administrator integration</h4>
-            <p class="settings-description">Enter the operator-owned Pterodactyl Application API key here. It is encrypted at rest and used only by approved server-side administrative integration functions. Customer Discord requests always use the customer's own Client API key.</p>
+            <p class="settings-description">Enter the operator-owned Pterodactyl Application API key (ptla_…). Orinoco uses it only to cross-check a customer's Panel user ID and username during private Discord /link verification. Grant only the user-read permission required for that check. Customer server inventory and actions always use the customer's own Client API key (ptlc_…).</p>
             <form class="settings-form" id="credential-pterodactyl-application-form">
               <label for="credential-pterodactyl-application">Pterodactyl Application API key</label>
-              <input id="credential-pterodactyl-application" type="password" autocomplete="new-password" maxlength="512" placeholder="Paste the Application API key">
+              <input id="credential-pterodactyl-application" type="password" autocomplete="new-password" maxlength="512" placeholder="ptla_… Application API key">
               <button class="login-submit" id="credential-pterodactyl-application-save" data-credential-save type="submit">Save Pterodactyl Application API key</button>
             </form>
             <p class="settings-description" id="credential-pterodactyl-application-status" role="status">Checking credential status…</p>

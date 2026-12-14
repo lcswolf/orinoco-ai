@@ -72,7 +72,7 @@ def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserve
     )
     save_operator_secret(
         "pterodactyl_application_api_key",
-        "ptla-example-application-key",
+        "ptla_example_application_key",
         updated_by_user_id=admin.id,
         database_path=database,
     )
@@ -84,8 +84,8 @@ def test_operator_credentials_are_encrypted_and_environment_fallback_is_preserve
     assert operator_secret_configured("backup_key", database_path=database)
     app_key_record = get_operator_credential("pterodactyl_application_api_key", database_path=database)
     assert app_key_record is not None
-    assert "ptla-example-application-key" not in app_key_record["encrypted_value"]
-    assert get_operator_secret("pterodactyl_application_api_key", database_path=database) == "ptla-example-application-key"
+    assert "ptla_example_application_key" not in app_key_record["encrypted_value"]
+    assert get_operator_secret("pterodactyl_application_api_key", database_path=database) == "ptla_example_application_key"
     for name, value in (
         ("whmcs_api_identifier", "example-whmcs-identifier"),
         ("whmcs_api_secret", "example-whmcs-secret"),
@@ -137,7 +137,7 @@ def test_admin_can_save_read_status_and_remove_write_only_credentials(tmp_path, 
                 "pastebin_api_key": "test-pastebin-api-key",
                 "whmcs_api_identifier": "test-whmcs-identifier",
                 "whmcs_api_secret": "test-whmcs-secret",
-                "pterodactyl_application_api_key": "ptla-test-application-key",
+                "pterodactyl_application_api_key": "ptla_test_application_key",
             },
         )
         assert saved.status_code == 200
@@ -147,7 +147,7 @@ def test_admin_can_save_read_status_and_remove_write_only_credentials(tmp_path, 
         assert "test-pastebin-api-key" not in saved.text
         assert "test-whmcs-identifier" not in saved.text
         assert "test-whmcs-secret" not in saved.text
-        assert "ptla-test-application-key" not in saved.text
+        assert "ptla_test_application_key" not in saved.text
 
         after = client.get("/api/admin/credentials")
         assert after.json()["pastebin_api_key_configured"] is True
@@ -157,7 +157,7 @@ def test_admin_can_save_read_status_and_remove_write_only_credentials(tmp_path, 
         assert "test-pastebin-api-key" not in after.text
         assert "test-whmcs-identifier" not in after.text
         assert "test-whmcs-secret" not in after.text
-        assert "ptla-test-application-key" not in after.text
+        assert "ptla_test_application_key" not in after.text
 
         removed = client.delete(
             "/api/admin/credentials/pastebin_api_key",
@@ -208,7 +208,7 @@ def test_admin_can_set_up_persistent_encryption_key_without_environment_variable
         saved = client.put(
             "/api/admin/credentials",
             headers={"X-CSRF-Token": _csrf(client)},
-            json={"pterodactyl_application_api_key": "ptla-test-application-key"},
+            json={"pterodactyl_application_api_key": "ptla_test_application_key"},
         )
         assert saved.status_code == 200
 
@@ -329,6 +329,53 @@ def test_operator_credential_api_requires_admin_and_csrf(tmp_path, monkeypatch):
     assert anonymous.status_code in {401, 403}
     assert ordinary.status_code == 403
     assert no_csrf.status_code == 403
+
+
+def test_hosting_module_reports_needs_configuration_without_operator_application_key(tmp_path, monkeypatch):
+    from orinoco.runtime_settings import load_runtime_settings, reset_runtime_settings
+
+    database = tmp_path / "hosting-module-readiness.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_HOSTING_SUPPORT", "true")
+    monkeypatch.setenv("ORINOCO_PTERODACTYL_URL", "https://panel.example.test")
+    monkeypatch.setenv(
+        "ORINOCO_HOSTING_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii")
+    )
+    monkeypatch.delenv("ORINOCO_PTERODACTYL_APPLICATION_API_KEY", raising=False)
+    initialise_database(database)
+    reset_runtime_settings()
+    load_runtime_settings(database_path=database)
+    create_user(
+        "hostingmoduleadmin",
+        "a-long-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+
+    try:
+        with TestClient(app, base_url="https://testserver") as client:
+            _sign_in(client, "hostingmoduleadmin", "a-long-admin-password-123")
+            response = client.get("/api/admin/modules")
+        assert response.status_code == 200
+        hosting = next(
+            item for item in response.json()["modules"]
+            if item["name"] == "Pterodactyl hosting support"
+        )
+        assert hosting["state"] == "needs_configuration"
+    finally:
+        reset_runtime_settings()
+
+
+def test_pterodactyl_application_credential_requires_application_key_prefix(tmp_path):
+    from orinoco.operator_credentials import save_operator_secret
+
+    with pytest.raises(ValueError, match="Application API key beginning with ptla_"):
+        save_operator_secret(
+            "pterodactyl_application_api_key",
+            "ptlc_customer_key_value",
+            updated_by_user_id=1,
+            database_path=tmp_path / "credentials.sqlite3",
+        )
 
 
 def test_operator_credential_rejects_unknown_names_and_missing_master_key(tmp_path, monkeypatch):
