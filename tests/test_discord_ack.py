@@ -210,6 +210,7 @@ def test_discord_queue_worker_recovers_after_one_message_fails():
 
 
 def test_discord_queue_worker_cancellation_releases_active_queue_item():
+    pytest.importorskip("discord")
     from orinoco.discord.worker import OrinocoDiscordClient
 
     async def scenario():
