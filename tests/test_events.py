@@ -18,12 +18,15 @@ def _capture(logger: logging.Logger, event_code: str, **metadata):
             self.record = record
 
     handler = Capture()
+    previous_level = logger.level
+    logger.setLevel(logging.DEBUG)
     logger.addHandler(handler)
     try:
         emit_event(logger, event_code, **metadata)
         return handler.record
     finally:
         logger.removeHandler(handler)
+        logger.setLevel(previous_level)
 
 
 def test_event_catalogue_has_stable_codes_and_valid_severities():
