@@ -470,25 +470,21 @@ class OllamaClient:
                         "role": "user",
                         "content": latest_message["content"] + "\n\n" + repair_instruction,
                     })
-                logger.warning(
-                    "Retrying local model response after output validation "
-                    "(event_code=llm.response_retry model=%s attempt=2)",
-                    self.model[:100],
-                    extra={"event_code": "llm.response_retry", "retry_attempt": 2},
+                emit_event(
+                    logger,
+                    "llm.response_retry",
+                    model=self.model[:100],
+                    retry_attempt=2,
                 )
                 try:
                     return await self.chat(retry_messages, _draft_retry=True)
                 except OllamaContextError as exc:
-                    logger.error(
-                        "Local model repair retry could not fit its compact prompt "
-                        "(event_code=llm.response_retry_failed error_code=retry_context_limit model=%s)",
-                        self.model[:100],
-                        extra={
-                            "event_code": "llm.response_retry_failed",
-                            "error_code": "retry_context_limit",
-                            "failure_stage": "retry_context_fit",
-                            "model": self.model[:100],
-                        },
+                    emit_event(
+                        logger,
+                        "llm.response_retry_failed",
+                        error_code="retry_context_limit",
+                        failure_stage="retry_context_fit",
+                        model=self.model[:100],
                     )
                     raise OllamaError(
                         "The local model produced an unusable draft and its repair request could not fit the configured context. Shorten the request or increase MODEL_CONTEXT.",
