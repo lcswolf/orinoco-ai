@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from orinoco import __version__
+from orinoco.events import emit_event
 from orinoco.admin.routes import router as admin_router
 from orinoco.memories.routes import router as memories_router
 from orinoco.research.routes import router as research_router
@@ -35,23 +36,18 @@ configure_logging()
 logger = logging.getLogger("orinoco.http")
 BUILD_ID = os.environ.get("ORINOCO_BUILD", "dev")
 APP_VERSION = os.environ.get("ORINOCO_VERSION", __version__)
-logger.info(
-    "Orinoco starting (version %s, build %s)",
-    APP_VERSION,
-    BUILD_ID,
-    extra={"event_code": "app.startup"},
-)
+emit_event(logger, "app.startup", app_version=APP_VERSION, build_id=BUILD_ID)
 
 # Detect container limits once as the web application starts. The same cached
 # profile is used by inference requests and the administrator diagnostics view.
 RESOURCE_PROFILE = get_resource_profile()
 AI_THREAD_COUNT = resolve_ai_threads(RESOURCE_PROFILE)
-logger.info(
-    "Container resources detected: %s CPU(s), %s inference thread(s), memory limit %s bytes",
-    RESOURCE_PROFILE.cpu_count,
-    AI_THREAD_COUNT,
-    RESOURCE_PROFILE.memory_limit_bytes,
-    extra={"event_code": "resources.detected"},
+emit_event(
+    logger,
+    "resources.detected",
+    cpu_count=RESOURCE_PROFILE.cpu_count,
+    inference_threads=AI_THREAD_COUNT,
+    memory_limit_bytes=RESOURCE_PROFILE.memory_limit_bytes,
 )
 
 OLLAMA_API_BASE = "http://127.0.0.1:11434"
@@ -153,25 +149,16 @@ async def activate_identity_profile() -> None:
         os.environ["TZ"] = timezone_name
         if hasattr(time, "tzset"):
             time.tzset()
-        logger.info("Administrator application settings loaded (%s settings)", len(active_settings), extra={"event_code": "settings.loaded"})
-    except Exception as exc:
-        logger.error("Application settings could not be loaded safely (%s)", type(exc).__name__, extra={"event_code": "settings.load_failed"})
+        emit_event(logger, "settings.loaded", settings_count=len(active_settings))
+    except Exception:
+        emit_event(logger, "settings.load_failed", error_code="settings_load_failed")
         raise
     try:
         profile = activate_pending_identity()
-        logger.info(
-            "Assistant identity loaded (version %s, name %s)",
-            profile["active_version"],
-            profile["active"]["name"],
-            extra={"event_code": "identity.loaded"},
-        )
-    except Exception as exc:
+        emit_event(logger, "identity.loaded", identity_version=profile.get("active_version"))
+    except Exception:
         # Identity is optional style configuration; a failure must not stop startup.
-        logger.warning(
-            "Assistant identity activation failed (%s); retaining application defaults",
-            type(exc).__name__,
-            extra={"event_code": "identity.activation_failed"},
-        )
+        emit_event(logger, "identity.activation_failed", error_code="identity_activation_failed")
 
 
 @app.on_event("shutdown")
@@ -252,13 +239,9 @@ async def request_correlation(request, call_next):
         response = await call_next(request)
         response.headers["X-Request-ID"] = current_request_id()
         return response
-    except Exception as exc:
+    except Exception:
         # Do not log exception text or request data: either may contain user content.
-        logger.error(
-            "Unhandled request failure (%s)",
-            type(exc).__name__,
-            extra={"event_code": "http.unhandled_exception"},
-        )
+        emit_event(logger, "http.unhandled_exception", error_code="unhandled_request_exception")
         raise
     finally:
         reset_request_id(token)

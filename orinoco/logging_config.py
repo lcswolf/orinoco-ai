@@ -77,6 +77,9 @@ class JsonFormatter(logging.Formatter):
             ("http_status", 100, 599, True),
             ("latency_ms", 0, 3_600_000, False),
             ("retry_attempt", 1, 2, True),
+            ("memory_limit_bytes", 0, 9_223_372_036_854_775_807, True),
+            ("settings_count", 0, 10_000, True),
+            ("identity_version", 0, 2_147_483_647, True),
         ):
             value = getattr(record, key, None)
             if (
@@ -115,6 +118,8 @@ class JsonFormatter(logging.Formatter):
                 payload["granted_permissions"] = safe_permissions
         # Explicitly allowlisted classifications only; never serialize arbitrary extras.
         for key, pattern in (
+            ("app_version", r"[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}"),
+            ("build_id", r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"),
             ("error_code", r"[a-z0-9_.-]{1,64}"),
             ("failure_stage", r"[a-z0-9_.-]{1,64}"),
             ("response_shape", r"[a-z0-9_.-]{1,64}"),
@@ -126,7 +131,7 @@ class JsonFormatter(logging.Formatter):
         draft_signals = getattr(record, "draft_signals", None)
         allowed_draft_signals = {
             "reasoning_tag", "analysis_prefix", "instruction_narration",
-            "planning_language", "draft_heading",
+            "planning_language", "draft_heading", "repetitive_output",
         }
         if isinstance(draft_signals, (list, tuple, set)):
             safe_signals = sorted(
