@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 
 from orinoco.adaptive_cpu import get_shared_adaptive_cpu_controller
+from orinoco.events import emit_event
 from orinoco.resources import get_resource_profile
 from orinoco.runtime_settings import get_runtime_setting
 
@@ -33,29 +34,20 @@ def _record_inference_failure(
 ) -> None:
     """Record allowlisted inference failure metadata without request or response text."""
     safe_model = model[:100] if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}", model) else "unknown"
-    extra: dict[str, Any] = {
-        "event_code": "llm.request_failed",
-        "error_code": error_code,
-        "failure_stage": failure_stage,
-        "model": safe_model,
-    }
-    if http_status is not None and 100 <= http_status <= 599:
-        extra["http_status"] = http_status
-    if response_shape and re.fullmatch(r"[a-z0-9_.-]{1,64}", response_shape):
-        extra["response_shape"] = response_shape
-    allowed_draft_signals = {"reasoning_tag", "analysis_prefix", "instruction_narration", "planning_language", "draft_heading", "repetitive_output"}
-    if draft_signals:
-        extra["draft_signals"] = sorted(set(draft_signals).intersection(allowed_draft_signals))
-    if retry_attempt in {1, 2}:
-        extra["retry_attempt"] = retry_attempt
-    # Include safe classification in the message too: some supervisors display
-    # only the human-readable message and discard structured fields.
-    signal_text = ",".join(extra.get("draft_signals", [])) or "none"
-    attempt_text = str(retry_attempt) if retry_attempt in {1, 2} else "unknown"
-    logger.error(
-        "Local model request failed (error_code=%s stage=%s model=%s draft_signals=%s attempt=%s)",
-        error_code, failure_stage, safe_model, signal_text, attempt_text,
-        extra=extra,
+    safe_signals = sorted(set(draft_signals or ()).intersection({
+        "reasoning_tag", "analysis_prefix", "instruction_narration",
+        "planning_language", "draft_heading", "repetitive_output",
+    }))
+    emit_event(
+        logger,
+        "llm.request_failed",
+        error_code=error_code,
+        failure_stage=failure_stage,
+        model=safe_model,
+        http_status=http_status,
+        response_shape=response_shape,
+        draft_signals=safe_signals,
+        retry_attempt=retry_attempt,
     )
 
 
@@ -403,14 +395,12 @@ class OllamaClient:
         # Adapt only after generation completes; the selected value applies to the next request.
         self.num_threads = self.cpu_controller.finish_request(cpu_sample)
         if self.cpu_controller.consume_high_cpu_warning():
-            logger.warning(
-                "Sustained high CPU pressure detected during local inference",
-                extra={
-                    "event_code": "performance.high_cpu",
-                    "cpu_percent": self.cpu_controller.last_cpu_percent,
-                    "cpu_count": self.cpu_controller.cpu_count,
-                    "inference_threads": request_threads,
-                },
+            emit_event(
+                logger,
+                "performance.high_cpu",
+                cpu_percent=self.cpu_controller.last_cpu_percent,
+                cpu_count=self.cpu_controller.cpu_count,
+                inference_threads=request_threads,
             )
 
         if not isinstance(payload, dict):
