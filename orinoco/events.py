@@ -78,8 +78,8 @@ def _safe_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
             if (
                 isinstance(value, (int, float))
                 and not isinstance(value, bool)
-                and math.isfinite(value)
                 and bounds[0] <= value <= bounds[1]
+                and math.isfinite(value)
             ):
                 safe[key] = float(value)
         elif key in _STRING_FIELDS:
