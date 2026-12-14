@@ -161,6 +161,7 @@ def test_customer_power_action_setting_is_default_off_and_restart_scoped():
 
 
 def test_discord_queue_worker_recovers_after_one_message_fails():
+    pytest.importorskip("discord")
     from orinoco.discord.worker import OrinocoDiscordClient
 
     async def scenario():
