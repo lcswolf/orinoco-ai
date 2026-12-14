@@ -248,3 +248,92 @@ def test_discord_queue_worker_cancellation_releases_active_queue_item():
         assert state.snapshot()["queue_depth"] == 0
 
     asyncio.run(scenario())
+
+
+
+def test_discord_queue_worker_cancellation_before_ack_releases_waiting_item():
+    pytest.importorskip("discord")
+    from orinoco.discord.worker import OrinocoDiscordClient
+
+    async def scenario():
+        queue = asyncio.Queue()
+        state = DiscordAckQueueState()
+        ready = asyncio.Event()
+        processed = []
+
+        async def process(message):
+            processed.append(message)
+
+        async def no_op(_message):
+            return None
+
+        harness = SimpleNamespace(
+            queue=queue,
+            queue_state=state,
+            _process_message=process,
+            _send_failure_notice=no_op,
+            _cancel_ack=no_op,
+        )
+        state.reserve()
+        queue.put_nowait(("waiting-for-ack", ready))
+        worker = asyncio.create_task(OrinocoDiscordClient._queue_worker(harness))
+        await asyncio.sleep(0)
+        worker.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await worker
+        await asyncio.wait_for(queue.join(), timeout=1)
+
+        assert processed == []
+        assert state.pending == 0
+        assert state.snapshot()["queue_depth"] == 0
+
+    asyncio.run(scenario())
+
+
+def test_discord_queue_worker_continues_when_failure_notice_delivery_raises():
+    pytest.importorskip("discord")
+    from orinoco.discord.worker import OrinocoDiscordClient
+
+    async def scenario():
+        queue = asyncio.Queue()
+        state = DiscordAckQueueState()
+        processed = []
+        notice_attempts = []
+
+        async def process(message):
+            processed.append(message)
+            if message == "first":
+                raise RuntimeError("private processing detail")
+
+        async def failure_notice(message):
+            notice_attempts.append(message)
+            raise RuntimeError("private delivery detail")
+
+        async def no_op(_message):
+            return None
+
+        harness = SimpleNamespace(
+            queue=queue,
+            queue_state=state,
+            _process_message=process,
+            _send_failure_notice=failure_notice,
+            _cancel_ack=no_op,
+        )
+        for message in ("first", "second"):
+            state.reserve()
+            ready = asyncio.Event()
+            ready.set()
+            queue.put_nowait((message, ready))
+
+        worker = asyncio.create_task(OrinocoDiscordClient._queue_worker(harness))
+        await asyncio.wait_for(queue.join(), timeout=1)
+        worker.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await worker
+
+        assert processed == ["first", "second"]
+        assert notice_attempts == ["first"]
+        assert state.pending == 0
+        assert state.snapshot()["queue_depth"] == 0
+
+    asyncio.run(scenario())
