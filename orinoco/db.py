@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 25
+CURRENT_SCHEMA_VERSION = 26
 
 
 class MemoryLimitExceeded(ValueError):
@@ -714,6 +714,42 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         )
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_action_audit_ref ON action_audit_events(action_ref, id)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS operational_alerts (
+                alert_key TEXT PRIMARY KEY,
+                alert_code TEXT NOT NULL,
+                component TEXT NOT NULL,
+                severity TEXT NOT NULL CHECK (severity IN ('info', 'warning', 'critical')),
+                status TEXT NOT NULL CHECK (status IN ('active', 'recovered')),
+                first_seen_at TEXT NOT NULL,
+                last_seen_at TEXT NOT NULL,
+                last_event_at TEXT NOT NULL,
+                occurrence_count INTEGER NOT NULL DEFAULT 1 CHECK (occurrence_count >= 1)
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS operational_alert_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                alert_key TEXT NOT NULL,
+                alert_code TEXT NOT NULL,
+                component TEXT NOT NULL,
+                severity TEXT NOT NULL CHECK (severity IN ('info', 'warning', 'critical')),
+                event_type TEXT NOT NULL CHECK (event_type IN ('opened', 'reminded', 'recovered')),
+                occurred_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_operational_alert_events_time "
+            "ON operational_alert_events(occurred_at DESC, id DESC)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_operational_alerts_status "
+            "ON operational_alerts(status, last_seen_at DESC)"
         )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
@@ -3859,3 +3895,168 @@ def update_application_settings(
                 [(str(row["approval_id"]), updated_by_user_id, now) for row in pending],
             )
     return {key: json.loads(value) for key, value in encoded}
+
+
+
+_MAX_OPERATIONAL_ALERTS = 500
+_ALERT_KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,119}$")
+_ALERT_CODE_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,79}$")
+_ALERT_COMPONENT_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,39}$")
+_ALERT_COMPONENTS = {"app", "database", "discord", "llm", "model", "performance", "scheduler", "service", "storage", "web"}
+_ALERT_CODES = {"degraded", "high_cpu", "model_unavailable", "queue_stuck", "request_failed", "startup_failed", "timeout", "unavailable"}
+
+
+def record_operational_alert(
+    alert_key: str,
+    alert_code: str,
+    component: str,
+    severity: str,
+    active: bool,
+    *,
+    cooldown_seconds: int = 300,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object]:
+    """Persist an alert transition, suppressing repeats until its cooldown expires.
+
+    Only stable operational identifiers and timestamps are stored. Human-readable
+    messages, customer identifiers and arbitrary diagnostic payloads are excluded.
+    """
+    if not isinstance(alert_code, str) or not _ALERT_CODE_PATTERN.fullmatch(alert_code):
+        raise ValueError("Invalid operational alert code.")
+    if not isinstance(component, str) or not _ALERT_COMPONENT_PATTERN.fullmatch(component) or component not in _ALERT_COMPONENTS:
+        raise ValueError("Invalid operational alert component.")
+    if alert_code not in _ALERT_CODES:
+        raise ValueError("Unknown operational alert code.")
+    # Derive identity only from the validated operational component/code pair.
+    # This prevents customer, server or other resource identifiers being stored.
+    expected_alert_key = f"{component}.{alert_code}"
+    if not isinstance(alert_key, str) or not _ALERT_KEY_PATTERN.fullmatch(alert_key) or alert_key != expected_alert_key:
+        raise ValueError("Operational alert key must match its component and alert code.")
+    if not isinstance(severity, str) or severity not in {"info", "warning", "critical"}:
+        raise ValueError("Invalid operational alert severity.")
+    if not isinstance(active, bool):
+        raise ValueError("Operational alert state must be boolean.")
+    if isinstance(cooldown_seconds, bool) or not isinstance(cooldown_seconds, int) or not 0 <= cooldown_seconds <= 86400:
+        raise ValueError("Invalid operational alert cooldown.")
+
+    now = datetime.now(UTC)
+    now_text = now.isoformat()
+    with _database(database_path) as connection:
+        row = connection.execute(
+            "SELECT * FROM operational_alerts WHERE alert_key = ?", (alert_key,)
+        ).fetchone()
+        event_type: str | None = None
+        if active:
+            if row is None:
+                # Prune recovered episodes first; never evict an active alert.
+                count = int(connection.execute("SELECT COUNT(*) FROM operational_alerts").fetchone()[0])
+                if count >= _MAX_OPERATIONAL_ALERTS:
+                    excess = count - _MAX_OPERATIONAL_ALERTS + 1
+                    connection.execute(
+                        "DELETE FROM operational_alerts WHERE alert_key IN ("
+                        "SELECT alert_key FROM operational_alerts WHERE status = 'recovered' "
+                        "ORDER BY last_seen_at ASC, alert_key ASC LIMIT ?)",
+                        (excess,),
+                    )
+                    remaining = int(connection.execute("SELECT COUNT(*) FROM operational_alerts").fetchone()[0])
+                    if remaining >= _MAX_OPERATIONAL_ALERTS:
+                        raise RuntimeError("Operational alert capacity reached; no recovered alerts are available to prune.")
+                event_type = "opened"
+                connection.execute(
+                    """
+                    INSERT INTO operational_alerts
+                        (alert_key, alert_code, component, severity, status,
+                         first_seen_at, last_seen_at, last_event_at, occurrence_count)
+                    VALUES (?, ?, ?, ?, 'active', ?, ?, ?, 1)
+                    """,
+                    (alert_key, alert_code, component, severity, now_text, now_text, now_text),
+                )
+            else:
+                was_active = row["status"] == "active"
+                try:
+                    last_event = datetime.fromisoformat(str(row["last_event_at"]))
+                    due = (now - last_event).total_seconds() >= cooldown_seconds
+                except (TypeError, ValueError):
+                    due = True
+                if not was_active:
+                    event_type = "opened"
+                    connection.execute(
+                        """
+                        UPDATE operational_alerts
+                        SET alert_code=?, component=?, severity=?, status='active',
+                            first_seen_at=?, last_seen_at=?, last_event_at=?, occurrence_count=1
+                        WHERE alert_key=?
+                        """,
+                        (alert_code, component, severity, now_text, now_text, now_text, alert_key),
+                    )
+                else:
+                    if due:
+                        event_type = "reminded"
+                    connection.execute(
+                        """
+                        UPDATE operational_alerts
+                        SET alert_code=?, component=?, severity=?, last_seen_at=?,
+                            last_event_at=CASE WHEN ? THEN ? ELSE last_event_at END,
+                            occurrence_count=occurrence_count + 1
+                        WHERE alert_key=?
+                        """,
+                        (alert_code, component, severity, now_text, int(due), now_text, alert_key),
+                    )
+        elif row is not None and row["status"] == "active":
+            event_type = "recovered"
+            connection.execute(
+                "UPDATE operational_alerts SET status='recovered', last_seen_at=?, last_event_at=? WHERE alert_key=?",
+                (now_text, now_text, alert_key),
+            )
+
+        if event_type is not None:
+            connection.execute(
+                """
+                INSERT INTO operational_alert_events
+                    (alert_key, alert_code, component, severity, event_type, occurred_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (alert_key, alert_code, component, severity, event_type, now_text),
+            )
+            connection.execute(
+                """
+                DELETE FROM operational_alert_events
+                WHERE id NOT IN (
+                    SELECT id FROM operational_alert_events ORDER BY id DESC LIMIT 1000
+                )
+                """
+            )
+        current = connection.execute(
+            "SELECT status, occurrence_count, first_seen_at, last_seen_at "
+            "FROM operational_alerts WHERE alert_key = ?", (alert_key,)
+        ).fetchone()
+        return {
+            "status": str(current["status"]) if current else "recovered",
+            "event": event_type,
+            "emitted": event_type is not None,
+            "occurrence_count": int(current["occurrence_count"]) if current else 0,
+            "first_seen_at": str(current["first_seen_at"]) if current else None,
+            "last_seen_at": str(current["last_seen_at"]) if current else None,
+        }
+
+
+def list_operational_alerts(
+    *,
+    active_only: bool = False,
+    limit: int = 100,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[dict[str, object]]:
+    """Return bounded operational alert history without free-form diagnostic content."""
+    if not isinstance(active_only, bool):
+        raise ValueError("active_only must be boolean.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+        raise ValueError("Alert history limit must be between 1 and 500.")
+    where = "WHERE status='active'" if active_only else ""
+    with _database(database_path) as connection:
+        rows = connection.execute(
+            f"SELECT alert_key, alert_code, component, severity, status, first_seen_at, "
+            f"last_seen_at, occurrence_count FROM operational_alerts {where} "
+            "ORDER BY last_seen_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [dict(row) for row in rows]
