@@ -337,3 +337,83 @@ def test_discord_queue_worker_continues_when_failure_notice_delivery_raises():
         assert state.snapshot()["queue_depth"] == 0
 
     asyncio.run(scenario())
+
+
+
+def test_discord_unlink_during_inference_suppresses_the_reply(monkeypatch):
+    pytest.importorskip("discord")
+    import orinoco.discord.worker as worker
+
+    async def scenario():
+        inference_started = asyncio.Event()
+        allow_inference_to_finish = asyncio.Event()
+        replies = []
+        account_lookups = 0
+
+        def current_linked_user(_discord_id, **_kwargs):
+            nonlocal account_lookups
+            account_lookups += 1
+            # The account is linked before inference and unlinked while it runs.
+            return "customer-123" if account_lookups <= 2 else None
+
+        async def run_chat_turn_stub(**_kwargs):
+            inference_started.set()
+            await allow_inference_to_finish.wait()
+            return SimpleNamespace(
+                answer="This answer must not be delivered.",
+                web_sources=[],
+                business_sources=[],
+                conversation_id="conversation-123",
+            )
+
+        async def reply_stub(content, **_kwargs):
+            replies.append(content)
+
+        monkeypatch.setattr(worker, "discord_integration_enabled", lambda: True)
+        monkeypatch.setattr(worker, "get_database_path", lambda: ":memory:")
+        monkeypatch.setattr(worker, "get_discord_panel_customer_user_id", current_linked_user)
+        monkeypatch.setattr(
+            worker,
+            "get_discord_guest_conversation_id",
+            lambda *_args, **_kwargs: "conversation-123",
+        )
+        monkeypatch.setattr(
+            worker,
+            "build_manual_minecraft_reference",
+            lambda **_kwargs: asyncio.sleep(0, result=None),
+        )
+        monkeypatch.setattr(
+            worker,
+            "build_hosting_reference_section",
+            lambda **_kwargs: asyncio.sleep(0, result=None),
+        )
+        monkeypatch.setattr(worker, "run_chat_turn", run_chat_turn_stub)
+        monkeypatch.setattr(worker, "format_research_sources", lambda answer, *_args: answer)
+        monkeypatch.setattr(worker, "split_discord_message", lambda answer: [answer])
+
+        message = SimpleNamespace(
+            guild=None,
+            author=SimpleNamespace(id=456),
+            channel=SimpleNamespace(id=789),
+            mentions=[],
+            content="Hello Orinoco",
+            reply=reply_stub,
+        )
+        harness = SimpleNamespace(
+            user=SimpleNamespace(id=999),
+            dm_support_enabled=True,
+        )
+
+        processing = asyncio.create_task(
+            worker.OrinocoDiscordClient._process_message(harness, message)
+        )
+        await asyncio.wait_for(inference_started.wait(), timeout=1)
+        # Simulate the customer unlinking their account before inference returns.
+        allow_inference_to_finish.set()
+        await asyncio.wait_for(processing, timeout=1)
+
+        # Initial link lookup, pre-inference recheck, then post-inference revocation check.
+        assert account_lookups == 3
+        assert replies == []
+
+    asyncio.run(scenario())
