@@ -417,3 +417,89 @@ def test_discord_unlink_during_inference_suppresses_the_reply(monkeypatch):
         assert replies == []
 
     asyncio.run(scenario())
+
+
+
+def test_discord_channel_policy_revoked_during_inference_suppresses_the_reply(monkeypatch):
+    pytest.importorskip("discord")
+    import orinoco.discord.worker as worker
+
+    async def scenario():
+        inference_started = asyncio.Event()
+        allow_inference_to_finish = asyncio.Event()
+        replies = []
+        policy_lookups = 0
+
+        def current_channel_policy(*_args, **_kwargs):
+            nonlocal policy_lookups
+            policy_lookups += 1
+            # The channel is enabled through initial checks, then disabled while
+            # inference is running. The final lookup must revoke delivery.
+            return {
+                "enabled": policy_lookups <= 2,
+                "mode": "mention_only",
+            }
+
+        async def run_chat_turn_stub(**_kwargs):
+            inference_started.set()
+            await allow_inference_to_finish.wait()
+            return SimpleNamespace(
+                answer="This answer must not be delivered.",
+                web_sources=[],
+                business_sources=[],
+                conversation_id="conversation-456",
+            )
+
+        async def reply_stub(content, **_kwargs):
+            replies.append(content)
+
+        bot_user = SimpleNamespace(id=999)
+        monkeypatch.setattr(worker, "discord_integration_enabled", lambda: True)
+        monkeypatch.setattr(worker, "get_database_path", lambda: ":memory:")
+        monkeypatch.setattr(worker, "get_discord_channel_policy", current_channel_policy)
+        monkeypatch.setattr(worker, "get_discord_panel_customer_user_id", lambda *_args, **_kwargs: None)
+        monkeypatch.setattr(worker, "get_or_create_discord_guest_user_id", lambda *_args, **_kwargs: "guest-456")
+        monkeypatch.setattr(
+            worker,
+            "get_discord_guest_conversation_id",
+            lambda *_args, **_kwargs: "conversation-456",
+        )
+        monkeypatch.setattr(
+            worker,
+            "build_manual_minecraft_reference",
+            lambda **_kwargs: asyncio.sleep(0, result=None),
+        )
+        monkeypatch.setattr(
+            worker,
+            "build_hosting_reference_section",
+            lambda **_kwargs: asyncio.sleep(0, result=None),
+        )
+        monkeypatch.setattr(worker, "run_chat_turn", run_chat_turn_stub)
+        monkeypatch.setattr(worker, "format_research_sources", lambda answer, *_args: answer)
+        monkeypatch.setattr(worker, "split_discord_message", lambda answer: [answer])
+
+        message = SimpleNamespace(
+            id=12345,
+            guild=SimpleNamespace(id=111),
+            author=SimpleNamespace(id=456, bot=False),
+            channel=SimpleNamespace(id=789),
+            webhook_id=None,
+            mentions=[bot_user],
+            content="Hello Orinoco",
+            reply=reply_stub,
+        )
+        harness = SimpleNamespace(user=bot_user, dm_support_enabled=True)
+
+        processing = asyncio.create_task(
+            worker.OrinocoDiscordClient._process_message(harness, message)
+        )
+        await asyncio.wait_for(inference_started.wait(), timeout=1)
+        allow_inference_to_finish.set()
+        await asyncio.wait_for(processing, timeout=1)
+
+        # Initial policy check, pre-inference recheck, and post-inference
+        # revocation check. The third result denies the channel.
+        assert policy_lookups == 3
+        assert replies == []
+
+    asyncio.run(scenario())
