@@ -412,7 +412,8 @@ def test_discord_unlink_during_inference_suppresses_the_reply(monkeypatch):
         allow_inference_to_finish.set()
         await asyncio.wait_for(processing, timeout=1)
 
-        assert account_lookups == 2
+        # Initial link lookup, pre-inference recheck, then post-inference revocation check.
+        assert account_lookups == 3
         assert replies == []
 
     asyncio.run(scenario())
