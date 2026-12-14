@@ -104,5 +104,5 @@ def test_resource_and_startup_counts_are_exported_with_bounds():
     assert payload["cpu_count"] == 4
     assert payload["inference_threads"] == 3
     assert payload["memory_limit_bytes"] == 6 * 1024 * 1024 * 1024
-    assert "settings_count" not in payload
-    assert "identity_version" not in payload
+    assert payload["settings_count"] == 12
+    assert payload["identity_version"] == 2
