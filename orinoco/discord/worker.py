@@ -1016,7 +1016,8 @@ class OrinocoDiscordClient(discord.Client):
                         self.message: discord.Message | None = None
 
                     async def _finish(self, interaction: discord.Interaction) -> None:
-                        self.disable_all_items()
+                        for item in self.children:
+                            item.disabled = True
                         if interaction.message is not None:
                             try:
                                 await interaction.message.edit(view=self)
@@ -1097,7 +1098,8 @@ class OrinocoDiscordClient(discord.Client):
                         await interaction.followup.send(response_text, ephemeral=True)
 
                     async def on_timeout(self) -> None:
-                        self.disable_all_items()
+                        for item in self.children:
+                            item.disabled = True
                         if self.message is not None:
                             try:
                                 await self.message.edit(view=self)
