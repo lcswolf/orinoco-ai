@@ -131,7 +131,7 @@ class JsonFormatter(logging.Formatter):
         draft_signals = getattr(record, "draft_signals", None)
         allowed_draft_signals = {
             "reasoning_tag", "analysis_prefix", "instruction_narration",
-            "planning_language", "draft_heading",
+            "planning_language", "draft_heading", "repetitive_output",
         }
         if isinstance(draft_signals, (list, tuple, set)):
             safe_signals = sorted(
