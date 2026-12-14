@@ -42,7 +42,13 @@ emit_event(logger, "app.startup", app_version=APP_VERSION, build_id=BUILD_ID)
 # profile is used by inference requests and the administrator diagnostics view.
 RESOURCE_PROFILE = get_resource_profile()
 AI_THREAD_COUNT = resolve_ai_threads(RESOURCE_PROFILE)
-emit_event(logger, "resources.detected", cpu_count=RESOURCE_PROFILE.cpu_count, inference_threads=AI_THREAD_COUNT, memory_limit_bytes=RESOURCE_PROFILE.memory_limit_bytes)
+emit_event(
+    logger,
+    "resources.detected",
+    cpu_count=RESOURCE_PROFILE.cpu_count,
+    inference_threads=AI_THREAD_COUNT,
+    memory_limit_bytes=RESOURCE_PROFILE.memory_limit_bytes,
+)
 
 OLLAMA_API_BASE = "http://127.0.0.1:11434"
 STATIC_DIR = Path(__file__).parent / "static"
@@ -144,13 +150,13 @@ async def activate_identity_profile() -> None:
         if hasattr(time, "tzset"):
             time.tzset()
         emit_event(logger, "settings.loaded", settings_count=len(active_settings))
-    except Exception as exc:
+    except Exception:
         emit_event(logger, "settings.load_failed", error_code="settings_load_failed")
         raise
     try:
         profile = activate_pending_identity()
         emit_event(logger, "identity.loaded", identity_version=profile.get("active_version"))
-    except Exception as exc:
+    except Exception:
         # Identity is optional style configuration; a failure must not stop startup.
         emit_event(logger, "identity.activation_failed", error_code="identity_activation_failed")
 
@@ -233,7 +239,7 @@ async def request_correlation(request, call_next):
         response = await call_next(request)
         response.headers["X-Request-ID"] = current_request_id()
         return response
-    except Exception as exc:
+    except Exception:
         # Do not log exception text or request data: either may contain user content.
         emit_event(logger, "http.unhandled_exception", error_code="unhandled_request_exception")
         raise
