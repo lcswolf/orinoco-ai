@@ -21,10 +21,13 @@ MINECRAFT_JAVA_PROTOCOL = "minecraft-java-status"
 MINECRAFT_JAVA_TRANSPORT = "tcp"
 MINECRAFT_BEDROCK_PROTOCOL = "raknet-unconnected-ping"
 MINECRAFT_BEDROCK_TRANSPORT = "udp"
+RUST_A2S_PROTOCOL = "valve-a2s-info"
+RUST_A2S_TRANSPORT = "udp"
 
 _GAME_PROTOCOLS = {
     "minecraft_java": (MINECRAFT_JAVA_PROTOCOL, MINECRAFT_JAVA_TRANSPORT),
     "minecraft_bedrock": (MINECRAFT_BEDROCK_PROTOCOL, MINECRAFT_BEDROCK_TRANSPORT),
+    "rust": (RUST_A2S_PROTOCOL, RUST_A2S_TRANSPORT),
 }
 
 
@@ -32,7 +35,7 @@ def _protocol_for_game(game: str) -> tuple[str, str]:
     try:
         return _GAME_PROTOCOLS[game]
     except (KeyError, TypeError):
-        raise PermissionError("A customer-owned Minecraft Java or Bedrock server is required.") from None
+        raise PermissionError("A customer-owned supported game server is required.") from None
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,12 +62,12 @@ ApprovalLookup = Callable[..., Awaitable[EndpointApproval | None]]
 
 
 class PterodactylMinecraftEndpointResolver:
-    """Resolve only a fresh, customer-owned, operator-approved Minecraft target.
+    """Resolve only a fresh, customer-owned, operator-approved game-server target.
 
     `approval_lookup` must read the durable operator approval store. It is
     deliberately mandatory: Pterodactyl visibility or a default allocation
     never grants network permission. The approval must bind the tenant,
-    resource, protocol, TCP transport, exact IP and port, and expiry.
+    resource, protocol, transport, exact IP and port, and expiry.
     """
 
     def __init__(
@@ -124,7 +127,7 @@ class PterodactylMinecraftEndpointResolver:
         from orinoco.approvals.store import create_approval_request
 
         if not isinstance(server, ServerReference):
-            raise PermissionError("A customer-owned Minecraft Java or Bedrock server is required.")
+            raise PermissionError("A customer-owned supported game server is required.")
         protocol, transport = _protocol_for_game(server.game)
         if not isinstance(hostname, str) or not hostname or len(hostname) > 64:
             raise ValueError("A valid allocation IP address is required.")
@@ -301,7 +304,7 @@ class PterodactylMinecraftEndpointResolver:
         # Ambiguous approved destinations fail closed; an operator must narrow
         # the approval to one exact target rather than relying on default order.
         if len(approved) != 1:
-            raise PermissionError("There is no single, current operator-approved Minecraft Java or Bedrock endpoint.")
+            raise PermissionError("There is no single, current operator-approved game-server endpoint.")
 
         record = approved[0]
         # Last revocation check immediately before constructing the transport token.
@@ -431,3 +434,9 @@ def build_pterodactyl_minecraft_endpoint_resolver(
         allocation_lister=get_server_allocations,
         approval_lookup=trusted_lookup,
     )
+
+
+# Generic names for new game integrations; the original Minecraft names remain
+# as compatibility aliases for existing callers.
+PterodactylGameServerEndpointResolver = PterodactylMinecraftEndpointResolver
+build_pterodactyl_game_server_endpoint_resolver = build_pterodactyl_minecraft_endpoint_resolver
