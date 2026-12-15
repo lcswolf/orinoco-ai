@@ -1050,13 +1050,66 @@ async function loadTrustedKnowledgeSources() {
           remove.disabled = false;
         }
       });
-      actions.append(toggle, remove);
+      const research = document.createElement("button");
+      research.type = "button";
+      research.className = "document-refresh";
+      research.textContent = "Research now";
+      research.disabled = !source.enabled;
+      research.addEventListener("click", async () => {
+        research.disabled = true;
+        research.textContent = "Researching…";
+        try {
+          const csrf = await getCsrfToken();
+          const response = await fetch("/api/admin/knowledge/sources/" + source.id + "/research", {
+            method: "POST",
+            headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.detail || "Research failed.");
+          showFeedback(feedback, "Fetched " + result.pages_fetched + " page(s) from " + source.label + ".");
+          await loadTrustedKnowledgeSources();
+          await loadTrustedKnowledgePages(source.id, item);
+        } catch (error) {
+          showFeedback(feedback, error.message || "Research failed.", true);
+        } finally {
+          research.disabled = false;
+          research.textContent = "Research now";
+        }
+      });
+      actions.append(research, toggle, remove);
       item.append(copy, actions);
       list.append(item);
     }
   } catch (error) {
     showFeedback(feedback, error.message || "Could not load trusted sources.", true);
   }
+}
+
+async function loadTrustedKnowledgePages(sourceId, container) {
+  const old = container.querySelector(".trusted-source-pages");
+  if (old) old.remove();
+  const response = await fetch("/api/admin/knowledge/sources/" + sourceId + "/pages", { headers: { Accept: "application/json" } });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.detail || "Could not load fetched pages.");
+  const section = document.createElement("div");
+  section.className = "trusted-source-pages";
+  const heading = document.createElement("strong");
+  heading.textContent = "Fetched reference pages";
+  section.append(heading);
+  for (const page of result.pages) {
+    const link = document.createElement("a");
+    link.href = page.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = page.title + " · " + page.fetched_at;
+    section.append(link);
+  }
+  if (!result.pages.length) {
+    const empty = document.createElement("span");
+    empty.textContent = "No pages researched yet.";
+    section.append(empty);
+  }
+  container.append(section);
 }
 
 async function updateTrustedKnowledgeSource(source, enabled) {
