@@ -385,10 +385,13 @@ def test_diagnostics_context_parser_bounds_oversized_values(monkeypatch):
     assert summary["model_context"] == 4096
 
 
-def test_recent_performance_is_bounded_and_contains_no_prompt_content():
+def test_recent_performance_is_bounded_and_contains_no_prompt_content(tmp_path):
     from orinoco import performance
+    from orinoco.db import initialise_database
 
-    performance.clear_for_tests()
+    database = tmp_path / "performance.sqlite3"
+    initialise_database(database)
+    performance.clear_for_tests(database_path=database)
     for index in range(25):
         performance.record_generation({
             "timestamp": f"2026-11-29T20:00:{index:02d}+00:00",
@@ -399,9 +402,9 @@ def test_recent_performance_is_bounded_and_contains_no_prompt_content():
             "wall_time_ms": 900.0,
             "prompt": "PRIVATE_PROMPT_MUST_NOT_BE_STORED",
             "reply": "PRIVATE_REPLY_MUST_NOT_BE_STORED",
-        })
+        }, database_path=database)
 
-    report = performance.recent_performance()
+    report = performance.recent_performance(database_path=database)
     exported = json.dumps(report)
     assert report["sample_count"] == 20
     assert report["average_tokens_per_second"] == 25.0
@@ -409,37 +412,64 @@ def test_recent_performance_is_bounded_and_contains_no_prompt_content():
     assert "PRIVATE_PROMPT" not in exported
     assert "PRIVATE_REPLY" not in exported
     assert report["recent"][0]["prompt_tokens"] == 105
-    performance.clear_for_tests()
+    performance.clear_for_tests(database_path=database)
 
 
-def test_recent_performance_retains_bounded_cpu_metrics():
+def test_recent_performance_retains_bounded_cpu_metrics(tmp_path):
     from orinoco import performance
+    from orinoco.db import initialise_database
 
-    performance.clear_for_tests()
+    database = tmp_path / "performance.sqlite3"
+    initialise_database(database)
+    performance.clear_for_tests(database_path=database)
     performance.record_generation({
         "timestamp": "2026-12-01T10:00:00+00:00",
         "cpu_percent": 96.2,
         "inference_threads": 3,
         "cpu_count": 4,
-    })
-    recent = performance.recent_performance()["recent"][0]
+    }, database_path=database)
+    recent = performance.recent_performance(database_path=database)["recent"][0]
     assert recent["cpu_percent"] == 96.2
     assert recent["inference_threads"] == 3
     assert recent["cpu_count"] == 4
-    performance.clear_for_tests()
+    performance.clear_for_tests(database_path=database)
 
 
-def test_performance_ignores_invalid_measurements():
+def test_performance_ignores_invalid_measurements(tmp_path):
     from orinoco import performance
+    from orinoco.db import initialise_database
 
-    performance.clear_for_tests()
-    performance.record_generation({"timestamp": "2026-11-29T20:00:00+00:00", "tokens_per_second": -5, "reply_tokens": True})
-    report = performance.recent_performance()
+    database = tmp_path / "performance.sqlite3"
+    initialise_database(database)
+    performance.clear_for_tests(database_path=database)
+    performance.record_generation({"timestamp": "2026-11-29T20:00:00+00:00", "tokens_per_second": -5, "reply_tokens": True}, database_path=database)
+    report = performance.recent_performance(database_path=database)
     assert report["sample_count"] == 1
     assert "tokens_per_second" not in report["recent"][0]
     assert "reply_tokens" not in report["recent"][0]
-    performance.clear_for_tests()
+    performance.clear_for_tests(database_path=database)
 
+
+def test_performance_samples_are_visible_across_independent_process_views(tmp_path):
+    from orinoco import performance
+    from orinoco.db import initialise_database
+
+    database = tmp_path / "shared-performance.sqlite3"
+    initialise_database(database)
+    performance.clear_for_tests(database_path=database)
+    performance.record_generation({
+        "timestamp": "2026-12-15T02:00:00+00:00",
+        "model": "qwen3:4b-instruct",
+        "tokens_per_second": 18.5,
+        "wall_time_ms": 1200,
+    }, database_path=database)
+
+    # A fresh SQLite connection represents the web process reading a Discord-worker sample.
+    report = performance.recent_performance(database_path=database)
+    assert report["sample_count"] == 1
+    assert report["average_tokens_per_second"] == 18.5
+    assert report["average_reply_ms"] == 1200
+    performance.clear_for_tests(database_path=database)
 
 def test_error_log_exports_metadata_only_from_rotated_logs(tmp_path, monkeypatch):
     database = tmp_path / "data" / "orinoco.sqlite3"
