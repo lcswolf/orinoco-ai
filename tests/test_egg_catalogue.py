@@ -12,7 +12,7 @@ def _entry(**overrides):
         "name": "Example Minecraft",
         "description": "A test Egg",
         "category": "Games",
-        "repo": "pterodactyl/yolks",
+        "repo": "https://github.com/pterodactyl/game-eggs",
         "filePath": "minecraft/example/egg.json",
         "downloadUrl": "https://raw.githubusercontent.com/pterodactyl/eggs/main/game_eggs/minecraft/egg.json",
         "lastUpdated": "2026-12-01",
@@ -38,7 +38,7 @@ def test_catalogue_validation_normalizes_ids_and_metadata():
         {"downloadUrl": "https://raw.githubusercontent.com.evil.example/owner/repo/egg.json"},
         {"downloadUrl": "https://127.0.0.1/egg.json"},
         {"filePath": "../private/egg.json"},
-        {"repo": "owner/repo?redirect=evil"},
+        {"repo": "https://github.com.evil.example/owner/repo"},
         {"name": ""},
     ],
 )
