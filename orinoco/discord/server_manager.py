@@ -35,6 +35,17 @@ from orinoco.hosting.power_actions import (
 logger = logging.getLogger("orinoco.discord.server_manager")
 
 
+def is_current_information_request(message: str) -> bool:
+    """Identify questions that need fresh evidence rather than model memory."""
+    import re
+
+    return bool(re.search(
+        r"\b(latest|newest|current|recent|up[- ]to[- ]date|release|version|features?)\b",
+        message,
+        re.IGNORECASE,
+    ))
+
+
 def register_server_manager(client: discord.Client) -> None:
     """Register a private, owner-bound /server selector with read-only status and Ask Orinoco."""
     tree = client.tree
@@ -460,12 +471,7 @@ def register_server_manager(client: discord.Client) -> None:
                         prompt, database_path=get_database_path()
                     )
                     references = [item for item in (reference, knowledge_reference) if item]
-                    import re
-                    current_info_request = bool(re.search(
-                        r"\b(latest|newest|current|recent|up[- ]to[- ]date|release|version|features?)\b",
-                        prompt,
-                        re.IGNORECASE,
-                    ))
+                    current_info_request = is_current_information_request(prompt)
                     current_info_guidance = ""
                     if current_info_request:
                         current_info_guidance = (
