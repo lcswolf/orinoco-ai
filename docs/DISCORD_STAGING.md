@@ -119,9 +119,11 @@ Run this section only after the relevant pull requests have been reviewed, merge
 
 - [ ] Run read-only diagnostics and inspect each pass/warning/fail result.
 - [ ] Generate a support ZIP and inspect its contents for secrets, session data, prompts, replies, memories, documents and raw user content.
-- [ ] Confirm the support ZIP is the curated, privacy-safe diagnostic export: it must not contain prompts, generated replies, memories, uploaded documents, credentials, session secrets or unrestricted free-form log messages.
-- [ ] Treat raw application/server logs as sensitive diagnostic material. Before sharing a log excerpt, remove bot tokens, Panel API keys, session/cookie values, customer identifiers and message bodies; retain only the smallest relevant time window and technical error context.
-- [ ] Do not assume the support ZIP is a raw console-log archive. If full raw logs are required for a specific incident, collect them separately through the authorised host/Panel workflow and sanitise them before sharing.
+- [ ] Confirm the support ZIP contains diagnostics, allowlisted event metadata and a bounded redacted mirror of Orinoco web/Discord-worker structured stdout; it must exclude prompts, replies, memories, uploaded documents, credentials, session secrets, free-form messages and tracebacks.
+- [ ] Confirm the ZIP does not claim to include the full Pterodactyl supervisor console or Ollama/llama-server output. Collect those separately through the authorised Panel workflow only when the incident requires them.
+- [ ] Confirm the separate error-log export contains WARNING/ERROR/CRITICAL event metadata only, including rotated application logs, and excludes arbitrary messages and tracebacks.
+- [ ] Treat raw application/server logs as sensitive diagnostic material. Before sharing an excerpt, remove bot tokens, Panel API keys, session/cookie values, customer identifiers and message bodies; retain only the smallest relevant time window and technical error context.
+- [ ] Do not upload raw .log files or renamed log text into the document library; use the diagnostics exports so logs do not become searchable assistant reference material.
 - [ ] Confirm a non-admin account cannot run diagnostics or download the support bundle.
 - [ ] As an administrator, verify recent model-call prompt/reply token counts, generation tokens/second and timing values appear after successful replies.
 - [ ] Confirm the performance panel is admin-only, retains no more than 20 recent samples, and stores no prompts, replies, user IDs or memory contents.
