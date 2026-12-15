@@ -128,7 +128,7 @@ def test_admin_researches_and_lists_same_origin_pages(tmp_path, monkeypatch):
     create_user("sourceadmin", "a-long-admin-password-123", role="admin", database_path=database)
     calls = []
 
-    async def fake_fetch(url, *, same_origin_as=None):
+    async def fake_fetch(url, *, same_origin_as=None, **kwargs):
         calls.append((url, same_origin_as))
         if url.endswith(("/robots.txt", "/sitemap.xml")):
             from orinoco.research.webpage import SafeFetchError
@@ -459,7 +459,7 @@ def test_admin_research_uses_same_origin_sitemap_and_configurable_page_budget(tm
     create_user("sitemapadmin", "a-long-admin-password-123", role="admin", database_path=database)
     calls = []
 
-    async def fake_fetch(url, *, same_origin_as=None):
+    async def fake_fetch(url, *, same_origin_as=None, **kwargs):
         calls.append(url)
         if url.endswith("/"):
             return FetchedPage(url, "Home", "Home documentation with enough useful technical detail.", ["/linked", "/private/secret"])
