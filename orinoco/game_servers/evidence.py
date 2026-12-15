@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Iterable, Literal
 
 EvidenceKind = Literal[
@@ -91,7 +91,11 @@ class WorkloadAssessment:
     def __post_init__(self) -> None:
         if self.status not in {"identified", "unknown", "ambiguous"}:
             raise ValueError("Invalid workload assessment status.")
-        if not 0.0 <= self.confidence <= 1.0:
+        if (
+            isinstance(self.confidence, bool)
+            or not isinstance(self.confidence, (int, float))
+            or not 0.0 <= self.confidence <= 1.0
+        ):
             raise ValueError("Assessment confidence must be between 0 and 1.")
         if self.status != "identified" and (
             self.workload != "unknown" or self.software is not None
@@ -188,15 +192,22 @@ def assess_workload(evidence: Iterable[ServerEvidence]) -> WorkloadAssessment:
             if any(_matches_alias(item.value, alias) for alias in aliases):
                 detected_games.add(game)
 
-    if explicit_workload:
-        declared = _normalise(explicit_workload).replace(" ", "_")
-        if declared not in {"game_server", "application", "bot", "unknown"}:
+    declared_workload = (
+        _normalise(explicit_workload).replace(" ", "_")
+        if explicit_workload else None
+    )
+    if declared_workload:
+        if declared_workload not in {"game_server", "application", "bot", "unknown"}:
             return WorkloadAssessment(
                 "ambiguous", "unknown", None, game_version, software_version, 0.0, facts
             )
-        if declared != "game_server":
+        if declared_workload == "unknown":
             return WorkloadAssessment(
-                "identified", declared, None, game_version, software_version,
+                "unknown", "unknown", None, game_version, software_version, 0.0, facts
+            )
+        if declared_workload != "game_server":
+            return WorkloadAssessment(
+                "identified", declared_workload, None, game_version, software_version,
                 min(item.confidence for item in facts if item.kind == "workload"), facts
             )
 
@@ -205,7 +216,7 @@ def assess_workload(evidence: Iterable[ServerEvidence]) -> WorkloadAssessment:
             "ambiguous", "unknown", None, game_version, software_version, 0.0, facts
         )
 
-    if explicit_workload == "game_server" and not detected_games:
+    if declared_workload == "game_server" and not detected_games:
         return WorkloadAssessment(
             "unknown", "unknown", None, game_version, software_version, 0.0, facts
         )
