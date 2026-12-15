@@ -230,7 +230,7 @@ def test_broad_catalogue_question_includes_a_wider_product_shortlist():
             "hidden": False,
             "retired": False,
         }
-        for index in range(20)
+        for index in range(30)
     ]
     selected = business_context._relevant_products(products, "What packages do you offer?")
     assert len(selected) == 24
