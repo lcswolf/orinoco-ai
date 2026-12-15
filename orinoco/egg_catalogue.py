@@ -9,7 +9,7 @@ import logging
 import re
 import time
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import httpx
 
@@ -307,8 +307,15 @@ def validate_egg_definition(payload: object) -> dict[str, object]:
         raise EggCatalogueError("Egg definition configuration or scripts are invalid.")
     config = payload["config"]
     scripts = payload["scripts"]
-    if not isinstance(config.get("files", {}), dict) or not isinstance(config.get("startup", {}), dict):
-        raise EggCatalogueError("Egg definition configuration maps are invalid.")
+    for config_key in ("files", "startup", "logs"):
+        config_value = config.get(config_key, "{}")
+        if isinstance(config_value, str):
+            try:
+                config_value = json.loads(config_value)
+            except json.JSONDecodeError as exc:
+                raise EggCatalogueError("Egg definition configuration JSON is invalid.") from exc
+        if not isinstance(config_value, dict):
+            raise EggCatalogueError("Egg definition configuration maps are invalid.")
     installation = scripts.get("installation")
     if not isinstance(installation, dict) or not isinstance(installation.get("script"), str):
         raise EggCatalogueError("Egg installation script is missing or invalid.")
@@ -395,7 +402,7 @@ async def download_egg_definition(catalogue_id: str, *, database_path=None) -> d
     url = _validate_download_url(entry["downloadUrl"])
     parsed_url = urlsplit(url)
     repo_parts = [part for part in urlsplit(str(entry["repo"])).path.split("/") if part]
-    download_parts = [part for part in parsed_url.path.split("/") if part]
+    download_parts = [part for part in unquote(parsed_url.path).split("/") if part]
     expected_file_parts = str(entry["filePath"]).split("/")
     if (
         len(download_parts) < 4
