@@ -107,3 +107,5 @@ def test_discord_support_uses_only_verified_workload_assessment():
     assert "Workload assessment: unknown." in source
     assert "bounded read-only classification only" in source
     assert "never infer a game or software version from Egg labels or live status text" in source
+    assert "type(exc).__name__" in source
+    assert "exc_info=True" not in source
