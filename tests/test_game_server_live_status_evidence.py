@@ -96,7 +96,8 @@ def test_bedrock_status_requires_matching_online_protocol_and_ignores_version():
     {"state": "offline"},
 ])
 def test_bedrock_status_mismatch_or_offline_produces_no_evidence(changes):
+    values = {"adapter_id": "minecraft_bedrock_status", **changes}
     assert evidence_from_minecraft_bedrock_status(
-        _status(adapter_id="minecraft_bedrock_status", **changes),
+        _status(**values),
         expected_server_id="server-123",
     ) == ()
