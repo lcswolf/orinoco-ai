@@ -537,3 +537,28 @@ def test_discord_duplicate_message_cache_remains_bounded():
     assert "message-0" not in harness.seen_messages
     # The oldest ID is evicted deliberately; recent duplicate deliveries remain suppressed.
     assert mark_seen(harness, f"message-{MAX_SEEN_MESSAGES}") is False
+
+
+def test_reassurance_settings_are_exposed_with_bilingual_defaults():
+    from pathlib import Path
+
+    source = Path("orinoco/admin/settings_catalog.py").read_text(encoding="utf-8")
+    assert '"discord.reassurance_enabled"' in source
+    assert '"discord.reassurance_delay_seconds"' in source
+    assert '"discord.reassurance_message_en"' in source
+    assert '"discord.reassurance_message_cy"' in source
+    worker = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    assert "self.ack_settings.reassurance_enabled" in worker
+    assert "self.ack_settings.reassurance_delay_seconds" in worker
+    assert "detect_message_language(message.content)" in worker
+    assert "await self._cancel_ack(message)" in worker
+
+
+def test_reassurance_defaults_are_bilingual_and_enabled_by_default():
+    from orinoco.discord.ack import DEFAULT_REASSURANCE_CY, DEFAULT_REASSURANCE_EN, DiscordAckSettings
+
+    settings = DiscordAckSettings(2.0, "working", "queued", "error")
+    assert settings.reassurance_enabled is True
+    assert settings.reassurance_delay_seconds == 30.0
+    assert settings.reassurance_message_en == DEFAULT_REASSURANCE_EN
+    assert settings.reassurance_message_cy == DEFAULT_REASSURANCE_CY

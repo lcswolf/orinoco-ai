@@ -11,6 +11,8 @@ from typing import Mapping
 DEFAULT_PROCESSING_MESSAGE = "👋 Got it! I'm working on your question now. Just a moment!"
 DEFAULT_QUEUED_MESSAGE = "👋 Got it! Your question is queued and Orinoco will work on it as soon as the current request finishes."
 DEFAULT_ERROR_MESSAGE = "Sorry, I couldn't complete that request. Please try again in a little while."
+DEFAULT_REASSURANCE_EN = "Thanks for waiting — I haven't forgotten about your request. I'm still working on it."
+DEFAULT_REASSURANCE_CY = "Diolch am aros — dw i heb anghofio am eich cais. Dw i dal yn gweithio arno."
 MAX_ACK_TEXT = 1800
 
 
@@ -20,6 +22,10 @@ class DiscordAckSettings:
     processing_message: str
     queued_message: str
     error_message: str
+    reassurance_enabled: bool = True
+    reassurance_delay_seconds: float = 30.0
+    reassurance_message_en: str = DEFAULT_REASSURANCE_EN
+    reassurance_message_cy: str = DEFAULT_REASSURANCE_CY
 
 
 class DiscordAckQueueState:
