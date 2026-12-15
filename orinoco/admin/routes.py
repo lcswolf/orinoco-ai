@@ -923,9 +923,7 @@ async def egg_catalogue_status(request: Request) -> dict[str, object]:
     """Return cached official Egg catalogue metadata to administrators."""
     _require_admin(request)
     from orinoco.egg_catalogue import get_catalogue_status
-    result = get_catalogue_status(database_path=get_database_path())
-    result.pop("entries", None)
-    return result
+    return get_catalogue_status(database_path=get_database_path())
 
 
 @router.post("/eggs/catalogue/refresh")
