@@ -43,3 +43,22 @@ def evidence_from_minecraft_java_status(
             confidence=0.99,
         ),
     )
+
+
+def evidence_from_minecraft_bedrock_status(status: object, *, expected_server_id: str) -> tuple[ServerEvidence, ...]:
+    """Accept only a matching successful Bedrock protocol status."""
+    if not isinstance(status, ServerStatus):
+        raise TypeError("A validated game-server status result is required.")
+    if (
+        not isinstance(expected_server_id, str) or not expected_server_id.strip()
+        or len(expected_server_id) > 128
+        or not isinstance(status.state, str)
+        or status.adapter_id != "minecraft_bedrock_status"
+        or status.server_id != expected_server_id
+        or status.state.casefold().strip() != "online"
+    ):
+        return ()
+    return (ServerEvidence(
+        kind="live_protocol", value="Minecraft Bedrock", source="live_status",
+        observed_at=status.checked_at, confidence=0.99,
+    ),)
