@@ -1188,6 +1188,78 @@ document.getElementById("egg-catalogue-refresh").addEventListener("click", refre
 eggCatalogueSearch.addEventListener("input", renderEggCatalogue);
 
 
+
+// Read-only comparison against Eggs installed in the configured Pterodactyl 1.x Panel.
+async function compareInstalledEggs() {
+  const button = document.getElementById("egg-compare-installed");
+  const panel = document.getElementById("egg-installed-panel");
+  const results = document.getElementById("egg-installed-results");
+  const summary = document.getElementById("egg-installed-summary");
+  button.disabled = true;
+  button.textContent = "Checking Panel…";
+  panel.hidden = false;
+  results.replaceChildren();
+  const loading = document.createElement("p");
+  loading.className = "conversation-empty";
+  loading.textContent = "Reading installed Nests and Eggs using the administrator read-only API key…";
+  results.append(loading);
+  try {
+    const response = await fetch("/api/admin/eggs/installed", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not compare installed Eggs.");
+    results.replaceChildren();
+    summary.textContent = result.installed_egg_count + " installed Eggs · " + result.nest_count + " Nests · checked " + new Date(result.checked_at).toLocaleString();
+    const warning = document.createElement("p");
+    warning.className = "settings-description";
+    warning.textContent = "Important: matches are based only on normalised exact names. They are low-confidence hints, not proof that two Eggs are the same. Do not update an Egg without checking its source, author, variables and local customisations.";
+    results.append(warning);
+    for (const item of result.comparisons || []) {
+      const article = document.createElement("article");
+      article.className = "egg-version-item";
+      const title = document.createElement("strong");
+      title.textContent = item.catalogue_name + " — " + (item.status === "possible_name_match" ? "Possible name match" : "No name match found");
+      article.append(title);
+      if (item.matches && item.matches.length) {
+        for (const match of item.matches) {
+          const detail = document.createElement("p");
+          detail.textContent = "Panel Egg #" + match.panel_egg_id + " · " + match.panel_egg_name + " · Nest: " + match.nest_name + " (#" + match.nest_id + ") · Panel updated: " + (match.updated_at || "unknown");
+          article.append(detail);
+        }
+      } else {
+        const detail = document.createElement("p");
+        detail.textContent = item.warning;
+        article.append(detail);
+      }
+      results.append(article);
+    }
+    if (result.unmatched_installed_eggs && result.unmatched_installed_eggs.length) {
+      const heading = document.createElement("h4");
+      heading.textContent = "Installed Eggs without a catalogue name match";
+      results.append(heading);
+      for (const egg of result.unmatched_installed_eggs) {
+        const line = document.createElement("p");
+        line.className = "settings-description";
+        line.textContent = "Panel Egg #" + egg.panel_egg_id + " · " + egg.panel_egg_name + " · Nest: " + egg.nest_name + " (#" + egg.nest_id + ")";
+        results.append(line);
+      }
+    }
+    eggManagerMessage("Installed Egg comparison completed. No Panel settings or Eggs were changed.");
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (error) {
+    results.replaceChildren();
+    const failure = document.createElement("p");
+    failure.className = "settings-feedback error";
+    failure.textContent = error.message || "Could not compare installed Eggs.";
+    results.append(failure);
+    summary.textContent = "Comparison unavailable";
+  } finally {
+    button.disabled = false;
+    button.textContent = "Compare with installed Panel Eggs";
+  }
+}
+
+document.getElementById("egg-compare-installed").addEventListener("click", compareInstalledEggs);
+
 // Administrator-managed trusted public knowledge sources.
 async function loadTrustedKnowledgeSources() {
   const list = document.getElementById("trusted-source-list");
