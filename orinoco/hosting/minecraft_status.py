@@ -31,14 +31,14 @@ class MinecraftStatusService:
         enabled: bool | None = None,
     ) -> None:
         if not isinstance(adapters, Mapping) or not adapters:
-            raise TypeError("At least one trusted Minecraft status adapter is required.")
+            raise TypeError("At least one trusted game-server status adapter is required.")
         checked: dict[str, GameServerAdapter] = {}
         for game, adapter in adapters.items():
             if game not in {"minecraft_java", "minecraft_bedrock", "rust"}:
                 raise TypeError("Only reviewed Java, Bedrock and Rust adapters are supported.")
             spec = getattr(adapter, "spec", None)
             if spec is None or game not in spec.games or not spec.capabilities.status:
-                raise TypeError("Each Minecraft adapter must declare matching read-only status capability.")
+                raise TypeError("Each game-server adapter must declare matching read-only status capability.")
             checked[game] = adapter
         self._adapters = checked
         self._enabled = (
@@ -62,7 +62,7 @@ class MinecraftStatusService:
         egg: object,
         game: str = "minecraft_java",
     ) -> WorkloadAssessment:
-        """Assess Java or Bedrock using the same approved, bounded status path.
+        """Assess Java, Bedrock or Rust using the same approved, bounded status path.
 
         The Egg must be a sanitised result from the authenticated customer's
         Pterodactyl Client API detail lookup. The adapter still rechecks current
@@ -76,7 +76,7 @@ class MinecraftStatusService:
             or authenticated_user_id < 1
         ):
             raise PermissionError("An authenticated Orinoco account is required.")
-        if game not in {"minecraft_java", "minecraft_bedrock"}:
+        if game not in {"minecraft_java", "minecraft_bedrock", "rust"}:
             raise ValueError("Unsupported game workload assessment.")
         server = ServerReference(customer_id=authenticated_user_id, server_id=server_id, game=game)
         adapter = self._adapters.get(game)
