@@ -259,6 +259,8 @@ def build_knowledge_reference(message: str, *, server_egg: dict[str, str] | None
     egg_id = (server_egg or {}).get("uuid", "").strip().lower() or None
     egg_name = (server_egg or {}).get("name", "").strip() or None
     # The customer Client API does not expose Egg author/maintainer metadata.
+    egg_author = None
+    # The customer Client API does not expose Egg author/maintainer metadata.
     # Egg-scoped references are never eligible without verified server Egg metadata.
     egg_filter = """
         AND (
