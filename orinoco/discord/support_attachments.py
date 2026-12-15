@@ -5,6 +5,7 @@ Only small, plain-text diagnostic/configuration files are accepted.
 """
 from __future__ import annotations
 
+import asyncio
 import re
 from collections.abc import Iterable
 
@@ -135,7 +136,7 @@ async def handle_pending_support_upload(message: object) -> bool:
     _PENDING_UPLOADS.pop(discord_user_id, None)
     await message.reply("I've received your files. I'll inspect the supported text content now; I won't change your server.")
     try:
-        current_user = await __import__("asyncio").to_thread(
+        current_user = await asyncio.to_thread(
             get_discord_panel_customer_user_id,
             discord_user_id,
             database_path=get_database_path(),
