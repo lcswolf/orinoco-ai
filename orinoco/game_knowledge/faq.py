@@ -71,7 +71,7 @@ def lookup_game_answer(message: str, *, language: str = "en") -> str | None:
     # The live convar is spelled env.progresstime.
     if "rust" in question and any(
         phrase in question for phrase in (
-            "change the time", "change time", "set the time", "set time",
+            "change the time", "changes the time", "change time", "set the time", "set time", "time in rust", "rust time", "newid yr amser", "amser",
             "time of day", "make it daytime", "make it night", "freeze time",
             "stop time", "pause time", "day night cycle",
         )
