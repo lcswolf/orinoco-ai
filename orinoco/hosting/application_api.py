@@ -110,6 +110,8 @@ def _safe_panel_list_attributes(payload: object, *, label: str) -> tuple[list[di
         raise PterodactylError(f"The Panel returned too many {label} records.")
     meta = payload.get("meta")
     pagination = meta.get("pagination") if isinstance(meta, dict) else None
+    if not isinstance(pagination, dict) and len(data) == 100:
+        raise PterodactylError(f"The Panel omitted pagination details for a full {label} page.")
     total_pages = pagination.get("total_pages", 1) if isinstance(pagination, dict) else 1
     if isinstance(total_pages, bool) or not isinstance(total_pages, int) or not 1 <= total_pages <= MAX_LIST_PAGES:
         raise PterodactylError(f"The Panel returned invalid {label} pagination.")
