@@ -36,6 +36,7 @@ from orinoco.hosting.context import (
     build_hosting_reference_section,
 )
 from orinoco.hosting.manual_minecraft import build_manual_minecraft_reference
+from orinoco.knowledge_sources import build_knowledge_reference
 
 router = APIRouter(prefix="/api", tags=["chat"])
 logger = logging.getLogger(__name__)
@@ -222,6 +223,7 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
                 database_path=database_path,
             )
         )
+        knowledge_reference = build_knowledge_reference(payload.message, database_path=database_path)
         turn = await run_chat_turn(
             user_id=user.id,
             message=payload.message,
@@ -233,7 +235,7 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
             client_factory=OllamaClient,
             lock=generation_lock,
             additional_reference_sections=[
-                section for section in (manual_minecraft_reference, hosting_reference)
+                section for section in (manual_minecraft_reference, hosting_reference, knowledge_reference)
                 if section is not None
             ] or None,
             additional_system_guidance=(
