@@ -51,10 +51,10 @@ A later stage may compare catalogue entries with installed Eggs and display like
 ### Stage 1 — Catalogue cache and change detection
 Implemented in `orinoco/egg_catalogue.py`: fixed-source HTTPS feed client, strict feed/entry validation, persistent SQLite last-known-good cache, local SHA-256 of the raw feed, weekly configurable scheduler (default seven days), and administrator-only status/refresh endpoints. The monitor is enabled by default and can be disabled or configured for 1–30 days in Hosting support settings. The first scheduled check waits briefly after startup. No Panel writes are performed.
 
-The current implementation caches the catalogue index only. Egg definition downloads, per-Egg checksums, version history, structured diffs and JSON export are Stage 2 work.
+The catalogue index is cached separately from definition snapshots. Individual definitions can now be downloaded on administrator request, validated as JSON, hashed locally and stored as bounded version history (up to 20 versions per catalogue entry). The review endpoint reports changed top-level fields and flags security-sensitive sections such as scripts, startup, Docker images and configuration. Administrators can export an exact validated snapshot as a JSON attachment for manual Panel 1.x import. The export response includes the source snapshot SHA-256 in a response header. No scripts are executed and no Panel writes are performed.
 
 ### Stage 2 — Egg definition review
-Download and validate definitions, retain versions, produce structured diffs and provide safe JSON export for manual Panel 1.x import.
+Implemented: administrator-triggered bounded definition download, schema validation, local SHA-256, up to 20 retained snapshots per Egg, field-level top-level change summaries, sensitive-field flags and validated JSON export for manual Panel 1.x import. The download URL must match the repository and file path recorded in the catalogue. More granular nested diffs and UI presentation remain follow-up work.
 
 ### Stage 3 — Installed Egg comparison
 Use the read-only Pterodactyl 1.x Application API to compare catalogue entries with installed Eggs. Clearly distinguish exact matches, possible matches and unknowns. Never overwrite custom Eggs.
