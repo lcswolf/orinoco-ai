@@ -4,11 +4,11 @@ This runbook covers a disposable test of the merged Discord text integration. It
 
 ## 1. Staging image status
 
-The latest published beta was built from commit `046409ff5d753678a85c64e8ba7734572bf40b51` (PR #221). Immutable tag: `ghcr.io/lcswolf/orinoco-ai:sha-046409ff5d753678a85c64e8ba7734572bf40b51`. OCI image digest: `sha256:0c536b8ad20fb0627b1b41200f5b027a9484dcb6bf567dac73ecc59b2ee7f883`. Moving tags: `ghcr.io/lcswolf/orinoco-ai:latest-beta` and `:beta`. Publish workflow: [run 48609865377](https://github.com/lcswolf/orinoco-ai/actions/runs/48609865377).
+The reviewed repository main commit for this runbook refresh is `24ae57ec428041a4f2ab9aa207fbff11e68103af`. Its post-merge **Tests** and **Container build** workflows completed successfully. CI success is not evidence that a new image has been published or that Panel/Wings and Discord work live.
 
-**Important:** this published image includes PRs #211, #217, #218 and #221, but predates PRs #222 and #224. It does not include the Discord runtime-status/promotion fix or safe credential-encryption key diagnostics. Do not use it to verify those fixes. Publish a fresh beta from the reviewed current `main` commit, record its immutable tag and digest, and verify the digest on the disposable test node before continuing. Publication and CI do not prove live Panel/Wings behaviour.
+The image publishing workflow is [Publish Orinoco container image](https://github.com/lcswolf/orinoco-ai/actions/workflows/publish-container.yml). It is manually dispatched: select **beta** and run it against the reviewed main branch. The workflow publishes moving beta tags plus an immutable `ghcr.io/lcswolf/orinoco-ai:sha-<commit>` tag. After publication, record the exact source SHA, immutable tag and OCI digest from the successful run/registry metadata. Verify that exact digest on the disposable test node before continuing.
 
-Do not substitute `:stable` or deploy to the production game-server environment.
+**Do not assume the older image tag or digest recorded in previous revisions of this runbook contains the current fixes.** The latest published beta and its digest have not been independently verified in this documentation refresh. Do not substitute `:stable` or deploy to the production game-server environment.
 
 ## 2. Prepare the disposable host
 
@@ -119,6 +119,9 @@ Run this section only after the relevant pull requests have been reviewed, merge
 
 - [ ] Run read-only diagnostics and inspect each pass/warning/fail result.
 - [ ] Generate a support ZIP and inspect its contents for secrets, session data, prompts, replies, memories, documents and raw user content.
+- [ ] Confirm the support ZIP is the curated, privacy-safe diagnostic export: it must not contain prompts, generated replies, memories, uploaded documents, credentials, session secrets or unrestricted free-form log messages.
+- [ ] Treat raw application/server logs as sensitive diagnostic material. Before sharing a log excerpt, remove bot tokens, Panel API keys, session/cookie values, customer identifiers and message bodies; retain only the smallest relevant time window and technical error context.
+- [ ] Do not assume the support ZIP is a raw console-log archive. If full raw logs are required for a specific incident, collect them separately through the authorised host/Panel workflow and sanitise them before sharing.
 - [ ] Confirm a non-admin account cannot run diagnostics or download the support bundle.
 - [ ] As an administrator, verify recent model-call prompt/reply token counts, generation tokens/second and timing values appear after successful replies.
 - [ ] Confirm the performance panel is admin-only, retains no more than 20 recent samples, and stores no prompts, replies, user IDs or memory contents.
@@ -133,7 +136,7 @@ Record the exact source SHA, immutable image tag and digest, Egg revision, Panel
 
 ## 9. Customer-scoped Pterodactyl Q&A and Discord-native linking (live acceptance outstanding)
 
-Discord-native Panel linking is merged in PR #211. The published beta described above includes the later PR #217/#218 credential fixes, but not PR #222 runtime-status/promotion fixes or PR #224 credential-key diagnostics. Run acceptance of those fixes only against a newly published immutable beta built from reviewed main. CI does not prove real Panel/Discord behaviour. Never use a real customer account or a production Panel for this rehearsal. Customer power actions are disabled by default and must remain disabled on production until every action test below passes.
+Discord-native Panel linking and subsequent credential/runtime diagnostics fixes are merged. The current main commit and CI status are recorded in Section 1. Run acceptance only against a newly published immutable beta built from reviewed main; CI does not prove real Panel/Discord behaviour. Never use a real customer account or a production Panel for this rehearsal. Customer power actions are disabled by default and must remain disabled on production until every action test below passes.
 
 - [ ] Enable the Discord and Hosting Support modules only on the disposable Orinoco server and configure the administrator-owned HTTPS Panel origin.
 - [ ] Save the operator-owned Application API key in Admin → Integration credentials. Confirm it is write-only in the UI and is used only for `GET /api/application/users/{id}` identity verification.
