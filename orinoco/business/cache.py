@@ -325,8 +325,8 @@ def store_business_catalogue(
     database_path: Path | None = None,
 ) -> dict[str, object]:
     """Store a bounded, operator-shared public WHMCS catalogue snapshot."""
-    if not isinstance(products, list) or len(products) > 100:
-        raise ValueError("The WHMCS catalogue exceeds the supported product limit.")
+    if not isinstance(products, list) or len(products) > 500:
+        raise ValueError("The WHMCS catalogue exceeds the supported product limit of 500.")
     catalogue_key = _catalogue_key(base_url)
     payload = json.dumps(products, ensure_ascii=False, separators=(",", ":"))
     if len(payload.encode("utf-8")) > 1024 * 1024:
