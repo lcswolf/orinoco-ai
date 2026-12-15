@@ -231,7 +231,7 @@ def test_schema_v21_adds_monitoring_capacity_and_private_notifications(tmp_path)
         }
         version = connection.execute("PRAGMA user_version").fetchone()[0]
 
-    assert version == 26
+    assert version == 27
     assert {
         "lease_token", "lease_until", "last_claimed_at",
         "last_latency_ms", "scheduler_lag_seconds", "effective_interval_seconds",
@@ -261,7 +261,7 @@ def test_schema_v21_adds_append_only_action_audit_events(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )
         }
-    assert version == 26
+    assert version == 27
     assert "action_audit_events" in tables
 
 
@@ -280,5 +280,23 @@ def test_schema_v22_adds_action_approval_reference_column(tmp_path):
         columns = {
             row[1] for row in connection.execute("PRAGMA table_info(action_audit_events)")
         }
-    assert version == 26
+    assert version == 27
     assert "approval_id" in columns
+
+
+def test_schema_v27_adds_shared_performance_samples(tmp_path):
+    database = tmp_path / "schema-v27-performance.sqlite3"
+    initialise_database(database)
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {
+            row[1] for row in connection.execute(
+                "PRAGMA table_info(performance_samples)"
+            )
+        }
+    assert version == 27
+    assert {
+        "timestamp", "model", "prompt_tokens", "reply_tokens", "prompt_eval_ms",
+        "generation_ms", "total_model_ms", "wall_time_ms", "tokens_per_second",
+        "inference_threads", "cpu_percent", "cpu_count",
+    } <= columns
