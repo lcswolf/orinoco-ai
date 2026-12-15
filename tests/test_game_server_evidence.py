@@ -13,12 +13,13 @@ def fact(kind, value, source="pterodactyl_egg", confidence=1.0):
     return ServerEvidence(kind, value, source, NOW, confidence)
 
 
-def test_identifies_minecraft_java_and_server_software_from_corroborated_metadata():
+def test_identifies_minecraft_java_but_requires_explicit_software_evidence():
     result = assess_workload([
         fact("egg_name", "Paper Minecraft Java"),
         fact("docker_image", "ghcr.io/example/minecraft-java", "pterodactyl_image"),
         fact("live_protocol", "minecraft_java", "live_status"),
         fact("game_version", "1.21.4", "live_status"),
+        fact("software", "Paper", "trusted_metadata"),
         fact("software_version", "build-123", "trusted_metadata"),
     ])
 
