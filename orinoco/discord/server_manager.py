@@ -473,9 +473,7 @@ def register_server_manager(client: discord.Client) -> None:
                     if server_egg:
                         egg_label = (
                             f"Verified Pterodactyl Egg: {server_egg['name']} "
-                            f"(Egg UUID {server_egg['uuid']}"
-                            
-                            + "). This identity came from the selected server's authorised Client API details."
+                            f"(Egg UUID {server_egg['uuid']}). This identity came from the selected server's authorised Client API details."
                         )
                         prompt += "\n\n" + egg_label
                     else:
