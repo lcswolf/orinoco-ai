@@ -114,3 +114,92 @@ def test_trusted_source_rejects_unknown_category_and_duplicate(tmp_path):
             pass
         else:
             raise AssertionError("Invalid or duplicate source was accepted")
+
+
+
+def test_admin_researches_and_lists_same_origin_pages(tmp_path, monkeypatch):
+    from orinoco.admin import routes as admin_routes
+    from orinoco.research.webpage import FetchedPage
+
+    database = tmp_path / "trusted-research.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    reset_runtime_settings()
+    initialise_database(database)
+    create_user("sourceadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    calls = []
+
+    async def fake_fetch(url, *, same_origin_as=None):
+        calls.append((url, same_origin_as))
+        if url.endswith("/"):
+            return FetchedPage(
+                url=url,
+                title="Official docs",
+                text="Official documentation with enough useful technical detail to be indexed.",
+                links=["/guide", "https://external.example/ignore"],
+            )
+        return FetchedPage(
+            url=url,
+            title="Guide",
+            text="A detailed guide from the same trusted documentation website.",
+        )
+
+    monkeypatch.setattr(admin_routes, "fetch_public_page", fake_fetch)
+    with TestClient(app, base_url="https://testserver") as client:
+        _login(client, "sourceadmin", "a-long-admin-password-123")
+        csrf = _csrf(client)
+        created = client.post(
+            "/api/admin/knowledge/sources",
+            headers={"X-CSRF-Token": csrf},
+            json={
+                "url": "https://docs.example.com/",
+                "label": "Official docs",
+                "category": "applications",
+                "priority": "high",
+            },
+        )
+        assert created.status_code == 201
+        source_id = created.json()["source"]["id"]
+        research = client.post(
+            f"/api/admin/knowledge/sources/{source_id}/research",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+        assert research.status_code == 200
+        assert research.json()["pages_fetched"] == 2
+        assert all(origin == "https://docs.example.com/" for _, origin in calls)
+        assert all("external.example" not in url for url, _ in calls)
+        pages = client.get(f"/api/admin/knowledge/sources/{source_id}/pages")
+        assert pages.status_code == 200
+        assert len(pages.json()["pages"]) == 2
+        assert all(page["content_sha256"] for page in pages.json()["pages"])
+    reset_runtime_settings()
+
+
+def test_disabled_trusted_source_cannot_be_researched(tmp_path, monkeypatch):
+    database = tmp_path / "trusted-disabled.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    reset_runtime_settings()
+    initialise_database(database)
+    create_user("sourceadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    from orinoco.knowledge_sources import add_source, update_source
+    source = add_source(
+        url="https://docs.example.com",
+        label="Docs",
+        category="general",
+        database_path=str(database),
+    )
+    update_source(
+        source["id"],
+        label="Docs",
+        category="general",
+        priority="normal",
+        enabled=False,
+        database_path=str(database),
+    )
+    with TestClient(app, base_url="https://testserver") as client:
+        _login(client, "sourceadmin", "a-long-admin-password-123")
+        response = client.post(
+            f"/api/admin/knowledge/sources/{source['id']}/research",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+    assert response.status_code == 409
+    reset_runtime_settings()
