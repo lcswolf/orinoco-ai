@@ -163,11 +163,11 @@ class MinecraftJavaStatusService(MinecraftStatusService):
         )
 
 
-def build_pterodactyl_minecraft_status_service(
+def build_pterodactyl_game_server_status_service(
     *,
     database_path,
 ) -> MinecraftStatusService:
-    """Build Java TCP and Bedrock UDP adapters over one approved endpoint resolver."""
+    """Build Java, Bedrock and Rust adapters over one approved endpoint resolver."""
     from orinoco.hosting.minecraft_resolver import (
         build_pterodactyl_minecraft_endpoint_resolver,
     )
@@ -182,3 +182,7 @@ def build_pterodactyl_minecraft_status_service(
             "rust": RustA2SAdapter(endpoint_resolver=resolver),
         }
     )
+
+
+# Backwards-compatible name retained for existing Minecraft callers.
+build_pterodactyl_minecraft_status_service = build_pterodactyl_game_server_status_service
