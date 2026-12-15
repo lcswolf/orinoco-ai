@@ -278,7 +278,7 @@ def test_customer_client_api_returns_sanitised_server_egg(monkeypatch):
                         "object": "egg",
                         "attributes": {
                             "id": 17,
-                            "name": "Minecraft\\x00 Paper",
+                            "name": "Minecraft\x00 Paper",
                             "author": "maintainer@example.test",
                             "script": {"install": "must never be returned"},
                         },
