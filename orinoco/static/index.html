@@ -209,6 +209,11 @@
           <div class="document-section-heading"><h2 id="egg-manager-heading">Pterodactyl Egg Manager</h2><button class="document-refresh" id="egg-catalogue-refresh" type="button">Refresh catalogue</button></div>
           <p class="settings-description">Read-only catalogue monitoring with administrator-reviewed Egg snapshots. Nothing is imported into Pterodactyl automatically.</p>
           <div class="egg-catalogue-status" id="egg-catalogue-status" role="status" aria-live="polite">Checking catalogue status…</div>
+          <div class="egg-installed-actions"><button class="document-refresh" id="egg-compare-installed" type="button">Compare with installed Panel Eggs</button><span class="settings-description">Read-only. Requires the administrator Application API key with Nest/Egg read permission.</span></div>
+          <section class="egg-review-panel" id="egg-installed-panel" aria-labelledby="egg-installed-heading" hidden>
+            <div class="document-section-heading"><h3 id="egg-installed-heading">Installed Egg comparison</h3><span id="egg-installed-summary" class="settings-description"></span></div>
+            <div id="egg-installed-results" aria-live="polite"></div>
+          </section>
           <label for="egg-catalogue-search">Search Eggs</label>
           <input id="egg-catalogue-search" type="search" maxlength="120" placeholder="Search by name, category or description">
           <div class="document-list" id="egg-catalogue-list" aria-live="polite"><p class="conversation-empty">Loading catalogue…</p></div>
