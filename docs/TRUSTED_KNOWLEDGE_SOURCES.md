@@ -39,3 +39,10 @@ When research integration is added:
 3. supporting community sources last.
 
 Store provenance, retrieval time, product/version context and confidence with every knowledge item. Conflicting or stale material must be labelled, not silently treated as fact. Never ingest customer secrets or promote tenant-private material into shared knowledge without administrator review.
+
+
+## Product and version applicability
+
+Each trusted source can optionally be tagged with a product/workload name and an exact version. Leave either field blank only for documentation that genuinely applies across products or versions. The admin form displays this scope alongside category and priority.
+
+Retrieval detects supported product names and version strings in the question. It prefers matching product/version sources and permits explicitly global sources as fallbacks; product-specific sources are excluded from unrelated questions. If a version is not specified, version-specific sources are excluded. This is deliberately conservative: unsupported product aliases or ambiguous version wording may result in no scoped reference being selected rather than mixing incompatible documentation. The product detector should be expanded only alongside tests for each supported workload.
