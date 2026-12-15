@@ -147,7 +147,8 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
             raise ValueError(f"{setting.title} must be at least {setting.minimum}.")
         if setting.maximum is not None and value > setting.maximum:
             raise ValueError(f"{setting.title} must be no more than {setting.maximum}.")
-        if setting.choices and str(value) not in setting.choices and not setting.allow_custom_choices:            raise ValueError(f"{setting.title} must be one of: {', '.join(setting.choices)}.")
+        if setting.choices and str(value) not in setting.choices and not setting.allow_custom_choices:
+            raise ValueError(f"{setting.title} must be one of: {', '.join(setting.choices)}.")
         return value
     if not isinstance(value, str):
         raise ValueError(f"{setting.title} must be text.")
@@ -176,7 +177,7 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
             if network.prefixlen < minimum_prefix or network.network_address.is_unspecified or network.network_address.is_multicast:
                 raise ValueError("Trusted proxy networks must be narrow (IPv4 /24 or narrower, IPv6 /64 or narrower) and cannot be wildcard, unspecified or multicast ranges.")
     if setting.key == "research.searxng_url" and value:
-        endpoints = [item.strip().rstrip("/") for item in re.split(r"[,\\n\\r]+", value)]
+        endpoints = [item.strip().rstrip("/") for item in re.split(r"[,\n\r]+", value)]
         if not endpoints or len(endpoints) > 10 or any(not item for item in endpoints):
             raise ValueError("Configure between 1 and 10 SearXNG URLs, separated by commas or new lines.")
         if len(set(endpoints)) != len(endpoints):
