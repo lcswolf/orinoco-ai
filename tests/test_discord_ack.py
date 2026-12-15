@@ -503,3 +503,37 @@ def test_discord_channel_policy_revoked_during_inference_suppresses_the_reply(mo
         assert replies == []
 
     asyncio.run(scenario())
+
+
+
+def test_discord_duplicate_message_id_is_admitted_only_once():
+    pytest.importorskip("discord")
+    from collections import OrderedDict
+
+    from orinoco.discord.worker import OrinocoDiscordClient
+
+    harness = SimpleNamespace(seen_messages=OrderedDict())
+    mark_seen = OrinocoDiscordClient._mark_seen
+
+    assert mark_seen(harness, "message-123") is True
+    assert mark_seen(harness, "message-123") is False
+    assert mark_seen(harness, "message-456") is True
+    assert list(harness.seen_messages) == ["message-123", "message-456"]
+
+
+def test_discord_duplicate_message_cache_remains_bounded():
+    pytest.importorskip("discord")
+    from collections import OrderedDict
+
+    from orinoco.discord.worker import MAX_SEEN_MESSAGES, OrinocoDiscordClient
+
+    harness = SimpleNamespace(seen_messages=OrderedDict())
+    mark_seen = OrinocoDiscordClient._mark_seen
+
+    for index in range(MAX_SEEN_MESSAGES + 1):
+        assert mark_seen(harness, f"message-{index}") is True
+
+    assert len(harness.seen_messages) == MAX_SEEN_MESSAGES
+    assert "message-0" not in harness.seen_messages
+    # The oldest ID is evicted deliberately; recent duplicate deliveries remain suppressed.
+    assert mark_seen(harness, f"message-{MAX_SEEN_MESSAGES}") is False
