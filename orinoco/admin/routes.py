@@ -110,6 +110,8 @@ class TrustedKnowledgeSourceCreateRequest(BaseModel):
     label: str = Field(min_length=1, max_length=120)
     category: str
     priority: str = "normal"
+    product: str | None = Field(default=None, max_length=80)
+    version: str | None = Field(default=None, max_length=40)
 
 
 class TrustedKnowledgeSourceUpdateRequest(BaseModel):
@@ -118,6 +120,8 @@ class TrustedKnowledgeSourceUpdateRequest(BaseModel):
     category: str
     priority: str
     enabled: bool
+    product: str | None = Field(default=None, max_length=80)
+    version: str | None = Field(default=None, max_length=40)
 
 
 class AssistantPersonaRequest(BaseModel):
