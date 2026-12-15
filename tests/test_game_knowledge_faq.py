@@ -25,3 +25,19 @@ def test_unknown_or_ambiguous_game_question_falls_through():
     assert lookup_game_answer("How do I stop fire in Minecraft?") is None
     assert lookup_game_answer("How do I disable fire spread in Rust?") is None
     assert lookup_game_answer("How do I disable fire spread?") is None
+
+
+
+def test_common_bedrock_gamerules_are_available_locally():
+    cases = {
+        "How do I keep inventory in Minecraft Bedrock?": "/gamerule keepinventory true",
+        "How do I stop mob spawning in Minecraft Bedrock?": "/gamerule domobspawning false",
+        "How do I stop the weather cycle in Minecraft Bedrock?": "/gamerule doweathercycle false",
+        "How do I freeze the day night cycle in Minecraft Bedrock?": "/gamerule dodaylightcycle false",
+        "How do I turn off PvP in Minecraft Bedrock?": "/gamerule pvp false",
+        "How do I show coordinates in Minecraft Bedrock?": "/gamerule showcoordinates true",
+    }
+    for question, command in cases.items():
+        answer = lookup_game_answer(question)
+        assert answer is not None
+        assert command in answer
