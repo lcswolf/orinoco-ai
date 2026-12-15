@@ -1057,7 +1057,7 @@ async def research_trusted_knowledge_source(
         robots_text: str | None = None
         robots_url = urljoin(root_url, "/robots.txt")
         try:
-            robots = await fetch_public_page(robots_url, same_origin_as=root_url)
+            robots = await fetch_public_page(robots_url, same_origin_as=root_url, minimum_text_chars=0)
             robots_text = robots.text
         except SafeFetchError:
             robots_text = None
