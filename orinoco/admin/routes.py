@@ -987,10 +987,18 @@ async def research_trusted_knowledge_source(source_id: int, request: Request) ->
             if len(pages) >= 5:
                 break
             candidate, _fragment = urldefrag(urljoin(root_url, link))
-            parsed = urlsplit(candidate)
-            root = urlsplit(root_url)
-            if (parsed.scheme, parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80)) != (
-                root.scheme, root.hostname, root.port or (443 if root.scheme == "https" else 80)
+            try:
+                parsed = urlsplit(candidate)
+                root = urlsplit(root_url)
+                candidate_port = parsed.port or (443 if parsed.scheme == "https" else 80)
+                root_port = root.port or (443 if root.scheme == "https" else 80)
+            except ValueError:
+                continue
+            if (
+                parsed.username or parsed.password
+                or parsed.scheme not in {"http", "https"}
+                or (parsed.scheme, parsed.hostname, candidate_port)
+                != (root.scheme, root.hostname, root_port)
             ):
                 continue
             if candidate in visited:
