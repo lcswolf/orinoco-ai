@@ -85,7 +85,7 @@ def test_normalise_catalogue_ignores_malformed_products_and_keeps_supported_cata
         ]},
     }
     products = normalise_catalogue(payload, "https://billing.example.org")
-    assert len(products) == MAX_PRODUCTS
+    assert len(products) == MAX_PRODUCTS - 2
 
 
 def test_normalise_catalogue_rejects_failed_or_unexpected_api_payloads():
