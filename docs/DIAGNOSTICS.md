@@ -1,6 +1,6 @@
 # Diagnostics and Support Bundles
 
-**Status: implemented in the repository; live deployment acceptance outstanding.** Structured stdout and bounded persistent logs, read-only diagnostics checks, an administrator-only diagnostics panel and a privacy-filtered support ZIP are present in `main` and covered by automated tests. The support bundle is built locally and contains allowlisted diagnostic results and event metadata; it deliberately excludes free-form log messages and exception text. A security review and live Pterodactyl/browser verification are still required.
+**Status: implemented in the repository; live deployment acceptance outstanding.** Structured stdout and bounded persistent logs, read-only diagnostics checks, an administrator-only diagnostics panel, a metadata-only error-log export and a privacy-filtered support ZIP are present in `main` and covered by automated tests. The ZIP includes allowlisted diagnostic results, event metadata and a readable redacted mirror of Orinoco web/Discord-worker structured stdout. It excludes free-form messages, prompts, replies, response bodies and exception text. It does not contain the full Pterodactyl supervisor console or Ollama/llama-server output. A security review and live Pterodactyl/browser verification are still required.
 
 ## Goals
 
@@ -14,7 +14,7 @@ No diagnostic data is sent automatically. Optional Pastebin sharing is an explic
 2. The Orinoco administrator opens **Administration → Diagnostics**.
 3. The page shows database, model-service, storage and disk-space checks with pass/warning/fail explanations, plus an administrator-only recent model-performance panel. That panel reports prompt/reply token counts, generation tokens per second and model-call timing for at most 20 process-local samples; it does not measure end-to-end wait time and resets on process restart.
 4. **Run checks** performs bounded, read-only checks and reports pass/warning/fail with a short explanation.
-5. **Download support bundle** sends a CSRF-protected POST request and creates a bounded ZIP in memory containing diagnostics, a manifest, allowlisted event metadata and a readable redacted mirror of Orinoco's structured application stdout.
+5. **Download support bundle** sends a CSRF-protected POST request and creates a bounded ZIP in memory containing diagnostics, a manifest, allowlisted event metadata and a readable redacted mirror of Orinoco web and Discord-worker structured stdout. The mirror is not the full Pterodactyl supervisor console and does not include Ollama/llama-server output.
 6. The administrator downloads it and can review it before sharing.
 7. The administrator can optionally choose **Preview Pastebin report**, inspect the exact redacted text, and explicitly confirm **Publish unlisted paste**. Orinoco validates a short-lived signed preview token tied to the administrator, selected snapshot size and exact report text before sending it. The token remains valid for 10 minutes; the report is not regenerated at publish time because live diagnostic readings can change between preview and confirmation.
 8. The page displays the resulting link and offers a copy action. The ZIP download remains available.
@@ -25,7 +25,7 @@ A Panel-only fallback should also be documented for cases where the web interfac
 
 - Use structured records with UTC timestamp, severity, component, event code and request/correlation ID.
 - Send concise records to stdout/stderr for the Pterodactyl Console and rotate bounded local log files under the persistent data directory.
-- Persistent logs live in the data/logs/orinoco.log directory beside the configured database, with three 1 MiB rotated backups.
+- Persistent logs live under the data/logs/ directory beside the configured database. Orinoco web and Discord-worker logs each have an active file plus three 1 MiB rotated backups.
 - Log files are UTF-8 and restricted to owner read/write permissions (0600); the log directory is restricted to owner access (0700).
 - Refuse a symlink at the active log-file or log-directory path.
 - Apply the same credential-redaction filter to console and file handlers before records are emitted.
@@ -45,7 +45,8 @@ Include only bounded, allowlisted diagnostics:
 - Database schema version and a read-only database integrity/availability result; never the database file itself.
 - Health/readiness status and component check outcomes.
 - Sanitized configuration summary: validated feature enabled/disabled flags, selected model name, context setting and timezone. Invalid values are omitted; raw environment values, credentials and filesystem paths are not exported.
-- A bounded sample of recent structured event metadata (timestamp, level, logger, event code and request ID). Free-form messages and exception text are deliberately excluded from the ZIP.
+- A bounded sample of recent structured event metadata (timestamp, level, logger, event code and request ID). Free-form messages and exception text are deliberately excluded from the metadata export.
+- A readable redacted mirror of recent Orinoco web and Discord-worker structured stdout. It is built only from allowlisted fields (including safe error classifications and selected numeric diagnostics); it omits free-form messages, prompts, replies, response bodies and tracebacks. It does not include independent Pterodactyl supervisor, Ollama or llama-server output.
 - Backup scheduler status is read from its bounded private status file and included in diagnostics/support bundles: enabled/disabled/unknown/failed/success state, validated attempt/success timestamps, optional exception class, remote-upload verification and bounded prune count. Raw error messages, backup filenames, bucket names, object keys and credentials are excluded.
 - Disk availability for relevant data paths when supported.
 - A manifest describing bundle creation time, included files, truncation and redaction policy.
@@ -55,6 +56,13 @@ Never include:
 - Private or shared conversation messages, prompts, model replies, personal memories, document contents, original uploads or database snapshots.
 - Raw environment dumps, full request headers, arbitrary process command lines or unrestricted filesystem listings.
 - Private IPs, hostnames or URLs unless explicitly necessary and separately disclosed; prefer safe summaries.
+
+## Which log export should be used?
+
+- **Support ZIP:** the best first attachment for an Orinoco issue. It contains diagnostics plus bounded, redacted Orinoco web/Discord-worker event and console-mirror data.
+- **Error-log download:** a smaller text summary of WARNING/ERROR/CRITICAL event metadata, including recent rotated Orinoco and Discord-worker files. It does not contain arbitrary log messages or tracebacks.
+- **Pterodactyl Console / external service output:** the support ZIP does not collect the full supervisor console or Ollama/llama-server logs. Retrieve those separately through the authorised Panel workflow when the incident requires them, then review and sanitise before sharing.
+- **Document library:** do not use it as a log-ingestion system. Log files are not a supported document format, and renaming raw logs to TXT would place sensitive operational data into document retrieval. Use the diagnostics exports instead.
 
 ## Security requirements
 
