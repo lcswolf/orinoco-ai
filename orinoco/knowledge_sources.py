@@ -159,6 +159,11 @@ def update_source(source_id: int, *, label: str, category: str, priority: str, e
     if not clean_label or len(clean_label) > 120 or category not in CATEGORIES or priority not in PRIORITIES:
         raise KnowledgeSourceError("Check the source name, category and priority.")
     with _connect(database_path) as connection:
+        existing = connection.execute("SELECT url FROM trusted_knowledge_sources WHERE id=?", (source_id,)).fetchone()
+        if existing is None:
+            raise KnowledgeSourceError("Knowledge source not found.")
+        if source_type == "github" and (urlsplit(str(existing["url"])).hostname or "").lower() not in {"github.com", "www.github.com"}:
+            raise KnowledgeSourceError("GitHub repository sources must use github.com URLs.")
         cursor = connection.execute(
             "UPDATE trusted_knowledge_sources SET label=?,category=?,priority=?,enabled=?,product=?,version=?,source_type=?,egg_id=?,egg_name=?,egg_author=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
             (clean_label, category, priority, int(enabled), (product or "").strip() or None, (version or "").strip() or None, source_type, clean_egg_id or None, clean_egg_name or None, clean_egg_author or None, source_id),
