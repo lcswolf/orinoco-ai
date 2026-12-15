@@ -521,3 +521,20 @@ h1 em { color: #8bd9bd; font-style: normal; }
   .application-settings-group h4 { grid-column: 1 / -1; }
   .application-setting { align-content: start; }
 }
+
+
+/* Lightweight, data-driven resource meters used by administrator diagnostics. */
+.resource-panel { margin: 18px 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-soft); }
+.resource-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.resource-meter { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
+.resource-meter-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 9px; }
+.resource-meter-header strong { color: var(--text); font-size: 13px; }
+.resource-meter-header span { color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
+.resource-meter-track { height: 8px; overflow: hidden; border-radius: 999px; background: rgba(154, 173, 176, .16); }
+.resource-meter-fill { display: block; height: 100%; border-radius: inherit; transition: width .18s ease-out; }
+.resource-meter-fill.healthy { background: #4baf78; }
+.resource-meter-fill.warning { background: #d8a05e; }
+.resource-meter-fill.critical { background: #d65c5c; }
+.resource-meter-fill.unknown { background: var(--soft); }
+.resource-meter small { display: block; margin-top: 8px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+@media (prefers-reduced-motion: reduce) { .resource-meter-fill { transition: none; } }
