@@ -173,7 +173,15 @@ async def activate_identity_profile() -> None:
 
 @app.on_event("shutdown")
 async def reset_runtime_settings_on_shutdown() -> None:
-    """Clear the process settings snapshot when an application test or worker shuts down."""
+    """Stop the optional catalogue task and clear the process settings snapshot."""
+    global _egg_catalogue_task
+    if _egg_catalogue_task is not None:
+        _egg_catalogue_task.cancel()
+        try:
+            await _egg_catalogue_task
+        except asyncio.CancelledError:
+            pass
+        _egg_catalogue_task = None
     reset_runtime_settings()
 
 
