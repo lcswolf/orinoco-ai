@@ -479,6 +479,7 @@ def register_server_manager(client: discord.Client) -> None:
                     workload_game = (
                         "minecraft_bedrock" if "minecraft" in egg_name and "bedrock" in egg_name
                         else "minecraft_java" if "minecraft" in egg_name and "bedrock" not in egg_name
+                        else "rust" if "rust" in egg_name
                         else None
                     )
                     if workload_game is not None:
@@ -498,7 +499,7 @@ def register_server_manager(client: discord.Client) -> None:
                             )
                         except Exception as exc:
                             logger.warning(
-                                "Discord Minecraft workload assessment was unavailable (%s)",
+                                "Discord game-server workload assessment was unavailable (%s)",
                                 type(exc).__name__,
                             )
                             workload_reference = (
