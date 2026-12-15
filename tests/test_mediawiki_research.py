@@ -56,3 +56,42 @@ def test_mediawiki_provider_rejects_missing_action_api(monkeypatch):
 def test_mediawiki_provider_enforces_page_budget(monkeypatch):
     with pytest.raises(ValueError, match="page budget"):
         asyncio.run(mediawiki.research_mediawiki("https://wiki.example/", "docs", max_pages=251))
+
+
+def test_mediawiki_provider_follows_search_continuation(monkeypatch):
+    calls = []
+    async def fake_fetch(url, *, same_origin_as=None, minimum_text_chars=40):
+        query = parse_qs(urlsplit(url).query)
+        calls.append(query)
+        if query.get("meta") == ["siteinfo"]:
+            payload = {"query": {"general": {"sitename": "Wiki"}}}
+        elif query.get("list") == ["search"] and "sroffset" not in query:
+            payload = {
+                "query": {"search": [{"pageid": 1, "title": "First"}]},
+                "continue": {"sroffset": 1, "continue": "-||"},
+            }
+        elif query.get("list") == ["search"]:
+            payload = {"query": {"search": [{"pageid": 2, "title": "Second"}]}}
+        else:
+            ids = query["pageids"][0].split("|")
+            payload = {"query": {"pages": [
+                {"pageid": int(page_id), "title": f"Article {page_id}",
+                 "fullurl": f"https://wiki.example/wiki/Article_{page_id}",
+                 "extract": "Useful wiki article content. " * 3,
+                 "revisions": [{"timestamp": "2026-12-14T10:00:00Z"}]}
+                for page_id in ids
+            ]}}
+        return FetchedPage(url, "", json.dumps(payload))
+
+    monkeypatch.setattr(mediawiki, "fetch_public_page", fake_fetch)
+    pages, failed = asyncio.run(mediawiki.research_mediawiki(
+        "https://wiki.example/", "commands", max_pages=2
+    ))
+    assert failed == 0
+    assert len(pages) == 2
+    search_calls = [call for call in calls if call.get("list") == ["search"]]
+    assert len(search_calls) == 2
+    assert search_calls[1]["sroffset"] == ["1"]
+    detail_calls = [call for call in calls if call.get("prop") == ["extracts|info|revisions"]]
+    assert len(detail_calls) == 1
+    assert detail_calls[0]["pageids"] == ["1|2"]
