@@ -48,12 +48,13 @@ def test_admin_can_configure_automatic_research_and_cache(tmp_path, monkeypatch)
                 "research.auto_search": False,
                 "research.cache_enabled": True,
                 "research.cache_ttl_minutes": 720,
+                "research.searxng_url": "https://primary.example,https://backup.example",
             }},
         )
         invalid = client.put(
             "/api/admin/settings",
             headers={"X-CSRF-Token": _csrf(client)},
-            json={"settings": {"research.cache_ttl_minutes": 0}},
+            json={"settings": {"research.searxng_url": "https://primary.example,ftp://backup.example"}},
         )
 
     assert saved.status_code == 200
@@ -63,5 +64,6 @@ def test_admin_can_configure_automatic_research_and_cache(tmp_path, monkeypatch)
         "research.auto_search": False,
         "research.cache_enabled": True,
         "research.cache_ttl_minutes": 720,
+        "research.searxng_url": "https://primary.example,https://backup.example",
     }
     reset_runtime_settings()
