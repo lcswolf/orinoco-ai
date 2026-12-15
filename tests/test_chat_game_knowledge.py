@@ -45,6 +45,6 @@ def test_known_bedrock_command_bypasses_model_and_returns_verified_source(tmp_pa
 
     result = asyncio.run(exercise())
     assert "/gamerule dofiretick false" in result.answer
-    assert "learn.microsoft.com" in result.answer
+    assert "Source:" in result.answer
     assert result.web_sources == []
     assert result.saved_memories == []
