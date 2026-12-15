@@ -485,10 +485,10 @@ def register_server_manager(client: discord.Client) -> None:
                     if workload_game is not None:
                         try:
                             from orinoco.hosting.minecraft_status import (
-                                build_pterodactyl_minecraft_status_service,
+                                build_pterodactyl_game_server_status_service,
                             )
 
-                            status_service = build_pterodactyl_minecraft_status_service(
+                            status_service = build_pterodactyl_game_server_status_service(
                                 database_path=get_database_path()
                             )
                             assessment = await status_service.assess_workload(
