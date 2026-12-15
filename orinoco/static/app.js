@@ -995,6 +995,127 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
   });
 });
 document.getElementById("admin-module-refresh").addEventListener("click", loadAdminModules);
+
+// Administrator-managed trusted public knowledge sources.
+async function loadTrustedKnowledgeSources() {
+  const list = document.getElementById("trusted-source-list");
+  const feedback = document.getElementById("trusted-source-feedback");
+  list.replaceChildren();
+  try {
+    const response = await fetch("/api/admin/knowledge/sources", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load trusted sources.");
+    if (!result.sources.length) {
+      const empty = document.createElement("p");
+      empty.className = "conversation-empty";
+      empty.textContent = "No trusted sources added yet.";
+      list.append(empty);
+      return;
+    }
+    for (const source of result.sources) {
+      const item = document.createElement("article");
+      item.className = "document-item";
+      const copy = document.createElement("div");
+      copy.className = "document-copy";
+      const name = document.createElement("strong");
+      name.textContent = source.label;
+      const url = document.createElement("span");
+      url.textContent = source.url;
+      const meta = document.createElement("span");
+      const priority = ({ high: "High priority", normal: "Normal priority", supporting: "Supporting source" })[source.priority] || source.priority;
+      meta.textContent = source.category + " · " + priority + " · " + (source.enabled ? "Enabled" : "Paused");
+      copy.append(name, url, meta);
+      const actions = document.createElement("div");
+      actions.className = "document-actions";
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "document-refresh";
+      toggle.textContent = source.enabled ? "Pause" : "Enable";
+      toggle.addEventListener("click", () => updateTrustedKnowledgeSource(source, !source.enabled));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "document-delete";
+      remove.textContent = "Remove";
+      remove.addEventListener("click", async () => {
+        if (!window.confirm("Remove " + source.label + " from trusted sources?")) return;
+        remove.disabled = true;
+        try {
+          const csrf = await getCsrfToken();
+          const deletion = await fetch("/api/admin/knowledge/sources/" + source.id, { method: "DELETE", headers: { "X-CSRF-Token": csrf } });
+          const payload = await deletion.json();
+          if (!deletion.ok) throw new Error(payload.detail || "Could not remove source.");
+          await loadTrustedKnowledgeSources();
+        } catch (error) {
+          showFeedback(feedback, error.message || "Could not remove source.", true);
+          remove.disabled = false;
+        }
+      });
+      actions.append(toggle, remove);
+      item.append(copy, actions);
+      list.append(item);
+    }
+  } catch (error) {
+    showFeedback(feedback, error.message || "Could not load trusted sources.", true);
+  }
+}
+
+async function updateTrustedKnowledgeSource(source, enabled) {
+  const feedback = document.getElementById("trusted-source-feedback");
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/admin/knowledge/sources/" + source.id, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      body: JSON.stringify({ label: source.label, category: source.category, priority: source.priority, enabled }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not update source.");
+    await loadTrustedKnowledgeSources();
+  } catch (error) {
+    showFeedback(feedback, error.message || "Could not update source.", true);
+  }
+}
+
+const trustedSourcesPanel = document.getElementById("trusted-sources-panel");
+document.getElementById("open-trusted-sources").addEventListener("click", async () => {
+  if (!currentUser || currentUser.role !== "admin") return;
+  trustedSourcesPanel.hidden = false;
+  trustedSourcesPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+  await loadTrustedKnowledgeSources();
+});
+document.getElementById("trusted-sources-refresh").addEventListener("click", loadTrustedKnowledgeSources);
+document.getElementById("trusted-source-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!currentUser || currentUser.role !== "admin") return;
+  const form = event.currentTarget;
+  const button = document.getElementById("trusted-source-submit");
+  const feedback = document.getElementById("trusted-source-feedback");
+  button.disabled = true;
+  feedback.hidden = true;
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/admin/knowledge/sources", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      body: JSON.stringify({
+        url: document.getElementById("trusted-source-url").value,
+        label: document.getElementById("trusted-source-label").value,
+        category: document.getElementById("trusted-source-category").value,
+        priority: document.getElementById("trusted-source-priority").value,
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not add trusted source.");
+    form.reset();
+    showFeedback(feedback, "Trusted source added. Website fetching is not enabled by this registry yet.");
+    await loadTrustedKnowledgeSources();
+  } catch (error) {
+    showFeedback(feedback, error.message || "Could not add trusted source.", true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
 document.querySelector('[data-admin-action="shared-documents"]').addEventListener("click", () => {
   if (!currentUser || currentUser.role !== "admin") return;
   showDocumentsView();
