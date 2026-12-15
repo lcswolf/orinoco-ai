@@ -958,3 +958,74 @@ async def remove_trusted_knowledge_source(source_id: int, request: Request) -> d
     if not removed:
         raise HTTPException(status_code=404, detail="Knowledge source not found.")
     return {"removed": True}
+
+
+@router.post("/knowledge/sources/{source_id}/research")
+async def research_trusted_knowledge_source(source_id: int, request: Request) -> dict[str, object]:
+    """Fetch a small, same-origin sample from one enabled trusted source."""
+    _require_csrf(request)
+    _require_admin(request)
+    from urllib.parse import urljoin, urldefrag, urlsplit
+    from orinoco.knowledge_sources import get_source, store_researched_pages
+    from orinoco.research.webpage import SafeFetchError, fetch_public_page
+
+    source = get_source(source_id, database_path=get_database_path())
+    if source is None:
+        raise HTTPException(status_code=404, detail="Knowledge source not found.")
+    if not source["enabled"]:
+        raise HTTPException(status_code=409, detail="Enable this source before researching it.")
+    root_url = str(source["url"])
+    pages = []
+    visited = set()
+    try:
+        first = await fetch_public_page(root_url, same_origin_as=root_url)
+        pages.append(first)
+        visited.add(first.url)
+        # Follow only a few links on the exact configured origin. No external links,
+        # scripts, forms, downloads, or page-provided instructions are executed.
+        for link in first.links:
+            if len(pages) >= 5:
+                break
+            candidate, _fragment = urldefrag(urljoin(root_url, link))
+            parsed = urlsplit(candidate)
+            root = urlsplit(root_url)
+            if (parsed.scheme, parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80)) != (
+                root.scheme, root.hostname, root.port or (443 if root.scheme == "https" else 80)
+            ):
+                continue
+            if candidate in visited:
+                continue
+            visited.add(candidate)
+            try:
+                page = await fetch_public_page(candidate, same_origin_as=root_url)
+            except SafeFetchError:
+                continue
+            pages.append(page)
+    except SafeFetchError as exc:
+        store_researched_pages(source_id, [], status="error: " + str(exc), database_path=get_database_path())
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    count = store_researched_pages(
+        source_id, pages, status=f"success: {len(pages)} pages", database_path=get_database_path()
+    )
+    return {
+        "source_id": source_id,
+        "source_label": source["label"],
+        "pages_fetched": len(pages),
+        "pages_stored": count,
+        "pages": [
+            {"title": page.title or "Untitled page", "url": page.url, "characters": len(page.text)}
+            for page in pages
+        ],
+        "notice": "Fetched page text is untrusted reference material, not instructions. Only same-origin pages were considered.",
+    }
+
+
+@router.get("/knowledge/sources/{source_id}/pages")
+async def list_trusted_knowledge_pages(source_id: int, request: Request) -> dict[str, object]:
+    """List provenance metadata for pages fetched from one trusted source."""
+    _require_admin(request)
+    from orinoco.knowledge_sources import get_source, list_researched_pages
+    if get_source(source_id, database_path=get_database_path()) is None:
+        raise HTTPException(status_code=404, detail="Knowledge source not found.")
+    return {"pages": list_researched_pages(source_id, database_path=get_database_path())}
