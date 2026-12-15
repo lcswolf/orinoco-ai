@@ -9,10 +9,12 @@ from orinoco.game_servers.contracts import GameServerAdapter, ServerReference
 from orinoco.game_servers.investigation import game_server_status_check
 from orinoco.game_servers.minecraft_adapter import MinecraftJavaAdapter
 from orinoco.game_servers.minecraft_bedrock_adapter import MinecraftBedrockAdapter
+from orinoco.game_servers.rust_adapter import RustA2SAdapter
 from orinoco.game_servers.evidence import WorkloadAssessment
 from orinoco.game_servers.workload_assessment import (
     assess_minecraft_bedrock_workload,
     assess_minecraft_java_workload,
+    assess_rust_workload,
 )
 from orinoco.investigation.contracts import CheckContext, CheckResult
 from orinoco.investigation.coordinator import InvestigationCoordinator
@@ -32,8 +34,8 @@ class MinecraftStatusService:
             raise TypeError("At least one trusted Minecraft status adapter is required.")
         checked: dict[str, GameServerAdapter] = {}
         for game, adapter in adapters.items():
-            if game not in {"minecraft_java", "minecraft_bedrock"}:
-                raise TypeError("Only reviewed Minecraft Java and Bedrock adapters are supported.")
+            if game not in {"minecraft_java", "minecraft_bedrock", "rust"}:
+                raise TypeError("Only reviewed Java, Bedrock and Rust adapters are supported.")
             spec = getattr(adapter, "spec", None)
             if spec is None or game not in spec.games or not spec.capabilities.status:
                 raise TypeError("Each Minecraft adapter must declare matching read-only status capability.")
@@ -75,10 +77,10 @@ class MinecraftStatusService:
         ):
             raise PermissionError("An authenticated Orinoco account is required.")
         if game not in {"minecraft_java", "minecraft_bedrock"}:
-            raise ValueError("Only Minecraft Java and Bedrock workload assessment is supported.")
+            raise ValueError("Unsupported game workload assessment.")
         server = ServerReference(customer_id=authenticated_user_id, server_id=server_id, game=game)
         adapter = self._adapters.get(game)
-        assess = assess_minecraft_bedrock_workload if game == "minecraft_bedrock" else assess_minecraft_java_workload
+        assess = (assess_rust_workload if game == "rust" else assess_minecraft_bedrock_workload if game == "minecraft_bedrock" else assess_minecraft_java_workload)
         observed_at = datetime.now(timezone.utc)
         if not self._enabled or adapter is None:
             return assess(egg=egg, status=None, expected_server_id=server.server_id, observed_at=observed_at)
@@ -177,5 +179,6 @@ def build_pterodactyl_minecraft_status_service(
         adapters={
             "minecraft_java": MinecraftJavaAdapter(endpoint_resolver=resolver),
             "minecraft_bedrock": MinecraftBedrockAdapter(endpoint_resolver=resolver),
+            "rust": RustA2SAdapter(endpoint_resolver=resolver),
         }
     )
