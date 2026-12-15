@@ -935,6 +935,44 @@ async def refresh_egg_catalogue(request: Request) -> dict[str, object]:
     return await refresh_catalogue(database_path=get_database_path())
 
 
+@router.get("/eggs/installed")
+async def compare_installed_eggs(request: Request) -> dict[str, object]:
+    """Compare cached catalogue names with installed Panel 1.x Eggs using read-only API access."""
+    _require_admin(request)
+    from orinoco.egg_catalogue import compare_catalogue_with_installed_eggs, get_catalogue_status
+    from orinoco.hosting.application_api import (
+        ApplicationAPIConfigurationError,
+        list_installed_eggs,
+    )
+    from orinoco.hosting.pterodactyl import PterodactylError
+
+    catalogue = get_catalogue_status(database_path=get_database_path())
+    if not catalogue.get("entries"):
+        raise HTTPException(
+            status_code=409,
+            detail="The official Egg catalogue has not been cached yet. Refresh it before comparing.",
+        )
+    try:
+        installed = await list_installed_eggs()
+    except ApplicationAPIConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    except PterodactylError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    comparison = compare_catalogue_with_installed_eggs(
+        catalogue["entries"], installed["eggs"]
+    )
+    return {
+        **comparison,
+        "panel_version_family": installed["panel_version_family"],
+        "nest_count": installed["nest_count"],
+        "catalogue_status": catalogue["status"],
+        "catalogue_fetched_at": catalogue["fetched_at"],
+        "checked_at": __import__("datetime").datetime.now(
+            __import__("datetime").timezone.utc
+        ).isoformat(),
+    }
+
+
 @router.get("/eggs/catalogue/{catalogue_id}/review")
 async def egg_definition_review(catalogue_id: str, request: Request) -> dict[str, object]:
     """Show cached definition versions and a high-level change summary."""
