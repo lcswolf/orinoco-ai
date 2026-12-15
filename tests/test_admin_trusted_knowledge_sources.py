@@ -394,7 +394,7 @@ def test_knowledge_reference_requires_matching_verified_egg_scope(tmp_path):
     database = str(tmp_path / "egg-aware-references.sqlite3")
     now_sources = [
         ("https://docs.example.com/global", "Global Paper docs", None, None, None),
-        ("https://github.com/PaperMC/Paper", "Exact Paper Egg docs", "paper-egg-uuid", "Paper Minecraft", "official-maintainer"),
+        ("https://github.com/PaperMC/Paper", "Exact Paper Egg docs", "paper-egg-uuid", "Paper Minecraft", None),
         ("https://github.com/Other/Paper", "Different Egg docs", "other-egg-uuid", "Paper Minecraft", "other-maintainer"),
         ("https://github.com/Old/Paper", "Name-only conflicting maintainer", None, "Paper Minecraft", "unverified-maintainer"),
     ]
