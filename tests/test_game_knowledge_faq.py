@@ -48,12 +48,65 @@ def test_rust_time_question_returns_server_commands_directly():
     assert "`env.time 12`" in answer
     assert "`env.time 0`" in answer
     assert "`env.progresstime false`" in answer
+    assert "Ffynhonnell: https://wiki.facepunch.com/rust/useful_commands" in answer
     assert "`env.progresstime true`" in answer
     assert "admin permissions required" in answer
-    assert "Source:" not in answer
+    assert "Source: https://wiki.facepunch.com/rust/useful_commands" in answer
 
 def test_rust_time_question_supports_welsh():
     answer = lookup_game_answer("Sut mae newid yr amser mewn gweinydd Rust?", language="cy")
     assert answer is not None
     assert "`env.time 12`" in answer
     assert "`env.progresstime false`" in answer
+
+
+def test_rust_server_cfg_answer_explains_standard_path_and_precedence():
+    answer = lookup_game_answer("Where is the Rust server.cfg file?")
+    assert answer is not None
+    assert "rust/server/<server.identity>/cfg/server.cfg" in answer
+    assert "takes priority over command-line settings" in answer
+    assert "Source: https://wiki.facepunch.com/rust/creating-a-server" in answer
+
+
+def test_rust_server_settings_answer_includes_only_requested_values():
+    answer = lookup_game_answer("How do I change the max players on my Rust server?")
+    assert answer is not None
+    assert "`server.maxplayers 50`" in answer
+    assert "server.hostname" not in answer
+    assert "back up" in answer.lower()
+
+
+def test_rust_ports_answer_distinguishes_query_and_rcon_transport():
+    answer = lookup_game_answer("My Rust server is not showing in the server browser")
+    assert answer is not None
+    assert "server.port" in answer and "server.queryport" in answer
+    assert "UDP" in answer
+    assert "RCON uses TCP" in answer
+
+
+def test_rust_update_answer_is_pterodactyl_cautious():
+    answer = lookup_game_answer("How do I update my Rust server?")
+    assert answer is not None
+    assert "SteamCMD (App ID `258550`)" in answer
+    assert "Egg/Panel" in answer
+    assert "Back up" in answer
+    assert "umod.org/games/rust/guide" in answer
+
+
+def test_rust_umod_plugin_answer_has_install_check_and_path():
+    answer = lookup_game_answer("My Rust plugins are not loading")
+    assert answer is not None
+    assert "`oxide.version`" in answer
+    assert "`oxide/plugins`" in answer
+    assert "umod.org/documentation/plugins/installation" in answer
+
+
+def test_rust_console_find_help_is_sourced_and_welsh():
+    answer = lookup_game_answer("How do I search for Rust console commands?", language="cy")
+    assert answer is not None
+    assert "`find <term>`" in answer
+    assert "Ffynhonnell: https://wiki.facepunch.com/rust/useful_commands" in answer
+
+
+def test_unmatched_rust_question_falls_through_without_guessing():
+    assert lookup_game_answer("Why is my Rust server crashing after an unknown plugin error?") is None
