@@ -22,6 +22,7 @@ from orinoco.hosting.pterodactyl import (
 )
 from orinoco.chat.turn import run_chat_turn
 from orinoco.runtime_settings import get_runtime_setting
+from orinoco.discord.routes import discord_integration_enabled
 
 logger = logging.getLogger("orinoco.discord.server_manager")
 
@@ -33,7 +34,7 @@ def register_server_manager(client: discord.Client) -> None:
     @tree.command(name="server", description="Open your private server manager")
     @app_commands.dm_only()
     async def server(interaction: discord.Interaction) -> None:
-        if not getattr(client, "dm_support_enabled", False):
+        if not discord_integration_enabled() or not getattr(client, "dm_support_enabled", False):
             await interaction.response.send_message(
                 "Discord DM support is currently disabled.", ephemeral=True
             )
