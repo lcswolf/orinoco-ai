@@ -265,7 +265,7 @@ def build_knowledge_reference(message: str, *, server_egg: dict[str, str] | None
     egg_filter = """
         AND (
             (s.egg_id IS NULL AND s.egg_name IS NULL AND s.egg_author IS NULL)
-            OR (? IS NOT NULL AND s.egg_id=?)
+            OR (? IS NOT NULL AND s.egg_id=? AND s.egg_author IS NULL)
             OR (? IS NOT NULL AND s.egg_id IS NULL AND lower(s.egg_name)=lower(?)
                 AND (s.egg_author IS NULL OR (? IS NOT NULL AND lower(s.egg_author)=lower(?))))
         )
