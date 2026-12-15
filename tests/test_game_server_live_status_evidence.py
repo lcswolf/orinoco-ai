@@ -4,7 +4,10 @@ import pytest
 
 from orinoco.game_servers.contracts import ServerStatus
 from orinoco.game_servers.evidence import assess_workload
-from orinoco.game_servers.live_status_evidence import evidence_from_minecraft_java_status
+from orinoco.game_servers.live_status_evidence import (
+    evidence_from_minecraft_bedrock_status,
+    evidence_from_minecraft_java_status,
+)
 from orinoco.game_servers.pterodactyl_evidence import evidence_from_pterodactyl_egg
 
 
@@ -71,3 +74,29 @@ def test_non_status_input_is_rejected():
             {"adapter_id": "minecraft_java_status"},
             expected_server_id="server-123",
         )
+
+
+def test_bedrock_status_requires_matching_online_protocol_and_ignores_version():
+    status = _status(adapter_id="minecraft_bedrock_status", version="Bedrock 99.99")
+    facts = evidence_from_pterodactyl_egg(
+        {"uuid": "12345678-1234-1234-1234-123456789abc", "name": "Minecraft Bedrock"},
+        observed_at=status.checked_at,
+    )
+    live = evidence_from_minecraft_bedrock_status(status, expected_server_id="server-123")
+    result = assess_workload((*facts, *live))
+    assert result.status == "identified"
+    assert result.workload == "minecraft_bedrock"
+    assert result.game_version is None
+    assert result.software_version is None
+
+
+@pytest.mark.parametrize("changes", [
+    {"adapter_id": "minecraft_java_status"},
+    {"server_id": "different-server"},
+    {"state": "offline"},
+])
+def test_bedrock_status_mismatch_or_offline_produces_no_evidence(changes):
+    assert evidence_from_minecraft_bedrock_status(
+        _status(adapter_id="minecraft_bedrock_status", **changes),
+        expected_server_id="server-123",
+    ) == ()
