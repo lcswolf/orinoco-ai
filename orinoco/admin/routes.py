@@ -1069,7 +1069,7 @@ async def research_trusted_knowledge_source(
                 and robots_allows(candidate, robots_text)
             )
             for line in robots_text.splitlines():
-                match = re.match(r"(?i)^\\s*Sitemap:\\s*(\\S+)", line)
+                match = re.match(r"(?i)^\s*Sitemap:\s*(\S+)", line)
                 if match:
                     candidate = same_origin_url(match.group(1))
                     if candidate and robots_allows(candidate, robots_text):
