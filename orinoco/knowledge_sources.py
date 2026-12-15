@@ -191,6 +191,10 @@ def build_knowledge_reference(message: str, *, database_path: str | None = None)
         if any(keyword in text for keyword in keywords):
             categories.add(category)
 
+    product = next((name for name in ("minecraft", "rust", "ark", "pterodactyl", "discord", "paper", "spigot", "fabric", "forge") if name in text), None)
+    import re
+    version_match = re.search(r"\b(?:v)?(\d+(?:\.\d+){1,3})\b", text)
+    requested_version = version_match.group(1) if version_match else None
     cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
     placeholders = ",".join("?" for _ in categories)
     with _connect(database_path) as connection:
@@ -199,10 +203,14 @@ def build_knowledge_reference(message: str, *, database_path: str | None = None)
                 FROM trusted_knowledge_documents d
                 JOIN trusted_knowledge_sources s ON s.id=d.source_id
                 WHERE s.enabled=1 AND s.category IN ({placeholders}) AND d.fetched_at>=?
+                  AND (? IS NULL OR s.product IS NULL OR lower(s.product)=?)
+                  AND (? IS NULL OR s.version IS NULL OR s.version=?)
                 ORDER BY CASE s.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,
+                         CASE WHEN s.product IS NULL THEN 1 ELSE 0 END,
+                         CASE WHEN s.version IS NULL THEN 1 ELSE 0 END,
                          d.fetched_at DESC
                 LIMIT 3""",
-            (*sorted(categories), cutoff),
+            (*sorted(categories), cutoff, product, product, requested_version, requested_version),
         ).fetchall()
     if not rows:
         return None
