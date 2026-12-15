@@ -521,7 +521,7 @@ def register_server_manager(client: discord.Client) -> None:
                                     "workload or server software."
                                 )
                     if workload_reference:
-                        prompt += "\\n\\n" + workload_reference
+                        prompt += "\n\n" + workload_reference
                     if server_egg:
                         egg_label = (
                             f"Verified Pterodactyl Egg: {server_egg['name']} "
