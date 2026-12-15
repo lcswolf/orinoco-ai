@@ -313,13 +313,13 @@ async def get_server_egg(origin: str, token: str, identifier: str) -> dict[str, 
         egg_attributes = data.get("attributes") if isinstance(data, dict) else None
     if not isinstance(egg_attributes, dict):
         return None
-    egg_id = egg_attributes.get("id")
+    # Pterodactyl 1.x Client EggTransformer exposes only uuid and name.
+    # Numeric Egg IDs and author/maintainer are not available through this API.
+    egg_uuid = egg_attributes.get("uuid")
     egg_name = egg_attributes.get("name")
-    egg_author = egg_attributes.get("author")
     if (
-        isinstance(egg_id, bool)
-        or not (isinstance(egg_id, int) or (isinstance(egg_id, str) and egg_id.isdigit()))
-        or int(egg_id) < 1
+        not isinstance(egg_uuid, str)
+        or not re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", egg_uuid)
         or not isinstance(egg_name, str)
         or not egg_name.strip()
     ):
@@ -327,10 +327,7 @@ async def get_server_egg(origin: str, token: str, identifier: str) -> dict[str, 
     clean_name = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]+", " ", egg_name)).strip()
     if not clean_name or len(clean_name) > 120:
         return None
-    result = {"id": str(int(egg_id)), "name": clean_name}
-    if isinstance(egg_author, str) and egg_author.strip() and len(egg_author.strip()) <= 120:
-        result["author"] = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]+", " ", egg_author)).strip()
-    return result
+    return {"uuid": egg_uuid.lower(), "name": clean_name}
 
 
 async def get_server_resources(origin: str, token: str, identifier: str) -> dict[str, object]:
