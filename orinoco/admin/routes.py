@@ -976,7 +976,7 @@ async def export_egg_definition_route(
         media_type="application/json",
         headers={
             "Content-Disposition": f'attachment; filename="egg-{catalogue_id}-{digest[:12]}.json"',
-            "X-Orinoco-Egg-SHA256": digest,
+            "X-Orinoco-Source-SHA256": digest,
         },
     )
 
