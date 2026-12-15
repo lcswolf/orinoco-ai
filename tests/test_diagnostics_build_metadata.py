@@ -43,7 +43,7 @@ def test_diagnostics_report_the_shared_adaptive_controller_thread_count(monkeypa
     )
     monkeypatch.setattr(diagnostics, "_safe_configuration_summary", lambda: {})
     from orinoco import performance
-    monkeypatch.setattr(performance, "recent_performance", lambda: {})
+    monkeypatch.setattr(performance, "recent_performance", lambda **kwargs: {})
 
     import anyio
     result = anyio.run(diagnostics.run_diagnostics)

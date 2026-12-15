@@ -717,29 +717,6 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         )
         connection.execute(
             """
-            CREATE TABLE IF NOT EXISTS model_performance_samples (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT NOT NULL,
-                model TEXT,
-                prompt_tokens REAL,
-                reply_tokens REAL,
-                prompt_eval_ms REAL,
-                generation_ms REAL,
-                total_model_ms REAL,
-                wall_time_ms REAL,
-                tokens_per_second REAL,
-                inference_threads INTEGER,
-                cpu_percent REAL,
-                cpu_count INTEGER
-            )
-            """
-        )
-        connection.execute(
-            "CREATE INDEX IF NOT EXISTS idx_model_performance_samples_id "
-            "ON model_performance_samples(id DESC)"
-        )
-        connection.execute(
-            """
             CREATE TABLE IF NOT EXISTS operational_alerts (
                 alert_key TEXT PRIMARY KEY,
                 alert_code TEXT NOT NULL,
@@ -774,6 +751,22 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             "CREATE INDEX IF NOT EXISTS idx_operational_alerts_status "
             "ON operational_alerts(status, last_seen_at DESC)"
         )
+        # v27 shares bounded, privacy-safe inference measurements between workers.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS performance_samples (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL, model TEXT, prompt_tokens INTEGER,
+                reply_tokens INTEGER, prompt_eval_ms REAL, generation_ms REAL,
+                total_model_ms REAL, wall_time_ms REAL, tokens_per_second REAL,
+                inference_threads INTEGER, cpu_percent REAL, cpu_count INTEGER
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_performance_samples_time "
+            "ON performance_samples(timestamp DESC, id DESC)"
+        )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
     try:
@@ -782,6 +775,60 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         # The container directory is private; some mounted filesystems do not
         # support chmod. Deployment checks will verify permissions separately.
         pass
+
+
+def record_performance_sample(
+    metrics: dict[str, object],
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> None:
+    """Persist one validated, content-free inference measurement for all workers."""
+    columns = (
+        "timestamp", "model", "prompt_tokens", "reply_tokens", "prompt_eval_ms",
+        "generation_ms", "total_model_ms", "wall_time_ms", "tokens_per_second",
+        "inference_threads", "cpu_percent", "cpu_count",
+    )
+    values = tuple(metrics.get(key) for key in columns)
+    with _database(database_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO performance_samples (
+                timestamp, model, prompt_tokens, reply_tokens, prompt_eval_ms,
+                generation_ms, total_model_ms, wall_time_ms, tokens_per_second,
+                inference_threads, cpu_percent, cpu_count
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            values,
+        )
+        connection.execute(
+            """
+            DELETE FROM performance_samples
+            WHERE id NOT IN (
+                SELECT id FROM performance_samples ORDER BY id DESC LIMIT 200
+            )
+            """
+        )
+
+
+def list_performance_samples(
+    *,
+    limit: int = 20,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[dict[str, object]]:
+    """Return the newest bounded inference measurements without chat content."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+        raise ValueError("Performance history limit must be between 1 and 200.")
+    with _database(database_path) as connection:
+        rows = connection.execute(
+            """
+            SELECT timestamp, model, prompt_tokens, reply_tokens, prompt_eval_ms,
+                   generation_ms, total_model_ms, wall_time_ms, tokens_per_second,
+                   inference_threads, cpu_percent, cpu_count
+            FROM performance_samples ORDER BY id DESC LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+    return [dict(row) for row in reversed(rows)]
 
 
 def _validate_username(username: str) -> str:
