@@ -264,3 +264,80 @@ def test_server_list_owner_flag_in_attributes_grants_only_supported_power_permis
     assert server["permissions"] == [
         "control.restart", "control.start", "control.stop"
     ]
+
+
+def test_customer_client_api_returns_sanitised_server_egg(monkeypatch):
+    calls = []
+
+    async def fake_request(origin, token, endpoint):
+        calls.append((origin, token, endpoint))
+        return {
+            "attributes": {
+                "relationships": {
+                    "egg": {
+                        "object": "egg",
+                        "attributes": {
+                            "id": 17,
+                            "name": "Minecraft\\x00 Paper",
+                            "author": "maintainer@example.test",
+                            "script": {"install": "must never be returned"},
+                        },
+                    }
+                }
+            }
+        }
+
+    monkeypatch.setattr(pterodactyl, "_request_json", fake_request)
+    egg = asyncio.run(pterodactyl.get_server_egg(
+        "https://panel.example.test", "ptlc_customer_key_value", "1a7ce997"
+    ))
+
+    assert calls == [(
+        "https://panel.example.test",
+        "ptlc_customer_key_value",
+        "/api/client/servers/1a7ce997?include=egg",
+    )]
+    assert egg == {
+        "id": "17",
+        "name": "Minecraft Paper",
+        "author": "maintainer@example.test",
+    }
+
+
+def test_customer_client_api_egg_lookup_returns_unknown_for_missing_or_invalid_relationship(monkeypatch):
+    async def missing_relationship(_origin, _token, _endpoint):
+        return {"attributes": {"relationships": {}}}
+
+    monkeypatch.setattr(pterodactyl, "_request_json", missing_relationship)
+    assert asyncio.run(pterodactyl.get_server_egg(
+        "https://panel.example.test", "ptlc_customer_key_value", "1a7ce997"
+    )) is None
+
+    async def malformed_relationship(_origin, _token, _endpoint):
+        return {
+            "attributes": {
+                "relationships": {
+                    "egg": {"attributes": {"id": 0, "name": "Unknown"}}
+                }
+            }
+        }
+
+    monkeypatch.setattr(pterodactyl, "_request_json", malformed_relationship)
+    assert asyncio.run(pterodactyl.get_server_egg(
+        "https://panel.example.test", "ptlc_customer_key_value", "1a7ce997"
+    )) is None
+
+
+def test_customer_client_api_egg_lookup_rejects_invalid_server_identifier(monkeypatch):
+    async def unexpected_request(*_args):
+        raise AssertionError("Invalid server identifiers must not reach the Panel")
+
+    monkeypatch.setattr(pterodactyl, "_request_json", unexpected_request)
+    try:
+        asyncio.run(pterodactyl.get_server_egg(
+            "https://panel.example.test", "ptlc_customer_key_value", "../other"
+        ))
+    except pterodactyl.PterodactylError:
+        pass
+    else:
+        raise AssertionError("Invalid server identifiers must be rejected")
