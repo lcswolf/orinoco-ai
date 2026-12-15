@@ -95,6 +95,21 @@ def test_ollama_check_reports_unavailable_service(monkeypatch):
     assert "could not be reached" in result["summary"]
 
 
+def test_cpu_load_percent_is_relative_to_allocated_cpu_count(monkeypatch):
+    monkeypatch.setattr(diagnostics.os, "getloadavg", lambda: (1.0, 0.8, 0.6))
+    assert diagnostics._cpu_load_percent(4) == 25.0
+    assert diagnostics._cpu_load_percent(1) == 100.0
+    assert diagnostics._cpu_load_percent(0) is None
+
+
+def test_cpu_load_percent_handles_unavailable_load_average(monkeypatch):
+    def unavailable():
+        raise OSError("not available")
+
+    monkeypatch.setattr(diagnostics.os, "getloadavg", unavailable)
+    assert diagnostics._cpu_load_percent(4) is None
+
+
 def test_run_diagnostics_combines_results(monkeypatch):
     monkeypatch.setattr(diagnostics, "check_database", lambda: {"name": "database", "status": "pass", "summary": "ok"})
     monkeypatch.setattr(diagnostics, "check_storage", lambda: [])

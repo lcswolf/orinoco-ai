@@ -2877,6 +2877,54 @@ if (diagnosticsRunButton) {
       const overall = String(report.status || "unknown").toUpperCase();
       summary.textContent = "Overall status: " + overall + " · Orinoco " + String(report.version || "unknown");
       summary.className = "settings-feedback diagnostics-status " + String(report.status || "unknown");
+      const resourceSummary = document.getElementById("resource-summary");
+      const resourceMeters = document.getElementById("resource-meters");
+      if (resourceSummary && resourceMeters) {
+        const resources = report.resources || {};
+        resourceMeters.replaceChildren();
+        const memoryLimit = Number(resources.memory_limit_bytes);
+        const memoryUsed = Number(resources.memory_current_bytes);
+        const memoryPercent = Number.isFinite(memoryLimit) && memoryLimit > 0 && Number.isFinite(memoryUsed)
+          ? Math.max(0, Math.min(100, (memoryUsed / memoryLimit) * 100)) : null;
+        const cpuLoad = typeof resources.cpu_load_percent === "number"
+          ? Math.max(0, Math.min(100, resources.cpu_load_percent)) : null;
+        const formatBytes = (bytes) => {
+          if (!Number.isFinite(bytes) || bytes < 0) return "Not reported";
+          const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+          let value = bytes;
+          let unit = 0;
+          while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
+          return value.toFixed(unit === 0 ? 0 : 1) + " " + units[unit];
+        };
+        const appendMeter = (label, percent, detail, kind) => {
+          const card = document.createElement("article");
+          card.className = "resource-meter";
+          const header = document.createElement("div");
+          header.className = "resource-meter-header";
+          const name = document.createElement("strong");
+          name.textContent = label;
+          const value = document.createElement("span");
+          value.textContent = percent === null ? "—" : Math.round(percent) + "%";
+          header.append(name, value);
+          const track = document.createElement("div");
+          track.className = "resource-meter-track";
+          track.setAttribute("role", "img");
+          track.setAttribute("aria-label", label + ": " + (percent === null ? "not reported" : Math.round(percent) + " percent"));
+          const fill = document.createElement("span");
+          fill.className = "resource-meter-fill " + (percent === null ? "unknown" : percent >= 90 ? "critical" : percent >= 75 ? "warning" : "healthy");
+          fill.style.width = percent === null ? "0%" : percent + "%";
+          track.append(fill);
+          const caption = document.createElement("small");
+          caption.textContent = detail;
+          card.append(header, track, caption);
+          resourceMeters.append(card);
+        };
+        appendMeter("Memory", memoryPercent,
+          memoryPercent === null ? "Usage unavailable" : formatBytes(memoryUsed) + " of " + formatBytes(memoryLimit), "memory");
+        appendMeter("CPU load · 1 min", cpuLoad,
+          cpuLoad === null ? "Load unavailable" : "Relative to " + String(resources.cpu_count || "—") + " allocated CPU core(s)", "cpu");
+        resourceSummary.textContent = "Live container readings · sampled when diagnostics run";
+      }
       const performance = report.performance || {};
       const performanceSummary = document.getElementById("performance-summary");
       const performanceHistory = document.getElementById("performance-history");

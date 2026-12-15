@@ -601,6 +601,12 @@
           <button class="login-submit" id="diagnostics-run" type="button">Run diagnostics</button>
           <p class="settings-feedback" id="diagnostics-summary" role="status" aria-live="polite">Diagnostics have not been run yet.</p>
           <div class="diagnostics-results" id="diagnostics-results" aria-live="polite"></div>
+          <section class="resource-panel" aria-labelledby="resource-heading">
+            <h4 id="resource-heading">Container resources</h4>
+            <p class="settings-description" id="resource-summary">Run diagnostics to read current container resources.</p>
+            <div class="resource-meters" id="resource-meters" aria-live="polite"></div>
+            <p class="settings-description">CPU shows one-minute system load relative to allocated cores, not instantaneous CPU utilisation. Memory uses the container memory limit and current usage.</p>
+          </section>
           <section class="performance-panel" aria-labelledby="performance-heading">
             <h4 id="performance-heading">Recent model performance</h4>
             <p class="settings-description">Measurements from the last 20 local model calls in this running instance. Model-call time excludes queue waiting and context preparation. No prompts or reply text are stored here.</p>
