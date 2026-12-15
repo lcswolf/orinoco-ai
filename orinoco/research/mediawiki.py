@@ -1,9 +1,4 @@
-"""Bounded, read-only research provider for MediaWiki installations.
-
-The provider discovers the Action API on the configured origin, searches article
-titles and fetches plain-text extracts with revision timestamps. All HTTP traffic
-uses the shared DNS-pinned public fetcher; API results are untrusted reference data.
-"""
+"""Bounded, read-only research provider for MediaWiki installations."""
 from __future__ import annotations
 
 import json
@@ -46,28 +41,21 @@ async def research_mediawiki(
     *,
     max_pages: int = 100,
 ) -> tuple[list[MediaWikiPage], int]:
-    """Discover and query a same-origin MediaWiki Action API within a hard page cap."""
+    """Search and fetch MediaWiki articles, following API continuation within a hard cap."""
     if not 1 <= max_pages <= 250:
         raise ValueError("MediaWiki page budget must be between 1 and 250.")
     parsed = urlsplit(root_url)
     origin = urlunsplit((parsed.scheme, parsed.netloc, "/", "", ""))
-    candidates = (
-        _api_url(origin, "/w/api.php"),
-        _api_url(origin, "/api.php"),
-    )
+    candidates = (_api_url(origin, "/w/api.php"), _api_url(origin, "/api.php"))
     api_url = None
     for candidate in candidates:
         try:
             response = await fetch_public_page(
                 _query_url(candidate, {
-                    "action": "query",
-                    "meta": "siteinfo",
-                    "siprop": "general",
-                    "format": "json",
-                    "formatversion": "2",
+                    "action": "query", "meta": "siteinfo", "siprop": "general",
+                    "format": "json", "formatversion": "2",
                 }),
-                same_origin_as=origin,
-                minimum_text_chars=2,
+                same_origin_as=origin, minimum_text_chars=2,
             )
             payload = _json_payload(response.text)
             general = payload.get("query", {}).get("general", {})
@@ -79,75 +67,96 @@ async def research_mediawiki(
     if api_url is None:
         raise SafeFetchError("No supported MediaWiki Action API was found on this website.")
 
-    search_response = await fetch_public_page(
-        _query_url(api_url, {
-            "action": "query",
-            "list": "search",
-            "srsearch": query[:240],
-            "srnamespace": "0",
-            "srlimit": str(min(max_pages, 50)),
-            "format": "json",
-            "formatversion": "2",
-        }),
-        same_origin_as=origin,
-        minimum_text_chars=2,
-    )
-    search_payload = _json_payload(search_response.text)
-    search_items = search_payload.get("query", {}).get("search", [])
-    if not isinstance(search_items, list):
-        raise SafeFetchError("The MediaWiki search response was malformed.")
+    page_ids: list[int] = []
+    titles: dict[int, str] = {}
+    continuation: dict[str, str] = {}
+    failed = 0
+    # MediaWiki returns at most 50 search results per request. Follow its opaque
+    # continuation tokens, but never exceed the administrator's total page budget.
+    while len(page_ids) < max_pages:
+        params = {
+            "action": "query", "list": "search", "srsearch": query[:240],
+            "srnamespace": "0", "srlimit": str(min(max_pages - len(page_ids), 50)),
+            "format": "json", "formatversion": "2",
+        }
+        params.update(continuation)
+        response = await fetch_public_page(
+            _query_url(api_url, params), same_origin_as=origin, minimum_text_chars=2
+        )
+        payload = _json_payload(response.text)
+        items = payload.get("query", {}).get("search", [])
+        if not isinstance(items, list):
+            raise SafeFetchError("The MediaWiki search response was malformed.")
+        for item in items:
+            if not isinstance(item, dict) or not isinstance(item.get("pageid"), int):
+                failed += 1
+                continue
+            page_id = item["pageid"]
+            if page_id not in titles:
+                page_ids.append(page_id)
+                titles[page_id] = str(item.get("title") or "")[:240]
+                if len(page_ids) >= max_pages:
+                    break
+        next_values = payload.get("continue")
+        if not isinstance(next_values, dict) or not next_values:
+            break
+        # Only scalar continuation values are accepted and encoded as query data.
+        continuation = {
+            str(key): str(value)[:512]
+            for key, value in next_values.items()
+            if isinstance(key, str) and isinstance(value, (str, int))
+        }
+        if not continuation:
+            break
 
     pages: list[MediaWikiPage] = []
-    failed = 0
-    seen: set[int] = set()
-    for item in search_items[:max_pages]:
-        if not isinstance(item, dict):
-            failed += 1
+    # Fetch article details in bounded batches to reduce API traffic on large wikis.
+    for offset in range(0, len(page_ids), 50):
+        batch = page_ids[offset:offset + 50]
+        try:
+            response = await fetch_public_page(
+                _query_url(api_url, {
+                    "action": "query", "prop": "extracts|info|revisions",
+                    "pageids": "|".join(str(page_id) for page_id in batch),
+                    "explaintext": "1", "exsectionformat": "plain", "inprop": "url",
+                    "rvprop": "timestamp", "rvslots": "main",
+                    "format": "json", "formatversion": "2",
+                }),
+                same_origin_as=origin, minimum_text_chars=2,
+            )
+            payload = _json_payload(response.text)
+        except SafeFetchError:
+            failed += len(batch)
             continue
-        page_id = item.get("pageid")
-        title = str(item.get("title") or "")[:240]
-        if not isinstance(page_id, int) or page_id in seen or not title:
-            failed += 1
+        details = payload.get("query", {}).get("pages", [])
+        if not isinstance(details, list):
+            failed += len(batch)
             continue
-        seen.add(page_id)
-        detail_response = await fetch_public_page(
-            _query_url(api_url, {
-                "action": "query",
-                "prop": "extracts|info|revisions",
-                "pageids": str(page_id),
-                "explaintext": "1",
-                "exsectionformat": "plain",
-                "inprop": "url",
-                "rvprop": "timestamp",
-                "rvslots": "main",
-                "format": "json",
-                "formatversion": "2",
-            }),
-            same_origin_as=origin,
-            minimum_text_chars=2,
-        )
-        detail_payload = _json_payload(detail_response.text)
-        detail_items = detail_payload.get("query", {}).get("pages", [])
-        if not isinstance(detail_items, list) or not detail_items:
-            failed += 1
-            continue
-        detail = detail_items[0]
-        extract = detail.get("extract", "") if isinstance(detail, dict) else ""
-        if not isinstance(extract, str) or len(extract.strip()) < 40:
-            failed += 1
-            continue
-        revisions = detail.get("revisions", [])
-        revision_timestamp = None
-        if isinstance(revisions, list) and revisions and isinstance(revisions[0], dict):
-            value = revisions[0].get("timestamp")
-            revision_timestamp = value if isinstance(value, str) else None
-        article_url = detail.get("fullurl") if isinstance(detail, dict) else None
-        if not isinstance(article_url, str) or urlsplit(article_url).netloc != parsed.netloc:
-            article_url = origin.rstrip("/") + "/wiki/" + title.replace(" ", "_")
-        pages.append(MediaWikiPage(
-            url=article_url,
-            title=str(detail.get("title") or title)[:240],
-            text=extract[:16000],
-            revision_timestamp=revision_timestamp,
-        ))
-    return pages, failed
+        found: set[int] = set()
+        for detail in details:
+            if not isinstance(detail, dict) or not isinstance(detail.get("pageid"), int):
+                failed += 1
+                continue
+            page_id = detail["pageid"]
+            found.add(page_id)
+            extract = detail.get("extract", "")
+            if not isinstance(extract, str) or len(extract.strip()) < 40:
+                failed += 1
+                continue
+            revisions = detail.get("revisions", [])
+            revision_timestamp = None
+            if isinstance(revisions, list) and revisions and isinstance(revisions[0], dict):
+                value = revisions[0].get("timestamp")
+                revision_timestamp = value if isinstance(value, str) else None
+            article_url = detail.get("fullurl")
+            if not isinstance(article_url, str) or urlsplit(article_url).netloc != parsed.netloc:
+                title = str(detail.get("title") or titles.get(page_id, ""))
+                article_url = origin.rstrip("/") + "/wiki/" + title.replace(" ", "_")
+            pages.append(MediaWikiPage(
+                url=article_url,
+                title=str(detail.get("title") or titles.get(page_id, ""))[:240],
+                text=extract[:16000],
+                revision_timestamp=revision_timestamp,
+            ))
+        failed += len(set(batch) - found)
+    return pages[:max_pages], failed
