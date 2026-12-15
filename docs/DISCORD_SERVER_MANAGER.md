@@ -15,7 +15,7 @@ The `/server` command opens a private, time-limited server selector for the acti
 
 ## Not yet enabled
 
-This first stage does not execute console commands, edit files, install plugins, change game settings, or reset worlds. It does not provide power buttons yet. Those operations require dedicated, narrowly allowlisted adapters, fresh permission checks, previews, backups where applicable, and explicit approval. The existing confirmation-gated power-action flow remains unchanged.
+This manager is workload-neutral: Pterodactyl can host game servers, bots, applications and other services. Orinoco must not assume a selected server is Minecraft or even a game server. The manager currently provides generic Start, Restart and Stop actions plus support chat; workload-specific diagnostics and tasks must be added as separate, explicitly supported integrations. It does not execute arbitrary console commands, edit files, install plugins, change application settings, or reset data.
 
 Customers can still use `/servers` for the existing text inventory and the existing natural-language power-action flow.
 
