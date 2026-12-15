@@ -470,6 +470,58 @@ def register_server_manager(client: discord.Client) -> None:
                     server_egg = await get_server_egg(
                         current_origin, current_token, self.server_identifier
                     )
+                    workload_reference = None
+                    if (
+                        server_egg
+                        and isinstance(server_egg.get("name"), str)
+                        and "minecraft" in server_egg["name"].casefold()
+                        and "bedrock" not in server_egg["name"].casefold()
+                    ):
+                        try:
+                            from orinoco.hosting.minecraft_status import (
+                                build_pterodactyl_minecraft_status_service,
+                            )
+
+                            status_service = build_pterodactyl_minecraft_status_service(
+                                database_path=get_database_path()
+                            )
+                            assessment = await status_service.assess_workload(
+                                authenticated_user_id=self.linked_user_id,
+                                server_id=self.server_identifier,
+                                egg=server_egg,
+                            )
+                        except Exception:
+                            logger.warning(
+                                "Discord Minecraft workload assessment was unavailable",
+                                exc_info=True,
+                            )
+                            workload_reference = (
+                                "Workload assessment: unknown. The independent live "
+                                "protocol check could not be completed; do not infer "
+                                "the game or server software."
+                            )
+                        else:
+                            if assessment.status == "identified":
+                                workload_reference = (
+                                    "Verified workload assessment: "
+                                    + assessment.workload
+                                    + (
+                                        "; server software: " + assessment.software
+                                        if assessment.software else ""
+                                    )
+                                    + ". This classification requires matching "
+                                    "authenticated Egg and approved live-protocol evidence. "
+                                    "No game or software version has been verified."
+                                )
+                            else:
+                                workload_reference = (
+                                    "Workload assessment: unknown. The Egg metadata and "
+                                    "approved live protocol did not provide sufficient "
+                                    "independent matching evidence. Do not guess the "
+                                    "workload or server software."
+                                )
+                    if workload_reference:
+                        prompt += "\\n\\n" + workload_reference
                     if server_egg:
                         egg_label = (
                             f"Verified Pterodactyl Egg: {server_egg['name']} "
