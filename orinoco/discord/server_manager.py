@@ -190,17 +190,18 @@ def register_server_manager(client: discord.Client) -> None:
                         detail_lines.append(f"**CPU:** {cpu:.1f}%")
                     if isinstance(memory, (int, float)):
                         detail_lines.append(f"**Memory:** {memory / (1024 * 1024):.0f} MiB")
+                    status_summary = "; ".join(line.replace("**", "") for line in detail_lines)
                     body = (
                         f"**{selected['name']}**\n"
                         + "\n".join(detail_lines)
-                        + "\n\nUse **Ask Orinoco** to describe what help you need. "
-                          "Power controls and game-specific tasks will be added in the next stage."
+                        + "\n\nUse Start, Restart or Stop to manage this service, or Ask Orinoco for support."
                     )
                     view = ServerControlsView(
                         owner_id=owner_id,
                         linked_user_id=current_user,
                         server_name=str(selected["name"]),
                         server_identifier=identifier,
+                        status_summary=status_summary,
                     )
                     await component_interaction.followup.send(
                         body, view=view, ephemeral=True
@@ -213,12 +214,13 @@ def register_server_manager(client: discord.Client) -> None:
                     )
 
         class ServerControlsView(discord.ui.View):
-            def __init__(self, *, owner_id: int, linked_user_id: int, server_name: str, server_identifier: str) -> None:
+            def __init__(self, *, owner_id: int, linked_user_id: int, server_name: str, server_identifier: str, status_summary: str) -> None:
                 super().__init__(timeout=180)
                 self.owner_id = owner_id
                 self.linked_user_id = linked_user_id
                 self.server_name = server_name
                 self.server_identifier = server_identifier
+                self.status_summary = status_summary
 
             async def interaction_check(self, interaction: discord.Interaction) -> bool:
                 if interaction.user.id != self.owner_id:
@@ -428,9 +430,15 @@ def register_server_manager(client: discord.Client) -> None:
                     )
                     return
                 prompt = (
-                    f"The customer asks for help with their server hosted with you, '{self.server_name}' "
-                    f"(identifier {self.server_identifier}) and asks: {str(self.request.value).strip()}\n\n"
-                    "Treat this as a support request, not permission to execute changes. "
+                    f"The customer asks for help with their Pterodactyl-hosted service '{self.server_name}' "
+                    f"(identifier {self.server_identifier}). The verified Panel snapshot when they opened this "
+                    f"menu was: {self.status_summary}. This snapshot may now be stale; do not present it as "
+                    f"current without refreshing it. The customer asks: {str(self.request.value).strip()}\n\n"
+                    "Pterodactyl can host many kinds of workloads, including game servers, bots, applications "
+                    "and other services. Do not assume this is a game server or Minecraft. The workload type "
+                    "is unknown unless the customer or supplied evidence identifies it. Ask what software or "
+                    "service they are running when that matters. Treat this as a support request, not permission "
+                    "to execute changes. "
                     "The selected server is linked to this customer's Pterodactyl account. Orinoco can "
                     "retrieve live status and request Start, Stop or Restart through dedicated controls, "
                     "each requiring separate customer confirmation and fresh permission checks. This "
@@ -453,8 +461,8 @@ def register_server_manager(client: discord.Client) -> None:
                         database_path=get_database_path(),
                         additional_reference_sections=[reference] if reference else None,
                         additional_system_guidance=(
-                            "You are helping a customer with their selected hosted game server. "
-                            "The customer is linked to Pterodactyl. The application can fetch live status "
+                            "You are helping a customer with a Pterodactyl-hosted service. Pterodactyl can host many workloads, including game servers, bots, applications and other services. Never assume the selected service is a game server or Minecraft; its workload type is unknown unless supplied by the customer or verified evidence. Ask a clarifying question when the workload matters. "
+                            "The customer is linked to Pterodactyl. The selected server's verified Panel snapshot at menu-open time is supplied in the user request and may be stale. The application can fetch live status "
                             "and offers dedicated Start, Stop and Restart controls with separate "
                             "confirmation and fresh permission checks. This chat modal cannot execute "
                             "those actions itself; direct the customer to the controls when appropriate. "
