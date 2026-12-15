@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from pathlib import Path
 from typing import Any
 
 from orinoco.llm.ollama import OllamaClient
@@ -27,7 +26,6 @@ async def generate_chat_answer(
     memory_saver: MemorySaver,
     client_factory: Callable[[], Any] = OllamaClient,
     lock: Any = generation_lock,
-    database_path: Path | None = None,
     database_path: Path | None = None,
 ) -> tuple[str, list[str]]:
     """Run one prepared, account-authorised chat turn through local inference.
