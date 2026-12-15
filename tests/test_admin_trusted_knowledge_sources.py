@@ -495,7 +495,7 @@ def test_admin_research_uses_same_origin_sitemap_and_configurable_page_budget(tm
         assert result["sitemaps_checked"] == 1
         assert result["pages_remaining"] >= 1
         assert not any("external.example" in url for url in calls)
-        assert not any("/private/" in url for url in calls)\n        assert not any("/private/" in url for url in calls)\n        assert not any("/private/" in url for url in calls)
+        assert not any("/private/" in url for url in calls)
         listed = client.get(f"/api/admin/knowledge/sources/{source_id}/pages")
         assert len(listed.json()["pages"]) == 3
     reset_runtime_settings()
