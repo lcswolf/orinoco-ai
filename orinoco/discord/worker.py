@@ -80,6 +80,8 @@ from orinoco.runtime_settings import get_runtime_setting
 from orinoco.discord.credentials import get_discord_bot_token
 from orinoco.logging_config import configure_logging
 
+from orinoco.discord.server_manager import register_server_manager
+
 from orinoco.discord.runtime_status import (
     format_orinoco_runtime_status,
     is_orinoco_runtime_status_request,
@@ -147,6 +149,7 @@ class OrinocoDiscordClient(discord.Client):
             self._heartbeat_loop(), name="orinoco-discord-heartbeat"
         )
         self._register_commands()
+        register_server_manager(self)
         await self.tree.sync()
 
     async def close(self) -> None:
