@@ -99,7 +99,8 @@ def test_discord_support_uses_only_verified_workload_assessment():
     assert "status_service.assess_workload(" in source
     assert "authenticated_user_id=self.linked_user_id" in source
     assert "server_id=self.server_identifier" in source
-    assert 'and "minecraft" in server_egg["name"].casefold()' in source
+    assert 'server_egg.get("name", "").casefold()' in source
+    assert '"minecraft_java" if "minecraft" in egg_name and "bedrock" not in egg_name' in source
     assert '"minecraft_bedrock" if "minecraft" in egg_name and "bedrock" in egg_name' in source
     assert "game=workload_game" in source
     assert "assessment.status == \"identified\"" in source
