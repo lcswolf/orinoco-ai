@@ -203,14 +203,14 @@ def build_knowledge_reference(message: str, *, database_path: str | None = None)
                 FROM trusted_knowledge_documents d
                 JOIN trusted_knowledge_sources s ON s.id=d.source_id
                 WHERE s.enabled=1 AND s.category IN ({placeholders}) AND d.fetched_at>=?
-                  AND (? IS NULL OR s.product IS NULL OR lower(s.product)=?)
-                  AND (? IS NULL OR s.version IS NULL OR s.version=?)
+                  AND ((? IS NULL AND s.product IS NULL) OR (? IS NOT NULL AND (s.product IS NULL OR lower(s.product) LIKE ?)))
+                  AND ((? IS NULL AND s.version IS NULL) OR (? IS NOT NULL AND (s.version IS NULL OR s.version=?)))
                 ORDER BY CASE s.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,
                          CASE WHEN s.product IS NULL THEN 1 ELSE 0 END,
                          CASE WHEN s.version IS NULL THEN 1 ELSE 0 END,
                          d.fetched_at DESC
                 LIMIT 3""",
-            (*sorted(categories), cutoff, product, product, requested_version, requested_version),
+            (*sorted(categories), cutoff, product, product, "%" + product + "%" if product else None, requested_version, requested_version, requested_version),
         ).fetchall()
     if not rows:
         return None
