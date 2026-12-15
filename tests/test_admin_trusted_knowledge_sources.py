@@ -349,3 +349,36 @@ def test_existing_trusted_sources_migrate_with_safe_defaults(tmp_path):
     assert sources[0]["egg_id"] is None
     assert sources[0]["egg_name"] is None
     assert sources[0]["egg_author"] is None
+
+
+def test_admin_api_accepts_github_repository_with_egg_match(tmp_path, monkeypatch):
+    database = tmp_path / "admin-github-egg.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    reset_runtime_settings()
+    initialise_database(database)
+    create_user("sourceadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _login(client, "sourceadmin", "a-long-admin-password-123")
+        created = client.post(
+            "/api/admin/knowledge/sources",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={
+                "url": "https://github.com/PaperMC/Paper",
+                "label": "Paper upstream",
+                "category": "plugins",
+                "priority": "high",
+                "source_type": "github",
+                "product": "Paper",
+                "egg_id": "paper-egg-uuid",
+                "egg_name": "Paper Minecraft",
+                "egg_author": "official-maintainer",
+            },
+        )
+        assert created.status_code == 201
+        source = created.json()["source"]
+        assert source["source_type"] == "github"
+        assert source["egg_id"] == "paper-egg-uuid"
+        assert source["egg_name"] == "Paper Minecraft"
+        assert source["egg_author"] == "official-maintainer"
+    reset_runtime_settings()
