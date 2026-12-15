@@ -17,6 +17,7 @@ from orinoco.hosting.context import build_hosting_reference_section
 from orinoco.hosting.credentials import decrypt_client_token
 from orinoco.hosting.pterodactyl import (
     configured_panel_origin,
+    get_server_egg,
     get_server_resources,
     list_accessible_servers,
 )
@@ -462,13 +463,33 @@ def register_server_manager(client: discord.Client) -> None:
                     "has been made unless a separately authorised tool confirms it."
                 )
                 try:
+                    current_origin = configured_panel_origin()
+                    if current_origin != str(current_record["panel_origin"]):
+                        raise RuntimeError("Configured Panel origin changed.")
+                    current_token = decrypt_client_token(str(current_record["encrypted_token"]))
+                    server_egg = await get_server_egg(
+                        current_origin, current_token, self.server_identifier
+                    )
+                    if server_egg:
+                        egg_label = (
+                            f"Verified Pterodactyl Egg: {server_egg['name']} "
+                            f"(Egg ID {server_egg['id']}"
+                            + (f", author {server_egg['author']}" if server_egg.get("author") else "")
+                            + "). This identity came from the selected server's authorised Client API details."
+                        )
+                        prompt += "\n\n" + egg_label
+                    else:
+                        prompt += (
+                            "\n\nPterodactyl Egg identity: not available from the authorised server details. "
+                            "Do not infer the Egg from the server name, Docker image or customer wording."
+                        )
                     reference = await build_hosting_reference_section(
                         user_id=self.linked_user_id,
                         message=prompt,
                         database_path=get_database_path(),
                     )
                     knowledge_reference = build_knowledge_reference(
-                        prompt, database_path=get_database_path()
+                        prompt, server_egg=server_egg, database_path=get_database_path()
                     )
                     references = [item for item in (reference, knowledge_reference) if item]
                     current_info_request = is_current_information_request(prompt)
