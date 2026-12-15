@@ -256,9 +256,9 @@ def build_knowledge_reference(message: str, *, server_egg: dict[str, str] | None
     requested_version = version_match.group(1) if version_match else None
     cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
     placeholders = ",".join("?" for _ in categories)
-    egg_id = (server_egg or {}).get("id", "").strip() or None
+    egg_id = (server_egg or {}).get("uuid", "").strip().lower() or None
     egg_name = (server_egg or {}).get("name", "").strip() or None
-    egg_author = (server_egg or {}).get("author", "").strip() or None
+    # The customer Client API does not expose Egg author/maintainer metadata.
     # Egg-scoped references are never eligible without verified server Egg metadata.
     egg_filter = """
         AND (
