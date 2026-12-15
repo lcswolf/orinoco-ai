@@ -766,7 +766,7 @@ class OrinocoDiscordClient(discord.Client):
             or not self._mark_seen(str(message.id))
         ):
             return
-        if is_dm and message.attachments:
+        if is_dm and message.attachments and await self._message_is_authorised(message):
             if await handle_pending_support_upload(message):
                 return
         policy = None
