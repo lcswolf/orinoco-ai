@@ -3,7 +3,10 @@ from datetime import datetime, timezone
 import pytest
 
 from orinoco.game_servers.contracts import ServerStatus
-from orinoco.game_servers.workload_assessment import assess_minecraft_java_workload
+from orinoco.game_servers.workload_assessment import (
+    assess_minecraft_bedrock_workload,
+    assess_minecraft_java_workload,
+)
 
 
 NOW = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
@@ -76,3 +79,12 @@ def test_non_status_object_is_rejected_when_supplied():
             egg=EGG, status={"state": "online"},
             expected_server_id="server-123", observed_at=NOW
         )
+
+
+def test_bedrock_egg_without_approved_status_remains_unknown():
+    result = assess_minecraft_bedrock_workload(
+        egg={"uuid": "12345678-1234-1234-1234-123456789abc", "name": "Minecraft Bedrock"},
+        status=None, expected_server_id="server-123", observed_at=NOW,
+    )
+    assert result.status == "unknown"
+    assert result.workload == "unknown"
