@@ -429,7 +429,7 @@ def test_knowledge_reference_requires_matching_verified_egg_scope(tmp_path):
 
     matched = build_knowledge_reference(
         "Paper Minecraft plugin commands",
-        server_egg={"id": "paper-egg-uuid", "name": "Paper Minecraft", "author": "official-maintainer"},
+        server_egg={"uuid": "paper-egg-uuid", "name": "Paper Minecraft"},
         database_path=database,
     )
     assert matched is not None
@@ -440,7 +440,7 @@ def test_knowledge_reference_requires_matching_verified_egg_scope(tmp_path):
 
     mismatched = build_knowledge_reference(
         "Paper Minecraft plugin commands",
-        server_egg={"id": "unknown-egg-uuid", "name": "Paper Minecraft", "author": "wrong-maintainer"},
+        server_egg={"uuid": "unknown-egg-uuid", "name": "Paper Minecraft"},
         database_path=database,
     )
     assert mismatched is not None
