@@ -42,7 +42,7 @@ def evidence_from_pterodactyl_egg(
     ):
         return ()
 
-    clean_name = re.sub(r"\\s+", " ", re.sub(r"[\\x00-\\x1f\\x7f]+", " ", egg_name)).strip()
+    clean_name = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]+", " ", egg_name)).strip()
     if not clean_name or len(clean_name) > 120:
         return ()
 
