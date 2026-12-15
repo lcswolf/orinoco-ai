@@ -21,7 +21,7 @@ def _packet(*, players=4, maximum=32, edf=0, tail=b"", version="1.0.0"):
         + _cstring("Procedural Map")
         + _cstring("rust")
         + _cstring("Rust")
-        + struct.pack("<H", 252490)
+        + struct.pack("<H", 730)
         + bytes([players, maximum, 0])
         + b"dl"
         + bytes([0, 1])
@@ -40,7 +40,7 @@ def test_parses_minimal_a2s_info_response():
     assert info.map_name == "Procedural Map"
     assert info.game_directory == "rust"
     assert info.game_description == "Rust"
-    assert info.app_id == 252490
+    assert info.app_id == 730
     assert info.players == 4
     assert info.max_players == 32
     assert info.server_type == "d"
@@ -57,7 +57,7 @@ def test_parses_all_supported_optional_edf_fields():
         + struct.pack("<H", 28016)
         + _cstring("Source TV")
         + _cstring("rust,vanilla")
-        + struct.pack("<Q", 252490)
+        + struct.pack("<Q", 730)
     )
     info = parse_a2s_info(_packet(edf=0xF1, tail=tail))
 
@@ -66,7 +66,7 @@ def test_parses_all_supported_optional_edf_fields():
     assert info.source_tv_port == 28016
     assert info.source_tv_name == "Source TV"
     assert info.keywords == "rust,vanilla"
-    assert info.game_id == 252490
+    assert info.game_id == 730
 
 
 @pytest.mark.parametrize(
