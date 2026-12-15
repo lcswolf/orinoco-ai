@@ -31,6 +31,18 @@ def test_identifies_minecraft_java_but_requires_explicit_software_evidence():
     assert 0 < result.confidence <= 0.99
 
 
+def test_egg_and_image_labels_do_not_verify_server_software():
+    result = assess_workload([
+        fact("egg_name", "Paper Minecraft Java"),
+        fact("docker_image", "ghcr.io/example/minecraft-java", "pterodactyl_image"),
+        fact("live_protocol", "minecraft_java", "live_status"),
+    ])
+
+    assert result.status == "identified"
+    assert result.workload == "minecraft_java"
+    assert result.software is None
+
+
 def test_single_egg_name_is_not_enough_to_identify_workload():
     result = assess_workload([fact("egg_name", "Minecraft Java")])
 
