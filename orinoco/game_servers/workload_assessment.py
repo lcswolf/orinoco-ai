@@ -9,7 +9,10 @@ from datetime import datetime
 
 from orinoco.game_servers.contracts import ServerStatus
 from orinoco.game_servers.evidence import WorkloadAssessment, assess_workload
-from orinoco.game_servers.live_status_evidence import evidence_from_minecraft_java_status
+from orinoco.game_servers.live_status_evidence import (
+    evidence_from_minecraft_bedrock_status,
+    evidence_from_minecraft_java_status,
+)
 from orinoco.game_servers.pterodactyl_evidence import evidence_from_pterodactyl_egg
 
 
@@ -38,4 +41,15 @@ def assess_minecraft_java_workload(
                 expected_server_id=expected_server_id,
             )
         )
+    return assess_workload(facts)
+
+
+def assess_minecraft_bedrock_workload(*, egg: object, status: ServerStatus | None,
+                                      expected_server_id: str, observed_at: datetime) -> WorkloadAssessment:
+    """Require independent Egg and approved Bedrock protocol evidence."""
+    facts = list(evidence_from_pterodactyl_egg(egg, observed_at=observed_at))
+    if status is not None:
+        facts.extend(evidence_from_minecraft_bedrock_status(
+            status, expected_server_id=expected_server_id
+        ))
     return assess_workload(facts)
