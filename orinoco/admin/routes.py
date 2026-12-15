@@ -36,6 +36,7 @@ from orinoco.db import (
 from orinoco.admin.settings_catalog import describe_settings, validate_settings_payload
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.discord.credentials import discord_bot_token_configured
+from orinoco.research.webpage import SafeFetchError, fetch_public_page
 
 router = APIRouter(prefix="/api/admin", tags=["administration"])
 
@@ -971,7 +972,6 @@ async def research_trusted_knowledge_source(source_id: int, request: Request) ->
     _require_admin(request)
     from urllib.parse import urljoin, urldefrag, urlsplit
     from orinoco.knowledge_sources import get_source, store_researched_pages
-    from orinoco.research.webpage import SafeFetchError, fetch_public_page
 
     source = get_source(source_id, database_path=get_database_path())
     if source is None:
