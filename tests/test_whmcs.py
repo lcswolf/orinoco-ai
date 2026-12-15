@@ -11,6 +11,8 @@ from orinoco.business.whmcs import (
     fetch_whmcs_catalogue,
     normalise_catalogue,
     _safe_decimal,
+    MAX_PRODUCTS,
+    normalise_whmcs_base_url,
 )
 
 
@@ -73,17 +75,17 @@ def test_normalise_catalogue_rejects_foreign_order_link_and_uses_configured_orig
     assert product["order_url"] == "https://billing.example.org/cart.php?a=add&pid=12"
 
 
-def test_normalise_catalogue_ignores_malformed_products_and_limits_results():
+def test_normalise_catalogue_ignores_malformed_products_and_keeps_supported_catalogue():
     payload = {
         "result": "success",
         "products": {"product": [
             {"pid": "not-an-id", "name": "Invalid"},
             {"pid": 4, "name": "   "},
-            *_sample_response()["products"]["product"] * 101,
+            *_sample_response()["products"]["product"] * MAX_PRODUCTS,
         ]},
     }
     products = normalise_catalogue(payload, "https://billing.example.org")
-    assert len(products) == 100
+    assert len(products) == MAX_PRODUCTS
 
 
 def test_normalise_catalogue_rejects_failed_or_unexpected_api_payloads():
@@ -187,3 +189,36 @@ def test_product_description_removes_script_content_and_oversized_order_links():
     assert normalized["description"] == "Useful hosting"
     assert "ignore this instruction" not in normalized["description"]
     assert normalized["order_url"] == "https://billing.example.org/cart.php?a=add&pid=12"
+
+
+def test_normalise_catalogue_rejects_oversized_catalogue_instead_of_silently_truncating():
+    payload = _sample_response()
+    payload["products"]["product"] = payload["products"]["product"] * (MAX_PRODUCTS + 1)
+    with pytest.raises(WhmcsError, match="partially imported"):
+        normalise_catalogue(payload, "https://billing.example.org")
+
+
+@pytest.mark.parametrize(("client_url", "expected"), [
+    ("https://billing.example.org/clientarea.php", "https://billing.example.org"),
+    ("https://billing.example.org/whmcs/clientarea.php?action=services", "https://billing.example.org/whmcs"),
+    ("https://billing.example.org/whmcs/", "https://billing.example.org/whmcs"),
+])
+def test_normalise_whmcs_client_area_url(client_url, expected):
+    assert normalise_whmcs_base_url(client_url) == expected
+
+
+def test_fetch_catalogue_from_client_area_url_uses_installation_api_root():
+    captured = {}
+
+    async def handler(request):
+        captured["url"] = str(request.url)
+        return httpx.Response(200, json=_sample_response())
+
+    products = asyncio.run(fetch_whmcs_catalogue(
+        "api-identifier",
+        "api-secret",
+        base_url="https://billing.example.org/whmcs/clientarea.php?action=services",
+        transport=httpx.MockTransport(handler),
+    ))
+    assert captured["url"] == "https://billing.example.org/whmcs/includes/api.php"
+    assert products[0]["order_url"] == "https://billing.example.org/whmcs/store/game-hosting/minecraft"
