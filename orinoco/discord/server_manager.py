@@ -481,7 +481,7 @@ def register_server_manager(client: discord.Client) -> None:
                         user_id=self.linked_user_id,
                         message=prompt,
                         conversation_id=None,
-                        web_search=False,
+                        web_search=current_info_request,
                         database_path=get_database_path(),
                         additional_reference_sections=references or None,
                         additional_system_guidance=(
