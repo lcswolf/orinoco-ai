@@ -78,3 +78,14 @@ def test_ask_orinoco_explains_real_pterodactyl_capabilities_without_overclaiming
     assert "offers dedicated Start, Stop and Restart controls" in source
     assert "This chat modal cannot execute" in source
     assert "Do not claim direct console, file, plugin, backup or game-setting access." in source
+
+
+def test_server_manager_support_is_workload_neutral_and_uses_verified_snapshot():
+    source = _source()
+    assert "Pterodactyl can host many kinds of workloads" in source
+    assert "Do not assume this is a game server or Minecraft." in source
+    assert "The workload type is unknown" in source
+    assert "status_summary=status_summary" in source
+    assert "verified Panel snapshot when they opened this menu was" in source
+    assert "snapshot may now be stale" in source
+    assert "Use Start, Restart or Stop to manage this service" in source
