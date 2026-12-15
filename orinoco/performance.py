@@ -74,7 +74,10 @@ def recent_performance(*, database_path: Path | None = None) -> dict[str, Any]:
                 f"SELECT {_COLUMN_SQL} FROM model_performance_samples ORDER BY id DESC LIMIT ?",
                 (_RECENT_LIMIT,),
             ).fetchall()
-        items = [dict(row) for row in reversed(rows)]
+        items = [
+            {key: value for key, value in dict(row).items() if value is not None}
+            for row in reversed(rows)
+        ]
     except (OSError, sqlite3.Error, RuntimeError):
         items = []
     speeds = [item["tokens_per_second"] for item in items if isinstance(item.get("tokens_per_second"), (int, float))]
