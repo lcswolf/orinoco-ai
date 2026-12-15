@@ -168,3 +168,78 @@ async def test_service_is_disabled_by_default_without_operator_flag():
     assert result.status == "unsupported"
     assert resolver.servers == []
     assert client.endpoints == []
+
+
+@pytest.mark.anyio
+async def test_service_assesses_workload_through_approved_status_adapter():
+    resolver = FakeResolver()
+    client = FakeClient()
+    adapter = MinecraftJavaAdapter(endpoint_resolver=resolver, client=client)
+    service = MinecraftJavaStatusService(adapter=adapter, enabled=True)
+    egg = {
+        "uuid": "12345678-1234-1234-1234-123456789abc",
+        "name": "Minecraft Java",
+    }
+
+    assessment = await service.assess_workload(
+        authenticated_user_id=42,
+        server_id="srvABC123",
+        egg=egg,
+    )
+
+    assert assessment.status == "identified"
+    assert assessment.workload == "minecraft_java"
+    assert assessment.software is None
+    assert assessment.game_version is None
+    assert assessment.software_version is None
+    assert {fact.source for fact in assessment.evidence} == {
+        "pterodactyl_egg",
+        "live_status",
+    }
+    assert resolver.servers[0].customer_id == 42
+    assert resolver.servers[0].server_id == "srvABC123"
+    assert client.endpoints[0].approval_id == "operator-approved-1"
+
+
+@pytest.mark.anyio
+async def test_service_keeps_egg_unknown_when_status_checks_are_disabled():
+    resolver = FakeResolver()
+    client = FakeClient()
+    service = MinecraftJavaStatusService(
+        adapter=MinecraftJavaAdapter(endpoint_resolver=resolver, client=client),
+        enabled=False,
+    )
+
+    assessment = await service.assess_workload(
+        authenticated_user_id=42,
+        server_id="srvABC123",
+        egg={
+            "uuid": "12345678-1234-1234-1234-123456789abc",
+            "name": "Minecraft Java",
+        },
+    )
+
+    assert assessment.status == "unknown"
+    assert assessment.workload == "unknown"
+    assert resolver.servers == []
+    assert client.endpoints == []
+
+
+@pytest.mark.anyio
+async def test_service_rejects_invalid_owner_before_workload_assessment():
+    resolver = FakeResolver()
+    client = FakeClient()
+    service = MinecraftJavaStatusService(
+        adapter=MinecraftJavaAdapter(endpoint_resolver=resolver, client=client),
+        enabled=True,
+    )
+
+    with pytest.raises(PermissionError, match="authenticated"):
+        await service.assess_workload(
+            authenticated_user_id=0,
+            server_id="srvABC123",
+            egg=None,
+        )
+
+    assert resolver.servers == []
+    assert client.endpoints == []
