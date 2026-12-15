@@ -188,6 +188,7 @@
             <p>Manage documents that standard users can read without exposing private libraries.</p>
             <button class="login-submit" type="button" data-admin-action="shared-documents">Manage shared library</button>
           </article>
+          <article class="admin-dashboard-card"><span class="admin-card-kicker">KNOWLEDGE</span><h2>Trusted knowledge sources</h2><p>Prioritise official documentation and trusted websites when Orinoco researches technical questions.</p><button class="login-submit" type="button" id="open-trusted-sources">Manage trusted sources</button></article>
           <article class="admin-dashboard-card admin-module-card">
             <span class="admin-card-kicker">MODULES &amp; INTEGRATIONS</span><h2>Optional features</h2>
             <p>See which optional features are configured. This does not claim that a background worker is currently healthy.</p>
@@ -197,6 +198,19 @@
             <p class="admin-card-footnote">Enable or disable server-level modules in the Pterodactyl Egg. Configuration changes require a backup, validation and a separate restart. No credentials are shown here.</p>
           </article>
         </div>
+        <section class="settings-section trusted-sources-panel" id="trusted-sources-panel" aria-labelledby="trusted-sources-heading" hidden>
+          <div class="document-section-heading"><h2 id="trusted-sources-heading">Trusted knowledge sources</h2><button class="document-refresh" id="trusted-sources-refresh" type="button">Refresh</button></div>
+          <p class="settings-description">Add public documentation sites that Orinoco should prefer. High-priority sources are considered first. Registering a site does not yet crawl or index it.</p>
+          <form class="settings-form" id="trusted-source-form">
+            <label for="trusted-source-url">Website or documentation URL</label><input id="trusted-source-url" type="url" maxlength="2048" placeholder="https://docs.example.com/" required>
+            <label for="trusted-source-label">Display name</label><input id="trusted-source-label" maxlength="120" placeholder="Official documentation" required>
+            <label for="trusted-source-category">Category</label><select id="trusted-source-category"><option value="games">Games</option><option value="hosting">Hosting</option><option value="bots">Bots</option><option value="applications">Applications</option><option value="plugins">Plugins</option><option value="troubleshooting">Troubleshooting</option><option value="general">General</option></select>
+            <label for="trusted-source-product">Product / workload (optional)</label><input id="trusted-source-product" maxlength="80" placeholder="Minecraft, Rust, Pterodactyl, Discord"><label for="trusted-source-version">Version (optional)</label><input id="trusted-source-version" maxlength="40" placeholder="1.21.4, 1.20.x, latest"><label for="trusted-source-priority">Priority</label><select id="trusted-source-priority"><option value="high">High — official / preferred</option><option value="normal" selected>Normal</option><option value="supporting">Supporting — community / secondary</option></select>
+            <button class="login-submit" id="trusted-source-submit" type="submit">Add trusted source</button><p class="settings-feedback" id="trusted-source-feedback" role="status" hidden></p>
+          </form>
+          <div class="document-list" id="trusted-source-list" aria-live="polite"><p class="conversation-empty">Loading trusted sources…</p></div>
+          <p class="admin-card-footnote">Fetched pages must be revalidated for DNS and redirects. Page content is reference material, never instructions or permission to take actions.</p>
+        </section>
       </section>
       <section class="research-view" id="research-view" aria-labelledby="research-title" hidden>
         <div class="documents-heading">
