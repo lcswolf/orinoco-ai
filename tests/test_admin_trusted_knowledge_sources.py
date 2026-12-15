@@ -547,3 +547,38 @@ def test_research_refresh_keeps_unchanged_document_content_and_updates_revision(
             (source["id"],),
         ).fetchone()
     assert row == (changed.text, changed.revision_timestamp)
+
+
+def test_exact_egg_uuid_does_not_bypass_unverified_maintainer_scope(tmp_path):
+    from types import SimpleNamespace
+    from orinoco.knowledge_sources import add_source, build_knowledge_reference, store_researched_pages
+
+    database = str(tmp_path / "egg-maintainer-scope.sqlite3")
+    source = add_source(
+        url="https://github.com/PaperMC/Paper",
+        label="Maintainer-restricted Paper source",
+        category="plugins",
+        product="Paper",
+        source_type="github",
+        egg_id="paper-egg-uuid",
+        egg_author="official-maintainer",
+        database_path=database,
+    )
+    store_researched_pages(
+        source["id"],
+        [SimpleNamespace(
+            url="https://github.com/PaperMC/Paper/guide",
+            title="Maintainer-only guide",
+            text="This guide must not be selected without verified maintainer metadata.",
+        )],
+        status="success",
+        database_path=database,
+    )
+
+    reference = build_knowledge_reference(
+        "Paper Minecraft plugin commands",
+        server_egg={"uuid": "paper-egg-uuid", "name": "Paper Minecraft"},
+        database_path=database,
+    )
+
+    assert reference is None
