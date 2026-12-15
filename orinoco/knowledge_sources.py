@@ -228,7 +228,7 @@ def build_knowledge_reference(message: str, *, server_egg: dict[str, str] | None
         if any(keyword in text for keyword in keywords):
             categories.add(category)
 
-    product = next((name for name in ("minecraft", "rust", "ark", "pterodactyl", "discord", "paper", "spigot", "fabric", "forge") if name in text), None)
+    product = next((name for name in ("paper", "spigot", "fabric", "forge", "minecraft", "rust", "ark", "pterodactyl", "discord") if name in text), None)
     import re
     version_match = re.search(r"\b(?:v)?(\d+(?:\.\d+){1,3})\b", text)
     requested_version = version_match.group(1) if version_match else None
