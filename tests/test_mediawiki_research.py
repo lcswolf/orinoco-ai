@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from urllib.parse import parse_qs, urlsplit
 
@@ -9,8 +10,7 @@ from orinoco.research import mediawiki
 from orinoco.research.webpage import FetchedPage, SafeFetchError
 
 
-@pytest.mark.asyncio
-async def test_mediawiki_provider_discovers_api_searches_and_keeps_revision(monkeypatch):
+def test_mediawiki_provider_discovers_api_searches_and_keeps_revision(monkeypatch):
     calls = []
 
     async def fake_fetch(url, *, same_origin_as=None, minimum_text_chars=40):
@@ -31,9 +31,9 @@ async def test_mediawiki_provider_discovers_api_searches_and_keeps_revision(monk
         return FetchedPage(url, "", json.dumps(payload))
 
     monkeypatch.setattr(mediawiki, "fetch_public_page", fake_fetch)
-    pages, failed = await mediawiki.research_mediawiki(
+    pages, failed = asyncio.run(mediawiki.research_mediawiki(
         "https://wiki.example/", "server commands", max_pages=10
-    )
+    ))
 
     assert failed == 0
     assert len(pages) == 1
@@ -44,17 +44,15 @@ async def test_mediawiki_provider_discovers_api_searches_and_keeps_revision(monk
     assert parse_qs(urlsplit(calls[1][0]).query)["srlimit"] == ["10"]
 
 
-@pytest.mark.asyncio
-async def test_mediawiki_provider_rejects_missing_action_api(monkeypatch):
+def test_mediawiki_provider_rejects_missing_action_api(monkeypatch):
     async def fake_fetch(url, *, same_origin_as=None, minimum_text_chars=40):
         raise SafeFetchError("not found")
 
     monkeypatch.setattr(mediawiki, "fetch_public_page", fake_fetch)
     with pytest.raises(SafeFetchError, match="No supported MediaWiki"):
-        await mediawiki.research_mediawiki("https://docs.example/", "docs")
+        asyncio.run(mediawiki.research_mediawiki("https://docs.example/", "docs"))
 
 
-@pytest.mark.asyncio
-async def test_mediawiki_provider_enforces_page_budget(monkeypatch):
+def test_mediawiki_provider_enforces_page_budget(monkeypatch):
     with pytest.raises(ValueError, match="page budget"):
-        await mediawiki.research_mediawiki("https://wiki.example/", "docs", max_pages=251)
+        asyncio.run(mediawiki.research_mediawiki("https://wiki.example/", "docs", max_pages=251))
