@@ -207,12 +207,12 @@ unknown response types, malformed frames and unsupported EDF flags fail
 closed.
 
 The bounded transport now lives in `orinoco.game_servers.rust_a2s`.
-It accepts only an `ApprovedGameEndpoint`, resolves the approved allocation
+It accepts only an `ApprovedGameEndpoint` carrying the exact `valve-a2s-info` / `udp` protocol scope from the trusted Pterodactyl resolver (Minecraft Java and Bedrock approvals are rejected), resolves the approved allocation
 again, rejects the entire DNS answer if any address is non-public, and connects
 a UDP socket to one pinned numeric address and exact approved port. It sends
 one A2S_INFO request and permits at most one four-byte challenge retry on the
 same connected socket. Query and DNS deadlines, response-size bounds,
-concurrency limits and per-tenant/server/approval rate limits are enforced.
+concurrency limits and per-tenant/server-target rate limits (which cannot be bypassed by requesting a replacement approval) are enforced.
 Split packets and repeated challenges remain unsupported and fail closed.
 
 The transport exposes only numeric app/game identifiers and player counts;
