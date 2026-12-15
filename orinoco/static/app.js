@@ -1023,7 +1023,8 @@ async function loadTrustedKnowledgeSources() {
       url.textContent = source.url;
       const meta = document.createElement("span");
       const priority = ({ high: "High priority", normal: "Normal priority", supporting: "Supporting source" })[source.priority] || source.priority;
-      meta.textContent = source.category + " · " + priority + " · " + (source.product || "All products") + " · " + (source.version || "All versions") + " · " + (source.enabled ? "Enabled" : "Paused");
+      const eggScope = source.egg_id ? "Egg ID " + source.egg_id : (source.egg_name ? "Egg " + source.egg_name : "All Eggs");
+      meta.textContent = (source.source_type === "github" ? "GitHub repository" : "Website") + " · " + source.category + " · " + priority + " · " + (source.product || "All products") + " · " + (source.version || "All versions") + " · " + eggScope + " · " + (source.enabled ? "Enabled" : "Paused");
       copy.append(name, url, meta);
       const actions = document.createElement("div");
       actions.className = "document-actions";
@@ -1119,7 +1120,7 @@ async function updateTrustedKnowledgeSource(source, enabled) {
     const response = await fetch("/api/admin/knowledge/sources/" + source.id, {
       method: "PUT",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-      body: JSON.stringify({ label: source.label, category: source.category, priority: source.priority, enabled, product: source.product || null, version: source.version || null }),
+      body: JSON.stringify({ label: source.label, category: source.category, priority: source.priority, enabled, product: source.product || null, version: source.version || null, source_type: source.source_type || "website", egg_id: source.egg_id || null, egg_name: source.egg_name || null, egg_author: source.egg_author || null }),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not update source.");
@@ -1157,6 +1158,10 @@ document.getElementById("trusted-source-form").addEventListener("submit", async 
         priority: document.getElementById("trusted-source-priority").value,
         product: document.getElementById("trusted-source-product").value.trim() || null,
         version: document.getElementById("trusted-source-version").value.trim() || null,
+        source_type: document.getElementById("trusted-source-type").value,
+        egg_id: document.getElementById("trusted-source-egg-id").value.trim() || null,
+        egg_name: document.getElementById("trusted-source-egg-name").value.trim() || null,
+        egg_author: document.getElementById("trusted-source-egg-author").value.trim() || null,
       }),
     });
     const result = await response.json();
