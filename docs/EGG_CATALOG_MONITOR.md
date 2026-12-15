@@ -49,7 +49,9 @@ A later stage may compare catalogue entries with installed Eggs and display like
 ## Delivery stages
 
 ### Stage 1 — Catalogue cache and change detection
-Implement the feed client, strict validation, persistent last-known-good cache, SHA-256 checksums, weekly scheduler and admin-triggered refresh/status endpoint. No Panel writes.
+Implemented in `orinoco/egg_catalogue.py`: fixed-source HTTPS feed client, strict feed/entry validation, persistent SQLite last-known-good cache, local SHA-256 of the raw feed, weekly configurable scheduler (default seven days), and administrator-only status/refresh endpoints. The monitor is enabled by default and can be disabled or configured for 1–30 days in Hosting support settings. The first scheduled check waits briefly after startup. No Panel writes are performed.
+
+The current implementation caches the catalogue index only. Egg definition downloads, per-Egg checksums, version history, structured diffs and JSON export are Stage 2 work.
 
 ### Stage 2 — Egg definition review
 Download and validate definitions, retain versions, produce structured diffs and provide safe JSON export for manual Panel 1.x import.
