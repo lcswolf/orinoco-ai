@@ -937,6 +937,50 @@ async def refresh_egg_catalogue(request: Request) -> dict[str, object]:
     return await refresh_catalogue(database_path=get_database_path())
 
 
+@router.get("/eggs/catalogue/{catalogue_id}/review")
+async def egg_definition_review(catalogue_id: str, request: Request) -> dict[str, object]:
+    """Show cached definition versions and a high-level change summary."""
+    _require_admin(request)
+    from orinoco.egg_catalogue import get_egg_definition_review
+    return get_egg_definition_review(catalogue_id, database_path=get_database_path())
+
+
+@router.post("/eggs/catalogue/{catalogue_id}/download")
+async def download_egg_definition_route(catalogue_id: str, request: Request) -> dict[str, object]:
+    """Fetch and validate one definition from the cached official catalogue."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.egg_catalogue import EggCatalogueError, download_egg_definition
+    try:
+        return await download_egg_definition(catalogue_id, database_path=get_database_path())
+    except EggCatalogueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/eggs/catalogue/{catalogue_id}/export/{version_id}")
+async def export_egg_definition_route(
+    catalogue_id: str, version_id: int, request: Request
+) -> Response:
+    """Export one exact validated snapshot for manual Panel import."""
+    _require_admin(request)
+    from orinoco.egg_catalogue import EggCatalogueError, export_egg_definition
+    try:
+        definition, digest = export_egg_definition(
+            catalogue_id, version_id, database_path=get_database_path()
+        )
+    except EggCatalogueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    body = __import__("json").dumps(definition, ensure_ascii=False, indent=2)
+    return Response(
+        content=body,
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="egg-{catalogue_id}-{digest[:12]}.json"',
+            "X-Orinoco-Egg-SHA256": digest,
+        },
+    )
+
+
 @router.get("/knowledge/sources")
 async def list_trusted_knowledge_sources(request: Request) -> dict[str, object]:
     """List approved public research source preferences for administrators."""
