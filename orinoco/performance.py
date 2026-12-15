@@ -28,12 +28,7 @@ def _validated_record(metrics: dict[str, Any]) -> dict[str, Any]:
                 record[key] = value[:100]
         elif value is None or (
             isinstance(value, (int, float)) and not isinstance(value, bool)
-            and 0 <= value <= (
-                100 if key == "cpu_percent" else
-                64 if key == "inference_threads" else
-                256 if key == "cpu_count" else
-                10_000_000_000
-            )
+            and 0 <= value <= (100 if key == "cpu_percent" else 64 if key == "inference_threads" else 256 if key == "cpu_count" else 10_000_000_000)
             and (key not in {"inference_threads", "cpu_count"} or isinstance(value, int))
             and (key not in {"cpu_count", "inference_threads"} or value >= 1)
         ):
@@ -41,11 +36,7 @@ def _validated_record(metrics: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
-def record_generation(
-    metrics: dict[str, Any] | None,
-    *,
-    database_path: Path | None = None,
-) -> None:
+def record_generation(metrics: dict[str, Any] | None, *, database_path: Path | None = None) -> None:
     """Record a successful generation locally and, when configured, across workers."""
     if not isinstance(metrics, dict):
         return
@@ -77,8 +68,7 @@ def recent_performance(*, database_path: Path | None = None) -> dict[str, Any]:
     speeds = [item["tokens_per_second"] for item in items if isinstance(item.get("tokens_per_second"), (int, float))]
     durations = [item["wall_time_ms"] for item in items if isinstance(item.get("wall_time_ms"), (int, float))]
     return {
-        "sample_count": len(items),
-        "window_size": _RECENT_LIMIT,
+        "sample_count": len(items), "window_size": _RECENT_LIMIT,
         "average_tokens_per_second": round(sum(speeds) / len(speeds), 2) if speeds else None,
         "average_reply_ms": round(sum(durations) / len(durations), 2) if durations else None,
         "recent": items[-_RECENT_LIMIT:],
