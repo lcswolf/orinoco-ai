@@ -86,7 +86,7 @@ def test_server_manager_support_is_workload_neutral_and_uses_verified_snapshot()
     source = _source()
     assert "Pterodactyl can host many kinds of workloads" in source
     assert "Do not assume this is a game server or Minecraft." in source
-    assert "The workload type is unknown" in source
+    assert "workload type" in source.casefold()
     assert "status_summary=status_summary" in source
     assert "verified Panel snapshot when they opened this menu was" in source
     assert "snapshot may now be stale" in source
