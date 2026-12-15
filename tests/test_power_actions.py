@@ -654,7 +654,7 @@ def test_restart_verification_timeout_records_diagnostics_without_resending(
 
     assert completed["status"] == "failed"
     assert sent == [("server001", "restart")]
-    assert calls == 46  # one pre-action snapshot plus 45 verification polls
+    assert calls == 47  # initial request, pre-action snapshot, plus 45 verification polls
     warning = next(
         record for record in caplog.records
         if record.message == "Pterodactyl power action state verification timed out"
