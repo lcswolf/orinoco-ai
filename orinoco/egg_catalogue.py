@@ -36,11 +36,15 @@ def _now() -> str:
 def _validate_download_url(value: object) -> str:
     if not isinstance(value, str) or len(value) > MAX_STRING:
         raise EggCatalogueError("Catalogue contains an invalid Egg download URL.")
-    parsed = urlsplit(value)
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError as exc:
+        raise EggCatalogueError("Catalogue contains an invalid Egg download URL.") from exc
     if (
         parsed.scheme != "https"
         or parsed.hostname not in ALLOWED_DOWNLOAD_HOSTS
-        or parsed.port not in {None, 443}
+        or port not in {None, 443}
         or parsed.username
         or parsed.password
         or parsed.query
@@ -85,12 +89,16 @@ def validate_catalogue(payload: object) -> list[dict[str, object]]:
         repo_url = item.get("repo")
         if not isinstance(repo_url, str) or len(repo_url) > 300:
             raise EggCatalogueError("Catalogue contains an invalid repository URL.")
-        parsed_repo = urlsplit(repo_url)
+        try:
+            parsed_repo = urlsplit(repo_url)
+            repo_port = parsed_repo.port
+        except ValueError as exc:
+            raise EggCatalogueError("Catalogue contains an invalid repository URL.") from exc
         repo_parts = [part for part in parsed_repo.path.split("/") if part]
         if (
             parsed_repo.scheme != "https"
             or parsed_repo.hostname != "github.com"
-            or parsed_repo.port not in {None, 443}
+            or repo_port not in {None, 443}
             or parsed_repo.username or parsed_repo.password
             or parsed_repo.query or parsed_repo.fragment
             or len(repo_parts) != 2
