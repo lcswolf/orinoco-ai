@@ -1,52 +1,82 @@
-"""Small in-memory, privacy-safe recent model performance history."""
+"""Bounded, privacy-safe model performance history shared by Orinoco processes."""
 from __future__ import annotations
 
-from collections import deque
-from threading import Lock
+import sqlite3
+from pathlib import Path
 from typing import Any
 
+from orinoco.db import _database, get_database_path
+
 _RECENT_LIMIT = 20
-_recent: deque[dict[str, Any]] = deque(maxlen=_RECENT_LIMIT)
-_guard = Lock()
+_NUMERIC_LIMITS = {
+    "prompt_tokens": 10_000_000_000,
+    "reply_tokens": 10_000_000_000,
+    "prompt_eval_ms": 10_000_000_000,
+    "generation_ms": 10_000_000_000,
+    "total_model_ms": 10_000_000_000,
+    "wall_time_ms": 10_000_000_000,
+    "tokens_per_second": 10_000_000_000,
+    "inference_threads": 64,
+    "cpu_percent": 100,
+    "cpu_count": 256,
+}
+_COLUMNS = ("timestamp", "model", *_NUMERIC_LIMITS)
 
-
-def record_generation(metrics: dict[str, Any] | None) -> None:
-    """Retain only validated model timing/count metadata; never prompts or replies."""
-    if not isinstance(metrics, dict):
-        return
-    allowed = (
-        "timestamp", "model", "prompt_tokens", "reply_tokens", "prompt_eval_ms",
-        "generation_ms", "total_model_ms", "wall_time_ms", "tokens_per_second",
-        "inference_threads", "cpu_percent", "cpu_count",
-    )
+def _validated_record(metrics: dict[str, Any]) -> dict[str, Any] | None:
     record: dict[str, Any] = {}
-    for key in allowed:
+    timestamp = metrics.get("timestamp")
+    if not isinstance(timestamp, str) or not timestamp.strip():
+        return None
+    record["timestamp"] = timestamp[:100]
+    model = metrics.get("model")
+    if isinstance(model, str):
+        record["model"] = model[:100]
+    for key, maximum in _NUMERIC_LIMITS.items():
         value = metrics.get(key)
-        if key in {"timestamp", "model"}:
-            if isinstance(value, str):
-                record[key] = value[:100]
-        elif value is None or (
-            isinstance(value, (int, float)) and not isinstance(value, bool)
-            and 0 <= value <= (
-                100 if key == "cpu_percent" else
-                64 if key == "inference_threads" else
-                256 if key == "cpu_count" else
-                10_000_000_000
-            )
+        if (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and 0 <= value <= maximum
             and (key not in {"inference_threads", "cpu_count"} or isinstance(value, int))
-            and (key not in {"cpu_count", "inference_threads"} or value >= 1)
+            and (key not in {"inference_threads", "cpu_count"} or value >= 1)
         ):
             record[key] = value
-    if "timestamp" not in record:
+    return record
+
+def record_generation(metrics: dict[str, Any] | None, *, database_path: Path | None = None) -> None:
+    """Persist allowlisted metrics only; a storage fault must never interrupt inference."""
+    if not isinstance(metrics, dict):
         return
-    with _guard:
-        _recent.append(record)
+    record = _validated_record(metrics)
+    if record is None:
+        return
+    columns = [key for key in _COLUMNS if key in record]
+    statement = (
+        f"INSERT INTO model_performance_samples ({", ".join(columns)}) "
+        f"VALUES ({", ".join("?" for _ in columns)})"
+    )
+    try:
+        with _database(database_path or get_database_path()) as connection:
+            connection.execute(statement, [record[key] for key in columns])
+            connection.execute(
+                "DELETE FROM model_performance_samples WHERE id NOT IN "
+                "(SELECT id FROM model_performance_samples ORDER BY id DESC LIMIT ?)",
+                (_RECENT_LIMIT,),
+            )
+    except (OSError, sqlite3.Error, RuntimeError):
+        return
 
-
-def recent_performance() -> dict[str, Any]:
-    """Return a snapshot and simple averages for the admin console."""
-    with _guard:
-        items = [dict(item) for item in _recent]
+def recent_performance(*, database_path: Path | None = None) -> dict[str, Any]:
+    """Read recent samples written by any Orinoco process."""
+    try:
+        with _database(database_path or get_database_path()) as connection:
+            rows = connection.execute(
+                f"SELECT {", ".join(_COLUMNS)} FROM model_performance_samples ORDER BY id DESC LIMIT ?",
+                (_RECENT_LIMIT,),
+            ).fetchall()
+        items = [dict(row) for row in reversed(rows)]
+    except (OSError, sqlite3.Error, RuntimeError):
+        items = []
     speeds = [item["tokens_per_second"] for item in items if isinstance(item.get("tokens_per_second"), (int, float))]
     durations = [item["wall_time_ms"] for item in items if isinstance(item.get("wall_time_ms"), (int, float))]
     return {
@@ -54,11 +84,13 @@ def recent_performance() -> dict[str, Any]:
         "window_size": _RECENT_LIMIT,
         "average_tokens_per_second": round(sum(speeds) / len(speeds), 2) if speeds else None,
         "average_reply_ms": round(sum(durations) / len(durations), 2) if durations else None,
-        "recent": items[-_RECENT_LIMIT:],
+        "recent": items,
     }
 
-
-def clear_for_tests() -> None:
-    """Clear process-local measurements for isolated tests."""
-    with _guard:
-        _recent.clear()
+def clear_for_tests(*, database_path: Path | None = None) -> None:
+    """Clear persisted samples for isolated tests."""
+    try:
+        with _database(database_path or get_database_path()) as connection:
+            connection.execute("DELETE FROM model_performance_samples")
+    except (OSError, sqlite3.Error, RuntimeError):
+        return
