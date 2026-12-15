@@ -10,12 +10,12 @@ from orinoco.game_servers.a2s import (
 
 
 def _cstring(value: str) -> bytes:
-    return value.encode("utf-8") + b"\\x00"
+    return value.encode("utf-8") + b"\x00"
 
 
 def _packet(*, players=4, maximum=32, edf=0, tail=b"", version="1.0.0"):
     body = (
-        b"\\xff\\xff\\xff\\xff\\x49"
+        b"\xff\xff\xff\xff\x49"
         + bytes([17])
         + _cstring("Rust test server")
         + _cstring("Procedural Map")
@@ -74,9 +74,9 @@ def test_parses_all_supported_optional_edf_fields():
     [
         b"",
         b"short",
-        b"\\x00\\x00\\x00\\x00\\x49",
-        b"\\xff\\xff\\xff\\xff\\x55",
-        b"\\xff\\xff\\xff\\xfe" + b"\\x00" * 20,
+        b"\x00\x00\x00\x00\x49",
+        b"\xff\xff\xff\xff\x55",
+        b"\xff\xff\xff\xfe" + b"\x00" * 20,
     ],
 )
 def test_rejects_invalid_header_response_type_and_split_packets(packet):
@@ -86,7 +86,7 @@ def test_rejects_invalid_header_response_type_and_split_packets(packet):
 
 def test_challenge_is_reported_separately():
     with pytest.raises(A2SChallengeRequired):
-        parse_a2s_info(b"\\xff\\xff\\xff\\xff\\x41\\x01\\x02\\x03\\x04")
+        parse_a2s_info(b"\xff\xff\xff\xff\x41\x01\x02\x03\x04")
 
 
 def test_rejects_truncated_response():
@@ -95,11 +95,11 @@ def test_rejects_truncated_response():
 
 
 def test_rejects_unterminated_and_oversized_strings():
-    base = b"\\xff\\xff\\xff\\xff\\x49\\x11"
+    base = b"\xff\xff\xff\xff\x49\x11"
     with pytest.raises(A2SProtocolError):
         parse_a2s_info(base + b"A" * 257)
     with pytest.raises(A2SProtocolError):
-        parse_a2s_info(base + b"\\xff" * 258)
+        parse_a2s_info(base + b"\xff" * 258)
 
 
 def test_rejects_inconsistent_player_counts():
@@ -111,13 +111,13 @@ def test_rejects_unknown_edf_flags_and_trailing_bytes():
     with pytest.raises(A2SProtocolError):
         parse_a2s_info(_packet(edf=0x02))
     with pytest.raises(A2SProtocolError):
-        parse_a2s_info(_packet() + b"\\x00")
+        parse_a2s_info(_packet() + b"\x00")
 
 
 def test_rejects_invalid_utf8():
     packet = (
-        b"\\xff\\xff\\xff\\xff\\x49\\x11"
-        + b"\\xff\\x00"
+        b"\xff\xff\xff\xff\x49\x11"
+        + b"\xff\x00"
     )
     with pytest.raises(A2SProtocolError):
         parse_a2s_info(packet)
@@ -125,4 +125,4 @@ def test_rejects_invalid_utf8():
 
 def test_rejects_packet_over_limit():
     with pytest.raises(A2SProtocolError):
-        parse_a2s_info(b"\\xff\\xff\\xff\\xff\\x49" + b"x" * 4096)
+        parse_a2s_info(b"\xff\xff\xff\xff\x49" + b"x" * 4096)
