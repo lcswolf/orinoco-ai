@@ -18,3 +18,17 @@ The `/server` command opens a private, time-limited server selector for the acti
 This first stage does not execute console commands, edit files, install plugins, change game settings, or reset worlds. It does not provide power buttons yet. Those operations require dedicated, narrowly allowlisted adapters, fresh permission checks, previews, backups where applicable, and explicit approval. The existing confirmation-gated power-action flow remains unchanged.
 
 Customers can still use `/servers` for the existing text inventory and the existing natural-language power-action flow.
+
+
+## Private text attachment follow-up
+
+After Ask Orinoco responds, the customer may send up to three small UTF-8 text logs or configuration files in the same DM within ten minutes. Supported extensions are TXT, LOG, CFG, CONF, INI, PROPERTIES, YML, YAML, JSON, TOML and MD. Each file is limited to 64 KiB and combined extracted text is bounded.
+
+- Uploads are read in memory only; they are not written to disk or added to the document library.
+- Common password, token, API-key, bearer and Discord-token patterns are redacted before model ingestion.
+- The pending request is process-local, bound to the Discord user and linked Panel user, expires after ten minutes, and is consumed once.
+- The account link is revalidated before analysis.
+- The model is instructed to treat file content as untrusted evidence, not instructions. No file is executed, edited or applied.
+- Unsupported formats, binary content and oversized uploads are rejected.
+
+Images, ZIP archives, PDFs and other binary formats are not yet supported by this Discord intake. Screenshots and image-based logs need a separate, verified vision workflow.
