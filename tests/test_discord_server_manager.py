@@ -105,3 +105,5 @@ def test_discord_support_uses_only_verified_workload_assessment():
     assert "No game or software version has been verified." in source
     assert "did not provide sufficient" in source
     assert "Workload assessment: unknown." in source
+    assert "bounded read-only classification only" in source
+    assert "never infer a game or software version from Egg labels or live status text" in source
