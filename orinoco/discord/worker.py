@@ -68,6 +68,7 @@ from orinoco.hosting.application_api import (
     verify_application_user_identity,
 )
 from orinoco.discord.ack import DiscordAckSettings, DiscordAckQueueState
+from orinoco.discord.support_attachments import handle_pending_support_upload
 from orinoco.discord.policy import (
     DiscordRateLimiter,
     channel_policy_allows_message,
@@ -79,6 +80,8 @@ from orinoco.heartbeats import discord_queue_status, write_heartbeat
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.discord.credentials import get_discord_bot_token
 from orinoco.logging_config import configure_logging
+
+from orinoco.discord.server_manager import register_server_manager
 
 from orinoco.discord.runtime_status import (
     format_orinoco_runtime_status,
@@ -147,6 +150,7 @@ class OrinocoDiscordClient(discord.Client):
             self._heartbeat_loop(), name="orinoco-discord-heartbeat"
         )
         self._register_commands()
+        register_server_manager(self)
         await self.tree.sync()
 
     async def close(self) -> None:
@@ -762,6 +766,9 @@ class OrinocoDiscordClient(discord.Client):
             or not self._mark_seen(str(message.id))
         ):
             return
+        if is_dm and message.attachments and await self._message_is_authorised(message):
+            if await handle_pending_support_upload(message):
+                return
         policy = None
         if not is_dm:
             policy = await asyncio.to_thread(

@@ -1,0 +1,337 @@
+"""Private Discord server manager menu and customer support modal."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+
+import discord
+from discord import app_commands
+
+from orinoco.db import (
+    get_database_path,
+    get_discord_panel_account,
+    get_discord_panel_customer_user_id,
+)
+from orinoco.hosting.context import build_hosting_reference_section
+from orinoco.hosting.credentials import decrypt_client_token
+from orinoco.hosting.pterodactyl import (
+    configured_panel_origin,
+    get_server_resources,
+    list_accessible_servers,
+)
+from orinoco.chat.turn import run_chat_turn
+from orinoco.runtime_settings import get_runtime_setting
+from orinoco.discord.routes import discord_integration_enabled
+from orinoco.discord.support_attachments import register_pending_support_upload
+
+logger = logging.getLogger("orinoco.discord.server_manager")
+
+
+def register_server_manager(client: discord.Client) -> None:
+    """Register a private, owner-bound /server selector with read-only status and Ask Orinoco."""
+    tree = client.tree
+
+    @tree.command(name="server", description="Open your private server manager")
+    @app_commands.dm_only()
+    async def server(interaction: discord.Interaction) -> None:
+        if not discord_integration_enabled() or not getattr(client, "dm_support_enabled", False):
+            await interaction.response.send_message(
+                "Discord DM support is currently disabled.", ephemeral=True
+            )
+            return
+        if not bool(get_runtime_setting("modules.hosting_support")):
+            await interaction.response.send_message(
+                "Pterodactyl Hosting Support is currently disabled by the administrator.",
+                ephemeral=True,
+            )
+            return
+
+        discord_id = str(interaction.user.id)
+        linked_user_id = await asyncio.to_thread(
+            get_discord_panel_customer_user_id,
+            discord_id,
+            database_path=get_database_path(),
+        )
+        if linked_user_id is None:
+            await interaction.response.send_message(
+                "Link your Pterodactyl account first with /link in this DM.",
+                ephemeral=True,
+            )
+            return
+        record = await asyncio.to_thread(
+            get_discord_panel_account, discord_id, None,
+            database_path=get_database_path(),
+        )
+        if record is None:
+            await interaction.response.send_message(
+                "No active Panel account is available. Use /accounts.",
+                ephemeral=True,
+            )
+            return
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            origin = configured_panel_origin()
+            if origin != str(record["panel_origin"]):
+                raise RuntimeError("Configured Panel origin changed.")
+            token = decrypt_client_token(str(record["encrypted_token"]))
+            inventory = await list_accessible_servers(origin, token)
+        except Exception as exc:
+            logger.info("Discord server manager inventory failed (%s).", type(exc).__name__)
+            await interaction.followup.send(
+                "I couldn't safely retrieve your servers. Check the Panel connection and try again.",
+                ephemeral=True,
+            )
+            return
+
+        if not inventory:
+            await interaction.followup.send(
+                "No servers are visible to your linked Pterodactyl account.",
+                ephemeral=True,
+            )
+            return
+
+        # Discord string selects allow at most 25 options.
+        options = [
+            discord.SelectOption(
+                label=str(item["name"])[:100],
+                value=str(item["identifier"]),
+                description=f"Node: {str(item.get('node') or 'Not reported')[:100]}",
+            )
+            for item in inventory[:25]
+        ]
+        owner_id = interaction.user.id
+
+        class ServerManagerView(discord.ui.View):
+            def __init__(self) -> None:
+                super().__init__(timeout=180)
+                self.message: discord.Message | None = None
+                self.selected_server: dict | None = None
+                self.add_item(ServerSelect())
+
+            async def interaction_check(self, component_interaction: discord.Interaction) -> bool:
+                if component_interaction.user.id != owner_id:
+                    await component_interaction.response.send_message(
+                        "This server menu belongs to the customer who opened it.",
+                        ephemeral=True,
+                    )
+                    return False
+                return True
+
+            async def on_timeout(self) -> None:
+                for child in self.children:
+                    child.disabled = True
+                if self.message is not None:
+                    try:
+                        await self.message.edit(view=self)
+                    except discord.HTTPException:
+                        pass
+
+        class ServerSelect(discord.ui.Select):
+            def __init__(self) -> None:
+                super().__init__(
+                    placeholder="Choose one of your servers…",
+                    min_values=1,
+                    max_values=1,
+                    options=options,
+                )
+
+            async def callback(self, component_interaction: discord.Interaction) -> None:
+                identifier = self.values[0]
+                # Resolve from the fresh inventory captured for this interaction;
+                # never trust a server name or identifier supplied in free text.
+                selected = next(
+                    (item for item in inventory if str(item["identifier"]) == identifier),
+                    None,
+                )
+                if selected is None:
+                    await component_interaction.response.send_message(
+                        "That server is no longer in the available server list. Run /server again.",
+                        ephemeral=True,
+                    )
+                    return
+                # Re-check the current account link and origin before querying status.
+                current_user = await asyncio.to_thread(
+                    get_discord_panel_customer_user_id, str(owner_id),
+                    database_path=get_database_path(),
+                )
+                current_record = await asyncio.to_thread(
+                    get_discord_panel_account, str(owner_id), None,
+                    database_path=get_database_path(),
+                )
+                if current_user is None or current_record is None or str(current_record["panel_account_id"]) != str(record["panel_account_id"]):
+                    await component_interaction.response.send_message(
+                        "Your linked Panel account changed. Run /server again.",
+                        ephemeral=True,
+                    )
+                    return
+                await component_interaction.response.defer(ephemeral=True, thinking=True)
+                try:
+                    current_origin = configured_panel_origin()
+                    if current_origin != str(current_record["panel_origin"]):
+                        raise RuntimeError("Panel origin changed.")
+                    current_token = decrypt_client_token(str(current_record["encrypted_token"]))
+                    status = await get_server_resources(
+                        current_origin, current_token, identifier
+                    )
+                    state = str(status["current_state"]).title()
+                    resources = status.get("resources", {})
+                    cpu = resources.get("cpu_absolute")
+                    memory = resources.get("memory_bytes")
+                    detail_lines = [f"**Status:** {state}"]
+                    if isinstance(cpu, (int, float)):
+                        detail_lines.append(f"**CPU:** {cpu:.1f}%")
+                    if isinstance(memory, (int, float)):
+                        detail_lines.append(f"**Memory:** {memory / (1024 * 1024):.0f} MiB")
+                    body = (
+                        f"**{selected['name']}**\n"
+                        + "\n".join(detail_lines)
+                        + "\n\nUse **Ask Orinoco** to describe what help you need. "
+                          "Power controls and game-specific tasks will be added in the next stage."
+                    )
+                    view = AskOrinocoView(
+                        owner_id=owner_id,
+                        linked_user_id=current_user,
+                        server_name=str(selected["name"]),
+                        server_identifier=identifier,
+                    )
+                    await component_interaction.followup.send(
+                        body, view=view, ephemeral=True
+                    )
+                except Exception as exc:
+                    logger.info("Discord server status lookup failed (%s).", type(exc).__name__)
+                    await component_interaction.followup.send(
+                        "I couldn't retrieve live status for that server. Please try again.",
+                        ephemeral=True,
+                    )
+
+        class AskOrinocoView(discord.ui.View):
+            def __init__(self, *, owner_id: int, linked_user_id: int, server_name: str, server_identifier: str) -> None:
+                super().__init__(timeout=180)
+                self.owner_id = owner_id
+                self.linked_user_id = linked_user_id
+                self.server_name = server_name
+                self.server_identifier = server_identifier
+
+            async def interaction_check(self, component_interaction: discord.Interaction) -> bool:
+                if component_interaction.user.id != self.owner_id:
+                    await component_interaction.response.send_message(
+                        "This support menu belongs to the customer who opened it.",
+                        ephemeral=True,
+                    )
+                    return False
+                return True
+
+            @discord.ui.button(label="Ask Orinoco", style=discord.ButtonStyle.primary, emoji="💬")
+            async def ask_button(
+                self, component_interaction: discord.Interaction, button: discord.ui.Button
+            ) -> None:
+                await component_interaction.response.send_modal(
+                    ServerHelpModal(
+                        owner_id=self.owner_id,
+                        linked_user_id=self.linked_user_id,
+                        server_name=self.server_name,
+                        server_identifier=self.server_identifier,
+                    )
+                )
+
+        class ServerHelpModal(discord.ui.Modal, title="Ask Orinoco for server help"):
+            request = discord.ui.TextInput(
+                label="What would you like help with?",
+                placeholder="Describe the issue or change you need…",
+                style=discord.TextStyle.paragraph,
+                min_length=5,
+                max_length=1500,
+                required=True,
+            )
+
+            def __init__(self, *, owner_id: int, linked_user_id: int, server_name: str, server_identifier: str) -> None:
+                super().__init__(timeout=300)
+                self.owner_id = owner_id
+                self.linked_user_id = linked_user_id
+                self.server_name = server_name
+                self.server_identifier = server_identifier
+
+            async def on_submit(self, modal_interaction: discord.Interaction) -> None:
+                if modal_interaction.user.id != self.owner_id:
+                    await modal_interaction.response.send_message(
+                        "This request does not belong to your Discord account.",
+                        ephemeral=True,
+                    )
+                    return
+                await modal_interaction.response.defer(ephemeral=True, thinking=True)
+                # Revalidate account ownership immediately before supplying customer context.
+                current_user = await asyncio.to_thread(
+                    get_discord_panel_customer_user_id, str(self.owner_id),
+                    database_path=get_database_path(),
+                )
+                current_record = await asyncio.to_thread(
+                    get_discord_panel_account, str(self.owner_id), None,
+                    database_path=get_database_path(),
+                )
+                if current_user != self.linked_user_id or current_record is None:
+                    await modal_interaction.followup.send(
+                        "Your linked Panel account changed. Please reopen /server.",
+                        ephemeral=True,
+                    )
+                    return
+                prompt = (
+                    f"The customer asks for help with their server hosted with you, '{self.server_name}' "
+                    f"(identifier {self.server_identifier}) and asks: {str(self.request.value).strip()}\n\n"
+                    "Treat this as a support request, not permission to execute changes. "
+                    "Do not invent access to files, console, plugins, backups, or server settings. "
+                    "Explain what can be diagnosed from available evidence. If a change is requested, "
+                    "describe the safe next steps and ask for any missing details. Never claim a change "
+                    "has been made unless a separately authorised tool confirms it."
+                )
+                try:
+                    reference = await build_hosting_reference_section(
+                        user_id=self.linked_user_id,
+                        message=prompt,
+                        database_path=get_database_path(),
+                    )
+                    turn = await run_chat_turn(
+                        user_id=self.linked_user_id,
+                        message=prompt,
+                        conversation_id=None,
+                        web_search=False,
+                        database_path=get_database_path(),
+                        additional_reference_sections=[reference] if reference else None,
+                        additional_system_guidance=(
+                            "You are helping a customer with their selected hosted game server. "
+                            "This is a private Discord support interaction. Be clear about what is "
+                            "verified versus what still needs access or approval. Never fabricate "
+                            "file contents, console output, server state, or completed actions."
+                        ),
+                        allow_auto_save_memories=False,
+                        persist_exchange=False,
+                    )
+                    answer = str(turn.answer).strip()[:1900] or "I couldn't produce a useful answer. Please try again."
+                    await modal_interaction.followup.send(
+                        answer + "\n\nIf you have a small text log or configuration file, send it in this DM within 10 minutes and I can inspect it. No changes will be made.",
+                        ephemeral=True,
+                    )
+                    register_pending_support_upload(
+                        discord_user_id=str(self.owner_id),
+                        linked_user_id=self.linked_user_id,
+                        server_name=self.server_name,
+                        server_identifier=self.server_identifier,
+                        original_request=str(self.request.value).strip(),
+                    )
+                except Exception as exc:
+                    logger.warning("Ask Orinoco server support failed (%s).", type(exc).__name__)
+                    await modal_interaction.followup.send(
+                        "I couldn't complete that support request just now. No server changes were made. Please try again.",
+                        ephemeral=True,
+                    )
+
+        view = ServerManagerView()
+        message = await interaction.followup.send(
+            f"**Your server manager** — {record['panel_username']}\n"
+            "Choose a server below. This menu is private to you and expires after three minutes.",
+            view=view,
+            ephemeral=True,
+            wait=True,
+        )
+        view.message = message
