@@ -100,7 +100,7 @@ async def test_queries_pinned_public_udp_endpoint_and_returns_only_numeric_facts
 
     assert sock.connected == ("8.8.8.8", 28015)
     assert sock.closed is True
-    assert sends == [A2S_INFO_REQUEST + b"\xff\xff\xff\xff"]
+    assert sends == [A2S_INFO_REQUEST]
     assert status.app_id == 730
     assert status.game_id == 252490
     assert status.players_online == 5
@@ -142,7 +142,7 @@ async def test_performs_exactly_one_challenge_retry_on_same_connected_socket(mon
 
     assert result.game_id == 252490
     assert sends == [
-        A2S_INFO_REQUEST + b"\xff\xff\xff\xff",
+        A2S_INFO_REQUEST,
         A2S_INFO_REQUEST + b"\x11\x22\x33\x44",
     ]
     assert sock.closed is True
