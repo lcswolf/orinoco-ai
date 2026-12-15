@@ -289,3 +289,170 @@ async def run_catalogue_scheduler(*, database_path=None, interval_seconds: int =
         if due:
             await refresh_catalogue(database_path=database_path)
         await asyncio.sleep(3600)
+
+
+MAX_EGG_BYTES = 2 * 1024 * 1024
+MAX_EGG_VERSIONS = 20
+SENSITIVE_EGG_FIELDS = {"scripts", "startup", "docker_images", "config", "file_denylist", "variables", "features"}
+
+
+def validate_egg_definition(payload: object) -> dict[str, object]:
+    """Validate the core Pterodactyl Egg JSON shape without executing any content."""
+    if not isinstance(payload, dict) or len(payload) > 80:
+        raise EggCatalogueError("Egg definition has an unexpected structure.")
+    required = ("name", "author", "description", "startup", "config", "scripts")
+    if any(not isinstance(payload.get(key), str) or not payload[key].strip() for key in required[:4]):
+        raise EggCatalogueError("Egg definition is missing required text fields.")
+    if not isinstance(payload.get("config"), dict) or not isinstance(payload.get("scripts"), dict):
+        raise EggCatalogueError("Egg definition configuration or scripts are invalid.")
+    config = payload["config"]
+    scripts = payload["scripts"]
+    if not isinstance(config.get("files", {}), dict) or not isinstance(config.get("startup", {}), dict):
+        raise EggCatalogueError("Egg definition configuration maps are invalid.")
+    installation = scripts.get("installation")
+    if not isinstance(installation, dict) or not isinstance(installation.get("script"), str):
+        raise EggCatalogueError("Egg installation script is missing or invalid.")
+    if len(installation["script"]) > 500_000:
+        raise EggCatalogueError("Egg installation script exceeds the size limit.")
+    docker_images = payload.get("docker_images", {})
+    if not isinstance(docker_images, dict) or len(docker_images) > 50:
+        raise EggCatalogueError("Egg Docker image map is invalid.")
+    for key, value in payload.items():
+        if not isinstance(key, str) or len(key) > 100:
+            raise EggCatalogueError("Egg definition contains an invalid field name.")
+        if isinstance(value, (dict, list, str)) and len(value) > 500_000:
+            raise EggCatalogueError("Egg definition contains an oversized field.")
+    return payload
+
+
+def _ensure_definition_store(database_path=None) -> None:
+    with _database(database_path or get_database_path()) as connection:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS egg_definition_versions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                catalogue_id TEXT NOT NULL,
+                egg_name TEXT NOT NULL,
+                source_url TEXT NOT NULL,
+                upstream_hash TEXT,
+                sha256 TEXT NOT NULL,
+                definition_json TEXT NOT NULL,
+                fetched_at TEXT NOT NULL,
+                UNIQUE(catalogue_id, sha256)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_egg_definition_versions "
+            "ON egg_definition_versions(catalogue_id, fetched_at DESC)"
+        )
+
+
+def get_egg_definition_review(catalogue_id: str, *, database_path=None) -> dict[str, object]:
+    _ensure_definition_store(database_path)
+    with _database(database_path or get_database_path()) as connection:
+        rows = connection.execute(
+            "SELECT id, catalogue_id, egg_name, source_url, upstream_hash, sha256, "
+            "fetched_at, definition_json FROM egg_definition_versions "
+            "WHERE catalogue_id=? ORDER BY fetched_at DESC, id DESC LIMIT ?",
+            (catalogue_id, MAX_EGG_VERSIONS),
+        ).fetchall()
+    if not rows:
+        return {"catalogue_id": catalogue_id, "status": "not_downloaded", "versions": []}
+    versions = []
+    for index, row in enumerate(rows):
+        definition = json.loads(str(row["definition_json"]))
+        changes: list[dict[str, object]] = []
+        if index + 1 < len(rows):
+            previous = json.loads(str(rows[index + 1]["definition_json"]))
+            for field in sorted(set(previous) | set(definition)):
+                if previous.get(field) != definition.get(field):
+                    changes.append({
+                        "field": field,
+                        "sensitive": field in SENSITIVE_EGG_FIELDS,
+                        "previous_present": field in previous,
+                        "current_present": field in definition,
+                    })
+        versions.append({
+            "id": int(row["id"]),
+            "name": str(row["egg_name"]),
+            "source_url": str(row["source_url"]),
+            "upstream_hash": row["upstream_hash"],
+            "sha256": str(row["sha256"]),
+            "fetched_at": str(row["fetched_at"]),
+            "change_count": len(changes),
+            "changes": changes,
+        })
+    return {"catalogue_id": catalogue_id, "status": "cached", "versions": versions}
+
+
+async def download_egg_definition(catalogue_id: str, *, database_path=None) -> dict[str, object]:
+    """Download one catalogue-listed Egg, validate it, and retain a bounded history."""
+    catalogue = get_catalogue_status(database_path=database_path)
+    entry = next((item for item in catalogue["entries"] if item["id"] == catalogue_id), None)
+    if entry is None:
+        raise EggCatalogueError("Egg is not present in the cached official catalogue.")
+    url = _validate_download_url(entry["downloadUrl"])
+    started = time.perf_counter()
+    timeout = httpx.Timeout(15.0, connect=5.0)
+    try:
+        async with httpx.AsyncClient(
+            timeout=timeout, trust_env=False, follow_redirects=False,
+            headers={"Accept": "application/json", "User-Agent": "Orinoco-Egg-Catalogue-Monitor/1.0"},
+        ) as client:
+            async with client.stream("GET", url) as response:
+                if response.status_code != 200:
+                    raise EggCatalogueError("Egg definition source returned an unsuccessful response.")
+                content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                if content_type not in {"application/json", "text/json", "application/octet-stream"}:
+                    raise EggCatalogueError("Egg definition source returned an unexpected content type.")
+                chunks: list[bytes] = []
+                total = 0
+                async for chunk in response.aiter_bytes():
+                    total += len(chunk)
+                    if total > MAX_EGG_BYTES:
+                        raise EggCatalogueError("Egg definition exceeded the response size limit.")
+                    chunks.append(chunk)
+                body = b"".join(chunks)
+        payload = json.loads(body)
+        definition = validate_egg_definition(payload)
+    except (httpx.HTTPError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise EggCatalogueError("Egg definition could not be safely downloaded or parsed.") from exc
+    digest = hashlib.sha256(body).hexdigest()
+    now = _now()
+    _ensure_definition_store(database_path)
+    encoded = json.dumps(definition, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    with _database(database_path or get_database_path()) as connection:
+        connection.execute(
+            "INSERT OR IGNORE INTO egg_definition_versions "
+            "(catalogue_id, egg_name, source_url, upstream_hash, sha256, definition_json, fetched_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (catalogue_id, str(entry["name"]), url, str(entry.get("hash") or ""), digest, encoded, now),
+        )
+        connection.execute(
+            "DELETE FROM egg_definition_versions WHERE catalogue_id=? AND id NOT IN "
+            "(SELECT id FROM egg_definition_versions WHERE catalogue_id=? "
+            "ORDER BY fetched_at DESC, id DESC LIMIT ?)",
+            (catalogue_id, catalogue_id, MAX_EGG_VERSIONS),
+        )
+    review = get_egg_definition_review(catalogue_id, database_path=database_path)
+    review.update({
+        "downloaded_sha256": digest,
+        "fetched_at": now,
+        "duration_ms": max(0, int((time.perf_counter() - started) * 1000)),
+    })
+    return review
+
+
+def export_egg_definition(catalogue_id: str, version_id: int, *, database_path=None) -> tuple[dict[str, object], str]:
+    """Return an exact previously validated snapshot for an administrator-approved export."""
+    _ensure_definition_store(database_path)
+    with _database(database_path or get_database_path()) as connection:
+        row = connection.execute(
+            "SELECT definition_json, sha256 FROM egg_definition_versions WHERE catalogue_id=? AND id=?",
+            (catalogue_id, version_id),
+        ).fetchone()
+    if row is None:
+        raise EggCatalogueError("Requested Egg definition version was not found.")
+    definition = validate_egg_definition(json.loads(str(row["definition_json"])))
+    return definition, str(row["sha256"])
