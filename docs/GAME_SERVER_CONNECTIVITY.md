@@ -206,17 +206,25 @@ consumption. Challenge responses are identified separately; split packets,
 unknown response types, malformed frames and unsupported EDF flags fail
 closed.
 
-This is **parser-only groundwork**, not a Rust ping implementation. It opens
-no sockets, performs no challenge exchange and does not prove that a server is
-Rust. Parsed server strings and metadata remain untrusted and must not be
-forwarded wholesale to Orinoco or used as workload identity.
+The bounded transport now lives in `orinoco.game_servers.rust_a2s`.
+It accepts only an `ApprovedGameEndpoint`, resolves the approved allocation
+again, rejects the entire DNS answer if any address is non-public, and connects
+a UDP socket to one pinned numeric address and exact approved port. It sends
+one A2S_INFO request and permits at most one four-byte challenge retry on the
+same connected socket. Query and DNS deadlines, response-size bounds,
+concurrency limits and per-tenant/server/approval rate limits are enforced.
+Split packets and repeated challenges remain unsupported and fail closed.
 
-The customer approval flow now has a distinct `valve-a2s-info` / UDP scope for
+The transport exposes only numeric app/game identifiers and player counts;
+server name, map, keywords, description and version strings are deliberately
+not passed into Orinoco. This transport alone does not prove that a server is
+Rust. A future adapter must require the A2S GameID for Rust (252490) and
+independent trusted Pterodactyl Egg evidence before workload identification.
+
+The customer approval flow has a distinct `valve-a2s-info` / UDP scope for
 Rust, bound to the customer's current Pterodactyl allocation and a separate
 administrator decision. Requesting approval only reads Panel metadata; it does
 not contact the game server. This permission is not interchangeable with
-Minecraft Java TCP or Bedrock RakNet UDP approval. The next stage is the bounded
-A2S UDP transport and challenge exchange, followed by Rust-only workload
-corroboration before any adapter or Discord integration is exposed. Automated
-tests use synthetic packet fixtures and fake Panel clients only; no customer or
-public game server is contacted.
+Minecraft Java TCP or Bedrock RakNet UDP approval. Tests use synthetic packet
+fixtures and fake DNS/socket transports only; no customer or public game
+server is contacted.
