@@ -221,4 +221,4 @@ def test_fetch_catalogue_from_client_area_url_uses_installation_api_root():
         transport=httpx.MockTransport(handler),
     ))
     assert captured["url"] == "https://billing.example.org/whmcs/includes/api.php"
-    assert products[0]["order_url"] == "https://billing.example.org/whmcs/store/game-hosting/minecraft"
+    assert products[0]["order_url"] == "https://billing.example.org/store/game-hosting/minecraft"
