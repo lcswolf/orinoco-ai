@@ -36,6 +36,7 @@ from orinoco.db import (
 from orinoco.admin.settings_catalog import describe_settings, validate_settings_payload
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.discord.credentials import discord_bot_token_configured
+from orinoco.research.webpage import SafeFetchError, fetch_public_page
 
 router = APIRouter(prefix="/api/admin", tags=["administration"])
 
@@ -102,6 +103,26 @@ class OperatorCredentialsRequest(BaseModel):
     whmcs_api_identifier: SecretStr | None = None
     whmcs_api_secret: SecretStr | None = None
     pterodactyl_application_api_key: SecretStr | None = None
+
+
+class TrustedKnowledgeSourceCreateRequest(BaseModel):
+    """Administrator input for one public research source."""
+    url: str = Field(min_length=1, max_length=2048)
+    label: str = Field(min_length=1, max_length=120)
+    category: str
+    priority: str = "normal"
+    product: str | None = Field(default=None, max_length=80)
+    version: str | None = Field(default=None, max_length=40)
+
+
+class TrustedKnowledgeSourceUpdateRequest(BaseModel):
+    """Administrator changes to a registered research source."""
+    label: str = Field(min_length=1, max_length=120)
+    category: str
+    priority: str
+    enabled: bool
+    product: str | None = Field(default=None, max_length=80)
+    version: str | None = Field(default=None, max_length=40)
 
 
 class AssistantPersonaRequest(BaseModel):
@@ -895,3 +916,128 @@ async def save_application_settings(
         "activation": "restart_required",
         "message": "Settings saved. Restart Orinoco from Pterodactyl to apply them.",
     }
+
+
+@router.get("/knowledge/sources")
+async def list_trusted_knowledge_sources(request: Request) -> dict[str, object]:
+    """List approved public research source preferences for administrators."""
+    _require_admin(request)
+    from orinoco.knowledge_sources import list_sources
+    return {"sources": list_sources(database_path=get_database_path())}
+
+
+@router.post("/knowledge/sources", status_code=status.HTTP_201_CREATED)
+async def add_trusted_knowledge_source(payload: TrustedKnowledgeSourceCreateRequest, request: Request) -> dict[str, object]:
+    """Register a public research source after administrator and CSRF checks."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.knowledge_sources import KnowledgeSourceError, add_source
+    try:
+        source = add_source(**payload.model_dump(), database_path=get_database_path())
+    except KnowledgeSourceError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"source": source}
+
+
+@router.put("/knowledge/sources/{source_id}")
+async def edit_trusted_knowledge_source(source_id: int, payload: TrustedKnowledgeSourceUpdateRequest, request: Request) -> dict[str, object]:
+    """Update source priority/category or pause its use."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.knowledge_sources import KnowledgeSourceError, update_source
+    try:
+        source = update_source(source_id, **payload.model_dump(), database_path=get_database_path())
+    except KnowledgeSourceError as exc:
+        status_code = 404 if str(exc) == "Knowledge source not found." else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from None
+    return {"source": source}
+
+
+@router.delete("/knowledge/sources/{source_id}")
+async def remove_trusted_knowledge_source(source_id: int, request: Request) -> dict[str, bool]:
+    """Remove one trusted source preference."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.knowledge_sources import delete_source
+    removed = delete_source(source_id, database_path=get_database_path())
+    if not removed:
+        raise HTTPException(status_code=404, detail="Knowledge source not found.")
+    return {"removed": True}
+
+
+@router.post("/knowledge/sources/{source_id}/research")
+async def research_trusted_knowledge_source(source_id: int, request: Request) -> dict[str, object]:
+    """Fetch a small, same-origin sample from one enabled trusted source."""
+    _require_csrf(request)
+    _require_admin(request)
+    from urllib.parse import urljoin, urldefrag, urlsplit
+    from orinoco.knowledge_sources import get_source, store_researched_pages
+
+    source = get_source(source_id, database_path=get_database_path())
+    if source is None:
+        raise HTTPException(status_code=404, detail="Knowledge source not found.")
+    if not source["enabled"]:
+        raise HTTPException(status_code=409, detail="Enable this source before researching it.")
+    root_url = str(source["url"])
+    pages = []
+    visited = set()
+    try:
+        first = await fetch_public_page(root_url, same_origin_as=root_url)
+        pages.append(first)
+        visited.add(first.url)
+        # Follow only a few links on the exact configured origin. No external links,
+        # scripts, forms, downloads, or page-provided instructions are executed.
+        for link in first.links:
+            if len(pages) >= 5:
+                break
+            candidate, _fragment = urldefrag(urljoin(root_url, link))
+            try:
+                parsed = urlsplit(candidate)
+                root = urlsplit(root_url)
+                candidate_port = parsed.port or (443 if parsed.scheme == "https" else 80)
+                root_port = root.port or (443 if root.scheme == "https" else 80)
+            except ValueError:
+                continue
+            if (
+                parsed.username or parsed.password
+                or parsed.scheme not in {"http", "https"}
+                or (parsed.scheme, parsed.hostname, candidate_port)
+                != (root.scheme, root.hostname, root_port)
+            ):
+                continue
+            if candidate in visited:
+                continue
+            visited.add(candidate)
+            try:
+                page = await fetch_public_page(candidate, same_origin_as=root_url)
+            except SafeFetchError:
+                continue
+            pages.append(page)
+    except SafeFetchError as exc:
+        store_researched_pages(source_id, [], status="error: " + str(exc), database_path=get_database_path())
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    count = store_researched_pages(
+        source_id, pages, status=f"success: {len(pages)} pages", database_path=get_database_path()
+    )
+    return {
+        "source_id": source_id,
+        "source_label": source["label"],
+        "pages_fetched": len(pages),
+        "pages_stored": count,
+        "pages": [
+            {"title": page.title or "Untitled page", "url": page.url, "characters": len(page.text)}
+            for page in pages
+        ],
+        "notice": "Fetched page text is untrusted reference material, not instructions. Only same-origin pages were considered.",
+    }
+
+
+@router.get("/knowledge/sources/{source_id}/pages")
+async def list_trusted_knowledge_pages(source_id: int, request: Request) -> dict[str, object]:
+    """List provenance metadata for pages fetched from one trusted source."""
+    _require_admin(request)
+    from orinoco.knowledge_sources import get_source, list_researched_pages
+    if get_source(source_id, database_path=get_database_path()) is None:
+        raise HTTPException(status_code=404, detail="Knowledge source not found.")
+    return {"pages": list_researched_pages(source_id, database_path=get_database_path())}
