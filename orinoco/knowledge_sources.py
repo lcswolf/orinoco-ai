@@ -1,0 +1,120 @@
+"""Administrator-managed trusted public research source registry.
+
+This module stores source preferences only. Crawling is performed by the safe
+research fetcher and must independently enforce DNS/IP and redirect checks.
+"""
+from __future__ import annotations
+
+import ipaddress
+import json
+import sqlite3
+from urllib.parse import urlsplit, urlunsplit
+
+from orinoco.db import get_database_path
+
+CATEGORIES = frozenset({"games", "hosting", "bots", "applications", "plugins", "troubleshooting", "general"})
+PRIORITIES = frozenset({"high", "normal", "supporting"})
+
+
+class KnowledgeSourceError(ValueError):
+    """Invalid or unavailable trusted knowledge source."""
+
+
+def normalise_public_url(value: str) -> str:
+    raw = value.strip()
+    if len(raw) > 2048:
+        raise KnowledgeSourceError("URL is too long.")
+    try:
+        parsed = urlsplit(raw)
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+            raise ValueError
+        if parsed.username or parsed.password:
+            raise ValueError
+        host = parsed.hostname.rstrip(".").lower()
+        if host in {"localhost", "localhost.localdomain"} or host.endswith((".localhost", ".local", ".internal")):
+            raise ValueError
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            address = None
+        if address is not None and not address.is_global:
+            raise ValueError
+        port = parsed.port
+        if port is not None and not 1 <= port <= 65535:
+            raise ValueError
+        netloc = host if port is None else f"{host}:{port}"
+        path = parsed.path or "/"
+        return urlunsplit((parsed.scheme.lower(), netloc, path, parsed.query, ""))
+    except (ValueError, UnicodeError):
+        raise KnowledgeSourceError("Enter a public HTTP or HTTPS website URL. Private and local addresses are not allowed.") from None
+
+
+def _connect(database_path: str | None = None) -> sqlite3.Connection:
+    path = database_path or get_database_path()
+    connection = sqlite3.connect(path, timeout=10)
+    connection.row_factory = sqlite3.Row
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS trusted_knowledge_sources (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            url TEXT NOT NULL UNIQUE,
+            label TEXT NOT NULL,
+            category TEXT NOT NULL,
+            priority TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_checked_at TEXT,
+            last_status TEXT
+        )
+    """)
+    return connection
+
+
+def list_sources(*, database_path: str | None = None) -> list[dict[str, object]]:
+    with _connect(database_path) as connection:
+        rows = connection.execute(
+            "SELECT id,url,label,category,priority,enabled,created_at,updated_at,last_checked_at,last_status "
+            "FROM trusted_knowledge_sources ORDER BY CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, label COLLATE NOCASE"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def add_source(*, url: str, label: str, category: str, priority: str = "normal", database_path: str | None = None) -> dict[str, object]:
+    clean_url = normalise_public_url(url)
+    clean_label = label.strip()
+    if not clean_label or len(clean_label) > 120:
+        raise KnowledgeSourceError("Source name must be between 1 and 120 characters.")
+    if category not in CATEGORIES:
+        raise KnowledgeSourceError("Choose a supported knowledge category.")
+    if priority not in PRIORITIES:
+        raise KnowledgeSourceError("Choose high, normal or supporting priority.")
+    try:
+        with _connect(database_path) as connection:
+            cursor = connection.execute(
+                "INSERT INTO trusted_knowledge_sources(url,label,category,priority) VALUES(?,?,?,?)",
+                (clean_url, clean_label, category, priority),
+            )
+            source_id = int(cursor.lastrowid)
+    except sqlite3.IntegrityError:
+        raise KnowledgeSourceError("That website is already registered.") from None
+    return next(item for item in list_sources(database_path=database_path) if item["id"] == source_id)
+
+
+def update_source(source_id: int, *, label: str, category: str, priority: str, enabled: bool, database_path: str | None = None) -> dict[str, object]:
+    clean_label = label.strip()
+    if not clean_label or len(clean_label) > 120 or category not in CATEGORIES or priority not in PRIORITIES:
+        raise KnowledgeSourceError("Check the source name, category and priority.")
+    with _connect(database_path) as connection:
+        cursor = connection.execute(
+            "UPDATE trusted_knowledge_sources SET label=?,category=?,priority=?,enabled=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+            (clean_label, category, priority, int(enabled), source_id),
+        )
+    if cursor.rowcount != 1:
+        raise KnowledgeSourceError("Knowledge source not found.")
+    return next(item for item in list_sources(database_path=database_path) if item["id"] == source_id)
+
+
+def delete_source(source_id: int, *, database_path: str | None = None) -> bool:
+    with _connect(database_path) as connection:
+        cursor = connection.execute("DELETE FROM trusted_knowledge_sources WHERE id=?", (source_id,))
+    return cursor.rowcount == 1
