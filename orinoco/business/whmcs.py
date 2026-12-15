@@ -16,7 +16,7 @@ from bs4 import BeautifulSoup
 from orinoco.runtime_settings import get_runtime_setting
 
 MAX_RESPONSE_BYTES = 1024 * 1024
-MAX_PRODUCTS = 100
+MAX_PRODUCTS = 500
 _PRICE_PERIODS = {
     "monthly": "monthly",
     "quarterly": "quarterly",
@@ -39,9 +39,13 @@ class WhmcsError(ValueError):
     """Safe, user-displayable WHMCS error without secrets or response bodies."""
 
 
-def configured_whmcs_base_url() -> str:
-    """Return the operator-configured WHMCS HTTPS base URL."""
-    raw = str(get_runtime_setting("business.whmcs_url")).strip().rstrip("/")
+def normalise_whmcs_base_url(value: str) -> str:
+    """Accept a WHMCS installation URL or common client-area entry-point URL.
+
+    Query strings on client-area links are deliberately discarded: API calls
+    always target the fixed includes/api.php endpoint at the installation root.
+    """
+    raw = str(value).strip()
     try:
         parsed = urlsplit(raw)
         port = parsed.port
@@ -52,12 +56,25 @@ def configured_whmcs_base_url() -> str:
         or not parsed.hostname
         or parsed.username
         or parsed.password
-        or parsed.query
         or parsed.fragment
         or port not in {None, 443}
     ):
         raise WhmcsError("Configure a valid HTTPS WHMCS client-area URL in Orinoco Admin.")
-    return raw
+    path = parsed.path.rstrip("/")
+    entry_points = {
+        "clientarea.php", "index.php", "cart.php", "viewinvoice.php",
+        "viewquote.php", "knowledgebase.php", "announcements.php",
+        "downloads.php", "serverstatus.php", "submitticket.php",
+        "contact.php", "supporttickets.php", "domainchecker.php", "upgrade.php",
+    }
+    if path.rsplit("/", 1)[-1].casefold() in entry_points:
+        path = path.rsplit("/", 1)[0]
+    return f"https://{parsed.hostname.casefold()}" + (f":{port}" if port else "") + path.rstrip("/")
+
+
+def configured_whmcs_base_url() -> str:
+    """Return the normalised WHMCS installation root."""
+    return normalise_whmcs_base_url(str(get_runtime_setting("business.whmcs_url")))
 
 
 def _clean_text(value: object, limit: int) -> str:
@@ -186,10 +203,13 @@ def normalise_catalogue(payload: object, base_url: str) -> list[dict[str, object
         raw_products = [raw_products]
     if not isinstance(raw_products, list):
         raise WhmcsError("WHMCS returned an unexpected product catalogue format.")
+    if len(raw_products) > MAX_PRODUCTS:
+        raise WhmcsError(
+            f"WHMCS returned more than the supported {MAX_PRODUCTS} products; "
+            "the catalogue was not partially imported."
+        )
     products: list[dict[str, object]] = []
     for item in raw_products:
-        if len(products) >= MAX_PRODUCTS:
-            break
         product = _normalise_product(item, base_url)
         if product is not None:
             products.append(product)
@@ -208,14 +228,7 @@ async def fetch_whmcs_catalogue(
         raise WhmcsError("The WHMCS API identifier is missing or invalid.")
     if not isinstance(secret, str) or not secret.strip() or len(secret) > 512:
         raise WhmcsError("The WHMCS API secret is missing or invalid.")
-    origin = (base_url or configured_whmcs_base_url()).rstrip("/")
-    try:
-        parsed = urlsplit(origin)
-        port = parsed.port
-    except ValueError:
-        raise WhmcsError("The configured WHMCS URL is invalid.") from None
-    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment or port not in {None, 443}:
-        raise WhmcsError("Configure a valid HTTPS WHMCS client-area URL in Orinoco Admin.")
+    origin = normalise_whmcs_base_url(base_url or configured_whmcs_base_url())
     endpoint = origin + "/includes/api.php"
     fields = {
         "action": "GetProducts",
