@@ -7,12 +7,15 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 import sqlite3
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-from orinoco.db import get_database_path
+from orinoco.db import _database, get_database_path
 
 CATEGORIES = frozenset({"games", "hosting", "bots", "applications", "plugins", "troubleshooting", "general"})
 PRIORITIES = frozenset({"high", "normal", "supporting"})
@@ -54,42 +57,46 @@ def normalise_public_url(value: str) -> str:
         raise KnowledgeSourceError("Enter a public HTTP or HTTPS website URL. Private and local addresses are not allowed.") from None
 
 
-def _connect(database_path: str | None = None) -> sqlite3.Connection:
-    path = database_path or get_database_path()
-    connection = sqlite3.connect(path, timeout=10)
-    connection.row_factory = sqlite3.Row
-    connection.execute("""
-        CREATE TABLE IF NOT EXISTS trusted_knowledge_sources (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            url TEXT NOT NULL UNIQUE,
-            label TEXT NOT NULL,
-            category TEXT NOT NULL,
-            priority TEXT NOT NULL,
-            enabled INTEGER NOT NULL DEFAULT 1,
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            last_checked_at TEXT,
-            last_status TEXT
-        )
-    """)
-    columns = {row["name"] for row in connection.execute("PRAGMA table_info(trusted_knowledge_sources)")}
-    if "product" not in columns:
-        connection.execute("ALTER TABLE trusted_knowledge_sources ADD COLUMN product TEXT")
-    if "version" not in columns:
-        connection.execute("ALTER TABLE trusted_knowledge_sources ADD COLUMN version TEXT")
-    connection.execute("""
-        CREATE TABLE IF NOT EXISTS trusted_knowledge_documents (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            source_id INTEGER NOT NULL,
-            url TEXT NOT NULL,
-            title TEXT NOT NULL,
-            content TEXT NOT NULL,
-            content_sha256 TEXT NOT NULL,
-            fetched_at TEXT NOT NULL,
-            UNIQUE(source_id, url)
-        )
-    """)
-    return connection
+@contextmanager
+def _connect(database_path: str | None = None) -> Iterator[sqlite3.Connection]:
+    """Use Orinoco's protected database opener and always close the connection."""
+    path = Path(database_path) if database_path is not None else get_database_path()
+    with _database(path) as connection:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS trusted_knowledge_sources (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                url TEXT NOT NULL UNIQUE,
+                label TEXT NOT NULL,
+                category TEXT NOT NULL,
+                priority TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                last_checked_at TEXT,
+                last_status TEXT
+            )
+        """)
+        columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(trusted_knowledge_sources)")
+        }
+        if "product" not in columns:
+            connection.execute("ALTER TABLE trusted_knowledge_sources ADD COLUMN product TEXT")
+        if "version" not in columns:
+            connection.execute("ALTER TABLE trusted_knowledge_sources ADD COLUMN version TEXT")
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS trusted_knowledge_documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_id INTEGER NOT NULL,
+                url TEXT NOT NULL,
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                content_sha256 TEXT NOT NULL,
+                fetched_at TEXT NOT NULL,
+                UNIQUE(source_id, url)
+            )
+        """)
+        yield connection
 
 
 def list_sources(*, database_path: str | None = None) -> list[dict[str, object]]:
