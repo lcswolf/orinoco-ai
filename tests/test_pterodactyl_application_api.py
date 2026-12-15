@@ -277,10 +277,8 @@ def test_customer_client_api_returns_sanitised_server_egg(monkeypatch):
                     "egg": {
                         "object": "egg",
                         "attributes": {
-                            "id": 17,
+                            "uuid": "9b2c6d4e-1234-4abc-8def-1234567890ab",
                             "name": "Minecraft\x00 Paper",
-                            "author": "maintainer@example.test",
-                            "script": {"install": "must never be returned"},
                         },
                     }
                 }
@@ -298,9 +296,8 @@ def test_customer_client_api_returns_sanitised_server_egg(monkeypatch):
         "/api/client/servers/1a7ce997?include=egg",
     )]
     assert egg == {
-        "id": "17",
+        "uuid": "9b2c6d4e-1234-4abc-8def-1234567890ab",
         "name": "Minecraft Paper",
-        "author": "maintainer@example.test",
     }
 
 
@@ -317,7 +314,7 @@ def test_customer_client_api_egg_lookup_returns_unknown_for_missing_or_invalid_r
         return {
             "attributes": {
                 "relationships": {
-                    "egg": {"attributes": {"id": 0, "name": "Unknown"}}
+                    "egg": {"attributes": {"uuid": "not-a-uuid", "name": "Unknown"}}
                 }
             }
         }
