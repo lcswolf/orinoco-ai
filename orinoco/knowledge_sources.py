@@ -209,8 +209,8 @@ def list_researched_pages(source_id: int, *, database_path: str | None = None) -
 
 
 
-def build_knowledge_reference(message: str, *, database_path: str | None = None) -> str | None:
-    """Build a small, fresh, category-matched reference with source citations."""
+def build_knowledge_reference(message: str, *, server_egg: dict[str, str] | None = None, database_path: str | None = None) -> str | None:
+    """Build a fresh reference, restricting Egg-scoped material to a verified Egg identity."""
     import re
     from datetime import timedelta
 
@@ -234,20 +234,40 @@ def build_knowledge_reference(message: str, *, database_path: str | None = None)
     requested_version = version_match.group(1) if version_match else None
     cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
     placeholders = ",".join("?" for _ in categories)
+    egg_id = (server_egg or {}).get("id", "").strip() or None
+    egg_name = (server_egg or {}).get("name", "").strip() or None
+    egg_author = (server_egg or {}).get("author", "").strip() or None
+    # Egg-scoped references are never eligible without verified server Egg metadata.
+    egg_filter = """
+        AND (
+            (s.egg_id IS NULL AND s.egg_name IS NULL AND s.egg_author IS NULL)
+            OR (? IS NOT NULL AND s.egg_id=?)
+            OR (? IS NOT NULL AND s.egg_id IS NULL AND lower(s.egg_name)=lower(?)
+                AND (s.egg_author IS NULL OR (? IS NOT NULL AND lower(s.egg_author)=lower(?))))
+        )
+    """
     with _connect(database_path) as connection:
         rows = connection.execute(
-            f"""SELECT d.title,d.url,d.content,d.fetched_at,s.label,s.category,s.priority
+            f"""SELECT d.title,d.url,d.content,d.fetched_at,s.label,s.category,s.priority,
+                       s.source_type,s.egg_id,s.egg_name,s.egg_author
                 FROM trusted_knowledge_documents d
                 JOIN trusted_knowledge_sources s ON s.id=d.source_id
                 WHERE s.enabled=1 AND s.category IN ({placeholders}) AND d.fetched_at>=?
                   AND ((? IS NULL AND s.product IS NULL) OR (? IS NOT NULL AND (s.product IS NULL OR lower(s.product) LIKE ?)))
                   AND ((? IS NULL AND s.version IS NULL) OR (? IS NOT NULL AND (s.version IS NULL OR s.version=?)))
-                ORDER BY CASE s.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,
+                  {egg_filter}
+                ORDER BY CASE WHEN ? IS NOT NULL AND s.egg_id=? THEN 0
+                              WHEN ? IS NOT NULL AND s.egg_id IS NULL AND lower(s.egg_name)=lower(?) THEN 1
+                              ELSE 2 END,
+                         CASE s.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,
                          CASE WHEN s.product IS NULL THEN 1 ELSE 0 END,
                          CASE WHEN s.version IS NULL THEN 1 ELSE 0 END,
                          d.fetched_at DESC
                 LIMIT 3""",
-            (*sorted(categories), cutoff, product, product, "%" + product + "%" if product else None, requested_version, requested_version, requested_version),
+            (*sorted(categories), cutoff, product, product, "%" + product + "%" if product else None,
+             requested_version, requested_version, requested_version,
+             egg_id, egg_id, egg_name, egg_name, egg_author, egg_author,
+             egg_id, egg_id, egg_name, egg_name),
         ).fetchall()
     if not rows:
         return None
@@ -260,6 +280,8 @@ def build_knowledge_reference(message: str, *, database_path: str | None = None)
     for row in rows:
         sections.append(
             f"Source: {row['label']} — {row['title'] or 'Untitled'}\n"
+            f"Source type: {row['source_type']}\n"
+            f"Egg scope: {row['egg_id'] or row['egg_name'] or 'global'}\n"
             f"URL: {row['url']}\n"
             f"Fetched: {row['fetched_at']}\n"
             f"Reference text:\n{str(row['content'])[:5000]}"
