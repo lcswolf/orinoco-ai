@@ -23,6 +23,7 @@ from orinoco.hosting.pterodactyl import (
 from orinoco.chat.turn import run_chat_turn
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.discord.routes import discord_integration_enabled
+from orinoco.discord.support_attachments import register_pending_support_upload
 
 logger = logging.getLogger("orinoco.discord.server_manager")
 
@@ -307,7 +308,17 @@ def register_server_manager(client: discord.Client) -> None:
                         persist_exchange=False,
                     )
                     answer = str(turn.answer).strip()[:1900] or "I couldn't produce a useful answer. Please try again."
-                    await modal_interaction.followup.send(answer, ephemeral=True)
+                    await modal_interaction.followup.send(
+                        answer + "\n\nIf you have a small text log or configuration file, send it in this DM within 10 minutes and I can inspect it. No changes will be made.",
+                        ephemeral=True,
+                    )
+                    register_pending_support_upload(
+                        discord_user_id=str(self.owner_id),
+                        linked_user_id=self.linked_user_id,
+                        server_name=self.server_name,
+                        server_identifier=self.server_identifier,
+                        original_request=str(self.request.value).strip(),
+                    )
                 except Exception as exc:
                     logger.warning("Ask Orinoco server support failed (%s).", type(exc).__name__)
                     await modal_interaction.followup.send(
