@@ -508,9 +508,9 @@ def test_discord_channel_policy_revoked_during_inference_suppresses_the_reply(mo
 
 def test_discord_duplicate_message_id_is_admitted_only_once():
     pytest.importorskip("discord")
-    from orinoco.discord.worker import OrinocoDiscordClient
-
     from collections import OrderedDict
+
+    from orinoco.discord.worker import OrinocoDiscordClient
 
     harness = SimpleNamespace(seen_messages=OrderedDict())
     mark_seen = OrinocoDiscordClient._mark_seen
