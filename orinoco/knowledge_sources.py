@@ -42,7 +42,10 @@ def normalise_public_url(value: str) -> str:
         port = parsed.port
         if port is not None and not 1 <= port <= 65535:
             raise ValueError
-        netloc = host if port is None else f"{host}:{port}"
+        if port is not None and port not in {80, 443}:
+            raise ValueError
+        host_for_netloc = f"[{host}]" if ":" in host else host
+        netloc = host_for_netloc if port is None else f"{host_for_netloc}:{port}"
         path = parsed.path or "/"
         return urlunsplit((parsed.scheme.lower(), netloc, path, parsed.query, ""))
     except (ValueError, UnicodeError):
