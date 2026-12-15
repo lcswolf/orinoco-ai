@@ -57,7 +57,7 @@ The catalogue index is cached separately from definition snapshots. Individual d
 Implemented: administrator-triggered bounded definition download, schema validation, local SHA-256, up to 20 retained snapshots per Egg, field-level top-level change summaries, sensitive-field flags and validated JSON export for manual Panel 1.x import. The download URL must match the repository and file path recorded in the catalogue. The administrator dashboard now includes catalogue freshness, search, manual refresh, per-Egg definition fetch, retained version review and JSON export. The screen explains the Panel 1.x manual import route and makes clear that no customer servers are changed.
 
 ### Stage 3 — Installed Egg comparison
-Next: use the read-only Pterodactyl 1.x Application API to compare catalogue entries with installed Eggs. Clearly distinguish exact matches, possible matches and unknowns. Never overwrite custom Eggs.
+Implemented: an administrator-triggered, read-only comparison uses the Pterodactyl 1.x Application API Nest and Egg list endpoints. Requests are bounded, paginated, HTTPS-only, do not follow redirects, and return only safe Egg metadata (no scripts, variables or configuration bodies). Matching is deliberately limited to normalised exact names and is labelled low-confidence; it is never presented as verified identity. Unmatched Panel Eggs are listed separately. Missing API credentials or Egg/Nest read permission produces a clear error. No Panel writes or customer server changes are performed.
 
 ### Stage 4 — Knowledge integration
 Use the verified Egg definition as structured reference material for Orinoco's game/server support knowledge. Keep provenance, Egg applicability and refresh timestamps attached to every item.
