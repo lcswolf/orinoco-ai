@@ -169,3 +169,27 @@ def test_catalogue_download_path_allows_encoded_spaces():
     )
     normalized = validate_catalogue([entry])[0]
     assert unquote(normalized["downloadUrl"]).endswith(normalized["filePath"])
+
+
+
+def test_catalogue_comparison_uses_only_low_confidence_exact_normalised_names():
+    from orinoco.egg_catalogue import compare_catalogue_with_installed_eggs
+
+    result = compare_catalogue_with_installed_eggs(
+        [
+            {"id": "minecraft-paper", "name": "Paper Minecraft", "category": "Games"},
+            {"id": "rust", "name": "Rust Dedicated Server", "category": "Games"},
+        ],
+        [
+            {"id": 17, "name": "paper-minecraft", "nest_id": 3, "nest_name": "Minecraft", "updated_at": "2026-12-01"},
+            {"id": 18, "name": "Custom Rust", "nest_id": 4, "nest_name": "Other", "updated_at": ""},
+        ],
+    )
+    assert result["comparison_method"] == "normalised_exact_name_only"
+    assert result["identity_verified"] is False
+    assert result["possible_match_count"] == 1
+    assert result["not_found_count"] == 1
+    assert result["comparisons"][0]["status"] == "possible_name_match"
+    assert result["comparisons"][0]["match_confidence"] == "low"
+    assert "not proof" in result["comparisons"][0]["warning"]
+    assert result["unmatched_installed_eggs"][0]["panel_egg_id"] == 18
