@@ -44,7 +44,7 @@ SETTINGS: tuple[SettingDefinition, ...] = (
     SettingDefinition("ai.threads", "Inference threads", "Zero selects automatic resource-aware detection.", "AI & performance", "integer", "AI_THREADS", 0, 0, 64),
     SettingDefinition("ai.cpu_mode", "CPU performance mode", "Choose automatic adaptation, conservative CPU use or maximum performance.", "AI & performance", "string", "ORINOCO_CPU_MODE", "auto", choices=("auto", "conservative", "performance")),
     SettingDefinition("ai.keep_alive", "Model keep-alive", "How long Ollama keeps the model loaded.", "AI & performance", "string", "OLLAMA_KEEP_ALIVE", "15m0s"),
-    SettingDefinition("research.searxng_url", "SearXNG service URL", "Address of the local SearXNG service used for web research.", "Web research", "string", "SEARXNG_URL", "", allow_empty=True, example="http://searxng:8080"),
+    SettingDefinition("research.searxng_url", "SearXNG service URL(s)", "Primary SearXNG URL followed by optional comma- or newline-separated fallback instance URLs (up to 10 total).", "Web research", "string", "SEARXNG_URL", "", allow_empty=True, max_length=2048, example="https://primary.example,https://backup.example"),
     SettingDefinition("research.auto_search", "Automatically research current information", "Automatically use public web research for freshness, release, compatibility, security and troubleshooting questions when web research is enabled.", "Web research", "boolean", "ORINOCO_RESEARCH_AUTO_SEARCH", True),
     SettingDefinition("research.cache_enabled", "Cache public research results", "Reuse fresh public search evidence across Discord and web chat without storing original user queries.", "Web research", "boolean", "ORINOCO_RESEARCH_CACHE_ENABLED", True),
     SettingDefinition("research.answer_cache_enabled", "Cache public research answers", "Reuse completed answers only when the turn contains public research and no private conversation, memory, document or customer context.", "Web research", "boolean", "ORINOCO_RESEARCH_ANSWER_CACHE_ENABLED", True),
@@ -147,8 +147,7 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
             raise ValueError(f"{setting.title} must be at least {setting.minimum}.")
         if setting.maximum is not None and value > setting.maximum:
             raise ValueError(f"{setting.title} must be no more than {setting.maximum}.")
-        if setting.choices and str(value) not in setting.choices and not setting.allow_custom_choices:
-            raise ValueError(f"{setting.title} must be one of: {', '.join(setting.choices)}.")
+        if setting.choices and str(value) not in setting.choices and not setting.allow_custom_choices:            raise ValueError(f"{setting.title} must be one of: {', '.join(setting.choices)}.")
         return value
     if not isinstance(value, str):
         raise ValueError(f"{setting.title} must be text.")
