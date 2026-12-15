@@ -6,6 +6,7 @@ from orinoco.game_servers.contracts import ServerStatus
 from orinoco.game_servers.evidence import assess_workload
 from orinoco.game_servers.live_status_evidence import evidence_from_rust_a2s_status
 from orinoco.game_servers.pterodactyl_evidence import evidence_from_pterodactyl_egg
+from orinoco.game_servers.workload_assessment import assess_rust_workload
 
 
 NOW = datetime(2026, 12, 15, tzinfo=timezone.utc)
@@ -82,9 +83,6 @@ def test_server_supplied_strings_never_enter_rust_evidence():
         details={"game_id": 252490},
     )
     facts = evidence_from_rust_a2s_status(status, expected_server_id="srvRust123")
-    assert facts == (
-        facts[0],
-    )
     assert len(facts) == 1
     assert facts[0].value == "Rust server"
     assert "malicious" not in repr(facts)
@@ -94,3 +92,19 @@ def test_server_supplied_strings_never_enter_rust_evidence():
 def test_non_status_input_is_rejected():
     with pytest.raises(TypeError, match="validated game-server status"):
         evidence_from_rust_a2s_status({"game_id": 252490}, expected_server_id="srvRust123")
+
+
+
+def test_rust_workload_composer_keeps_missing_or_mismatched_evidence_unknown():
+    egg = {"uuid": "12345678-1234-1234-1234-123456789abc", "name": "Rust Dedicated"}
+    missing_live = assess_rust_workload(
+        egg=egg, status=None, expected_server_id="srvRust123", observed_at=NOW
+    )
+    mismatched_live = assess_rust_workload(
+        egg=egg,
+        status=_status(details={"game_id": 730}),
+        expected_server_id="srvRust123",
+        observed_at=NOW,
+    )
+    assert missing_live.status == "unknown"
+    assert mismatched_live.status == "unknown"
