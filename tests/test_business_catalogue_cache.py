@@ -88,4 +88,4 @@ def test_business_catalogue_cache_rejects_unsafe_urls_and_oversized_products(tmp
     with pytest.raises(ValueError, match="HTTPS"):
         store_business_catalogue("http://billing.example.org", [], database_path=tmp_path / "x.sqlite3")
     with pytest.raises(ValueError, match="product limit"):
-        store_business_catalogue("https://billing.example.org", [{}] * 101, database_path=tmp_path / "x.sqlite3")
+        store_business_catalogue("https://billing.example.org", [{}] * 501, database_path=tmp_path / "x.sqlite3")
