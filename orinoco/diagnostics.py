@@ -317,7 +317,7 @@ async def run_diagnostics() -> dict[str, Any]:
     )
     return {
         "status": overall,
-        "performance": recent_performance(),
+        "performance": recent_performance(database_path=get_database_path()),
         "version": _runtime_version(),
         "runtime": _safe_runtime_metadata(),
         "configuration": _safe_configuration_summary(),
