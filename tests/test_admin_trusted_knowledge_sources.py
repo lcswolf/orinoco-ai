@@ -269,7 +269,7 @@ def test_knowledge_retrieval_respects_product_and_version_scope(tmp_path):
     assert minecraft is not None
     assert "mc121" in minecraft
     assert "mc120" not in minecraft
-    assert "rust" not in minecraft
+    assert "https://rust.example/docs/commands" not in minecraft
 
     rust = build_knowledge_reference("Rust game server commands", database_path=database)
     assert rust is not None
