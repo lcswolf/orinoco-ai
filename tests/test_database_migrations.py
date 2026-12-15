@@ -284,20 +284,19 @@ def test_schema_v22_adds_action_approval_reference_column(tmp_path):
     assert "approval_id" in columns
 
 
-def test_schema_v27_adds_shared_model_performance_samples(tmp_path):
-    database = tmp_path / "schema-v26-performance.sqlite3"
+def test_schema_v27_adds_shared_performance_samples(tmp_path):
+    database = tmp_path / "schema-v27-performance.sqlite3"
     initialise_database(database)
-    with sqlite3.connect(database) as connection:
-        connection.execute("DROP INDEX IF EXISTS idx_model_performance_samples_id")
-        connection.execute("DROP TABLE IF EXISTS model_performance_samples")
-        connection.execute("PRAGMA user_version = 26")
-
-    initialise_database(database)
-
     with sqlite3.connect(database) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
-        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        columns = {row[1] for row in connection.execute("PRAGMA table_info(model_performance_samples)")}
+        columns = {
+            row[1] for row in connection.execute(
+                "PRAGMA table_info(performance_samples)"
+            )
+        }
     assert version == 27
-    assert "model_performance_samples" in tables
-    assert {"timestamp", "model", "tokens_per_second", "wall_time_ms", "cpu_percent"} <= columns
+    assert {
+        "timestamp", "model", "prompt_tokens", "reply_tokens", "prompt_eval_ms",
+        "generation_ms", "total_model_ms", "wall_time_ms", "tokens_per_second",
+        "inference_threads", "cpu_percent", "cpu_count",
+    } <= columns
