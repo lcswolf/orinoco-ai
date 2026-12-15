@@ -264,3 +264,128 @@ def test_server_list_owner_flag_in_attributes_grants_only_supported_power_permis
     assert server["permissions"] == [
         "control.restart", "control.start", "control.stop"
     ]
+
+
+
+def test_list_installed_eggs_reads_only_panel_1x_nest_and_egg_metadata(monkeypatch):
+    calls = []
+
+    class FakeResponse:
+        status_code = 200
+        is_redirect = False
+
+        def __init__(self, payload):
+            self.payload = payload
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def aiter_bytes(self):
+            yield json.dumps(self.payload).encode()
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            assert kwargs["trust_env"] is False
+            assert kwargs["follow_redirects"] is False
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def stream(self, method, url, *, headers):
+            calls.append((method, url, headers))
+            if url.endswith("/api/application/nests?per_page=100"):
+                return FakeResponse({
+                    "data": [{"attributes": {"id": 3, "name": "Minecraft"}}],
+                    "meta": {"pagination": {"total_pages": 1}},
+                })
+            if url.endswith("/api/application/nests/3/eggs?per_page=100"):
+                return FakeResponse({
+                    "data": [{
+                        "attributes": {
+                            "id": 17,
+                            "name": "Paper",
+                            "uuid": "egg-uuid",
+                            "author": "admin@example.invalid",
+                            "updated_at": "2026-12-01T00:00:00+00:00",
+                            "startup": "DO NOT RETURN THIS",
+                            "script": {"install": "DO NOT RETURN THIS"},
+                        }
+                    }],
+                    "meta": {"pagination": {"total_pages": 1}},
+                })
+            raise AssertionError("Unexpected or non-read-only Panel endpoint: " + url)
+
+    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: "ptla_read_only_key")
+    monkeypatch.setattr(application_api, "configured_operator_panel_origin", lambda: "https://panel.example.test")
+    monkeypatch.setattr(application_api.httpx, "AsyncClient", FakeClient)
+
+    result = asyncio.run(application_api.list_installed_eggs())
+
+    assert result["panel_version_family"] == "1.x"
+    assert result["nest_count"] == 1
+    assert result["egg_count"] == 1
+    assert result["eggs"] == [{
+        "id": 17,
+        "name": "Paper",
+        "nest_id": 3,
+        "nest_name": "Minecraft",
+        "uuid": "egg-uuid",
+        "author": "admin@example.invalid",
+        "updated_at": "2026-12-01T00:00:00+00:00",
+    }]
+    assert all(method == "GET" for method, _url, _headers in calls)
+    assert all(headers["Authorization"] == "Bearer ptla_read_only_key" for _m, _u, headers in calls)
+
+
+def test_list_installed_eggs_rejects_missing_egg_read_permission(monkeypatch):
+    class FakeResponse:
+        status_code = 403
+        is_redirect = False
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def stream(self, *_args, **_kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: "ptla_read_only_key")
+    monkeypatch.setattr(application_api, "configured_operator_panel_origin", lambda: "https://panel.example.test")
+    monkeypatch.setattr(application_api.httpx, "AsyncClient", FakeClient)
+
+    try:
+        asyncio.run(application_api.list_installed_eggs())
+    except application_api.ApplicationAPIConfigurationError as exc:
+        assert "Egg/Nest read permission" in str(exc)
+    else:
+        raise AssertionError("Missing Egg/Nest read permission must be reported safely")
+
+
+def test_application_list_parser_rejects_unbounded_or_malformed_pagination():
+    from orinoco.hosting.application_api import _safe_panel_list_attributes
+    from orinoco.hosting.pterodactyl import PterodactylError
+
+    try:
+        _safe_panel_list_attributes({"data": [], "meta": {"pagination": {"total_pages": 21}}}, label="Egg")
+    except PterodactylError:
+        pass
+    else:
+        raise AssertionError("Excessive pagination must be rejected")
