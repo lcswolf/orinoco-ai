@@ -11,7 +11,10 @@ from pydantic import BaseModel, Field, SecretStr
 
 from orinoco.auth.sessions import get_session_user
 from orinoco.game_servers.contracts import ServerReference
-from orinoco.hosting.minecraft_resolver import build_pterodactyl_minecraft_endpoint_resolver
+from orinoco.hosting.minecraft_resolver import (
+    build_pterodactyl_minecraft_endpoint_resolver,
+    build_pterodactyl_game_server_endpoint_resolver,
+)
 from orinoco.db import (
     delete_hosting_client_credential,
     get_database_path,
@@ -476,6 +479,51 @@ async def request_minecraft_bedrock_endpoint_approval(
                 customer_id=user.id,
                 server_id=identifier,
                 game="minecraft_bedrock",
+            ),
+            hostname=payload.allocation_ip,
+            port=payload.allocation_port,
+            database_path=database_path,
+            expires_in_seconds=3600,
+        )
+    except PermissionError:
+        # Do not reveal whether a guessed server identifier belongs to another account.
+        raise HTTPException(status_code=404, detail="That server allocation is not available to this account.") from None
+    except PterodactylError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {
+        "approval_id": approval.approval_id,
+        "status": approval.status.value,
+        "expires_at": approval.expires_at,
+        "message": "Request submitted for administrator review. No game-server connection was made.",
+    }
+
+@router.post("/servers/{identifier}/rust-a2s-approval")
+async def request_rust_a2s_endpoint_approval(
+    identifier: str,
+    payload: EndpointApprovalRequest,
+    request: Request,
+) -> dict[str, object]:
+    """Request admin approval for one customer-owned Rust A2S UDP allocation; never ping it."""
+    _require_csrf(request)
+    user = get_session_user(request)
+    if not hosting_support_enabled():
+        raise HTTPException(status_code=503, detail="Hosting Support is not enabled by the operator.")
+    if not bool(get_runtime_setting("modules.game_server_status")):
+        raise HTTPException(status_code=503, detail="Game-server status checks are not enabled by the operator.")
+    try:
+        database_path = get_database_path()
+        resolver = build_pterodactyl_game_server_endpoint_resolver(
+            database_path=database_path
+        )
+        approval = await resolver.request_endpoint_approval(
+            ServerReference(
+                customer_id=user.id,
+                server_id=identifier,
+                game="rust",
             ),
             hostname=payload.allocation_ip,
             port=payload.allocation_port,
