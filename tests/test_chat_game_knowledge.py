@@ -6,7 +6,7 @@ from orinoco.chat import turn as chat_turn
 from orinoco.chat.turn import run_chat_turn
 
 
-def test_known_bedrock_command_bypasses_model_and_returns_verified_source(tmp_path, monkeypatch):
+def test_known_bedrock_command_bypasses_model_without_source_link(tmp_path, monkeypatch):
     database = tmp_path / "game-faq.sqlite3"
     from orinoco.db import initialise_database, create_user
     initialise_database(database)
@@ -45,6 +45,6 @@ def test_known_bedrock_command_bypasses_model_and_returns_verified_source(tmp_pa
 
     result = asyncio.run(exercise())
     assert "/gamerule dofiretick false" in result.answer
-    assert "Source:" in result.answer
+    assert "Source:" not in result.answer
     assert result.web_sources == []
     assert result.saved_memories == []
