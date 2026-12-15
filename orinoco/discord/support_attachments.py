@@ -33,9 +33,9 @@ class SupportAttachmentError(ValueError):
 
 def redact_support_secrets(text: str) -> str:
     """Redact common credential values before any upload reaches the model."""
+    text = _BEARER.sub("Bearer [REDACTED]", text)
     text = _JSON_SECRET.sub(r"\1[REDACTED]", text)
     text = _SECRET_LINE.sub(r"\1[REDACTED]", text)
-    text = _BEARER.sub("Bearer [REDACTED]", text)
     return _DISCORD_TOKEN.sub("[REDACTED_TOKEN]", text)
 
 
