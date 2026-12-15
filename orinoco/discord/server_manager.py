@@ -460,6 +460,23 @@ def register_server_manager(client: discord.Client) -> None:
                         prompt, database_path=get_database_path()
                     )
                     references = [item for item in (reference, knowledge_reference) if item]
+                    import re
+                    current_info_request = bool(re.search(
+                        r"\\b(latest|newest|current|recent|up[- ]to[- ]date|release|version|features?)\\b",
+                        prompt,
+                        re.IGNORECASE,
+                    ))
+                    current_info_guidance = ""
+                    if current_info_request:
+                        current_info_guidance = (
+                            "The customer is asking for potentially time-sensitive information. "
+                            "Use the administrator-approved knowledge excerpts if they directly support the answer, "
+                            "and identify their source and fetch date. Do not use model memory as evidence for the "
+                            "latest release, version or features. If no relevant trusted excerpt is supplied, say "
+                            "you cannot currently verify the latest information and avoid guessing or presenting "
+                            "old information as current. Ask the customer to try again after the administrator "
+                            "refreshes the trusted source."
+                        )
                     turn = await run_chat_turn(
                         user_id=self.linked_user_id,
                         message=prompt,
@@ -475,6 +492,7 @@ def register_server_manager(client: discord.Client) -> None:
                             "those actions itself; direct the customer to the controls when appropriate. "
                             "Do not claim direct console, file, plugin, backup or game-setting access. "
                             "Never fabricate file contents, console output, server state or completed actions."
+                            + current_info_guidance
                         ),
                         allow_auto_save_memories=False,
                         persist_exchange=False,
