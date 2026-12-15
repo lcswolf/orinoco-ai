@@ -562,3 +562,9 @@ h1 em { color: #8bd9bd; font-style: normal; }
   .egg-catalogue-item { display: grid; }
   .egg-catalogue-item .document-actions { flex-wrap: wrap; }
 }
+
+
+.egg-installed-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
+.egg-installed-actions .settings-description { flex: 1 1 260px; }
+#egg-installed-results h4 { margin: 14px 0 6px; color: var(--text); font-size: 13px; }
+#egg-installed-results .egg-version-item { overflow-wrap: anywhere; }
