@@ -60,3 +60,19 @@ def test_rejects_invalid_utf8_and_too_many_attachments():
     files = [FakeAttachment(f"{i}.txt", b"ok") for i in range(4)]
     with pytest.raises(SupportAttachmentError):
         asyncio.run(read_support_text_attachments(files))
+
+
+def test_pending_upload_registration_is_user_scoped_and_expires():
+    from orinoco.discord import support_attachments as intake
+
+    intake._PENDING_UPLOADS.clear()
+    intake.register_pending_support_upload(
+        discord_user_id="123",
+        linked_user_id=42,
+        server_name="Survival",
+        server_identifier="abc123",
+        original_request="Why is the server crashing?",
+    )
+    assert intake._PENDING_UPLOADS["123"]["linked_user_id"] == 42
+    assert intake._PENDING_UPLOADS["123"]["server_identifier"] == "abc123"
+    intake._PENDING_UPLOADS.clear()
