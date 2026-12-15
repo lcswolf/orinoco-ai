@@ -104,6 +104,22 @@ class OperatorCredentialsRequest(BaseModel):
     pterodactyl_application_api_key: SecretStr | None = None
 
 
+class TrustedKnowledgeSourceCreateRequest(BaseModel):
+    """Administrator input for one public research source."""
+    url: str = Field(min_length=1, max_length=2048)
+    label: str = Field(min_length=1, max_length=120)
+    category: str
+    priority: str = "normal"
+
+
+class TrustedKnowledgeSourceUpdateRequest(BaseModel):
+    """Administrator changes to a registered research source."""
+    label: str = Field(min_length=1, max_length=120)
+    category: str
+    priority: str
+    enabled: bool
+
+
 class AssistantPersonaRequest(BaseModel):
     """Administrator-managed core persona and humour level."""
     core_persona: str = Field(min_length=1, max_length=2000)
@@ -895,3 +911,50 @@ async def save_application_settings(
         "activation": "restart_required",
         "message": "Settings saved. Restart Orinoco from Pterodactyl to apply them.",
     }
+
+
+@router.get("/knowledge/sources")
+async def list_trusted_knowledge_sources(request: Request) -> dict[str, object]:
+    """List approved public research source preferences for administrators."""
+    _require_admin(request)
+    from orinoco.knowledge_sources import list_sources
+    return {"sources": list_sources(database_path=get_database_path())}
+
+
+@router.post("/knowledge/sources", status_code=status.HTTP_201_CREATED)
+async def add_trusted_knowledge_source(payload: TrustedKnowledgeSourceCreateRequest, request: Request) -> dict[str, object]:
+    """Register a public research source after administrator and CSRF checks."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.knowledge_sources import KnowledgeSourceError, add_source
+    try:
+        source = add_source(**payload.model_dump(), database_path=get_database_path())
+    except KnowledgeSourceError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"source": source}
+
+
+@router.put("/knowledge/sources/{source_id}")
+async def edit_trusted_knowledge_source(source_id: int, payload: TrustedKnowledgeSourceUpdateRequest, request: Request) -> dict[str, object]:
+    """Update source priority/category or pause its use."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.knowledge_sources import KnowledgeSourceError, update_source
+    try:
+        source = update_source(source_id, **payload.model_dump(), database_path=get_database_path())
+    except KnowledgeSourceError as exc:
+        status_code = 404 if str(exc) == "Knowledge source not found." else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from None
+    return {"source": source}
+
+
+@router.delete("/knowledge/sources/{source_id}")
+async def remove_trusted_knowledge_source(source_id: int, request: Request) -> dict[str, bool]:
+    """Remove one trusted source preference."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.knowledge_sources import delete_source
+    removed = delete_source(source_id, database_path=get_database_path())
+    if not removed:
+        raise HTTPException(status_code=404, detail="Knowledge source not found.")
+    return {"removed": True}
