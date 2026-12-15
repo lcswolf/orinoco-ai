@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 from orinoco.llm.ollama import OllamaClient
@@ -25,6 +26,7 @@ async def generate_chat_answer(
     memory_saver: MemorySaver,
     client_factory: Callable[[], Any] = OllamaClient,
     lock: Any = generation_lock,
+    database_path: Path | None = None,
 ) -> tuple[str, list[str]]:
     """Run one prepared, account-authorised chat turn through local inference.
 
@@ -38,7 +40,7 @@ async def generate_chat_answer(
             answer = await client.chat(messages)
             # Snapshot immediately: optional memory extraction may issue another
             # model call and must not overwrite the user's reply measurements.
-            record_generation(getattr(client, "last_metrics", None))
+            record_generation(getattr(client, "last_metrics", None), database_path=database_path)
             try:
                 saved_memories = (
                     await memory_saver(client, user_id, history, latest)
