@@ -22,8 +22,8 @@ from orinoco.runtime_settings import get_runtime_setting
 _CATALOGUE_REFRESH_LOCK = asyncio.Lock()
 _CATALOGUE_FAILURE_UNTIL: dict[str, float] = {}
 _CATALOGUE_FAILURE_COOLDOWN_SECONDS = 30
-_MAX_CONTEXT_CHARS = 10_000
-_MAX_PRODUCTS = 8
+_MAX_CONTEXT_CHARS = 18_000
+_MAX_PRODUCTS = 24
 _MAX_WEBSITE_PAGES = 4
 
 _BUSINESS_PHRASES = (
@@ -56,7 +56,7 @@ _PRODUCT_GENERIC_TERMS = {
     "cost", "much", "available", "order", "buy", "purchase",
 }
 _STOPWORDS = {
-    "about", "are", "can", "could", "does", "for", "from", "have", "how",
+    "about", "are", "can", "could", "do", "does", "for", "from", "have", "how",
     "into", "is", "our", "please", "that", "the", "their", "this", "what",
     "when", "where", "which", "with", "you", "your", "ac", "chi", "eich",
     "fy", "gyda", "mae", "sut", "yn", "yr", "y",
@@ -310,7 +310,7 @@ async def build_business_context(
                 product_lines = []
                 for product in products:
                     name = " ".join(str(product.get("name") or "").split())[:160]
-                    description = " ".join(str(product.get("description") or "").split())[:900]
+                    description = " ".join(str(product.get("description") or "").split())[:350]
                     product_id = product.get("product_id")
                     order_url = _safe_source_url(product.get("order_url"))
                     if not name or order_url is None:

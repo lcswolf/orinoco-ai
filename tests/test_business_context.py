@@ -219,3 +219,20 @@ def test_business_context_provides_safe_fallback_when_modules_are_disabled(monke
     assert "modules are disabled" in result.section
     assert "Do not claim or imply" in result.section
     assert "do not promote unrelated service categories" in result.section
+
+
+
+def test_broad_catalogue_question_includes_a_wider_product_shortlist():
+    products = [
+        {
+            "name": f"Hosting Package {index}",
+            "description": "Managed hosting package",
+            "hidden": False,
+            "retired": False,
+        }
+        for index in range(30)
+    ]
+    selected = business_context._relevant_products(products, "What packages do you offer?")
+    assert len(selected) == 24
+    assert selected[0]["name"] == "Hosting Package 0"
+    assert selected[-1]["name"] == "Hosting Package 23"
