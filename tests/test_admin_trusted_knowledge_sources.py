@@ -382,3 +382,62 @@ def test_admin_api_accepts_github_repository_with_egg_match(tmp_path, monkeypatc
         assert source["egg_name"] == "Paper Minecraft"
         assert source["egg_author"] == "official-maintainer"
     reset_runtime_settings()
+
+
+def test_knowledge_reference_requires_matching_verified_egg_scope(tmp_path):
+    from types import SimpleNamespace
+    from orinoco.knowledge_sources import add_source, build_knowledge_reference, store_researched_pages
+
+    database = str(tmp_path / "egg-aware-references.sqlite3")
+    now_sources = [
+        ("https://docs.example.com/global", "Global Paper docs", None, None, None),
+        ("https://github.com/PaperMC/Paper", "Exact Paper Egg docs", "paper-egg-uuid", "Paper Minecraft", "official-maintainer"),
+        ("https://github.com/Other/Paper", "Different Egg docs", "other-egg-uuid", "Paper Minecraft", "other-maintainer"),
+        ("https://github.com/Old/Paper", "Name-only conflicting maintainer", None, "Paper Minecraft", "unverified-maintainer"),
+    ]
+    for url, label, egg_id, egg_name, egg_author in now_sources:
+        source = add_source(
+            url=url,
+            label=label,
+            category="plugins",
+            priority="high",
+            product="Paper",
+            source_type="github" if "github.com" in url else "website",
+            egg_id=egg_id,
+            egg_name=egg_name,
+            egg_author=egg_author,
+            database_path=database,
+        )
+        store_researched_pages(
+            source["id"],
+            [SimpleNamespace(url=url + "/guide", title=label, text=label + " command reference")],
+            status="success",
+            database_path=database,
+        )
+
+    # Without verified Egg metadata, only global references are eligible.
+    unknown = build_knowledge_reference("Paper Minecraft plugin commands", database_path=database)
+    assert unknown is not None
+    assert "Global Paper docs" in unknown
+    assert "Exact Paper Egg docs" not in unknown
+    assert "Different Egg docs" not in unknown
+
+    matched = build_knowledge_reference(
+        "Paper Minecraft plugin commands",
+        server_egg={"id": "paper-egg-uuid", "name": "Paper Minecraft", "author": "official-maintainer"},
+        database_path=database,
+    )
+    assert matched is not None
+    assert "Exact Paper Egg docs" in matched
+    assert "Global Paper docs" in matched
+    assert "Different Egg docs" not in matched
+    assert "Name-only conflicting maintainer" not in matched
+
+    mismatched = build_knowledge_reference(
+        "Paper Minecraft plugin commands",
+        server_egg={"id": "unknown-egg-uuid", "name": "Paper Minecraft", "author": "wrong-maintainer"},
+        database_path=database,
+    )
+    assert mismatched is not None
+    assert "Global Paper docs" in mismatched
+    assert "Exact Paper Egg docs" not in mismatched
