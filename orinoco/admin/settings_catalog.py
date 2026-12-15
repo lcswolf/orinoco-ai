@@ -34,6 +34,7 @@ class SettingDefinition:
     allow_empty: bool = False
     allow_custom_choices: bool = False
     max_length: int = 120
+    example: str = ""
 
 
 SETTINGS: tuple[SettingDefinition, ...] = (
@@ -43,7 +44,7 @@ SETTINGS: tuple[SettingDefinition, ...] = (
     SettingDefinition("ai.threads", "Inference threads", "Zero selects automatic resource-aware detection.", "AI & performance", "integer", "AI_THREADS", 0, 0, 64),
     SettingDefinition("ai.cpu_mode", "CPU performance mode", "Choose automatic adaptation, conservative CPU use or maximum performance.", "AI & performance", "string", "ORINOCO_CPU_MODE", "auto", choices=("auto", "conservative", "performance")),
     SettingDefinition("ai.keep_alive", "Model keep-alive", "How long Ollama keeps the model loaded.", "AI & performance", "string", "OLLAMA_KEEP_ALIVE", "15m0s"),
-    SettingDefinition("research.searxng_url", "SearXNG service URL", "Address of the local SearXNG service used for web research.", "Web research", "string", "SEARXNG_URL", "", allow_empty=True),
+    SettingDefinition("research.searxng_url", "SearXNG service URL", "Address of the local SearXNG service used for web research.", "Web research", "string", "SEARXNG_URL", "", allow_empty=True, example="http://searxng:8080"),
     SettingDefinition("research.auto_search", "Automatically research current information", "Automatically use public web research for freshness, release, compatibility, security and troubleshooting questions when web research is enabled.", "Web research", "boolean", "ORINOCO_RESEARCH_AUTO_SEARCH", True),
     SettingDefinition("research.cache_enabled", "Cache public research results", "Reuse fresh public search evidence across Discord and web chat without storing original user queries.", "Web research", "boolean", "ORINOCO_RESEARCH_CACHE_ENABLED", True),
     SettingDefinition("research.answer_cache_enabled", "Cache public research answers", "Reuse completed answers only when the turn contains public research and no private conversation, memory, document or customer context.", "Web research", "boolean", "ORINOCO_RESEARCH_ANSWER_CACHE_ENABLED", True),
@@ -52,11 +53,11 @@ SETTINGS: tuple[SettingDefinition, ...] = (
     SettingDefinition("modules.business_knowledge", "Business knowledge", "Use indexed public business website information in web chat and approved Discord contexts.", "Modules", "boolean", "ENABLE_BUSINESS_KNOWLEDGE", False),
     SettingDefinition("modules.sales_assistant", "Sales assistant", "Recommend active WHMCS products using a freshly checked catalogue. This never creates orders or tickets.", "Modules", "boolean", "ENABLE_SALES_ASSISTANT", False),
     SettingDefinition("modules.discord", "Discord text", "Enable the Discord text assistant.", "Modules", "boolean", "ENABLE_DISCORD", False),
-    SettingDefinition("hosting.panel_url", "Pterodactyl Panel URL", "Operator-owned HTTPS address for the Pterodactyl Panel.", "Hosting support", "string", "ORINOCO_PTERODACTYL_URL", "", allow_empty=True),
+    SettingDefinition("hosting.panel_url", "Pterodactyl Panel URL", "Operator-owned HTTPS address for the Pterodactyl Panel.", "Hosting support", "string", "ORINOCO_PTERODACTYL_URL", "", allow_empty=True, example="https://panel.example.com"),
     SettingDefinition("hosting.customer_power_actions_enabled", "Customer server power actions", "Allow linked customers to request start, stop and restart operations through Discord DMs. Each request requires exact confirmation, current server ownership and provider permission. Disabled by default; restart Orinoco after changing.", "Hosting support", "boolean", "ORINOCO_HOSTING_POWER_ACTIONS_ENABLED", False),
-    SettingDefinition("business.website_url", "Business website URL", "Public HTTPS website used as the source for business and service information.", "Business knowledge", "string", "ORINOCO_BUSINESS_WEBSITE_URL", "", allow_empty=True, max_length=2048),
+    SettingDefinition("business.website_url", "Business website URL", "Public HTTPS website used as the source for business and service information.", "Business knowledge", "string", "ORINOCO_BUSINESS_WEBSITE_URL", "", allow_empty=True, max_length=2048, example="https://www.example.com"),
     SettingDefinition("business.website_max_pages", "Maximum website pages to index", "Upper limit for each manual website index run. Lower values reduce bandwidth and storage use.", "Business knowledge", "integer", "ORINOCO_BUSINESS_WEBSITE_MAX_PAGES", 20, 1, 20),
-    SettingDefinition("business.whmcs_url", "WHMCS installation URL", "Public HTTPS base URL of the WHMCS client area. Live products and prices will be read from its API.", "Business knowledge", "string", "ORINOCO_WHMCS_URL", "", allow_empty=True, max_length=2048),
+    SettingDefinition("business.whmcs_url", "WHMCS installation URL", "Public HTTPS base URL of the WHMCS client area. Live products and prices will be read from its API.", "Business knowledge", "string", "ORINOCO_WHMCS_URL", "", allow_empty=True, max_length=2048, example="https://billing.example.com/clientarea.php"),
     SettingDefinition("business.catalogue_cache_ttl_minutes", "WHMCS catalogue cache lifetime", "Maximum age of cached public products and prices. Expired prices are never reused as current.", "Business knowledge", "integer", "ORINOCO_BUSINESS_CATALOGUE_CACHE_TTL_MINUTES", 5, 1, 30),
     SettingDefinition("modules.hosting_support", "Hosting support", "Enable customer-authorised Pterodactyl support.", "Modules", "boolean", "ENABLE_HOSTING_SUPPORT", False),
     SettingDefinition("modules.hosting_monitoring", "Proactive hosting monitoring", "Allow explicitly opted-in customers to schedule read-only health checks for their own Pterodactyl servers. Off by default; requires restart.", "Modules", "boolean", "ENABLE_HOSTING_MONITORING", False),
@@ -67,13 +68,13 @@ SETTINGS: tuple[SettingDefinition, ...] = (
     SettingDefinition("backups.enabled", "Automatic encrypted backups", "Enable Orinoco daily encrypted backup scheduler.", "Backups", "boolean", "ORINOCO_BACKUP_ENABLED", False),
     SettingDefinition("backups.time", "Daily backup time", "Local time for daily backup in 24-hour HH:MM format.", "Backups", "string", "ORINOCO_BACKUP_TIME", "03:00"),
     SettingDefinition("backups.retention_days", "Local backup retention", "Number of days to keep completed local backups.", "Backups", "integer", "ORINOCO_BACKUP_RETENTION_DAYS", 14, 1, 365),
-    SettingDefinition("backups.s3_endpoint", "S3-compatible endpoint", "Optional HTTPS endpoint for encrypted off-site backups.", "Backups", "string", "ORINOCO_BACKUP_S3_ENDPOINT", "", allow_empty=True),
-    SettingDefinition("backups.s3_bucket", "S3 bucket", "Private object-storage bucket for encrypted backups.", "Backups", "string", "ORINOCO_BACKUP_S3_BUCKET", "", allow_empty=True),
+    SettingDefinition("backups.s3_endpoint", "S3-compatible endpoint", "Optional HTTPS endpoint for encrypted off-site backups.", "Backups", "string", "ORINOCO_BACKUP_S3_ENDPOINT", "", allow_empty=True, example="https://s3.eu-west-2.amazonaws.com"),
+    SettingDefinition("backups.s3_bucket", "S3 bucket", "Private object-storage bucket for encrypted backups.", "Backups", "string", "ORINOCO_BACKUP_S3_BUCKET", "", allow_empty=True, example="orinoco-backups"),
     SettingDefinition("backups.s3_region", "S3 region", "Object-storage region name.", "Backups", "string", "ORINOCO_BACKUP_S3_REGION", "us-east-1", choices=("us-east-1", "us-west-2", "eu-west-1", "eu-west-2", "eu-central-1", "ap-southeast-1", "ap-northeast-1", "auto"), allow_custom_choices=True),
     SettingDefinition("backups.s3_prefix", "S3 object prefix", "Folder-like prefix used for encrypted backup objects.", "Backups", "string", "ORINOCO_BACKUP_S3_PREFIX", "orinoco"),
     SettingDefinition("privacy.auto_save_memories", "Automatic memory saving", "Save useful, non-sensitive memories from chats when each user allows it.", "Privacy & memory", "boolean", "AUTO_SAVE_MEMORIES", True),
     SettingDefinition("security.cookie_secure", "Secure session cookies", "Keep enabled for HTTPS deployments. Disable only on an isolated staging server accessed directly over plain HTTP; never disable on a public production service.", "Privacy & security", "boolean", "ORINOCO_COOKIE_SECURE", True),
-    SettingDefinition("security.trusted_proxy_ips", "Trusted reverse-proxy IPs", "Comma-separated measured proxy peer IPs or narrow CIDR ranges. Never use wildcard or broad networks; configure only after verifying the actual proxy peer.", "Privacy & security", "string", "ORINOCO_TRUSTED_PROXY_IPS", "", allow_empty=True, max_length=512),
+    SettingDefinition("security.trusted_proxy_ips", "Trusted reverse-proxy IPs", "Comma-separated measured proxy peer IPs or narrow CIDR ranges. Never use wildcard or broad networks; configure only after verifying the actual proxy peer.", "Privacy & security", "string", "ORINOCO_TRUSTED_PROXY_IPS", "", allow_empty=True, max_length=512, example="192.0.2.10 or 192.0.2.0/24 (replace with your verified proxy IP)"),
     SettingDefinition("limits.memories_per_user", "Memories per user", "Maximum personal memories retained for each account.", "Capacity & storage", "integer", "ORINOCO_MAX_MEMORIES_PER_USER", 100, 1, 1000),
     SettingDefinition("limits.chat_requests_per_minute", "Chat requests per user per minute", "Maximum web chat submissions accepted from one account in a rolling minute.", "Capacity & storage", "integer", "ORINOCO_CHAT_REQUESTS_PER_MINUTE", 10, 1, 120),
     SettingDefinition("limits.max_pending_generations", "Maximum waiting chat requests", "Additional chat requests admitted while the single local model generation slot is occupied. Set to zero to allow only one active request.", "Capacity & storage", "integer", "ORINOCO_MAX_PENDING_GENERATIONS", 8, 0, 32),
@@ -233,6 +234,7 @@ def describe_settings() -> dict[str, object]:
             "minimum": setting.minimum,
             "maximum": setting.maximum,
             "max_length": setting.max_length,
+            "example": setting.example,
             "choices": list(setting.choices),
             "current_value": active,
             "pending_value": pending,
