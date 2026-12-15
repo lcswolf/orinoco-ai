@@ -46,3 +46,16 @@ Store provenance, retrieval time, product/version context and confidence with ev
 Each trusted source can optionally be tagged with a product/workload name and an exact version. Leave either field blank only for documentation that genuinely applies across products or versions. The admin form displays this scope alongside category and priority.
 
 Retrieval detects supported product names and version strings in the question. It prefers matching product/version sources and permits explicitly global sources as fallbacks; product-specific sources are excluded from unrelated questions. If a version is not specified, version-specific sources are excluded. This is deliberately conservative: unsupported product aliases or ambiguous version wording may result in no scoped reference being selected rather than mixing incompatible documentation. The product detector should be expanded only alongside tests for each supported workload.
+
+
+## GitHub repositories and Pterodactyl Egg scope
+
+The administrator registry now supports two source labels: website/documentation and GitHub repository. GitHub entries must use a public `github.com` URL. Each source can optionally be scoped by:
+- exact Pterodactyl Egg UUID/identifier;
+- Egg name;
+- Egg author/maintainer;
+- product/workload and version (as above).
+
+Exact Egg identifiers are the strongest intended match. Name and author are supporting metadata, not proof that two Eggs behave identically. Existing sources are migrated additively and default to website type with no Egg restriction.
+
+This first stage stores and displays the source type and Egg association in the admin registry. The existing Research now action still uses the bounded public webpage fetcher; it does not yet clone or comprehensively index repository code, inspect Egg install scripts, or automatically select sources using live server Egg metadata. Those require the next implementation stage. Never execute repository code or Egg install scripts as part of source research. Before any update strategy is recommended, the separate Egg inspection and evidence checks described in issue #273 must be implemented.
