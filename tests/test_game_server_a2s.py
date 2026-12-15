@@ -99,8 +99,7 @@ def test_rejects_unterminated_and_oversized_strings():
     with pytest.raises(A2SProtocolError):
         parse_a2s_info(base + b"A" * 257)
     with pytest.raises(A2SProtocolError):
-        parse_a2s_info(base + b"\xff" * 258)
-
+        parse_a2s_info(base + b"A" * 257 + b"\x00")
 
 def test_rejects_inconsistent_player_counts():
     with pytest.raises(A2SProtocolError):
