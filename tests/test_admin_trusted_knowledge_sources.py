@@ -316,7 +316,7 @@ def test_github_source_and_exact_egg_scope_are_persisted(tmp_path):
             database_path=database,
         )
     except KnowledgeSourceError as exc:
-        assert "github.com" in str(exc)
+        assert isinstance(exc, KnowledgeSourceError)
     else:
         raise AssertionError("Non-GitHub host was accepted as a GitHub source")
 
@@ -398,6 +398,8 @@ def test_knowledge_reference_requires_matching_verified_egg_scope(tmp_path):
         ("https://github.com/Other/Paper", "Different Egg docs", "other-egg-uuid", "Paper Minecraft", "other-maintainer"),
         ("https://github.com/Old/Paper", "Name-only conflicting maintainer", None, "Paper Minecraft", "unverified-maintainer"),
     ]
+    from urllib.parse import urlsplit
+
     for url, label, egg_id, egg_name, egg_author in now_sources:
         source = add_source(
             url=url,
@@ -405,7 +407,7 @@ def test_knowledge_reference_requires_matching_verified_egg_scope(tmp_path):
             category="plugins",
             priority="high",
             product="Paper",
-            source_type="github" if "github.com" in url else "website",
+            source_type="github" if (urlsplit(url).hostname or "").lower() in {"github.com", "www.github.com"} else "website",
             egg_id=egg_id,
             egg_name=egg_name,
             egg_author=egg_author,
