@@ -211,7 +211,6 @@ async def run_chat_turn(
                 client_factory=client_factory,
                 lock=lock,
                 database_path=database_path,
-                database_path=database_path,
             )
             if answer_cache_key is not None:
                 try:
