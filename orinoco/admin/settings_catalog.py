@@ -44,7 +44,7 @@ SETTINGS: tuple[SettingDefinition, ...] = (
     SettingDefinition("ai.threads", "Inference threads", "Zero selects automatic resource-aware detection.", "AI & performance", "integer", "AI_THREADS", 0, 0, 64),
     SettingDefinition("ai.cpu_mode", "CPU performance mode", "Choose automatic adaptation, conservative CPU use or maximum performance.", "AI & performance", "string", "ORINOCO_CPU_MODE", "auto", choices=("auto", "conservative", "performance")),
     SettingDefinition("ai.keep_alive", "Model keep-alive", "How long Ollama keeps the model loaded.", "AI & performance", "string", "OLLAMA_KEEP_ALIVE", "15m0s"),
-    SettingDefinition("research.searxng_url", "SearXNG service URL", "Address of the local SearXNG service used for web research.", "Web research", "string", "SEARXNG_URL", "", allow_empty=True, example="http://searxng:8080"),
+    SettingDefinition("research.searxng_url", "SearXNG service URL(s)", "Primary SearXNG URL followed by optional comma- or newline-separated fallback instance URLs (up to 10 total).", "Web research", "string", "SEARXNG_URL", "", allow_empty=True, max_length=2048, example="https://primary.example,https://backup.example"),
     SettingDefinition("research.auto_search", "Automatically research current information", "Automatically use public web research for freshness, release, compatibility, security and troubleshooting questions when web research is enabled.", "Web research", "boolean", "ORINOCO_RESEARCH_AUTO_SEARCH", True),
     SettingDefinition("research.cache_enabled", "Cache public research results", "Reuse fresh public search evidence across Discord and web chat without storing original user queries.", "Web research", "boolean", "ORINOCO_RESEARCH_CACHE_ENABLED", True),
     SettingDefinition("research.answer_cache_enabled", "Cache public research answers", "Reuse completed answers only when the turn contains public research and no private conversation, memory, document or customer context.", "Web research", "boolean", "ORINOCO_RESEARCH_ANSWER_CACHE_ENABLED", True),
@@ -176,10 +176,20 @@ def validate_setting_value(setting: SettingDefinition, value: object) -> object:
             minimum_prefix = 24 if network.version == 4 else 64
             if network.prefixlen < minimum_prefix or network.network_address.is_unspecified or network.network_address.is_multicast:
                 raise ValueError("Trusted proxy networks must be narrow (IPv4 /24 or narrower, IPv6 /64 or narrower) and cannot be wildcard, unspecified or multicast ranges.")
-    if setting.key == "research.searxng_url":
-        parsed = urlsplit(value)
-        if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
-            raise ValueError("SearXNG URL must be a valid HTTP or HTTPS service address without credentials or query parameters.")
+    if setting.key == "research.searxng_url" and value:
+        endpoints = [item.strip().rstrip("/") for item in re.split(r"[,\n\r]+", value)]
+        if not endpoints or len(endpoints) > 10 or any(not item for item in endpoints):
+            raise ValueError("Configure between 1 and 10 SearXNG URLs, separated by commas or new lines.")
+        if len(set(endpoints)) != len(endpoints):
+            raise ValueError("SearXNG URLs must be unique.")
+        for endpoint in endpoints:
+            try:
+                parsed = urlsplit(endpoint)
+                _ = parsed.port
+            except ValueError as exc:
+                raise ValueError("Each SearXNG URL must be a valid HTTP or HTTPS service address.") from exc
+            if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+                raise ValueError("Each SearXNG URL must be a valid HTTP or HTTPS service address without credentials, query parameters or fragments.")
     if setting.key in {"business.website_url", "business.whmcs_url"} and value:
         try:
             parsed = urlsplit(value)

@@ -50,6 +50,22 @@ Under **Admin → Settings → Web research**:
 
 Settings are persisted in Orinoco and applied after restarting the application from Pterodactyl. The SearXNG URL remains an administrator-managed setting.
 
+
+### SearXNG public-instance pool
+
+The administrator-managed **SearXNG service URL** setting accepts either the existing single URL or an ordered comma-separated/newline-separated list of up to 10 URLs:
+
+```text
+https://primary.example
+https://backup-one.example,https://backup-two.example
+```
+
+The first address is the primary. Orinoco tries the remaining addresses only when an instance returns an HTTP error, times out, or provides an invalid response. A successful response with zero results is treated as a valid search and does not trigger unnecessary retries.
+
+An instance that fails is temporarily skipped for 60 seconds. If every configured instance is cooling down, Orinoco probes the primary again so search cannot remain disabled indefinitely. This circuit-breaker state is process-local and resets when Orinoco restarts. Existing single-URL configurations continue to work unchanged.
+
+Public instances are community-operated and may impose limits, change URLs or disappear. Use only instances whose operators' terms and privacy practices you accept; do not send credentials, customer details or private server data to public search services. A self-hosted instance remains the recommended production option.
+
 ## Next implementation stages
 
 1. Add source-aware verification, release dates and stable/beta distinction, prioritising official release notes and security advisories.
