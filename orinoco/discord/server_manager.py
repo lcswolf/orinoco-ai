@@ -24,6 +24,12 @@ from orinoco.chat.turn import run_chat_turn
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.discord.support_attachments import register_pending_support_upload
+from orinoco.hosting.power_actions import (
+    PowerActionError,
+    approve_and_execute_power_action,
+    create_power_action_request,
+    reject_power_action_request,
+)
 
 logger = logging.getLogger("orinoco.discord.server_manager")
 
@@ -206,6 +212,151 @@ def register_server_manager(client: discord.Client) -> None:
                         ephemeral=True,
                     )
 
+        class ServerControlsView(discord.ui.View):
+            def __init__(self, *, owner_id: int, linked_user_id: int, server_name: str, server_identifier: str) -> None:
+                super().__init__(timeout=180)
+                self.owner_id = owner_id
+                self.linked_user_id = linked_user_id
+                self.server_name = server_name
+                self.server_identifier = server_identifier
+
+            async def interaction_check(self, interaction: discord.Interaction) -> bool:
+                if interaction.user.id != self.owner_id:
+                    await interaction.response.send_message("This server menu belongs to the customer who opened it.", ephemeral=True)
+                    return False
+                return True
+
+            async def _request_power(self, interaction: discord.Interaction, signal: str) -> None:
+                await interaction.response.defer(ephemeral=True, thinking=True)
+                linked_id = await asyncio.to_thread(
+                    get_discord_panel_customer_user_id, str(self.owner_id),
+                    database_path=get_database_path(),
+                )
+                account = await asyncio.to_thread(
+                    get_discord_panel_account, str(self.owner_id), None,
+                    database_path=get_database_path(),
+                )
+                if linked_id != self.linked_user_id or account is None:
+                    await interaction.followup.send("Your linked Panel account changed. Reopen /server before trying again.", ephemeral=True)
+                    return
+                try:
+                    result = await create_power_action_request(
+                        user_id=self.linked_user_id,
+                        discord_user_id=str(self.owner_id),
+                        message=f"{signal} {self.server_identifier}",
+                        database_path=get_database_path(),
+                    )
+                except PowerActionError as exc:
+                    await interaction.followup.send(str(exc), ephemeral=True)
+                    return
+                except Exception as exc:
+                    logger.warning("Server-manager power request failed (%s).", type(exc).__name__)
+                    await interaction.followup.send("I couldn't safely prepare that action. No server change was made.", ephemeral=True)
+                    return
+                if result["status"] != "awaiting_confirmation":
+                    await interaction.followup.send(f"{result['message']} Action reference: {result['action_ref']}.", ephemeral=True)
+                    return
+
+                approval_id = str(result["approval_id"])
+                action_ref = str(result["action_ref"])
+                requester_id = str(self.owner_id)
+                linked_user_id = self.linked_user_id
+
+                class PowerApprovalView(discord.ui.View):
+                    def __init__(self) -> None:
+                        super().__init__(timeout=300)
+                        self.message: discord.Message | None = None
+
+                    async def interaction_check(self, approval_interaction: discord.Interaction) -> bool:
+                        if str(approval_interaction.user.id) != requester_id:
+                            await approval_interaction.response.send_message("Only the customer who requested this action can confirm it.", ephemeral=True)
+                            return False
+                        return True
+
+                    async def _finish(self, approval_interaction: discord.Interaction) -> None:
+                        for item in self.children:
+                            item.disabled = True
+                        if approval_interaction.message is not None:
+                            try:
+                                await approval_interaction.message.edit(view=self)
+                            except discord.HTTPException:
+                                logger.info("Could not disable completed server-manager approval buttons.")
+
+                    @discord.ui.button(label="Approve", style=discord.ButtonStyle.success)
+                    async def approve_button(self, approval_interaction: discord.Interaction, button: discord.ui.Button) -> None:
+                        await approval_interaction.response.defer(ephemeral=True, thinking=True)
+                        try:
+                            latest_link = await asyncio.to_thread(get_discord_panel_customer_user_id, requester_id, database_path=get_database_path())
+                            if latest_link != linked_user_id:
+                                raise PowerActionError("Your linked Pterodactyl account is no longer available.")
+                            outcome = await approve_and_execute_power_action(
+                                approval_id=approval_id, user_id=latest_link,
+                                discord_user_id=requester_id, database_path=get_database_path(),
+                            )
+                            response = f"{outcome['message']} Action reference: {outcome['action_ref']}."
+                        except PowerActionError as exc:
+                            response = str(exc)
+                        except Exception as exc:
+                            logger.warning("Server-manager power approval failed (%s).", type(exc).__name__)
+                            response = "I couldn't safely confirm the result. Check your Panel before retrying."
+                        await self._finish(approval_interaction)
+                        await approval_interaction.followup.send(response, ephemeral=True)
+
+                    @discord.ui.button(label="Reject", style=discord.ButtonStyle.danger)
+                    async def reject_button(self, approval_interaction: discord.Interaction, button: discord.ui.Button) -> None:
+                        await approval_interaction.response.defer(ephemeral=True, thinking=True)
+                        try:
+                            latest_link = await asyncio.to_thread(get_discord_panel_customer_user_id, requester_id, database_path=get_database_path())
+                            if latest_link != linked_user_id:
+                                raise PowerActionError("Your linked Pterodactyl account is no longer available.")
+                            outcome = await asyncio.to_thread(
+                                reject_power_action_request, approval_id=approval_id,
+                                user_id=latest_link, discord_user_id=requester_id,
+                                database_path=get_database_path(),
+                            )
+                            response = f"{outcome['message']} Action reference: {outcome['action_ref']}."
+                        except PowerActionError as exc:
+                            response = str(exc)
+                        except Exception as exc:
+                            logger.warning("Server-manager power rejection failed (%s).", type(exc).__name__)
+                            response = "I couldn't confirm cancellation. Check your action history."
+                        await self._finish(approval_interaction)
+                        await approval_interaction.followup.send(response, ephemeral=True)
+
+                    async def on_timeout(self) -> None:
+                        for item in self.children:
+                            item.disabled = True
+                        if self.message is not None:
+                            try:
+                                await self.message.edit(view=self)
+                            except discord.HTTPException:
+                                pass
+
+                approval_view = PowerApprovalView()
+                approval_view.message = await interaction.followup.send(
+                    f"**Confirm {signal} for {self.server_name}?** This may interrupt players. No change has been made yet. This confirmation expires in five minutes. Reference: {action_ref}.",
+                    view=approval_view, ephemeral=True, wait=True,
+                )
+
+            @discord.ui.button(label="Start", style=discord.ButtonStyle.success, emoji="▶️")
+            async def start_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+                await self._request_power(interaction, "start")
+
+            @discord.ui.button(label="Restart", style=discord.ButtonStyle.primary, emoji="🔄")
+            async def restart_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+                await self._request_power(interaction, "restart")
+
+            @discord.ui.button(label="Stop", style=discord.ButtonStyle.danger, emoji="⏹️")
+            async def stop_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+                await self._request_power(interaction, "stop")
+
+            @discord.ui.button(label="Ask Orinoco", style=discord.ButtonStyle.secondary, emoji="💬")
+            async def ask_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+                await interaction.response.send_modal(ServerHelpModal(
+                    owner_id=self.owner_id, linked_user_id=self.linked_user_id,
+                    server_name=self.server_name, server_identifier=self.server_identifier,
+                ))
+
         class AskOrinocoView(discord.ui.View):
             def __init__(self, *, owner_id: int, linked_user_id: int, server_name: str, server_identifier: str) -> None:
                 super().__init__(timeout=180)
@@ -280,9 +431,12 @@ def register_server_manager(client: discord.Client) -> None:
                     f"The customer asks for help with their server hosted with you, '{self.server_name}' "
                     f"(identifier {self.server_identifier}) and asks: {str(self.request.value).strip()}\n\n"
                     "Treat this as a support request, not permission to execute changes. "
-                    "Do not invent access to files, console, plugins, backups, or server settings. "
-                    "Explain what can be diagnosed from available evidence. If a change is requested, "
-                    "describe the safe next steps and ask for any missing details. Never claim a change "
+                    "The selected server is linked to this customer's Pterodactyl account. Orinoco can "
+                    "retrieve live status and request Start, Stop or Restart through dedicated controls, "
+                    "each requiring separate customer confirmation and fresh permission checks. This "
+                    "support chat cannot execute power actions itself. Do not claim direct console, file, "
+                    "plugin, backup or game-setting access. If a power action is requested, direct the "
+                    "customer to the server-manager controls. Never claim a change "
                     "has been made unless a separately authorised tool confirms it."
                 )
                 try:
@@ -300,9 +454,12 @@ def register_server_manager(client: discord.Client) -> None:
                         additional_reference_sections=[reference] if reference else None,
                         additional_system_guidance=(
                             "You are helping a customer with their selected hosted game server. "
-                            "This is a private Discord support interaction. Be clear about what is "
-                            "verified versus what still needs access or approval. Never fabricate "
-                            "file contents, console output, server state, or completed actions."
+                            "The customer is linked to Pterodactyl. The application can fetch live status "
+                            "and offers dedicated Start, Stop and Restart controls with separate "
+                            "confirmation and fresh permission checks. This chat modal cannot execute "
+                            "those actions itself; direct the customer to the controls when appropriate. "
+                            "Do not claim direct console, file, plugin, backup or game-setting access. "
+                            "Never fabricate file contents, console output, server state or completed actions."
                         ),
                         allow_auto_save_memories=False,
                         persist_exchange=False,
