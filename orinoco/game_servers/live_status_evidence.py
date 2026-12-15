@@ -62,3 +62,36 @@ def evidence_from_minecraft_bedrock_status(status: object, *, expected_server_id
         kind="live_protocol", value="Minecraft Bedrock", source="live_status",
         observed_at=status.checked_at, confidence=0.99,
     ),)
+
+
+def evidence_from_rust_a2s_status(status: object, *, expected_server_id: str) -> tuple[ServerEvidence, ...]:
+    """Accept Rust evidence only from matching online A2S status with Rust GameID.
+
+    A2S server names, descriptions, maps, keywords, version strings and player
+    metadata are intentionally ignored. The numeric GameID is the sole
+    protocol-specific discriminator at this boundary.
+    """
+    if not isinstance(status, ServerStatus):
+        raise TypeError("A validated game-server status result is required.")
+    if (
+        not isinstance(expected_server_id, str)
+        or not expected_server_id.strip()
+        or len(expected_server_id) > 128
+        or not isinstance(status.state, str)
+        or status.adapter_id != "rust_a2s_status"
+        or status.server_id != expected_server_id
+        or status.state.casefold().strip() != "online"
+    ):
+        return ()
+    game_id = status.details.get("game_id")
+    if not isinstance(game_id, int) or isinstance(game_id, bool) or game_id != 252490:
+        return ()
+    return (
+        ServerEvidence(
+            kind="live_protocol",
+            value="Rust server",
+            source="live_status",
+            observed_at=status.checked_at,
+            confidence=0.99,
+        ),
+    )
