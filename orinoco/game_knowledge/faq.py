@@ -22,6 +22,7 @@ _BEDROCK_FIRE_SPREAD_PATTERNS = (
     "prevent fire spread",
     "fire spread command",
     "fire spreading command",
+    "atal fire spread",
 )
 
 
