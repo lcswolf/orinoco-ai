@@ -35,13 +35,13 @@ _BEDROCK_RULES = (
         "false", "true",
     ),
     (
-        ("stop weather changing", "disable weather cycle", "turn off weather cycle",
+        ("stop weather changing", "stop the weather cycle", "disable weather cycle", "turn off weather cycle",
          "keep the weather the same", "atal cylch tywydd", "diffodd cylch tywydd"),
         "doweathercycle", "the weather cycle", "cylch y tywydd",
         "false", "true",
     ),
     (
-        ("stop day night cycle", "disable daylight cycle", "freeze time",
+        ("stop day night cycle", "freeze the day night cycle", "disable daylight cycle", "freeze time",
          "stop time changing", "atal cylch dydd", "rhewi amser"),
         "dodaylightcycle", "the day and night cycle", "cylch dydd a nos",
         "false", "true",
