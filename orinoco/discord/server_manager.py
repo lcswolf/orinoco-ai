@@ -563,7 +563,7 @@ def register_server_manager(client: discord.Client) -> None:
                         additional_reference_sections=references or None,
                         additional_system_guidance=(
                             "You are helping a customer with a Pterodactyl-hosted service. Pterodactyl can host many workloads, including game servers, bots, applications and other services. Never assume the selected service is a game server or Minecraft; its workload type is unknown unless supplied by the customer or verified evidence. Ask a clarifying question when the workload matters. "
-                            "The customer is linked to Pterodactyl. The selected server's verified Panel snapshot at menu-open time is supplied in the user request and may be stale. The application can fetch live status "
+                            "The customer is linked to Pterodactyl. The selected server's verified Panel snapshot at menu-open time is supplied in the user request and may be stale. A supplied verified workload assessment is a bounded read-only classification only; if it says unknown, do not infer the workload, and never infer a game or software version from Egg labels or live status text. The application can fetch live status "
                             "and offers dedicated Start, Stop and Restart controls with separate "
                             "confirmation and fresh permission checks. This chat modal cannot execute "
                             "those actions itself; direct the customer to the controls when appropriate. "
