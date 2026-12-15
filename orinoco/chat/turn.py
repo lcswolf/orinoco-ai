@@ -20,6 +20,7 @@ from orinoco.chat.context import (
 from orinoco.business.context import is_business_question
 from orinoco.chat.memory import save_automatic_memories
 from orinoco.chat.service import generate_chat_answer
+from orinoco.game_knowledge.faq import lookup_game_answer
 from orinoco.db import create_conversation, save_exchange
 from orinoco.identity import get_active_identity
 from orinoco.llm.ollama import OllamaClient
@@ -159,7 +160,11 @@ async def run_chat_turn(
 
     # Simple group greetings are deterministic: a small local model must not
     # turn a social acknowledgement into an advert or generate malformed Welsh.
-    answer = _format_simple_group_greeting(message, str(context.preferences.get("language", "auto")))
+    language_preference = str(context.preferences.get("language", "auto"))
+    language = language_preference if language_preference in {"en", "cy"} else detect_message_language(message)
+    answer = _format_simple_group_greeting(message, language_preference)
+    if answer is None:
+        answer = lookup_game_answer(message, language=language)
     saved_memories: list[str] = []
     if answer is None:
         answer_cache_key: str | None = None

@@ -92,6 +92,21 @@ def should_research(message: str, *, explicitly_requested: bool = False) -> bool
         return False
     if any(phrase in normalized for phrase in _FRESHNESS_PHRASES):
         return True
+    # Unknown game-administration questions should be researched rather than
+    # guessed. Known, curated FAQs are answered locally before this detector.
+    game_subject = any(term in normalized for term in (
+        "minecraft", "bedrock", "java edition", "rust", "terraria", "ark",
+    ))
+    command_intent = any(term in normalized for term in (
+        "command", "gamerule", "console command", "server setting",
+        "configuration option", "config option",
+    ))
+    action_intent = any(term in normalized for term in (
+        "turn off", "disable", "enable", "change", "set ", "stop ",
+        "allow ", "prevent ", "configure",
+    ))
+    if game_subject and command_intent and action_intent:
+        return True
     freshness_terms = ("latest", "current", "newest", "up to date", "up-to-date")
     software_subjects = (
         "version", "release", "build", "patch", "minecraft", "bedrock",

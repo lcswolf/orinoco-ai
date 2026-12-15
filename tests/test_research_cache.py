@@ -21,6 +21,8 @@ def test_research_intent_detects_freshness_and_troubleshooting_requests():
     assert should_research("What is the latest Pterodactyl release?")
     assert should_research("What version is Minecraft Bedrock on?")
     assert should_research("Can you check this error: ECONNRESET?")
+    assert should_research("What command disables fire spread in Minecraft Bedrock?")
+    assert should_research("How do I change the server setting in Rust?")
     assert should_research("Please research this compatibility issue.")
     assert should_research("Can you search for current security advisories?")
     assert should_research("ordinary wording", explicitly_requested=True)

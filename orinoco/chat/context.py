@@ -19,6 +19,7 @@ from orinoco.db import (
     search_documents,
 )
 from orinoco.identity import get_active_identity
+from orinoco.game_knowledge.faq import lookup_game_answer
 from orinoco.research.cache import get_cached_results, store_cached_results
 from orinoco.research.intent import build_public_research_query, is_cacheable_public_question, is_explicit_research_request, research_cache_ttl_seconds, should_research
 from orinoco.research.searxng import SearchUnavailable, SearXNGClient
@@ -296,7 +297,9 @@ async def build_chat_context(
     business_sources: list[dict[str, str]] = []
     business_context_used = False
     explicit_research = is_explicit_research_request(message)
-    research_intent = web_search or should_research(message)
+    research_intent = web_search or (
+        should_research(message) and lookup_game_answer(message) is None
+    )
     automatic_research = (
         not web_search
         and (explicit_research or (
