@@ -393,6 +393,16 @@ async def download_egg_definition(catalogue_id: str, *, database_path=None) -> d
     if entry is None:
         raise EggCatalogueError("Egg is not present in the cached official catalogue.")
     url = _validate_download_url(entry["downloadUrl"])
+    parsed_url = urlsplit(url)
+    repo_parts = [part for part in urlsplit(str(entry["repo"])).path.split("/") if part]
+    download_parts = [part for part in parsed_url.path.split("/") if part]
+    expected_file_parts = str(entry["filePath"]).split("/")
+    if (
+        len(download_parts) < 4
+        or download_parts[:2] != repo_parts
+        or download_parts[-len(expected_file_parts):] != expected_file_parts
+    ):
+        raise EggCatalogueError("Egg download URL does not match its catalogue repository and file path.")
     started = time.perf_counter()
     timeout = httpx.Timeout(15.0, connect=5.0)
     try:
