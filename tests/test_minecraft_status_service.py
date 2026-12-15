@@ -243,3 +243,36 @@ async def test_service_rejects_invalid_owner_before_workload_assessment():
 
     assert resolver.servers == []
     assert client.endpoints == []
+
+
+@pytest.mark.anyio
+async def test_assess_bedrock_workload_uses_approved_raknet_status():
+    class BedrockResolver:
+        def __init__(self): self.servers = []
+        async def __call__(self, server):
+            self.servers.append(server)
+            return ApprovedGameEndpoint(
+                tenant_id=str(server.customer_id), resource_id=server.server_id,
+                hostname="8.8.8.8", port=19132, approval_id="bedrock-approved",
+            )
+    class BedrockClient:
+        def __init__(self): self.endpoints = []
+        async def query(self, endpoint):
+            self.endpoints.append(endpoint)
+            return MinecraftBedrockStatus(players_online=2, players_max=10, version="untrusted")
+    resolver, client = BedrockResolver(), BedrockClient()
+    service = MinecraftStatusService(
+        adapters={"minecraft_bedrock": MinecraftBedrockAdapter(endpoint_resolver=resolver, client=client)},
+        enabled=True,
+    )
+    result = await service.assess_workload(
+        authenticated_user_id=42, server_id="bedrock-server",
+        egg={"uuid": "12345678-1234-1234-1234-123456789abc", "name": "Minecraft Bedrock"},
+        game="minecraft_bedrock",
+    )
+    assert result.status == "identified"
+    assert result.workload == "minecraft_bedrock"
+    assert result.game_version is None
+    assert resolver.servers[0].game == "minecraft_bedrock"
+    assert client.endpoints[0].port == 19132
+    assert client.endpoints[0].approval_id == "bedrock-approved"
