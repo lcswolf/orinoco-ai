@@ -300,3 +300,21 @@ def test_schema_v27_adds_shared_performance_samples(tmp_path):
         "generation_ms", "total_model_ms", "wall_time_ms", "tokens_per_second",
         "inference_threads", "cpu_percent", "cpu_count",
     } <= columns
+
+
+def test_schema_v27_adds_shared_performance_samples(tmp_path):
+    database = tmp_path / "schema-v27-performance.sqlite3"
+    initialise_database(database)
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {
+            row[1] for row in connection.execute(
+                "PRAGMA table_info(performance_samples)"
+            )
+        }
+    assert version == 27
+    assert {
+        "timestamp", "model", "prompt_tokens", "reply_tokens", "prompt_eval_ms",
+        "generation_ms", "total_model_ms", "wall_time_ms", "tokens_per_second",
+        "inference_threads", "cpu_percent", "cpu_count",
+    } <= columns
