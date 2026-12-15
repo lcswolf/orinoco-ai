@@ -236,22 +236,10 @@ def assess_workload(evidence: Iterable[ServerEvidence]) -> WorkloadAssessment:
                 "unknown", "unknown", None, game_version, software_version, 0.0, facts
             )
 
+        # Egg names and container image labels are hints, not proof of the
+        # software actually running. Only an explicit trusted software fact
+        # may populate this field.
         software = explicit_software.strip().casefold() if explicit_software else None
-        if software is None and game == "minecraft_java":
-            software_candidates = {
-                name for name, aliases in _SOFTWARE_ALIASES
-                if any(
-                    item.kind in {"egg_name", "docker_image"}
-                    and any(_matches_alias(item.value, alias) for alias in aliases)
-                    for item in identity_facts
-                )
-            }
-            if len(software_candidates) == 1:
-                software = next(iter(software_candidates))
-            elif len(software_candidates) > 1:
-                return WorkloadAssessment(
-                    "ambiguous", "unknown", None, game_version, software_version, 0.0, facts
-                )
 
         confidence = min(
             0.99,
