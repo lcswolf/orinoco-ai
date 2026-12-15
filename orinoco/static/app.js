@@ -1023,7 +1023,7 @@ async function loadTrustedKnowledgeSources() {
       url.textContent = source.url;
       const meta = document.createElement("span");
       const priority = ({ high: "High priority", normal: "Normal priority", supporting: "Supporting source" })[source.priority] || source.priority;
-      meta.textContent = source.category + " · " + priority + " · " + (source.enabled ? "Enabled" : "Paused");
+      meta.textContent = source.category + " · " + priority + " · " + (source.product || "All products") + " · " + (source.version || "All versions") + " · " + (source.enabled ? "Enabled" : "Paused");
       copy.append(name, url, meta);
       const actions = document.createElement("div");
       actions.className = "document-actions";
@@ -1119,7 +1119,7 @@ async function updateTrustedKnowledgeSource(source, enabled) {
     const response = await fetch("/api/admin/knowledge/sources/" + source.id, {
       method: "PUT",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-      body: JSON.stringify({ label: source.label, category: source.category, priority: source.priority, enabled }),
+      body: JSON.stringify({ label: source.label, category: source.category, priority: source.priority, enabled, product: source.product || null, version: source.version || null }),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not update source.");
@@ -1155,6 +1155,8 @@ document.getElementById("trusted-source-form").addEventListener("submit", async 
         label: document.getElementById("trusted-source-label").value,
         category: document.getElementById("trusted-source-category").value,
         priority: document.getElementById("trusted-source-priority").value,
+        product: document.getElementById("trusted-source-product").value.trim() || null,
+        version: document.getElementById("trusted-source-version").value.trim() || null,
       }),
     });
     const result = await response.json();
