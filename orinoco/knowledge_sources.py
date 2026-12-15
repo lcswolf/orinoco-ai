@@ -208,8 +208,8 @@ def store_researched_pages(source_id: int, pages: list, *, status: str, database
             if existing is not None and existing["content_sha256"] == digest and existing["revision_timestamp"] == revision_timestamp:
                 # Revalidation refreshes cache freshness without rewriting unchanged article text.
                 connection.execute(
-                    "UPDATE trusted_knowledge_documents SET fetched_at=? WHERE source_id=? AND url=?",
-                    (fetched_at, source_id, url),
+                    "UPDATE trusted_knowledge_documents SET title=?,fetched_at=? WHERE source_id=? AND url=?",
+                    (title, fetched_at, source_id, url),
                 )
             else:
                 connection.execute(
