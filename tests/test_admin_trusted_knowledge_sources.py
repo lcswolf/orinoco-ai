@@ -280,3 +280,72 @@ def test_knowledge_retrieval_respects_product_and_version_scope(tmp_path):
     assert general is not None
     assert "global" in general
     assert "mc121" not in general
+
+
+def test_github_source_and_exact_egg_scope_are_persisted(tmp_path):
+    from orinoco.knowledge_sources import KnowledgeSourceError, add_source, list_sources
+
+    database = str(tmp_path / "github-egg-scope.sqlite3")
+    source = add_source(
+        url="https://github.com/PaperMC/Paper",
+        label="Paper upstream repository",
+        category="plugins",
+        priority="high",
+        product="Paper",
+        source_type="github",
+        egg_id="12345678-1234-1234-1234-123456789abc",
+        egg_name="Paper Minecraft",
+        egg_author="parkervcp",
+        database_path=database,
+    )
+    listed = list_sources(database_path=database)
+    assert listed[0]["source_type"] == "github"
+    assert listed[0]["egg_id"] == "12345678-1234-1234-1234-123456789abc"
+    assert listed[0]["egg_name"] == "Paper Minecraft"
+    assert listed[0]["egg_author"] == "parkervcp"
+
+    try:
+        add_source(
+            url="https://example.com/not-a-repository",
+            label="Fake GitHub source",
+            category="general",
+            source_type="github",
+            database_path=database,
+        )
+    except KnowledgeSourceError as exc:
+        assert "github.com" in str(exc)
+    else:
+        raise AssertionError("Non-GitHub host was accepted as a GitHub source")
+
+
+def test_existing_trusted_sources_migrate_with_safe_defaults(tmp_path):
+    import sqlite3
+    from orinoco.knowledge_sources import list_sources
+
+    database = str(tmp_path / "legacy-trusted-sources.sqlite3")
+    with sqlite3.connect(database) as connection:
+        connection.execute("""
+            CREATE TABLE trusted_knowledge_sources (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                url TEXT NOT NULL UNIQUE,
+                label TEXT NOT NULL,
+                category TEXT NOT NULL,
+                priority TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                last_checked_at TEXT,
+                last_status TEXT,
+                product TEXT,
+                version TEXT
+            )
+        """)
+        connection.execute(
+            "INSERT INTO trusted_knowledge_sources(url,label,category,priority,product,version) VALUES(?,?,?,?,?,?)",
+            ("https://docs.example.com", "Legacy docs", "general", "normal", None, None),
+        )
+    sources = list_sources(database_path=database)
+    assert sources[0]["source_type"] == "website"
+    assert sources[0]["egg_id"] is None
+    assert sources[0]["egg_name"] is None
+    assert sources[0]["egg_author"] is None
