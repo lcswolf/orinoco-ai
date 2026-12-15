@@ -174,3 +174,55 @@ def test_explicit_search_redacts_private_values_before_sending_query(tmp_path, m
         assert response.json()["query"] == captured["query"]
     finally:
         reset_runtime_settings()
+
+
+def test_searxng_fails_over_and_cools_down_failed_instance(monkeypatch) -> None:
+    from orinoco.research import searxng
+
+    reset_runtime_settings()
+    monkeypatch.setenv("ENABLE_WEB_SEARCH", "true")
+    searxng._FAILED_UNTIL.clear()
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.host)
+        if request.url.host == "primary.example":
+            return httpx.Response(503, json={"error": "temporarily unavailable"})
+        return httpx.Response(
+            200,
+            json={"results": [{
+                "title": "Fallback result",
+                "url": "https://docs.example.org/game",
+                "content": "Verified public documentation.",
+            }]},
+        )
+
+    async def run() -> list[dict[str, str]]:
+        client = SearXNGClient(
+            base_url="https://primary.example,https://backup.example",
+            transport=httpx.MockTransport(handler),
+        )
+        try:
+            first = await client.search("Minecraft server version")
+            second = await client.search("Minecraft server version")
+            assert first == second
+            return first
+        finally:
+            await client.aclose()
+
+    try:
+        results = asyncio.run(run())
+        assert results[0]["title"] == "Fallback result"
+        # The failed primary is skipped for the second query during its cooldown.
+        assert calls == ["primary.example", "backup.example", "backup.example"]
+        assert len(searxng._FAILED_UNTIL) == 1
+        assert set(searxng._FAILED_UNTIL) == {"https://primary.example"}
+    finally:
+        searxng._FAILED_UNTIL.clear()
+
+
+def test_searxng_rejects_invalid_member_of_instance_pool(monkeypatch) -> None:
+    reset_runtime_settings()
+    monkeypatch.setenv("ENABLE_WEB_SEARCH", "true")
+    with pytest.raises(SearchUnavailable, match="Each SearXNG URL"):
+        SearXNGClient(base_url="https://primary.example,ftp://backup.example")
