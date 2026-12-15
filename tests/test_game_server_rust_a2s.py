@@ -244,6 +244,17 @@ async def test_rate_limits_same_tenant_server_and_approval():
     await client._admit_target(_endpoint())
     with pytest.raises(A2SRateLimited):
         await client._admit_target(_endpoint())
+    replacement_approval = ApprovedGameEndpoint(
+        tenant_id="42",
+        resource_id="srvRust123",
+        hostname="8.8.8.8",
+        port=28015,
+        approval_id="replacement-approval",
+        protocol="valve-a2s-info",
+        transport="udp",
+    )
+    with pytest.raises(A2SRateLimited):
+        await client._admit_target(replacement_approval)
 
 
 @pytest.mark.anyio
