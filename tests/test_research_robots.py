@@ -32,5 +32,5 @@ Allow: /docs/public.zip$
 
 
 def test_robots_unmatched_agent_or_empty_disallow_allows():
-    assert robots_allows("https://docs.example/private", "User-agent: OtherBot\\nDisallow: /")
-    assert robots_allows("https://docs.example/private", "User-agent: *\\nDisallow:")
+    assert robots_allows("https://docs.example/private", "User-agent: OtherBot\nDisallow: /")
+    assert robots_allows("https://docs.example/private", "User-agent: *\nDisallow:")
