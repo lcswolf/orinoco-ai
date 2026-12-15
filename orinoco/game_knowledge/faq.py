@@ -64,7 +64,31 @@ _BEDROCK_RULES = (
 def lookup_game_answer(message: str, *, language: str = "en") -> str | None:
     """Return a sourced answer for a known, high-confidence Bedrock gamerule FAQ."""
     question = _normalise(message)
-    if not question or not any(term in question for term in ("minecraft", "bedrock")):
+    if not question:
+        return None
+
+    # Facepunch Rust server time controls: https://wiki.facepunch.com/rust/useful_commands
+    # The live convar is spelled env.progresstime.
+    if "rust" in question and any(
+        phrase in question for phrase in (
+            "change the time", "change time", "set the time", "set time",
+            "time of day", "make it daytime", "make it night", "freeze time",
+            "stop time", "pause time", "day night cycle",
+        )
+    ):
+        if language == "cy":
+            return (
+                "Yn Rust, defnyddia gonsol y gweinydd neu RCON (mae angen hawliau gweinyddwr):\\n\\n"
+                "`env.time 12` — gosod canol dydd. Defnyddia `env.time 0` ar gyfer hanner nos.\\n\\n"
+                "I rewi'r cloc, defnyddia `env.progresstime false`. I adael i'r amser redeg eto, defnyddia `env.progresstime true`."
+            )
+        return (
+            "In Rust, run this in the server console or via RCON (admin permissions required):\\n\\n"
+            "`env.time 12` — set midday. Use `env.time 0` for midnight.\\n\\n"
+            "To freeze the clock, run `env.progresstime false`. To let it run normally again, use `env.progresstime true`."
+        )
+
+    if not any(term in question for term in ("minecraft", "bedrock")):
         return None
     for phrases, rule, effect, effect_cy, value, opposite in _BEDROCK_RULES:
         if any(_normalise(phrase) in question for phrase in phrases):
@@ -73,12 +97,10 @@ def lookup_game_answer(message: str, *, language: str = "en") -> str | None:
                     f"Yn Minecraft Bedrock, defnyddia'r gamerule hwn i newid {effect_cy}:\n\n"
                     f"`/gamerule {rule} {value}`\n\n"
                     f"I wrthdroi'r newid, defnyddia `/gamerule {rule} {opposite}`.\n\n"
-                    "Ffynhonnell: https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/gamerule?view=minecraft-bedrock-stable"
                 )
             return (
                 f"In Minecraft Bedrock, use this gamerule to change {effect}:\n\n"
                 f"`/gamerule {rule} {value}`\n\n"
                 f"To reverse it, use `/gamerule {rule} {opposite}`.\n\n"
-                "Source: https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/gamerule?view=minecraft-bedrock-stable"
             )
     return None
