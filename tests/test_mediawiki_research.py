@@ -95,3 +95,28 @@ def test_mediawiki_provider_follows_search_continuation(monkeypatch):
     detail_calls = [call for call in calls if call.get("prop") == ["extracts|info|revisions"]]
     assert len(detail_calls) == 1
     assert detail_calls[0]["pageids"] == ["1|2"]
+
+
+def test_mediawiki_provider_rejects_cross_origin_article_url(monkeypatch):
+    async def fake_fetch(url, *, same_origin_as=None, minimum_text_chars=40):
+        query = parse_qs(urlsplit(url).query)
+        if query.get("meta") == ["siteinfo"]:
+            payload = {"query": {"general": {"sitename": "Wiki"}}}
+        elif query.get("list") == ["search"]:
+            payload = {"query": {"search": [{"pageid": 7, "title": "Safe title/part"}]}}
+        else:
+            payload = {"query": {"pages": [{
+                "pageid": 7,
+                "title": "Safe title/part",
+                "fullurl": "https://attacker.example/redirect",
+                "extract": "A detailed article with enough useful configuration information. " * 2,
+                "revisions": [{"timestamp": "2026-12-14T10:00:00Z"}],
+            }]}}
+        return FetchedPage(url, "", json.dumps(payload))
+
+    monkeypatch.setattr(mediawiki, "fetch_public_page", fake_fetch)
+    pages, failed = asyncio.run(mediawiki.research_mediawiki(
+        "https://wiki.example/", "commands", max_pages=1
+    ))
+    assert failed == 0
+    assert pages[0].url == "https://wiki.example/wiki/Safe_title/part"
