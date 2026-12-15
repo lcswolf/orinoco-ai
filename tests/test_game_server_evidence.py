@@ -117,3 +117,17 @@ def test_rejects_excessive_evidence_and_non_evidence_values():
         assess_workload([fact("egg_id", str(i)) for i in range(65)])
     with pytest.raises(TypeError):
         assess_workload(["Minecraft Java"])
+
+
+
+def test_explicit_unknown_workload_remains_unknown():
+    result = assess_workload([fact("workload", "unknown", "operator")])
+    assert result.status == "unknown"
+    assert result.workload == "unknown"
+
+
+def test_assessment_rejects_boolean_confidence():
+    from orinoco.game_servers.evidence import WorkloadAssessment
+
+    with pytest.raises(ValueError, match="confidence"):
+        WorkloadAssessment("identified", "application", None, None, None, True, ())
