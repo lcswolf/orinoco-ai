@@ -70,6 +70,7 @@ async def research_mediawiki(
     page_ids: list[int] = []
     titles: dict[int, str] = {}
     continuation: dict[str, str] = {}
+    seen_continuations: set[tuple[tuple[str, str], ...]] = set()
     failed = 0
     # MediaWiki returns at most 50 search results per request. Follow its opaque
     # continuation tokens, but never exceed the administrator's total page budget.
@@ -106,8 +107,10 @@ async def research_mediawiki(
             for key, value in next_values.items()
             if isinstance(key, str) and isinstance(value, (str, int))
         }
-        if not continuation:
+        marker = tuple(sorted(continuation.items()))
+        if not continuation or marker in seen_continuations:
             break
+        seen_continuations.add(marker)
 
     pages: list[MediaWikiPage] = []
     # Fetch article details in bounded batches to reduce API traffic on large wikis.
@@ -164,7 +167,7 @@ async def research_mediawiki(
                     valid_article_url = False
             if not valid_article_url:
                 title = str(detail.get("title") or titles.get(page_id, ""))
-                article_url = origin.rstrip("/") + "/wiki/" + quote(title.replace(" ", "_"), safe="/")
+                article_url = origin.rstrip("/") + "/wiki/" + quote(title.replace(" ", "_"), safe="")
             pages.append(MediaWikiPage(
                 url=article_url,
                 title=str(detail.get("title") or titles.get(page_id, ""))[:240],
