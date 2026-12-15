@@ -130,6 +130,9 @@ def test_admin_researches_and_lists_same_origin_pages(tmp_path, monkeypatch):
 
     async def fake_fetch(url, *, same_origin_as=None):
         calls.append((url, same_origin_as))
+        if url.endswith(("/robots.txt", "/sitemap.xml")):
+            from orinoco.research.webpage import SafeFetchError
+            raise SafeFetchError("Not found")
         if url.endswith("/"):
             return FetchedPage(
                 url=url,
@@ -441,3 +444,54 @@ def test_knowledge_reference_requires_matching_verified_egg_scope(tmp_path):
     assert mismatched is not None
     assert "Global Paper docs" in mismatched
     assert "Exact Paper Egg docs" not in mismatched
+
+
+def test_admin_research_uses_same_origin_sitemap_and_configurable_page_budget(tmp_path, monkeypatch):
+    from orinoco.admin import routes as admin_routes
+    from orinoco.research.webpage import FetchedPage
+
+    database = tmp_path / "trusted-sitemap.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    reset_runtime_settings()
+    initialise_database(database)
+    create_user("sitemapadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    calls = []
+
+    async def fake_fetch(url, *, same_origin_as=None):
+        calls.append(url)
+        if url.endswith("/"):
+            return FetchedPage(url, "Home", "Home documentation with enough useful technical detail.", ["/linked"])
+        if url.endswith("/robots.txt"):
+            return FetchedPage(url, "robots", "Sitemap: https://docs.example.com/sitemap.xml", [])
+        if url.endswith("/sitemap.xml"):
+            return FetchedPage(url, "sitemap", "<urlset/>", [
+                "https://docs.example.com/sitemap-page-a",
+                "https://docs.example.com/sitemap-page-b",
+                "https://external.example/outside",
+            ])
+        return FetchedPage(url, "Indexed page", "A sufficiently detailed trusted documentation page.", [])
+
+    monkeypatch.setattr(admin_routes, "fetch_public_page", fake_fetch)
+    with TestClient(app, base_url="https://testserver") as client:
+        _login(client, "sitemapadmin", "a-long-admin-password-123")
+        created = client.post(
+            "/api/admin/knowledge/sources",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={"url": "https://docs.example.com/", "label": "Docs", "category": "games"},
+        )
+        source_id = created.json()["source"]["id"]
+        response = client.post(
+            f"/api/admin/knowledge/sources/{source_id}/research?max_pages=3",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+        assert response.status_code == 200
+        result = response.json()
+        assert result["page_limit"] == 3
+        assert result["pages_fetched"] == 3
+        assert result["pages_stored"] == 3
+        assert result["sitemaps_checked"] == 1
+        assert result["pages_remaining"] >= 1
+        assert not any("external.example" in url for url in calls)
+        listed = client.get(f"/api/admin/knowledge/sources/{source_id}/pages")
+        assert len(listed.json()["pages"]) == 3
+    reset_runtime_settings()
