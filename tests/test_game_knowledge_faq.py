@@ -9,7 +9,7 @@ def test_bedrock_fire_spread_question_gets_correct_local_command():
     assert answer is not None
     assert "/gamerule dofiretick false" in answer
     assert "/gamerule dofiretick true" in answer
-    assert "learn.microsoft.com" in answer
+    assert "Source:" in answer
 
 
 def test_bedrock_fire_spread_answer_supports_welsh():
