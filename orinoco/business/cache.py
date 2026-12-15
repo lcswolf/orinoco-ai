@@ -383,7 +383,7 @@ def get_business_catalogue(
         products = json.loads(str(row["products_json"]))
     except (TypeError, ValueError, json.JSONDecodeError):
         return None
-    if age < 0 or age > ttl or not isinstance(products, list) or len(products) > 100:
+    if age < 0 or age > ttl or not isinstance(products, list) or len(products) > 500:
         return None
     return {
         "fetched_at": fetched_at.astimezone(UTC).isoformat(),
