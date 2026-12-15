@@ -21,6 +21,7 @@ _NUMERIC_LIMITS = {
     "cpu_count": 256,
 }
 _COLUMNS = ("timestamp", "model", *_NUMERIC_LIMITS)
+_COLUMN_SQL = ", ".join(_COLUMNS)
 
 def _validated_record(metrics: dict[str, Any]) -> dict[str, Any] | None:
     record: dict[str, Any] = {}
@@ -51,10 +52,9 @@ def record_generation(metrics: dict[str, Any] | None, *, database_path: Path | N
     if record is None:
         return
     columns = [key for key in _COLUMNS if key in record]
-    statement = (
-        f"INSERT INTO model_performance_samples ({", ".join(columns)}) "
-        f"VALUES ({", ".join("?" for _ in columns)})"
-    )
+    column_sql = ", ".join(columns)
+    placeholder_sql = ", ".join("?" for _ in columns)
+    statement = f"INSERT INTO model_performance_samples ({column_sql}) VALUES ({placeholder_sql})"
     try:
         with _database(database_path or get_database_path()) as connection:
             connection.execute(statement, [record[key] for key in columns])
@@ -71,7 +71,7 @@ def recent_performance(*, database_path: Path | None = None) -> dict[str, Any]:
     try:
         with _database(database_path or get_database_path()) as connection:
             rows = connection.execute(
-                f"SELECT {", ".join(_COLUMNS)} FROM model_performance_samples ORDER BY id DESC LIMIT ?",
+                f"SELECT {_COLUMN_SQL} FROM model_performance_samples ORDER BY id DESC LIMIT ?",
                 (_RECENT_LIMIT,),
             ).fetchall()
         items = [dict(row) for row in reversed(rows)]
