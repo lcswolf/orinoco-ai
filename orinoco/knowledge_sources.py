@@ -19,6 +19,7 @@ from orinoco.db import _database, get_database_path
 
 CATEGORIES = frozenset({"games", "hosting", "bots", "applications", "plugins", "troubleshooting", "general"})
 PRIORITIES = frozenset({"high", "normal", "supporting"})
+SOURCE_TYPES = frozenset({"website", "github"})
 
 
 class KnowledgeSourceError(ValueError):
@@ -84,6 +85,14 @@ def _connect(database_path: str | None = None) -> Iterator[sqlite3.Connection]:
             connection.execute("ALTER TABLE trusted_knowledge_sources ADD COLUMN product TEXT")
         if "version" not in columns:
             connection.execute("ALTER TABLE trusted_knowledge_sources ADD COLUMN version TEXT")
+        for column, definition in (
+            ("source_type", "TEXT NOT NULL DEFAULT 'website'"),
+            ("egg_id", "TEXT"),
+            ("egg_name", "TEXT"),
+            ("egg_author", "TEXT"),
+        ):
+            if column not in columns:
+                connection.execute(f"ALTER TABLE trusted_knowledge_sources ADD COLUMN {column} {definition}")
         connection.execute("""
             CREATE TABLE IF NOT EXISTS trusted_knowledge_documents (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -102,14 +111,23 @@ def _connect(database_path: str | None = None) -> Iterator[sqlite3.Connection]:
 def list_sources(*, database_path: str | None = None) -> list[dict[str, object]]:
     with _connect(database_path) as connection:
         rows = connection.execute(
-            "SELECT id,url,label,category,priority,enabled,product,version,created_at,updated_at,last_checked_at,last_status "
+            "SELECT id,url,label,category,priority,enabled,product,version,source_type,egg_id,egg_name,egg_author,created_at,updated_at,last_checked_at,last_status "
             "FROM trusted_knowledge_sources ORDER BY CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, label COLLATE NOCASE"
         ).fetchall()
     return [dict(row) | {"enabled": bool(row["enabled"])} for row in rows]
 
 
-def add_source(*, url: str, label: str, category: str, priority: str = "normal", product: str | None = None, version: str | None = None, database_path: str | None = None) -> dict[str, object]:
+def add_source(*, url: str, label: str, category: str, priority: str = "normal", product: str | None = None, version: str | None = None, source_type: str = "website", egg_id: str | None = None, egg_name: str | None = None, egg_author: str | None = None, database_path: str | None = None) -> dict[str, object]:
     clean_url = normalise_public_url(url)
+    if source_type not in SOURCE_TYPES:
+        raise KnowledgeSourceError("Choose website or GitHub repository as the source type.")
+    if source_type == "github" and (urlsplit(clean_url).hostname or "").lower() not in {"github.com", "www.github.com"}:
+        raise KnowledgeSourceError("GitHub repository sources must use github.com URLs.")
+    clean_egg_id = (egg_id or "").strip()
+    clean_egg_name = (egg_name or "").strip()
+    clean_egg_author = (egg_author or "").strip()
+    if any(len(value) > limit for value, limit in ((clean_egg_id, 128), (clean_egg_name, 120), (clean_egg_author, 120))):
+        raise KnowledgeSourceError("Egg matching fields are too long.")
     clean_label = label.strip()
     if not clean_label or len(clean_label) > 120:
         raise KnowledgeSourceError("Source name must be between 1 and 120 characters.")
@@ -120,8 +138,8 @@ def add_source(*, url: str, label: str, category: str, priority: str = "normal",
     try:
         with _connect(database_path) as connection:
             cursor = connection.execute(
-                "INSERT INTO trusted_knowledge_sources(url,label,category,priority,product,version) VALUES(?,?,?,?,?,?)",
-                (clean_url, clean_label, category, priority, (product or "").strip() or None, (version or "").strip() or None),
+                "INSERT INTO trusted_knowledge_sources(url,label,category,priority,product,version,source_type,egg_id,egg_name,egg_author) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (clean_url, clean_label, category, priority, (product or "").strip() or None, (version or "").strip() or None, source_type, clean_egg_id or None, clean_egg_name or None, clean_egg_author or None),
             )
             source_id = int(cursor.lastrowid)
     except sqlite3.IntegrityError:
@@ -129,14 +147,21 @@ def add_source(*, url: str, label: str, category: str, priority: str = "normal",
     return next(item for item in list_sources(database_path=database_path) if item["id"] == source_id)
 
 
-def update_source(source_id: int, *, label: str, category: str, priority: str, enabled: bool, product: str | None = None, version: str | None = None, database_path: str | None = None) -> dict[str, object]:
+def update_source(source_id: int, *, label: str, category: str, priority: str, enabled: bool, product: str | None = None, version: str | None = None, source_type: str = "website", egg_id: str | None = None, egg_name: str | None = None, egg_author: str | None = None, database_path: str | None = None) -> dict[str, object]:
     clean_label = label.strip()
+    if source_type not in SOURCE_TYPES:
+        raise KnowledgeSourceError("Choose website or GitHub repository as the source type.")
+    clean_egg_id = (egg_id or "").strip()
+    clean_egg_name = (egg_name or "").strip()
+    clean_egg_author = (egg_author or "").strip()
+    if any(len(value) > limit for value, limit in ((clean_egg_id, 128), (clean_egg_name, 120), (clean_egg_author, 120))):
+        raise KnowledgeSourceError("Egg matching fields are too long.")
     if not clean_label or len(clean_label) > 120 or category not in CATEGORIES or priority not in PRIORITIES:
         raise KnowledgeSourceError("Check the source name, category and priority.")
     with _connect(database_path) as connection:
         cursor = connection.execute(
-            "UPDATE trusted_knowledge_sources SET label=?,category=?,priority=?,enabled=?,product=?,version=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
-            (clean_label, category, priority, int(enabled), (product or "").strip() or None, (version or "").strip() or None, source_id),
+            "UPDATE trusted_knowledge_sources SET label=?,category=?,priority=?,enabled=?,product=?,version=?,source_type=?,egg_id=?,egg_name=?,egg_author=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+            (clean_label, category, priority, int(enabled), (product or "").strip() or None, (version or "").strip() or None, source_type, clean_egg_id or None, clean_egg_name or None, clean_egg_author or None, source_id),
         )
     if cursor.rowcount != 1:
         raise KnowledgeSourceError("Knowledge source not found.")
@@ -151,7 +176,7 @@ def delete_source(source_id: int, *, database_path: str | None = None) -> bool:
 
 def get_source(source_id: int, *, database_path: str | None = None):
     with _connect(database_path) as connection:
-        row = connection.execute('SELECT id,url,label,category,priority,enabled,product,version FROM trusted_knowledge_sources WHERE id=?', (source_id,)).fetchone()
+        row = connection.execute('SELECT id,url,label,category,priority,enabled,product,version,source_type,egg_id,egg_name,egg_author FROM trusted_knowledge_sources WHERE id=?', (source_id,)).fetchone()
     return (dict(row) | {"enabled": bool(row["enabled"])}) if row else None
 
 
