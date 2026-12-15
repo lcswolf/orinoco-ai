@@ -24,6 +24,7 @@ from orinoco.chat.turn import run_chat_turn
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.discord.support_attachments import register_pending_support_upload
+from orinoco.knowledge_sources import build_knowledge_reference
 from orinoco.hosting.power_actions import (
     PowerActionError,
     approve_and_execute_power_action,
@@ -455,13 +456,17 @@ def register_server_manager(client: discord.Client) -> None:
                         message=prompt,
                         database_path=get_database_path(),
                     )
+                    knowledge_reference = build_knowledge_reference(
+                        prompt, database_path=get_database_path()
+                    )
+                    references = [item for item in (reference, knowledge_reference) if item]
                     turn = await run_chat_turn(
                         user_id=self.linked_user_id,
                         message=prompt,
                         conversation_id=None,
                         web_search=False,
                         database_path=get_database_path(),
-                        additional_reference_sections=[reference] if reference else None,
+                        additional_reference_sections=references or None,
                         additional_system_guidance=(
                             "You are helping a customer with a Pterodactyl-hosted service. Pterodactyl can host many workloads, including game servers, bots, applications and other services. Never assume the selected service is a game server or Minecraft; its workload type is unknown unless supplied by the customer or verified evidence. Ask a clarifying question when the workload matters. "
                             "The customer is linked to Pterodactyl. The selected server's verified Panel snapshot at menu-open time is supplied in the user request and may be stale. The application can fetch live status "
