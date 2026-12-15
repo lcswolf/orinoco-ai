@@ -46,7 +46,7 @@ def test_ask_orinoco_revalidates_link_and_never_executes_mutations():
     assert "persist_exchange=False" in source
     assert "No server changes were made." in source
     assert "Never claim a change" in source
-    assert "Do not invent access to files, console, plugins, backups, or server settings." in source
+    assert "Do not claim direct console, file, plugin, backup or game-setting access." in source
     assert "send_server_power_signal" not in source
     assert "subprocess" not in source
     assert "console" in source
