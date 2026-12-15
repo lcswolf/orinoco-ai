@@ -33,6 +33,19 @@ def _result(name: str, status: str, summary: str, **details: Any) -> dict[str, A
     return {"name": name, "status": status, "summary": summary, **details}
 
 
+def _cpu_load_percent(cpu_count: int) -> float | None:
+    """Return one-minute system load relative to allocated CPUs, not CPU utilisation."""
+    if isinstance(cpu_count, bool) or cpu_count < 1:
+        return None
+    try:
+        load_average = float(os.getloadavg()[0])
+    except (AttributeError, OSError, TypeError, ValueError):
+        return None
+    if not 0 <= load_average < float("inf"):
+        return None
+    return round(min(100.0, (load_average / cpu_count) * 100), 1)
+
+
 def _safe_runtime_metadata() -> dict[str, str | None]:
     """Return a small runtime fingerprint without hostnames or arbitrary environment data."""
     build = os.environ.get("ORINOCO_BUILD", "dev").strip()
@@ -310,6 +323,7 @@ async def run_diagnostics() -> dict[str, Any]:
         "configuration": _safe_configuration_summary(),
         "resources": {
             **profile.as_dict(),
+            "cpu_load_percent": _cpu_load_percent(profile.cpu_count),
             # Report the live shared controller used by OllamaClient, including
             # adaptive changes, rather than a separate static default estimate.
             "ai_threads": controller.threads,
