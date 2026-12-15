@@ -15,6 +15,7 @@ from discord import app_commands
 from orinoco.research.presentation import format_research_sources
 from orinoco.actions.capabilities import format_capability_guidance
 from orinoco.chat.turn import run_chat_turn
+from orinoco.chat.context import detect_message_language
 from orinoco.llm.ollama import OllamaError
 from orinoco.hosting.context import (
     HOSTING_CHAT_GUIDANCE,
@@ -131,6 +132,10 @@ class OrinocoDiscordClient(discord.Client):
             processing_message=str(get_runtime_setting("discord.ack_processing_message")),
             queued_message=str(get_runtime_setting("discord.ack_queued_message")),
             error_message=str(get_runtime_setting("discord.ack_error_message")),
+            reassurance_enabled=bool(get_runtime_setting("discord.reassurance_enabled")),
+            reassurance_delay_seconds=float(get_runtime_setting("discord.reassurance_delay_seconds")),
+            reassurance_message_en=str(get_runtime_setting("discord.reassurance_message_en")),
+            reassurance_message_cy=str(get_runtime_setting("discord.reassurance_message_cy")),
         )
         self.queue_state = DiscordAckQueueState()
         self.ack_tasks: dict[str, asyncio.Task[None]] = {}
@@ -711,12 +716,26 @@ class OrinocoDiscordClient(discord.Client):
             return False
         return True
 
-    async def _delayed_ack(self, message: discord.Message) -> None:
-        """Acknowledge only if generation takes longer than the configured grace period."""
+    async def _delayed_ack(self, message: discord.Message, *, queued: bool = False) -> None:
+        """Send bounded processing and reassurance notices only while work remains active."""
         try:
-            await asyncio.sleep(self.ack_settings.delay_seconds)
-            if await self._message_is_authorised(message):
+            if not queued:
+                await asyncio.sleep(self.ack_settings.delay_seconds)
+                if not await self._message_is_authorised(message):
+                    return
                 await self._send_ack(message, self.ack_settings.processing_message)
+            if not self.ack_settings.reassurance_enabled:
+                return
+            await asyncio.sleep(self.ack_settings.reassurance_delay_seconds)
+            if not await self._message_is_authorised(message):
+                return
+            language = detect_message_language(message.content)
+            reassurance = (
+                self.ack_settings.reassurance_message_cy
+                if language == "cy"
+                else self.ack_settings.reassurance_message_en
+            )
+            await self._send_ack(message, reassurance)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -818,11 +837,10 @@ class OrinocoDiscordClient(discord.Client):
                 if queued_behind_work:
                     if await self._message_is_authorised(message):
                         await self._send_ack(message, self.ack_settings.queued_message)
-                else:
-                    self.ack_tasks[str(message.id)] = asyncio.create_task(
-                        self._delayed_ack(message),
-                        name=f"orinoco-discord-ack-{message.id}",
-                    )
+                self.ack_tasks[str(message.id)] = asyncio.create_task(
+                    self._delayed_ack(message, queued=queued_behind_work),
+                    name=f"orinoco-discord-ack-{message.id}",
+                )
             finally:
                 acknowledgement_ready.set()
         elif mentioned or is_dm:
