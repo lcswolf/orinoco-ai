@@ -74,7 +74,7 @@ def test_selected_customer_identity_is_kept_as_integer_for_chat_service():
 
 def test_ask_orinoco_explains_real_pterodactyl_capabilities_without_overclaiming():
     source = _source()
-    assert "The customer is linked to this customer's Pterodactyl account" in source
+    assert "The selected server is linked to this customer's Pterodactyl account" in source
     assert "offers dedicated Start, Stop and Restart controls" in source
     assert "This chat modal cannot execute" in source
     assert "Do not claim direct console, file, plugin, backup or game-setting access." in source
