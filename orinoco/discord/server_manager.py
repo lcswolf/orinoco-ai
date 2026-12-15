@@ -196,7 +196,7 @@ def register_server_manager(client: discord.Client) -> None:
                         + "\n\nUse **Ask Orinoco** to describe what help you need. "
                           "Power controls and game-specific tasks will be added in the next stage."
                     )
-                    view = AskOrinocoView(
+                    view = ServerControlsView(
                         owner_id=owner_id,
                         linked_user_id=current_user,
                         server_name=str(selected["name"]),
