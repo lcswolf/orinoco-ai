@@ -462,7 +462,7 @@ def register_server_manager(client: discord.Client) -> None:
                     references = [item for item in (reference, knowledge_reference) if item]
                     import re
                     current_info_request = bool(re.search(
-                        r"\\b(latest|newest|current|recent|up[- ]to[- ]date|release|version|features?)\\b",
+                        r"\b(latest|newest|current|recent|up[- ]to[- ]date|release|version|features?)\b",
                         prompt,
                         re.IGNORECASE,
                     ))
