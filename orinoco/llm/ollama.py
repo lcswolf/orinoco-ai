@@ -524,6 +524,7 @@ class OllamaClient:
             "model": self.model[:100],
             "inference_threads": request_threads,
             "cpu_percent": self.cpu_controller.last_cpu_percent,
+            "cpu_count": self.cpu_controller.cpu_count,
             "prompt_tokens": prompt_tokens,
             "reply_tokens": reply_tokens,
             "prompt_eval_ms": round(prompt_ns / 1_000_000, 2) if prompt_ns is not None else None,
