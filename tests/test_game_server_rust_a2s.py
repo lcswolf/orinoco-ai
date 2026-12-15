@@ -76,14 +76,15 @@ async def test_queries_pinned_public_udp_endpoint_and_returns_only_numeric_facts
     sends = []
     loop = asyncio.get_running_loop()
 
-    async def send(_sock, data):
+    async def send(_sock, data, address):
+        assert address == ("8.8.8.8", 28015)
         sends.append(data)
 
     async def receive(_sock, size):
         assert size == 4097
         return _info_packet()
 
-    monkeypatch.setattr(loop, "sock_sendall", send)
+    monkeypatch.setattr(loop, "sock_sendto", send)
     monkeypatch.setattr(loop, "sock_recv", receive)
 
     async def resolve(host, port):
@@ -119,13 +120,14 @@ async def test_performs_exactly_one_challenge_retry_on_same_connected_socket(mon
     ]
     loop = asyncio.get_running_loop()
 
-    async def send(_sock, data):
+    async def send(_sock, data, address):
+        assert address == ("8.8.8.8", 28015)
         sends.append(data)
 
     async def receive(_sock, size):
         return responses.pop(0)
 
-    monkeypatch.setattr(loop, "sock_sendall", send)
+    monkeypatch.setattr(loop, "sock_sendto", send)
     monkeypatch.setattr(loop, "sock_recv", receive)
 
     async def resolve(host, port):
@@ -152,13 +154,14 @@ async def test_rejects_second_challenge_without_retry_loop(monkeypatch):
     loop = asyncio.get_running_loop()
     challenge = b"\xff\xff\xff\xff\x41\x11\x22\x33\x44"
 
-    async def send(_sock, data):
+    async def send(_sock, data, address):
+        assert address == ("8.8.8.8", 28015)
         return None
 
     async def receive(_sock, size):
         return challenge
 
-    monkeypatch.setattr(loop, "sock_sendall", send)
+    monkeypatch.setattr(loop, "sock_sendto", send)
     monkeypatch.setattr(loop, "sock_recv", receive)
 
     async def resolve(host, port):
@@ -204,13 +207,14 @@ async def test_rejects_oversized_response_and_closes_socket(monkeypatch):
     sock = FakeSocket()
     loop = asyncio.get_running_loop()
 
-    async def send(_sock, data):
+    async def send(_sock, data, address):
+        assert address == ("8.8.8.8", 28015)
         return None
 
     async def receive(_sock, size):
         return b"x" * size
 
-    monkeypatch.setattr(loop, "sock_sendall", send)
+    monkeypatch.setattr(loop, "sock_sendto", send)
     monkeypatch.setattr(loop, "sock_recv", receive)
 
     async def resolve(host, port):
