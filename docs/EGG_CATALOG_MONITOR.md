@@ -54,10 +54,10 @@ Implemented in `orinoco/egg_catalogue.py`: fixed-source HTTPS feed client, stric
 The catalogue index is cached separately from definition snapshots. Individual definitions can now be downloaded on administrator request, validated as JSON, hashed locally and stored as bounded version history (up to 20 versions per catalogue entry). The review endpoint reports changed top-level fields and flags security-sensitive sections such as scripts, startup, Docker images and configuration. Administrators can export an exact validated snapshot as a JSON attachment for manual Panel 1.x import. The export response includes the source snapshot SHA-256 in a response header. No scripts are executed and no Panel writes are performed.
 
 ### Stage 2 — Egg definition review
-Implemented: administrator-triggered bounded definition download, schema validation, local SHA-256, up to 20 retained snapshots per Egg, field-level top-level change summaries, sensitive-field flags and validated JSON export for manual Panel 1.x import. The download URL must match the repository and file path recorded in the catalogue. More granular nested diffs and UI presentation remain follow-up work.
+Implemented: administrator-triggered bounded definition download, schema validation, local SHA-256, up to 20 retained snapshots per Egg, field-level top-level change summaries, sensitive-field flags and validated JSON export for manual Panel 1.x import. The download URL must match the repository and file path recorded in the catalogue. The administrator dashboard now includes catalogue freshness, search, manual refresh, per-Egg definition fetch, retained version review and JSON export. The screen explains the Panel 1.x manual import route and makes clear that no customer servers are changed.
 
 ### Stage 3 — Installed Egg comparison
-Use the read-only Pterodactyl 1.x Application API to compare catalogue entries with installed Eggs. Clearly distinguish exact matches, possible matches and unknowns. Never overwrite custom Eggs.
+Next: use the read-only Pterodactyl 1.x Application API to compare catalogue entries with installed Eggs. Clearly distinguish exact matches, possible matches and unknowns. Never overwrite custom Eggs.
 
 ### Stage 4 — Knowledge integration
 Use the verified Egg definition as structured reference material for Orinoco's game/server support knowledge. Keep provenance, Egg applicability and refresh timestamps attached to every item.
