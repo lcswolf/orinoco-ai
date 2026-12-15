@@ -1,0 +1,116 @@
+"""Administrator controls for prioritised public knowledge sources."""
+from fastapi.testclient import TestClient
+
+from orinoco.db import create_user, initialise_database
+from orinoco.main import app
+from orinoco.runtime_settings import reset_runtime_settings
+
+
+def _csrf(client: TestClient) -> str:
+    return client.get("/api/auth/csrf").json()["csrf_token"]
+
+
+def _login(client: TestClient, username: str, password: str) -> None:
+    token = _csrf(client)
+    response = client.post(
+        "/api/auth/login",
+        headers={"X-CSRF-Token": token},
+        json={"username": username, "password": password},
+    )
+    assert response.status_code == 200
+
+
+def test_admin_can_manage_trusted_knowledge_sources(tmp_path, monkeypatch):
+    database = tmp_path / "trusted-sources.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    reset_runtime_settings()
+    initialise_database(database)
+    create_user("sourceadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _login(client, "sourceadmin", "a-long-admin-password-123")
+        headers = {"X-CSRF-Token": _csrf(client)}
+        created = client.post(
+            "/api/admin/knowledge/sources",
+            headers=headers,
+            json={
+                "url": "https://docs.example.com/guide#section",
+                "label": "Official product docs",
+                "category": "applications",
+                "priority": "high",
+            },
+        )
+        assert created.status_code == 201
+        source = created.json()["source"]
+        assert source["url"] == "https://docs.example.com/guide"
+        assert source["priority"] == "high"
+        assert source["enabled"] is True
+
+        listed = client.get("/api/admin/knowledge/sources")
+        assert listed.status_code == 200
+        assert len(listed.json()["sources"]) == 1
+
+        updated = client.put(
+            f"/api/admin/knowledge/sources/{source['id']}",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={
+                "label": "Verified docs",
+                "category": "applications",
+                "priority": "supporting",
+                "enabled": False,
+            },
+        )
+        assert updated.status_code == 200
+        assert updated.json()["source"]["enabled"] is False
+        assert updated.json()["source"]["priority"] == "supporting"
+
+        deleted = client.delete(
+            f"/api/admin/knowledge/sources/{source['id']}",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+        assert deleted.status_code == 200
+        assert deleted.json()["removed"] is True
+        assert client.get("/api/admin/knowledge/sources").json()["sources"] == []
+    reset_runtime_settings()
+
+
+def test_trusted_source_rejects_private_and_unsafe_urls(tmp_path):
+    from orinoco.knowledge_sources import KnowledgeSourceError, add_source
+
+    for url in (
+        "file:///etc/passwd",
+        "ftp://docs.example.com",
+        "http://localhost/admin",
+        "http://127.0.0.1/",
+        "http://10.0.0.2/",
+        "http://192.168.1.10/",
+        "http://user:pass@docs.example.com/",
+    ):
+        try:
+            add_source(
+                url=url,
+                label="Unsafe",
+                category="general",
+                database_path=str(tmp_path / "unsafe.sqlite3"),
+            )
+        except KnowledgeSourceError:
+            pass
+        else:
+            raise AssertionError(f"Unsafe source URL was accepted: {url}")
+
+
+def test_trusted_source_rejects_unknown_category_and_duplicate(tmp_path):
+    from orinoco.knowledge_sources import KnowledgeSourceError, add_source
+
+    database = str(tmp_path / "duplicates.sqlite3")
+    add_source(url="https://docs.example.com", label="Docs", category="general", database_path=database)
+    for values in (
+        {"url": "https://other.example.com", "label": "Unknown", "category": "unrestricted"},
+        {"url": "https://docs.example.com", "label": "Duplicate", "category": "general"},
+    ):
+        try:
+            add_source(**values, database_path=database)
+        except KnowledgeSourceError:
+            pass
+        else:
+            raise AssertionError("Invalid or duplicate source was accepted")
