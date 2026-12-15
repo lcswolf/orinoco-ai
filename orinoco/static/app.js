@@ -1162,7 +1162,7 @@ document.getElementById("trusted-source-form").addEventListener("submit", async 
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not add trusted source.");
     form.reset();
-    showFeedback(feedback, "Trusted source added. Website fetching is not enabled by this registry yet.");
+    showFeedback(feedback, "Trusted source added. Use Research now to fetch its approved public documentation.");
     await loadTrustedKnowledgeSources();
   } catch (error) {
     showFeedback(feedback, error.message || "Could not add trusted source.", true);
