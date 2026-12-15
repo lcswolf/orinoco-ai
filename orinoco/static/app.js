@@ -1929,6 +1929,10 @@ function createApplicationSettingControl(setting) {
     if (setting.type === "string" && Number.isInteger(setting.max_length)) control.maxLength = setting.max_length;
     control.value = String(shownValue ?? "");
   }
+  const isEmpty = shownValue === "" || shownValue === null || shownValue === undefined;
+  if (isEmpty && typeof setting.example === "string" && setting.example.trim()) {
+    control.placeholder = setting.example;
+  }
   control.id = id;
   control.dataset.settingKey = setting.key;
   control.dataset.settingType = setting.type;
@@ -1936,7 +1940,14 @@ function createApplicationSettingControl(setting) {
   const status = document.createElement("small");
   status.className = "application-setting-status";
   status.textContent = setting.has_pending_change ? "Saved value selected · restart required to apply" : "Active";
-  wrapper.append(label, control, description, status);
+  wrapper.append(label, control, description);
+  if (isEmpty && typeof setting.example === "string" && setting.example.trim()) {
+    const example = document.createElement("small");
+    example.className = "application-setting-example";
+    example.textContent = "Example — not a saved value: " + setting.example;
+    wrapper.append(example);
+  }
+  wrapper.append(status);
   return wrapper;
 }
 
