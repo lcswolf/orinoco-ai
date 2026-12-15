@@ -245,3 +245,17 @@ unknown GameID, or mismatched GameID remains unknown. The evidence boundary
 retains only the fixed phrase "Rust server" and protocol provenance; no
 server-controlled strings or version claims enter the workload assessment.
 The adapter is read-only and optional, disabled by default.
+
+
+## Discord workload assessment
+
+The Discord support modal uses the authenticated customer's selected Pterodactyl
+server Egg as a hint for choosing a reviewed protocol adapter. Rust Egg names
+select the optional Rust A2S path; they do not establish Rust identity by
+themselves. The shared status service rechecks current customer ownership and
+the exact operator-approved Rust UDP endpoint, then requires A2S GameID
+`252490`. Only when both the authenticated Egg and live GameID agree does the
+support prompt receive the fixed "rust" workload classification. If the status
+module is disabled, approval is missing, the query fails, or evidence conflicts,
+the workload remains unknown and the support flow continues without a guess.
+No A2S server-provided text or version field is included in the prompt.
