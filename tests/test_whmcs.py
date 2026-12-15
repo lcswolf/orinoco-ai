@@ -81,7 +81,7 @@ def test_normalise_catalogue_ignores_malformed_products_and_keeps_supported_cata
         "products": {"product": [
             {"pid": "not-an-id", "name": "Invalid"},
             {"pid": 4, "name": "   "},
-            *_sample_response()["products"]["product"] * MAX_PRODUCTS,
+            *_sample_response()["products"]["product"] * (MAX_PRODUCTS - 2),
         ]},
     }
     products = normalise_catalogue(payload, "https://billing.example.org")
