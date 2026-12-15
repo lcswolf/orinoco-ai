@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from orinoco.game_servers.evidence import assess_workload
 from orinoco.game_servers.pterodactyl_evidence import evidence_from_pterodactyl_egg
 
 
@@ -30,6 +31,19 @@ def test_verified_egg_maps_only_uuid_and_name_to_bounded_evidence():
     assert all(fact.source == "pterodactyl_egg" for fact in facts)
     assert all(fact.observed_at == NOW for fact in facts)
     assert all(fact.confidence == 0.95 for fact in facts)
+
+
+def test_single_egg_source_does_not_claim_verified_game_workload():
+    facts = evidence_from_pterodactyl_egg(
+        {"uuid": UUID, "name": "Minecraft Paper"},
+        observed_at=NOW,
+    )
+
+    assessment = assess_workload(facts)
+
+    assert assessment.status == "unknown"
+    assert assessment.workload == "unknown"
+    assert assessment.software is None
 
 
 def test_missing_egg_is_unknown_without_inventing_evidence():
