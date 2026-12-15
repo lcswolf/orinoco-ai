@@ -84,7 +84,7 @@ class RustA2SInfoClient:
         self._max_tracked_targets = max_tracked_targets
         self._getaddrinfo_override = getaddrinfo
         self._socket_factory = socket_factory or socket.socket
-        self._last_queries: OrderedDict[tuple[str, str, str], float] = OrderedDict()
+        self._last_queries: OrderedDict[tuple[str, str, str, int], float] = OrderedDict()
         self._rate_lock = asyncio.Lock()
         self._semaphore = asyncio.Semaphore(max_concurrent_queries)
 
@@ -136,7 +136,7 @@ class RustA2SInfoClient:
     async def _admit_target(self, endpoint: ApprovedGameEndpoint) -> None:
         if self.min_interval_seconds <= 0:
             return
-        key = (endpoint.tenant_id, endpoint.resource_id, endpoint.approval_id)
+        key = (endpoint.tenant_id, endpoint.resource_id, endpoint.hostname, endpoint.port)
         async with self._rate_lock:
             now = monotonic()
             previous = self._last_queries.get(key)
