@@ -596,3 +596,73 @@ def test_permission_denial_is_reported_without_creating_action_reference(
     events = list_action_events(actor_user_id=user.id, database_path=database)
     assert events[0]["status"] == "unavailable"
     assert events[0]["server_identifier"] == "server001"
+
+
+def test_restart_verification_timeout_records_diagnostics_without_resending(
+    power_environment, monkeypatch, caplog
+):
+    import asyncio
+    import logging
+
+    import orinoco.hosting.power_actions as actions
+    from orinoco.actions.audit import list_action_events
+
+    database, user = power_environment
+
+    async def list_servers(_origin, _token):
+        return [{
+            "identifier": "server001",
+            "name": "Survival",
+            "permissions": ["control.restart"],
+        }]
+
+    calls = 0
+
+    async def resources(_origin, _token, _identifier):
+        nonlocal calls
+        calls += 1
+        # Initial state and every subsequent poll appear running with unchanged
+        # uptime: the restart may have been accepted, but cannot be proven.
+        return {"current_state": "running", "resources": {"uptime": 90000}}
+
+    sent = []
+
+    async def send_signal(_origin, _token, identifier, signal):
+        sent.append((identifier, signal))
+
+    async def no_wait(_seconds):
+        return None
+
+    monkeypatch.setattr(actions, "list_accessible_servers", list_servers)
+    monkeypatch.setattr(actions, "get_server_resources", resources)
+    monkeypatch.setattr(actions, "send_server_power_signal", send_signal)
+    monkeypatch.setattr(actions.asyncio, "sleep", no_wait)
+
+    with caplog.at_level(logging.WARNING, logger="orinoco.hosting.power_actions"):
+        pending = asyncio.run(actions.create_power_action_request(
+            user_id=user.id,
+            discord_user_id="123456789012345678",
+            message="restart my server called Survival",
+            database_path=database,
+        ))
+        completed = asyncio.run(actions.approve_and_execute_power_action(
+            approval_id=pending["approval_id"],
+            user_id=user.id,
+            discord_user_id="123456789012345678",
+            database_path=database,
+        ))
+
+    assert completed["status"] == "failed"
+    assert sent == [("server001", "restart")]
+    assert calls == 47  # initial request, pre-action snapshot, plus 45 verification polls
+    warning = next(
+        record for record in caplog.records
+        if record.message == "Pterodactyl power action state verification timed out"
+    )
+    assert warning.observed_states == ["running"]
+    assert warning.poll_errors == 0
+    assert warning.initial_uptime == 90000
+    assert warning.latest_uptime == 90000
+    events = list_action_events(actor_user_id=user.id, database_path=database)
+    assert events[0]["verification_status"] == "unverified"
+    assert events[0]["error_code"] == "verification_unconfirmed"

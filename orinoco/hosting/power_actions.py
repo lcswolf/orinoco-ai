@@ -718,15 +718,21 @@ async def approve_and_execute_power_action(
             else None
         )
         transition_seen = False
-        # Restart transitions can take considerably longer than a few seconds.
-        # Poll for up to 30 seconds, but never resend the power signal on timeout.
-        for attempt in range(15):
+        observed_states: set[str] = set()
+        poll_errors = 0
+        latest_uptime: int | float | None = None
+        # Allow slower game/container restarts time to settle. A timeout must
+        # never cause the power signal to be resent.
+        for attempt in range(45):
             await asyncio.sleep(2.0)
             try:
                 latest = await get_server_resources(record["panel_origin"], token, server_identifier)
             except PterodactylError:
+                poll_errors += 1
                 continue
             latest_state = latest.get("current_state")
+            if isinstance(latest_state, str):
+                observed_states.add(latest_state)
             if latest_state in {"starting", "stopping", "offline"}:
                 transition_seen = True
             if signal == "restart":
@@ -749,6 +755,20 @@ async def approve_and_execute_power_action(
             elif latest_state == target_state:
                 verified = True
                 break
+        if not verified:
+            logger.warning(
+                "Pterodactyl power action state verification timed out",
+                extra={
+                    "event_code": "hosting.power_verification_timeout",
+                    "action_ref": action_ref,
+                    "server_identifier": server_identifier,
+                    "operation": operation,
+                    "observed_states": sorted(observed_states),
+                    "poll_errors": poll_errors,
+                    "initial_uptime": initial_uptime,
+                    "latest_uptime": latest_uptime,
+                },
+            )
     if verified:
         summary = (
             f"{server_name} was already in the requested state."
