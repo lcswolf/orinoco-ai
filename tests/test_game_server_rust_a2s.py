@@ -45,6 +45,8 @@ def _endpoint():
         hostname="8.8.8.8",
         port=28015,
         approval_id="operator-approved-rust-a2s",
+        protocol="valve-a2s-info",
+        transport="udp",
     )
 
 
@@ -249,3 +251,23 @@ async def test_rejects_non_approved_endpoint_objects():
     client = RustA2SInfoClient()
     with pytest.raises(TypeError, match="ApprovedGameEndpoint"):
         await client.query(("8.8.8.8", 28015))
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("protocol", "transport"),
+    [("minecraft-java-status", "tcp"), ("raknet-unconnected-ping", "udp"), (None, None)],
+)
+async def test_rejects_non_rust_or_unscoped_approvals(protocol, transport):
+    endpoint = ApprovedGameEndpoint(
+        tenant_id="42",
+        resource_id="srvRust123",
+        hostname="8.8.8.8",
+        port=28015,
+        approval_id="some-other-approval",
+        protocol=protocol,
+        transport=transport,
+    )
+    client = RustA2SInfoClient(min_interval_seconds=0)
+    with pytest.raises(PermissionError, match="Rust Valve A2S UDP"):
+        await client.query(endpoint)
