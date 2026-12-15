@@ -68,6 +68,7 @@ from orinoco.hosting.application_api import (
     verify_application_user_identity,
 )
 from orinoco.discord.ack import DiscordAckSettings, DiscordAckQueueState
+from orinoco.discord.support_attachments import handle_pending_support_upload
 from orinoco.discord.policy import (
     DiscordRateLimiter,
     channel_policy_allows_message,
@@ -765,6 +766,9 @@ class OrinocoDiscordClient(discord.Client):
             or not self._mark_seen(str(message.id))
         ):
             return
+        if is_dm and message.attachments:
+            if await handle_pending_support_upload(message):
+                return
         policy = None
         if not is_dm:
             policy = await asyncio.to_thread(
