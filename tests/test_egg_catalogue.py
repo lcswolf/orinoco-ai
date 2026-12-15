@@ -64,3 +64,82 @@ def test_catalogue_status_starts_empty_and_persists_store(tmp_path):
     assert status["status"] == "not_checked"
     assert status["entry_count"] == 0
     assert status["entries"] == []
+
+
+
+def _egg_definition():
+    return {
+        "name": "Example Egg",
+        "author": "support@example.invalid",
+        "description": "Example server definition",
+        "startup": "java -jar server.jar",
+        "config": {"files": {}, "startup": {}, "logs": {}},
+        "scripts": {
+            "installation": {
+                "script": "echo install",
+                "container": "ghcr.io/example/installers:java",
+                "entrypoint": "bash",
+            }
+        },
+        "docker_images": {"Java 21": "ghcr.io/example/yolks:java_21"},
+    }
+
+
+def test_egg_definition_validation_accepts_expected_panel_shape():
+    from orinoco.egg_catalogue import validate_egg_definition
+
+    result = validate_egg_definition(_egg_definition())
+    assert result["name"] == "Example Egg"
+    assert result["scripts"]["installation"]["script"] == "echo install"
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        {"name": ""},
+        {"startup": None},
+        {"config": []},
+        {"scripts": {}},
+        {"scripts": {"installation": {"script": 42}}},
+        {"docker_images": []},
+    ],
+)
+def test_egg_definition_validation_rejects_invalid_shapes(mutation):
+    from orinoco.egg_catalogue import EggCatalogueError, validate_egg_definition
+
+    definition = _egg_definition()
+    definition.update(mutation)
+    with pytest.raises(EggCatalogueError):
+        validate_egg_definition(definition)
+
+
+def test_definition_versions_are_retained_and_exported_exactly(tmp_path):
+    import hashlib
+    import json
+
+    from orinoco.egg_catalogue import (
+        _ensure_definition_store,
+        export_egg_definition,
+        get_egg_definition_review,
+    )
+
+    database = tmp_path / "orinoco.sqlite3"
+    initialise_database(database)
+    _ensure_definition_store(database)
+    definition = _egg_definition()
+    encoded = json.dumps(definition, sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(encoded.encode()).hexdigest()
+    with __import__("sqlite3").connect(database) as connection:
+        connection.execute(
+            "INSERT INTO egg_definition_versions "
+            "(catalogue_id, egg_name, source_url, upstream_hash, sha256, definition_json, fetched_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ("42", "Example Egg", "https://raw.githubusercontent.com/example/repo/main/egg.json",
+             "upstream", digest, encoded, "2026-12-15T00:00:00+00:00"),
+        )
+    review = get_egg_definition_review("42", database_path=database)
+    assert review["status"] == "cached"
+    assert review["versions"][0]["sha256"] == digest
+    exported, exported_digest = export_egg_definition("42", 1, database_path=database)
+    assert exported == definition
+    assert exported_digest == digest
