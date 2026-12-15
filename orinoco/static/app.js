@@ -1051,33 +1051,56 @@ async function loadTrustedKnowledgeSources() {
           remove.disabled = false;
         }
       });
+      const pageBudget = document.createElement("input");
+      pageBudget.type = "number";
+      pageBudget.min = "1";
+      pageBudget.max = "250";
+      pageBudget.step = "1";
+      pageBudget.value = "100";
+      pageBudget.setAttribute("aria-label", "Maximum pages to index");
+      pageBudget.title = "Maximum pages to index (1–250)";
+      pageBudget.className = "trusted-source-page-budget";
+      pageBudget.disabled = !source.enabled;
       const research = document.createElement("button");
       research.type = "button";
       research.className = "document-refresh";
       research.textContent = "Research now";
       research.disabled = !source.enabled;
       research.addEventListener("click", async () => {
+        const budget = Number.parseInt(pageBudget.value, 10);
+        if (!Number.isInteger(budget) || budget < 1 || budget > 250) {
+          showFeedback(feedback, "Choose a page limit between 1 and 250.", true);
+          pageBudget.focus();
+          return;
+        }
         research.disabled = true;
+        pageBudget.disabled = true;
         research.textContent = "Researching…";
         try {
           const csrf = await getCsrfToken();
-          const response = await fetch("/api/admin/knowledge/sources/" + source.id + "/research", {
+          const response = await fetch("/api/admin/knowledge/sources/" + source.id + "/research?max_pages=" + budget, {
             method: "POST",
             headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
           });
           const result = await response.json();
           if (!response.ok) throw new Error(result.detail || "Research failed.");
-          showFeedback(feedback, "Fetched " + result.pages_fetched + " page(s) from " + source.label + ".");
+          showFeedback(
+            feedback,
+            "Indexed " + result.pages_stored + "/" + result.page_limit + " pages from " + source.label +
+            " · " + result.pages_failed + " failed · " + result.pages_remaining + " queued · " +
+            result.sitemaps_checked + " sitemaps checked."
+          );
           await loadTrustedKnowledgeSources();
           await loadTrustedKnowledgePages(source.id, item);
         } catch (error) {
           showFeedback(feedback, error.message || "Research failed.", true);
         } finally {
           research.disabled = false;
+          pageBudget.disabled = false;
           research.textContent = "Research now";
         }
       });
-      actions.append(research, toggle, remove);
+      actions.append(pageBudget, research, toggle, remove);
       item.append(copy, actions);
       list.append(item);
     }
