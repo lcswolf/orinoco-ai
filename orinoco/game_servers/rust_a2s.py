@@ -180,7 +180,7 @@ class RustA2SInfoClient:
             loop = asyncio.get_running_loop()
             try:
                 await asyncio.wait_for(
-                    loop.sock_sendto(sock, A2S_INFO_REQUEST + b"\xff\xff\xff\xff", sockaddr),
+                    loop.sock_sendto(sock, A2S_INFO_REQUEST, sockaddr),
                     timeout=self.timeout_seconds,
                 )
             except asyncio.TimeoutError:
