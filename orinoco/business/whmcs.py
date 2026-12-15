@@ -67,7 +67,10 @@ def normalise_whmcs_base_url(value: str) -> str:
         "downloads.php", "serverstatus.php", "submitticket.php",
         "contact.php", "supporttickets.php", "domainchecker.php", "upgrade.php",
     }
-    if path.rsplit("/", 1)[-1].casefold() in entry_points:
+    is_entry_point = path.rsplit("/", 1)[-1].casefold() in entry_points
+    if parsed.query and not is_entry_point:
+        raise WhmcsError("Configure a valid HTTPS WHMCS client-area URL in Orinoco Admin.")
+    if is_entry_point:
         path = path.rsplit("/", 1)[0]
     return f"https://{parsed.hostname.casefold()}" + (f":{port}" if port else "") + path.rstrip("/")
 
