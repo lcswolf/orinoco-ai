@@ -501,6 +501,7 @@ async def request_minecraft_bedrock_endpoint_approval(
         "message": "Request submitted for administrator review. No game-server connection was made.",
     }
 
+
 @router.post("/servers/{identifier}/rust-a2s-approval")
 async def request_rust_a2s_endpoint_approval(
     identifier: str,
