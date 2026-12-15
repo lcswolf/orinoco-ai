@@ -462,13 +462,14 @@ def test_admin_research_uses_same_origin_sitemap_and_configurable_page_budget(tm
     async def fake_fetch(url, *, same_origin_as=None):
         calls.append(url)
         if url.endswith("/"):
-            return FetchedPage(url, "Home", "Home documentation with enough useful technical detail.", ["/linked"])
+            return FetchedPage(url, "Home", "Home documentation with enough useful technical detail.", ["/linked", "/private/secret"])
         if url.endswith("/robots.txt"):
-            return FetchedPage(url, "robots", "User-agent: *\\nDisallow: /private\\nAllow: /private/public$\\nSitemap: https://docs.example.com/sitemap.xml", [])
+            return FetchedPage(url, "robots", "User-agent: *\nDisallow: /private\nAllow: /private/public$\nSitemap: https://docs.example.com/sitemap.xml", [])
         if url.endswith("/sitemap.xml"):
             return FetchedPage(url, "sitemap", "<urlset/>", [
                 "https://docs.example.com/sitemap-page-a",
-                "https://docs.example.com/sitemap-page-b",\n                "https://docs.example.com/private/sitemap-secret",
+                "https://docs.example.com/sitemap-page-b",
+                "https://docs.example.com/private/sitemap-secret",
                 "https://external.example/outside",
             ])
         return FetchedPage(url, "Indexed page", "A sufficiently detailed trusted documentation page.", [])
@@ -493,7 +494,8 @@ def test_admin_research_uses_same_origin_sitemap_and_configurable_page_budget(tm
         assert result["pages_stored"] == 3
         assert result["sitemaps_checked"] == 1
         assert result["pages_remaining"] >= 1
-        assert not any("external.example" in url for url in calls)\n        assert not any("/private/" in url for url in calls)\n        assert not any("/private/" in url for url in calls)
+        assert not any("external.example" in url for url in calls)
+        assert not any("/private/" in url for url in calls)\n        assert not any("/private/" in url for url in calls)\n        assert not any("/private/" in url for url in calls)
         listed = client.get(f"/api/admin/knowledge/sources/{source_id}/pages")
         assert len(listed.json()["pages"]) == 3
     reset_runtime_settings()
