@@ -17,7 +17,7 @@ Each source stores:
 
 ## Current implementation
 
-The administrator API and persistent SQLite registry are implemented:
+The administrator API, persistent SQLite registry and dashboard controls are implemented:
 - `GET /api/admin/knowledge/sources`
 - `POST /api/admin/knowledge/sources`
 - `PUT /api/admin/knowledge/sources/{id}`
@@ -27,9 +27,9 @@ All write operations require an administrator session and CSRF token. URLs are r
 
 ## Important boundary
 
-This registry stores source preferences; it does not itself crawl or index websites. A future research worker must use the existing safe webpage fetcher and independently validate every DNS resolution, redirect and final destination to prevent SSRF and DNS rebinding. It must respect page, byte and time limits, robots/site terms where applicable, and treat all retrieved content as untrusted data rather than instructions.
+The administrator can use **Research now** on an enabled source. This invokes the existing safe webpage fetcher, fetches the configured URL and up to four discovered links on the exact same origin, and stores bounded readable text with its exact URL, fetch timestamp and SHA-256 content digest. Cross-origin links are ignored. The UI exposes page titles and provenance metadata. Page text is stored as reference material only; it is not executed, summarised into claims, or automatically promoted into a model prompt. The fetcher independently validates DNS resolutions and redirects, restricts ports, and enforces page, byte and time limits. A future knowledge retrieval layer must retain this provenance and continue treating all retrieved content as untrusted data rather than instructions.
 
-The next UI step is an Admin > Knowledge Base > Trusted Sources screen with add/edit/pause/remove controls and a Research now action. Research now should be enabled only after the safe crawler and provenance-aware knowledge store are connected.
+The next step is a version-aware retrieval layer that can select stored pages by workload/category, freshness and source priority, and show citations in customer answers. Periodic refresh and stale-source notifications remain planned.
 
 ## Research ordering
 
