@@ -102,9 +102,13 @@ def _connect(database_path: str | None = None) -> Iterator[sqlite3.Connection]:
                 content TEXT NOT NULL,
                 content_sha256 TEXT NOT NULL,
                 fetched_at TEXT NOT NULL,
+                revision_timestamp TEXT,
                 UNIQUE(source_id, url)
             )
         """)
+        document_columns = {row["name"] for row in connection.execute("PRAGMA table_info(trusted_knowledge_documents)")}
+        if "revision_timestamp" not in document_columns:
+            connection.execute("ALTER TABLE trusted_knowledge_documents ADD COLUMN revision_timestamp TEXT")
         yield connection
 
 
@@ -196,7 +200,8 @@ def store_researched_pages(source_id: int, pages: list, *, status: str, database
             if not content.strip() or not url:
                 continue
             digest = hashlib.sha256(content.encode('utf-8')).hexdigest()
-            connection.execute('INSERT INTO trusted_knowledge_documents (source_id,url,title,content,content_sha256,fetched_at) VALUES(?,?,?,?,?,?) ON CONFLICT(source_id,url) DO UPDATE SET title=excluded.title,content=excluded.content,content_sha256=excluded.content_sha256,fetched_at=excluded.fetched_at', (source_id,url,title,content,digest,fetched_at))
+            revision_timestamp = getattr(page, "revision_timestamp", None)
+            connection.execute('INSERT INTO trusted_knowledge_documents (source_id,url,title,content,content_sha256,fetched_at,revision_timestamp) VALUES(?,?,?,?,?,?,?) ON CONFLICT(source_id,url) DO UPDATE SET title=excluded.title,content=excluded.content,content_sha256=excluded.content_sha256,fetched_at=excluded.fetched_at,revision_timestamp=excluded.revision_timestamp', (source_id,url,title,content,digest,fetched_at,revision_timestamp))
             stored += 1
         connection.execute('UPDATE trusted_knowledge_sources SET last_checked_at=?,last_status=? WHERE id=?', (fetched_at,status[:120],source_id))
     return stored
@@ -204,7 +209,7 @@ def store_researched_pages(source_id: int, pages: list, *, status: str, database
 
 def list_researched_pages(source_id: int, *, database_path: str | None = None) -> list[dict]:
     with _connect(database_path) as connection:
-        rows = connection.execute('SELECT id,url,title,substr(content,1,500) AS preview,content_sha256,fetched_at FROM trusted_knowledge_documents WHERE source_id=? ORDER BY fetched_at DESC,url LIMIT 20', (source_id,)).fetchall()
+        rows = connection.execute('SELECT id,url,title,substr(content,1,500) AS preview,content_sha256,fetched_at,revision_timestamp FROM trusted_knowledge_documents WHERE source_id=? ORDER BY fetched_at DESC,url LIMIT 20', (source_id,)).fetchall()
     return [dict(row) for row in rows]
 
 
