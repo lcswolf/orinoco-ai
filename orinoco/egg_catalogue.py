@@ -255,6 +255,7 @@ async def run_catalogue_scheduler(*, database_path=None, interval_seconds: int =
     """Run one weekly check at most, sleeping lightly between due-time checks."""
     if isinstance(interval_seconds, bool) or not 86400 <= interval_seconds <= 2592000:
         raise ValueError("Egg catalogue interval must be between one and thirty days.")
+    await asyncio.sleep(30)
     while True:
         status = get_catalogue_status(database_path=database_path)
         checked = status.get("last_checked_at")
