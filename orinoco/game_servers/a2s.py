@@ -80,7 +80,7 @@ class _Reader:
         return int.from_bytes(self.take(8), "little")
 
     def cstring(self, *, max_bytes: int = 256) -> str:
-        end = self.data.find(b"\\x00", self.offset)
+        end = self.data.find(b"\x00", self.offset)
         if end < 0:
             raise A2SProtocolError("A2S response contains an unterminated string.")
         raw = self.data[self.offset:end]
