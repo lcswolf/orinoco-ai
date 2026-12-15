@@ -154,6 +154,26 @@ async def test_resolves_rust_only_with_exact_valve_a2s_udp_approval():
 
 
 @pytest.mark.anyio
+async def test_rust_rejects_minecraft_and_bedrock_endpoint_approvals():
+    for approval in (
+        make_approval(),
+        make_approval(
+            protocol=MINECRAFT_BEDROCK_PROTOCOL,
+            transport=MINECRAFT_BEDROCK_TRANSPORT,
+            port=28015,
+        ),
+    ):
+        harness = Harness(
+            approval=approval,
+            allocations=[{"ip": "8.8.8.8", "port": 28015}],
+        )
+        with pytest.raises(PermissionError):
+            await harness.build()(RUST_SERVER)
+        assert harness.approval_calls[0]["protocol"] == RUST_A2S_PROTOCOL
+        assert harness.approval_calls[0]["transport"] == RUST_A2S_TRANSPORT
+
+
+@pytest.mark.anyio
 async def test_rust_approval_request_binds_valve_a2s_udp(monkeypatch, tmp_path):
     import orinoco.approvals.store as approval_store
 
