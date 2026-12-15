@@ -48,6 +48,11 @@ def test_admin_can_read_and_save_typed_settings_for_restart(tmp_path, monkeypatc
         assert catalogue_by_key["limits.request_body_bytes"]["minimum"] == 1024
         assert catalogue_by_key["documents.user_quota_files"]["type"] == "integer"
         assert catalogue_by_key["documents.shared_quota_bytes"]["group"] == "Documents"
+        assert catalogue_by_key["hosting.panel_url"]["example"] == "https://panel.example.com"
+        assert catalogue_by_key["business.whmcs_url"]["example"] == "https://billing.example.com/clientarea.php"
+        assert catalogue_by_key["business.website_url"]["example"] == "https://www.example.com"
+        assert catalogue_by_key["security.trusted_proxy_ips"]["example"].startswith("192.0.2.10")
+        assert catalogue_by_key["ai.model"]["example"] == ""
 
         response = client.put(
             "/api/admin/settings",
