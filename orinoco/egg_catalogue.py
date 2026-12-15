@@ -473,3 +473,74 @@ def export_egg_definition(catalogue_id: str, version_id: int, *, database_path=N
         raise EggCatalogueError("Requested Egg definition version was not found.")
     definition = validate_egg_definition(json.loads(str(row["definition_json"])))
     return definition, str(row["sha256"])
+
+
+def compare_catalogue_with_installed_eggs(
+    catalogue_entries: list[dict[str, object]],
+    installed_eggs: list[dict[str, object]],
+) -> dict[str, object]:
+    """Produce conservative name-only hints; never claim identity from names alone."""
+    def key(value: object) -> str:
+        if not isinstance(value, str):
+            return ""
+        return re.sub(r"[^a-z0-9]+", "", value.casefold())
+
+    indexed: dict[str, list[dict[str, object]]] = {}
+    for egg in installed_eggs:
+        name_key = key(egg.get("name"))
+        if name_key:
+            indexed.setdefault(name_key, []).append(egg)
+
+    matched_panel_ids: set[int] = set()
+    comparisons = []
+    for entry in catalogue_entries:
+        name_key = key(entry.get("name"))
+        matches = indexed.get(name_key, []) if name_key else []
+        safe_matches = []
+        for egg in matches:
+            egg_id = egg.get("id")
+            if isinstance(egg_id, int) and not isinstance(egg_id, bool):
+                matched_panel_ids.add(egg_id)
+            safe_matches.append({
+                "panel_egg_id": egg.get("id"),
+                "panel_egg_name": egg.get("name"),
+                "nest_id": egg.get("nest_id"),
+                "nest_name": egg.get("nest_name"),
+                "updated_at": egg.get("updated_at"),
+            })
+        comparisons.append({
+            "catalogue_id": entry.get("id"),
+            "catalogue_name": entry.get("name"),
+            "category": entry.get("category"),
+            "status": "possible_name_match" if matches else "not_found_by_name",
+            "match_confidence": "low",
+            "warning": (
+                "Name similarity is not proof of identity. Check the Egg source, author, variables and local customisations before updating."
+                if matches else
+                "No installed Egg with the same normalised name was found. This does not prove the Egg is absent; it may have been renamed or customised."
+            ),
+            "matches": safe_matches,
+        })
+    unmatched = [
+        {
+            "panel_egg_id": egg.get("id"),
+            "panel_egg_name": egg.get("name"),
+            "nest_id": egg.get("nest_id"),
+            "nest_name": egg.get("nest_name"),
+            "updated_at": egg.get("updated_at"),
+        }
+        for egg in installed_eggs
+        if isinstance(egg.get("id"), int)
+        and not isinstance(egg.get("id"), bool)
+        and egg.get("id") not in matched_panel_ids
+    ]
+    return {
+        "comparison_method": "normalised_exact_name_only",
+        "identity_verified": False,
+        "catalogue_count": len(catalogue_entries),
+        "installed_egg_count": len(installed_eggs),
+        "possible_match_count": sum(item["status"] == "possible_name_match" for item in comparisons),
+        "not_found_count": sum(item["status"] == "not_found_by_name" for item in comparisons),
+        "comparisons": comparisons,
+        "unmatched_installed_eggs": unmatched,
+    }
