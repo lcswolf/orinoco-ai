@@ -653,35 +653,3 @@ def test_performance_history_is_shared_between_worker_processes(tmp_path):
     assert report["recent"][0]["cpu_count"] == 4
     assert "PRIVATE_PROMPT" not in exported
     assert "PRIVATE_REPLY" not in exported
-
-
-def test_performance_history_is_shared_between_worker_processes(tmp_path):
-    from orinoco import performance
-    from orinoco.db import initialise_database
-
-    database = tmp_path / "shared-performance.sqlite3"
-    initialise_database(database)
-    performance.clear_for_tests()
-    performance.record_generation({
-        "timestamp": "2026-12-15T02:30:00+00:00",
-        "model": "qwen3:4b-instruct",
-        "prompt_tokens": 120, "reply_tokens": 42,
-        "prompt_eval_ms": 800.0, "generation_ms": 2100.0,
-        "total_model_ms": 2900.0, "wall_time_ms": 3000.0,
-        "tokens_per_second": 20.0, "inference_threads": 3,
-        "cpu_percent": 40.0, "cpu_count": 4,
-        "prompt": "PRIVATE_PROMPT_MUST_NOT_BE_STORED",
-        "reply": "PRIVATE_REPLY_MUST_NOT_BE_STORED",
-    }, database_path=database)
-
-    # A separate process has no access to the worker's module-level deque.
-    performance.clear_for_tests()
-    report = performance.recent_performance(database_path=database)
-    exported = json.dumps(report)
-    assert report["sample_count"] == 1
-    assert report["average_tokens_per_second"] == 20.0
-    assert report["average_reply_ms"] == 3000.0
-    assert report["recent"][0]["inference_threads"] == 3
-    assert report["recent"][0]["cpu_count"] == 4
-    assert "PRIVATE_PROMPT" not in exported
-    assert "PRIVATE_REPLY" not in exported
