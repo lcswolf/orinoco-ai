@@ -1,0 +1,45 @@
+"""Derive minimal workload evidence from an authorised live status result.
+
+Only the fact that a successful Minecraft Java status protocol exchange took
+place is recorded. Server-controlled description, version text, player names,
+and arbitrary detail fields are deliberately ignored.
+"""
+from __future__ import annotations
+
+from orinoco.game_servers.contracts import ServerStatus
+from orinoco.game_servers.evidence import ServerEvidence
+
+
+def evidence_from_minecraft_java_status(
+    status: object,
+    *,
+    expected_server_id: str,
+) -> tuple[ServerEvidence, ...]:
+    """Return protocol evidence only for a matching successful status result.
+
+    The caller must obtain status from the customer-scoped MinecraftJavaAdapter
+    after its trusted resolver has rechecked ownership and endpoint approval.
+    This helper never performs network or Panel access.
+    """
+    if not isinstance(status, ServerStatus):
+        raise TypeError("A validated game-server status result is required.")
+    if (
+        not isinstance(expected_server_id, str)
+        or not expected_server_id.strip()
+        or len(expected_server_id) > 128
+        or not isinstance(status.state, str)
+        or status.adapter_id != "minecraft_java_status"
+        or status.server_id != expected_server_id
+        or status.state.casefold().strip() != "online"
+    ):
+        return ()
+
+    return (
+        ServerEvidence(
+            kind="live_protocol",
+            value="Minecraft Java",
+            source="live_status",
+            observed_at=status.checked_at,
+            confidence=0.99,
+        ),
+    )
