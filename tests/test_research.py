@@ -215,7 +215,7 @@ def test_searxng_fails_over_and_cools_down_failed_instance(monkeypatch) -> None:
         assert results[0]["title"] == "Fallback result"
         # The failed primary is skipped for the second query during its cooldown.
         assert calls == ["primary.example", "backup.example", "backup.example"]
-        assert "primary.example" in searxng._FAILED_UNTIL
+        assert "https://primary.example" in searxng._FAILED_UNTIL
     finally:
         searxng._FAILED_UNTIL.clear()
 
