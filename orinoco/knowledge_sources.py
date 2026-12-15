@@ -201,7 +201,24 @@ def store_researched_pages(source_id: int, pages: list, *, status: str, database
                 continue
             digest = hashlib.sha256(content.encode('utf-8')).hexdigest()
             revision_timestamp = getattr(page, "revision_timestamp", None)
-            connection.execute('INSERT INTO trusted_knowledge_documents (source_id,url,title,content,content_sha256,fetched_at,revision_timestamp) VALUES(?,?,?,?,?,?,?) ON CONFLICT(source_id,url) DO UPDATE SET title=excluded.title,content=excluded.content,content_sha256=excluded.content_sha256,fetched_at=excluded.fetched_at,revision_timestamp=excluded.revision_timestamp', (source_id,url,title,content,digest,fetched_at,revision_timestamp))
+            existing = connection.execute(
+                "SELECT content_sha256,revision_timestamp FROM trusted_knowledge_documents WHERE source_id=? AND url=?",
+                (source_id, url),
+            ).fetchone()
+            if existing is not None and existing["content_sha256"] == digest and existing["revision_timestamp"] == revision_timestamp:
+                # Revalidation refreshes cache freshness without rewriting unchanged article text.
+                connection.execute(
+                    "UPDATE trusted_knowledge_documents SET fetched_at=? WHERE source_id=? AND url=?",
+                    (fetched_at, source_id, url),
+                )
+            else:
+                connection.execute(
+                    "INSERT INTO trusted_knowledge_documents (source_id,url,title,content,content_sha256,fetched_at,revision_timestamp) "
+                    "VALUES(?,?,?,?,?,?,?) ON CONFLICT(source_id,url) DO UPDATE SET "
+                    "title=excluded.title,content=excluded.content,content_sha256=excluded.content_sha256,"
+                    "fetched_at=excluded.fetched_at,revision_timestamp=excluded.revision_timestamp",
+                    (source_id, url, title, content, digest, fetched_at, revision_timestamp),
+                )
             stored += 1
         connection.execute('UPDATE trusted_knowledge_sources SET last_checked_at=?,last_status=? WHERE id=?', (fetched_at,status[:120],source_id))
     return stored
