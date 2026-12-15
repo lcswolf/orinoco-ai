@@ -233,6 +233,6 @@ def test_broad_catalogue_question_includes_a_wider_product_shortlist():
         for index in range(20)
     ]
     selected = business_context._relevant_products(products, "What packages do you offer?")
-    assert len(selected) == 16
+    assert len(selected) == 24
     assert selected[0]["name"] == "Hosting Package 0"
-    assert selected[-1]["name"] == "Hosting Package 15"
+    assert selected[-1]["name"] == "Hosting Package 23"
