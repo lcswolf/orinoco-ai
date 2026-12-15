@@ -41,7 +41,7 @@ def test_diagnostics_report_the_shared_adaptive_controller_thread_count(monkeypa
         "get_shared_adaptive_cpu_controller",
         lambda *args: SimpleNamespace(threads=4),
     )
-    monkeypatch.setattr(diagnostics, "_safe_configuration_summary", lambda **kwargs: {})
+    monkeypatch.setattr(diagnostics, "_safe_configuration_summary", lambda: {})
     from orinoco import performance
     monkeypatch.setattr(performance, "recent_performance", lambda **kwargs: {})
 
