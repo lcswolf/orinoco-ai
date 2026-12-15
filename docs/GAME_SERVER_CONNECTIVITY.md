@@ -228,3 +228,20 @@ not contact the game server. This permission is not interchangeable with
 Minecraft Java TCP or Bedrock RakNet UDP approval. Tests use synthetic packet
 fixtures and fake DNS/socket transports only; no customer or public game
 server is contacted.
+
+
+## Rust A2S workload recognition
+
+The optional Rust adapter accepts only the trusted Pterodactyl resolver's exact
+`valve-a2s-info` / `udp` approval for the authenticated customer's selected
+server. It requires the A2S optional 64-bit GameID to equal `252490` before it
+returns an online status. The legacy 16-bit AppID, server name, description,
+map, keywords and version string are not used to identify Rust.
+
+Workload classification additionally requires the selected server's
+customer-authenticated Pterodactyl Egg evidence to independently agree with the
+Rust A2S protocol evidence. Missing Egg, missing approval, failed query,
+unknown GameID, or mismatched GameID remains unknown. The evidence boundary
+retains only the fixed phrase "Rust server" and protocol provenance; no
+server-controlled strings or version claims enter the workload assessment.
+The adapter is read-only and optional, disabled by default.
