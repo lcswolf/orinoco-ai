@@ -1023,7 +1023,7 @@ async function loadTrustedKnowledgeSources() {
       url.textContent = source.url;
       const meta = document.createElement("span");
       const priority = ({ high: "High priority", normal: "Normal priority", supporting: "Supporting source" })[source.priority] || source.priority;
-      const eggScope = source.egg_id ? "Egg ID " + source.egg_id : (source.egg_name ? "Egg " + source.egg_name : "All Eggs");
+      const eggScope = source.egg_id ? "Egg UUID " + source.egg_id : (source.egg_name ? "Egg " + source.egg_name : "All Eggs");
       meta.textContent = (source.source_type === "github" ? "GitHub repository" : "Website") + " · " + source.category + " · " + priority + " · " + (source.product || "All products") + " · " + (source.version || "All versions") + " · " + eggScope + " · " + (source.enabled ? "Enabled" : "Paused");
       copy.append(name, url, meta);
       const actions = document.createElement("div");
