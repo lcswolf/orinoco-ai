@@ -22,7 +22,7 @@ MAX_ENTRIES = 1200
 MAX_STRING = 2048
 ALLOWED_DOWNLOAD_HOSTS = {"raw.githubusercontent.com"}
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$")
-_REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
+
 
 
 class EggCatalogueError(ValueError):
@@ -75,8 +75,6 @@ def validate_catalogue(payload: object) -> list[dict[str, object]]:
             or not isinstance(category, str)
             or not category.strip()
             or len(category) > 80
-            or not isinstance(repo, str)
-            or not _REPO_PATTERN.fullmatch(repo)
             or not isinstance(file_path, str)
             or not file_path
             or len(file_path) > 500
@@ -84,6 +82,21 @@ def validate_catalogue(payload: object) -> list[dict[str, object]]:
             or any(part in {"", ".", ".."} for part in file_path.split("/"))
         ):
             raise EggCatalogueError("Catalogue contains an entry with invalid required fields.")
+        repo_url = item.get("repo")
+        if not isinstance(repo_url, str) or len(repo_url) > 300:
+            raise EggCatalogueError("Catalogue contains an invalid repository URL.")
+        parsed_repo = urlsplit(repo_url)
+        repo_parts = [part for part in parsed_repo.path.split("/") if part]
+        if (
+            parsed_repo.scheme != "https"
+            or parsed_repo.hostname != "github.com"
+            or parsed_repo.port not in {None, 443}
+            or parsed_repo.username or parsed_repo.password
+            or parsed_repo.query or parsed_repo.fragment
+            or len(repo_parts) != 2
+            or any(not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", part) for part in repo_parts)
+        ):
+            raise EggCatalogueError("Catalogue contains an unapproved repository URL.")
         download_url = _validate_download_url(item.get("downloadUrl"))
         description = item.get("description", "")
         last_updated = item.get("lastUpdated", "")
