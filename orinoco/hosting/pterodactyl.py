@@ -78,7 +78,7 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
         endpoint,
     )
     server_endpoint = re.fullmatch(
-        r"/api/client/servers/[A-Za-z0-9]{1,64}(?:/resources)?",
+        r"/api/client/servers/[A-Za-z0-9]{1,64}(?:/resources|\\?include=egg)?",
         endpoint,
     )
     if endpoint != "/api/client/account" and not server_list_endpoint and not server_endpoint:
@@ -284,6 +284,53 @@ async def list_accessible_servers(origin: str, token: str) -> list[dict[str, obj
             servers.append(server)
     return servers
 
+
+
+async def get_server_egg(origin: str, token: str, identifier: str) -> dict[str, str] | None:
+    """Return verified Egg identity from a server the customer's Client API key can access.
+
+    The detail request is deliberately scoped to one validated server and asks only
+    for the read-only Egg relationship. Missing or malformed relationship data is
+    represented as unknown; callers must not infer an Egg from the server name.
+    """
+    if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
+        raise PterodactylError("That server identifier is invalid.")
+    payload = await _request_json(
+        origin, token, f"/api/client/servers/{identifier}?include=egg"
+    )
+    attributes = payload.get("attributes")
+    if not isinstance(attributes, dict):
+        raise PterodactylError("The Panel did not return valid server details.")
+    relationships = attributes.get("relationships")
+    relationship = relationships.get("egg") if isinstance(relationships, dict) else None
+    if not isinstance(relationship, dict):
+        return None
+    # Pterodactyl's Fractal relationship may expose attributes directly or
+    # wrap them in a data object depending on Panel/API version.
+    egg_attributes = relationship.get("attributes")
+    if not isinstance(egg_attributes, dict):
+        data = relationship.get("data")
+        egg_attributes = data.get("attributes") if isinstance(data, dict) else None
+    if not isinstance(egg_attributes, dict):
+        return None
+    egg_id = egg_attributes.get("id")
+    egg_name = egg_attributes.get("name")
+    egg_author = egg_attributes.get("author")
+    if (
+        isinstance(egg_id, bool)
+        or not (isinstance(egg_id, int) or (isinstance(egg_id, str) and egg_id.isdigit()))
+        or int(egg_id) < 1
+        or not isinstance(egg_name, str)
+        or not egg_name.strip()
+    ):
+        return None
+    clean_name = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", egg_name).strip()
+    if not clean_name or len(clean_name) > 120:
+        return None
+    result = {"id": str(int(egg_id)), "name": clean_name}
+    if isinstance(egg_author, str) and egg_author.strip() and len(egg_author.strip()) <= 120:
+        result["author"] = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", egg_author).strip()
+    return result
 
 
 async def get_server_resources(origin: str, token: str, identifier: str) -> dict[str, object]:
