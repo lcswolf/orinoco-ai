@@ -2,20 +2,21 @@
 
 The `/server` command opens a private, time-limited server selector for the active linked Pterodactyl account.
 
-## Current first-stage behaviour
+## Current server manager behaviour
 
 - Requires Discord DM support and the hosting-support module to be enabled.
 - Requires the customer's linked Pterodactyl account.
 - Lists only servers returned by that customer's Client API credential.
 - Limits the dropdown to Discord's 25-option maximum; `/servers` remains available for the complete inventory.
 - Selecting a server fetches a fresh Pterodactyl resource snapshot and displays its reported state and available CPU/memory metrics.
-- **Ask Orinoco** opens a private modal for a free-text support request associated with the selected server.
+- **Start**, **Restart** and **Stop** controls prepare customer-scoped actions through the existing power-action policy. Each action rechecks the linked account, Panel credential, server permissions and current state, then requires a separate requester-bound confirmation that expires after five minutes. The server is not changed until approval; the existing audit and post-action verification remain in force.
+- **Ask Orinoco** opens a private modal for a free-text support request associated with the selected server. Its guidance accurately explains that live status and power controls are available, while direct console, file, plugin, backup and game-setting access are not exposed by this workflow.
 - The modal rechecks the linked account before passing a request to the chat service, does not persist the exchange or auto-save memories, and instructs the model not to claim unverified access or completed changes.
 - Menus are bound to the requesting Discord user and expire after three minutes.
 
 ## Not yet enabled
 
-This first stage does not execute console commands, edit files, install plugins, change game settings, or reset worlds. It does not provide power buttons yet. Those operations require dedicated, narrowly allowlisted adapters, fresh permission checks, previews, backups where applicable, and explicit approval. The existing confirmation-gated power-action flow remains unchanged.
+This manager is workload-neutral: Pterodactyl can host game servers, bots, applications and other services. Orinoco must not assume a selected server is Minecraft or even a game server. The manager currently provides generic Start, Restart and Stop actions plus support chat; workload-specific diagnostics and tasks must be added as separate, explicitly supported integrations. It does not execute arbitrary console commands, edit files, install plugins, change application settings, or reset data.
 
 Customers can still use `/servers` for the existing text inventory and the existing natural-language power-action flow.
 

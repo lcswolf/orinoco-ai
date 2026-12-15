@@ -46,7 +46,7 @@ def test_ask_orinoco_revalidates_link_and_never_executes_mutations():
     assert "persist_exchange=False" in source
     assert "No server changes were made." in source
     assert "Never claim a change" in source
-    assert "Do not invent access to files, console, plugins, backups, or server settings." in source
+    assert "Do not claim direct console, file, plugin, backup or game-setting access." in source
     assert "send_server_power_signal" not in source
     assert "subprocess" not in source
     assert "console" in source
@@ -57,3 +57,37 @@ def test_selected_customer_identity_is_kept_as_integer_for_chat_service():
     assert "linked_user_id: int" in source
     assert "user_id=self.linked_user_id" in source
     assert "linked_user_id=current_user" in source
+
+
+
+def test_selected_server_menu_exposes_confirmation_gated_power_controls():
+    source = _source()
+    assert "ServerControlsView(" in source
+    assert '@discord.ui.button(label="Start"' in source
+    assert '@discord.ui.button(label="Restart"' in source
+    assert '@discord.ui.button(label="Stop"' in source
+    assert "create_power_action_request(" in source
+    assert "approve_and_execute_power_action(" in source
+    assert "reject_power_action_request" in source
+    assert 'message=f"{signal} {self.server_identifier}"' in source
+    assert "timeout=300" in source
+    assert "Only the customer who requested this action can confirm it." in source
+
+
+def test_ask_orinoco_explains_real_pterodactyl_capabilities_without_overclaiming():
+    source = _source()
+    assert "The selected server is linked to this customer's Pterodactyl account" in source
+    assert "offers dedicated Start, Stop and Restart controls" in source
+    assert "This chat modal cannot execute" in source
+    assert "Do not claim direct console, file, plugin, backup or game-setting access." in source
+
+
+def test_server_manager_support_is_workload_neutral_and_uses_verified_snapshot():
+    source = _source()
+    assert "Pterodactyl can host many kinds of workloads" in source
+    assert "Do not assume this is a game server or Minecraft." in source
+    assert "workload type" in source.casefold()
+    assert "status_summary=status_summary" in source
+    assert "Panel snapshot when they opened this" in source
+    assert "snapshot may now be stale" in source
+    assert "Use Start, Restart or Stop to manage this service" in source
