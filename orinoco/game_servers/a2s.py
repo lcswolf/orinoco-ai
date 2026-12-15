@@ -124,7 +124,7 @@ def parse_a2s_info(packet: bytes) -> A2SInfo:
     vac_secure_raw = reader.u8()
     version = reader.cstring(max_bytes=64)
 
-    if players > max_players or bots > 255:
+    if players > max_players:
         raise A2SProtocolError("A2S player counts are inconsistent.")
     if server_type_raw not in (ord("d"), ord("l"), ord("p")):
         raise A2SProtocolError("A2S server type is invalid.")
