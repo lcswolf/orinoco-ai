@@ -70,15 +70,15 @@ def lookup_game_answer(message: str, *, language: str = "en") -> str | None:
         if any(_normalise(phrase) in question for phrase in phrases):
             if language == "cy":
                 return (
-                    f"Yn Minecraft Bedrock, defnyddia'r gamerule hwn i newid {effect_cy}:\\n\\n"
-                    f"`/gamerule {rule} {value}`\\n\\n"
-                    f"I wrthdroi'r newid, defnyddia `/gamerule {rule} {opposite}`.\\n\\n"
+                    f"Yn Minecraft Bedrock, defnyddia'r gamerule hwn i newid {effect_cy}:\n\n"
+                    f"`/gamerule {rule} {value}`\n\n"
+                    f"I wrthdroi'r newid, defnyddia `/gamerule {rule} {opposite}`.\n\n"
                     "Ffynhonnell: https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/gamerule?view=minecraft-bedrock-stable"
                 )
             return (
-                f"In Minecraft Bedrock, use this gamerule to change {effect}:\\n\\n"
-                f"`/gamerule {rule} {value}`\\n\\n"
-                f"To reverse it, use `/gamerule {rule} {opposite}`.\\n\\n"
+                f"In Minecraft Bedrock, use this gamerule to change {effect}:\n\n"
+                f"`/gamerule {rule} {value}`\n\n"
+                f"To reverse it, use `/gamerule {rule} {opposite}`.\n\n"
                 "Source: https://learn.microsoft.com/en-us/minecraft/creator/commands/commands/gamerule?view=minecraft-bedrock-stable"
             )
     return None
