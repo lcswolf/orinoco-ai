@@ -78,7 +78,7 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
         endpoint,
     )
     server_endpoint = re.fullmatch(
-        r"/api/client/servers/[A-Za-z0-9]{1,64}(?:/resources|\\?include=egg)?",
+        r"/api/client/servers/[A-Za-z0-9]{1,64}(?:/resources|\?include=egg)?",
         endpoint,
     )
     if endpoint != "/api/client/account" and not server_list_endpoint and not server_endpoint:
@@ -324,12 +324,12 @@ async def get_server_egg(origin: str, token: str, identifier: str) -> dict[str, 
         or not egg_name.strip()
     ):
         return None
-    clean_name = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", egg_name).strip()
+    clean_name = re.sub(r"[\x00-\x1f\x7f]+", " ", egg_name).strip()
     if not clean_name or len(clean_name) > 120:
         return None
     result = {"id": str(int(egg_id)), "name": clean_name}
     if isinstance(egg_author, str) and egg_author.strip() and len(egg_author.strip()) <= 120:
-        result["author"] = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", egg_author).strip()
+        result["author"] = re.sub(r"[\x00-\x1f\x7f]+", " ", egg_author).strip()
     return result
 
 
