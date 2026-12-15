@@ -1,4 +1,4 @@
-"""Fail-closed Pterodactyl to approved Minecraft Java endpoint resolver.
+"""Fail-closed Pterodactyl to approved game-server endpoint resolver.
 
 This service deliberately accepts only an opaque ServerReference. It fetches
 credentials from the authenticated Orinoco account, rechecks that account's
