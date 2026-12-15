@@ -471,12 +471,17 @@ def register_server_manager(client: discord.Client) -> None:
                         current_origin, current_token, self.server_identifier
                     )
                     workload_reference = None
-                    if (
-                        server_egg
-                        and isinstance(server_egg.get("name"), str)
-                        and "minecraft" in server_egg["name"].casefold()
-                        and "bedrock" not in server_egg["name"].casefold()
-                    ):
+                    egg_name = (
+                        server_egg.get("name", "").casefold()
+                        if server_egg and isinstance(server_egg.get("name"), str)
+                        else ""
+                    )
+                    workload_game = (
+                        "minecraft_bedrock" if "minecraft" in egg_name and "bedrock" in egg_name
+                        else "minecraft_java" if "minecraft" in egg_name and "bedrock" not in egg_name
+                        else None
+                    )
+                    if workload_game is not None:
                         try:
                             from orinoco.hosting.minecraft_status import (
                                 build_pterodactyl_minecraft_status_service,
@@ -489,6 +494,7 @@ def register_server_manager(client: discord.Client) -> None:
                                 authenticated_user_id=self.linked_user_id,
                                 server_id=self.server_identifier,
                                 egg=server_egg,
+                                game=workload_game,
                             )
                         except Exception as exc:
                             logger.warning(
