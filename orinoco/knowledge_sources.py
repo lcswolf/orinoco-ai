@@ -72,6 +72,11 @@ def _connect(database_path: str | None = None) -> sqlite3.Connection:
             last_status TEXT
         )
     """)
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(trusted_knowledge_sources)")}
+    if "product" not in columns:
+        connection.execute("ALTER TABLE trusted_knowledge_sources ADD COLUMN product TEXT")
+    if "version" not in columns:
+        connection.execute("ALTER TABLE trusted_knowledge_sources ADD COLUMN version TEXT")
     connection.execute("""
         CREATE TABLE IF NOT EXISTS trusted_knowledge_documents (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -90,13 +95,13 @@ def _connect(database_path: str | None = None) -> sqlite3.Connection:
 def list_sources(*, database_path: str | None = None) -> list[dict[str, object]]:
     with _connect(database_path) as connection:
         rows = connection.execute(
-            "SELECT id,url,label,category,priority,enabled,created_at,updated_at,last_checked_at,last_status "
+            "SELECT id,url,label,category,priority,enabled,product,version,created_at,updated_at,last_checked_at,last_status "
             "FROM trusted_knowledge_sources ORDER BY CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, label COLLATE NOCASE"
         ).fetchall()
     return [dict(row) for row in rows]
 
 
-def add_source(*, url: str, label: str, category: str, priority: str = "normal", database_path: str | None = None) -> dict[str, object]:
+def add_source(*, url: str, label: str, category: str, priority: str = "normal", product: str | None = None, version: str | None = None, database_path: str | None = None) -> dict[str, object]:
     clean_url = normalise_public_url(url)
     clean_label = label.strip()
     if not clean_label or len(clean_label) > 120:
@@ -108,8 +113,8 @@ def add_source(*, url: str, label: str, category: str, priority: str = "normal",
     try:
         with _connect(database_path) as connection:
             cursor = connection.execute(
-                "INSERT INTO trusted_knowledge_sources(url,label,category,priority) VALUES(?,?,?,?)",
-                (clean_url, clean_label, category, priority),
+                "INSERT INTO trusted_knowledge_sources(url,label,category,priority,product,version) VALUES(?,?,?,?,?,?)",
+                (clean_url, clean_label, category, priority, (product or "").strip() or None, (version or "").strip() or None),
             )
             source_id = int(cursor.lastrowid)
     except sqlite3.IntegrityError:
@@ -117,14 +122,14 @@ def add_source(*, url: str, label: str, category: str, priority: str = "normal",
     return next(item for item in list_sources(database_path=database_path) if item["id"] == source_id)
 
 
-def update_source(source_id: int, *, label: str, category: str, priority: str, enabled: bool, database_path: str | None = None) -> dict[str, object]:
+def update_source(source_id: int, *, label: str, category: str, priority: str, enabled: bool, product: str | None = None, version: str | None = None, database_path: str | None = None) -> dict[str, object]:
     clean_label = label.strip()
     if not clean_label or len(clean_label) > 120 or category not in CATEGORIES or priority not in PRIORITIES:
         raise KnowledgeSourceError("Check the source name, category and priority.")
     with _connect(database_path) as connection:
         cursor = connection.execute(
-            "UPDATE trusted_knowledge_sources SET label=?,category=?,priority=?,enabled=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
-            (clean_label, category, priority, int(enabled), source_id),
+            "UPDATE trusted_knowledge_sources SET label=?,category=?,priority=?,enabled=?,product=?,version=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+            (clean_label, category, priority, int(enabled), (product or "").strip() or None, (version or "").strip() or None, source_id),
         )
     if cursor.rowcount != 1:
         raise KnowledgeSourceError("Knowledge source not found.")
@@ -139,7 +144,7 @@ def delete_source(source_id: int, *, database_path: str | None = None) -> bool:
 
 def get_source(source_id: int, *, database_path: str | None = None):
     with _connect(database_path) as connection:
-        row = connection.execute('SELECT id,url,label,category,priority,enabled FROM trusted_knowledge_sources WHERE id=?', (source_id,)).fetchone()
+        row = connection.execute('SELECT id,url,label,category,priority,enabled,product,version FROM trusted_knowledge_sources WHERE id=?', (source_id,)).fetchone()
     return dict(row) if row else None
 
 
