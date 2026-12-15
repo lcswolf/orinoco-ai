@@ -1,0 +1,48 @@
+# Trusted Knowledge Sources
+
+## Purpose
+
+Administrators can register public websites that Orinoco should prioritise when researching games, hosting software, bots, applications, plugins and troubleshooting topics.
+
+## Source metadata
+
+Each source stores:
+- public HTTP(S) URL;
+- administrator label;
+- knowledge category;
+- priority: high, normal or supporting;
+- enabled/paused state;
+- created and updated timestamps;
+- last research status fields reserved for the future research worker.
+
+## Current implementation
+
+The administrator API, persistent SQLite registry and dashboard controls are implemented:
+- `GET /api/admin/knowledge/sources`
+- `POST /api/admin/knowledge/sources`
+- `PUT /api/admin/knowledge/sources/{id}`
+- `DELETE /api/admin/knowledge/sources/{id}`
+
+All write operations require an administrator session and CSRF token. URLs are restricted to HTTP(S), credentials in URLs are rejected, and obvious local/private IP and hostname targets are rejected. Duplicate URLs and unknown categories/priorities are rejected.
+
+## Important boundary
+
+The administrator can use **Research now** on an enabled source. This invokes the existing safe webpage fetcher, fetches the configured URL and up to four discovered links on the exact same origin, and stores bounded readable text with its exact URL, fetch timestamp and SHA-256 content digest. Cross-origin links are ignored. The UI exposes page titles and provenance metadata. Page text is stored as reference material only; it is not executed, summarised into claims, or automatically promoted into a model prompt. The fetcher independently validates DNS resolutions and redirects, restricts ports, and enforces page, byte and time limits. A future knowledge retrieval layer must retain this provenance and continue treating all retrieved content as untrusted data rather than instructions.
+
+The next step is a version-aware retrieval layer that can select stored pages by workload/category, freshness and source priority, and show citations in customer answers. Periodic refresh and stale-source notifications remain planned.
+
+## Research ordering
+
+When research integration is added:
+1. high-priority official/vendor sources first;
+2. normal trusted sources next;
+3. supporting community sources last.
+
+Store provenance, retrieval time, product/version context and confidence with every knowledge item. Conflicting or stale material must be labelled, not silently treated as fact. Never ingest customer secrets or promote tenant-private material into shared knowledge without administrator review.
+
+
+## Product and version applicability
+
+Each trusted source can optionally be tagged with a product/workload name and an exact version. Leave either field blank only for documentation that genuinely applies across products or versions. The admin form displays this scope alongside category and priority.
+
+Retrieval detects supported product names and version strings in the question. It prefers matching product/version sources and permits explicitly global sources as fallbacks; product-specific sources are excluded from unrelated questions. If a version is not specified, version-specific sources are excluded. This is deliberately conservative: unsupported product aliases or ambiguous version wording may result in no scoped reference being selected rather than mixing incompatible documentation. The product detector should be expanded only alongside tests for each supported workload.

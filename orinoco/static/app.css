@@ -538,3 +538,7 @@ h1 em { color: #8bd9bd; font-style: normal; }
 .resource-meter-fill.unknown { background: var(--soft); }
 .resource-meter small { display: block; margin-top: 8px; color: var(--muted); font-size: 11px; line-height: 1.4; }
 @media (prefers-reduced-motion: reduce) { .resource-meter-fill { transition: none; } }
+
+.trusted-source-pages { display: grid; gap: 6px; flex-basis: 100%; margin-top: 10px; padding: 10px; border-top: 1px solid var(--line); }
+.trusted-source-pages a { overflow-wrap: anywhere; color: var(--link, var(--accent)); font-size: 12px; }
+.trusted-source-pages strong, .trusted-source-pages span { font-size: 12px; color: var(--muted); }
