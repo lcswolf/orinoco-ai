@@ -130,7 +130,13 @@ def test_admin_researches_and_lists_same_origin_pages(tmp_path, monkeypatch):
 
     async def fake_fetch(url, *, same_origin_as=None, **kwargs):
         calls.append((url, same_origin_as))
-        if url.endswith(("/robots.txt", "/sitemap.xml")):
+        if url.endswith("/robots.txt"):
+            return FetchedPage(
+                url=url,
+                title="Robots",
+                text="User-agent: *\nAllow: /",
+            )
+        if url.endswith("/sitemap.xml"):
             from orinoco.research.webpage import SafeFetchError
             raise SafeFetchError("Not found")
         if url.endswith("/"):
