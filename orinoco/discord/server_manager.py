@@ -490,10 +490,10 @@ def register_server_manager(client: discord.Client) -> None:
                                 server_id=self.server_identifier,
                                 egg=server_egg,
                             )
-                        except Exception:
+                        except Exception as exc:
                             logger.warning(
-                                "Discord Minecraft workload assessment was unavailable",
-                                exc_info=True,
+                                "Discord Minecraft workload assessment was unavailable (%s)",
+                                type(exc).__name__,
                             )
                             workload_reference = (
                                 "Workload assessment: unknown. The independent live "
