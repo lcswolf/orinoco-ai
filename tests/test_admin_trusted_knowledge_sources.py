@@ -236,3 +236,47 @@ def test_knowledge_retrieval_is_category_matched_fresh_and_cited(tmp_path):
 
     unrelated = build_knowledge_reference("What is the weather today?", database_path=database)
     assert unrelated is None
+
+
+
+def test_knowledge_retrieval_respects_product_and_version_scope(tmp_path):
+    from types import SimpleNamespace
+    from orinoco.knowledge_sources import add_source, build_knowledge_reference, store_researched_pages
+
+    database = str(tmp_path / "product-version.sqlite3")
+    for slug, product, version, url, text in (
+        ("mc121", "Minecraft", "1.21.4", "https://mc121.example/docs", "Minecraft 1.21.4 command syntax."),
+        ("mc120", "Minecraft", "1.20.6", "https://mc120.example/docs", "Minecraft 1.20.6 command syntax."),
+        ("rust", "Rust", None, "https://rust.example/docs", "Rust server command syntax."),
+        ("global", None, None, "https://general.example/docs", "General hosting support reference."),
+    ):
+        source = add_source(
+            url=url,
+            label=slug,
+            category="games" if product else "general",
+            product=product,
+            version=version,
+            database_path=database,
+        )
+        store_researched_pages(
+            source["id"],
+            [SimpleNamespace(url=url + "/commands", title=slug, text=text)],
+            status="success",
+            database_path=database,
+        )
+
+    minecraft = build_knowledge_reference("Minecraft 1.21.4 commands", database_path=database)
+    assert minecraft is not None
+    assert "mc121" in minecraft
+    assert "mc120" not in minecraft
+    assert "rust" not in minecraft
+
+    rust = build_knowledge_reference("Rust game server commands", database_path=database)
+    assert rust is not None
+    assert "rust" in rust
+    assert "mc121" not in rust
+
+    general = build_knowledge_reference("How do I configure a server?", database_path=database)
+    assert general is not None
+    assert "global" in general
+    assert "mc121" not in general
