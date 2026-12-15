@@ -70,20 +70,20 @@ class MinecraftStatusService:
             or authenticated_user_id < 1
         ):
             raise PermissionError("An authenticated Orinoco account is required.")
+        server = ServerReference(
+            customer_id=authenticated_user_id,
+            server_id=server_id,
+            game="minecraft_java",
+        )
         adapter = self._adapters.get("minecraft_java")
         observed_at = datetime.now(timezone.utc)
         if not self._enabled or adapter is None:
             return assess_minecraft_java_workload(
                 egg=egg,
                 status=None,
-                expected_server_id=server_id,
+                expected_server_id=server.server_id,
                 observed_at=observed_at,
             )
-        server = ServerReference(
-            customer_id=authenticated_user_id,
-            server_id=server_id,
-            game="minecraft_java",
-        )
         context = CheckContext(
             tenant_id=str(authenticated_user_id),
             resource_id=server.server_id,
