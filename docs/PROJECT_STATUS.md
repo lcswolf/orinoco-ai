@@ -1,10 +1,22 @@
-# Project Status
-
-> **Current repository snapshot (10 December 2026):** `main` is at `c508363332dcf41b0830d523940ac79bff5f6cfe` (PR #225). Merged work includes Discord-native customer Pterodactyl linking (#211), credential encryption setup and status fixes (#217/#218), owner-confirmed server-name sharing (#221), Discord runtime-status and promotion fixes (#222), safe credential-encryption diagnostics (#224), the documentation refresh (#223), and commit-specific staging image tags (#225). PR #224 passed 969 Python tests (6 warnings), all three CodeQL analyses and container build/startup smoke checks before merge. All five PR #225 checks passed; post-merge Python and CodeQL checks on `c508363` were still running at this snapshot. The latest published beta remains based on `046409ff5d753678a85c64e8ba7734572bf40b51`, digest `sha256:0c536b8ad20fb0627b1b41200f5b027a9484dcb6bf567dac73ecc59b2ee7f883`; it does not include PRs #222/#224. A new beta has not been published. Live Discord gateway and disposable Panel/Wings acceptance remain outstanding; customer power actions stay disabled by default.
+> **Current repository snapshot (15 December 2026):** main is at `24ae57ec428041a4f2ab9aa207fbff11e68103af` (PR #261). Recent merged work includes SearXNG endpoint failover (#261), verified game FAQ answers and research fallback (#260), configurable Discord long-request reassurance (#259), resource status diagnostics (#258), configuration examples (#257), admin diagnostics navigation (#256), WHMCS catalogue import (#255), Discord duplicate-message regression coverage (#254), and centralised privacy-safe operational event logging (#253). The post-merge **Tests** and **Container build** workflows for this main commit both completed successfully. These CI results do not establish live Panel/Wings or Discord acceptance. The beta publishing workflow is manual (workflow_dispatch); this repository snapshot does not independently verify a beta image publication or its registry digest. Publish from reviewed main, then record and verify the immutable sha-<commit> image tag and digest before staging. Live Discord gateway, disposable Panel/Wings and end-to-end diagnostics acceptance remain outstanding; customer power actions must stay disabled outside disposable testing.
 
 **Overall status: active development / staging preview.** Orinoco includes general Discord support, Discord-native customer Panel linking, customer-scoped hosting support, a narrow confirmation-gated Pterodactyl power-action workflow, and administrator/customer action history. General Discord questions do not require account linking. Personal server information and actions require the customer's own Client API credential and verified account link. WHMCS, public website and live hosting integrations still require disposable staging acceptance. Orinoco is not production-ready.
 
 This page separates confirmed project decisions from implementation work. A planned feature is not considered implemented until code, tests and documentation exist.
+
+## Latest merged work on main (15 December 2026)
+
+- PR #253 centralises safe operational event reporting and structured logging with allowlisted metadata. It does not provide external alert delivery, customer notifications, persistent event history or recovery notifications.
+- PR #254 adds regression coverage for duplicate Discord message admission.
+- PR #255 adds WHMCS catalogue import from client-area URLs.
+- PR #256 separates diagnostics navigation from user management.
+- PR #257 adds examples for empty configuration values.
+- PR #258 adds resource status meters to administrator diagnostics.
+- PR #259 adds configurable English and Welsh Discord reassurance for long-running requests, with a configurable delay and at most one reassurance per request.
+- PR #260 adds deterministic, sourced Minecraft Bedrock gamerule answers and routes unknown game configuration questions to research rather than guessing.
+- PR #261 adds ordered SearXNG endpoint failover with bounded endpoint cooldowns while preserving single-URL configuration compatibility.
+
+The latest main-commit Python test workflow and container build/smoke workflow both passed. This verifies CI only; it does not replace disposable-host acceptance. See [Discord Staging Runbook](DISCORD_STAGING.md) for the remaining integration checks.
 
 ## Implemented in the repository
 
@@ -96,15 +108,16 @@ All eight changes are merged. PR #177 passed 859 Python tests and PR #179 passed
 
 ## Next implementation sequence
 
-1. Validate the full monitoring workflow on a disposable Panel 1.13.0/Wings instance: per-server opt-in/opt-out, fair/adaptive read-only checks, shared scheduled/manual capacity, provider backoff, incident/recovery transitions, inbox alert opt-in/read state and credential revocation. Confirm no Panel mutation endpoints are used.
-2. Complete live Discord text acceptance using [DISCORD_STAGING.md](DISCORD_STAGING.md): verify unlinked general questions, public Minecraft how-to, link-required personal hosting requests, linked customer server status and private DM delivery. Confirm channel allowlists, mention-only/natural participation and processing acknowledgements.
-3. Configure and test Business Knowledge on a disposable instance: index the public website manually, connect a least-privilege WHMCS API identity, verify current products/prices/order links, test expired-catalogue refresh failure and confirm no stale price is quoted.
-4. If requested, add optional private Discord DM delivery for hosting alerts. Keep it separately opt-in and require a linked Discord account only for that notification channel; public questions must remain available without account linking.
-5. Run the documented Welsh/English quality benchmark against the chosen local Ollama model before finalising the default. Track acceptance in [Language Support](LANGUAGE_SUPPORT.md) and [issue #7](https://github.com/lcswolf/orinoco-ai/issues/7).
-6. Complete the Panel-first management release gate, including first-admin setup, one-time administrator recovery, browser-only backup-key generation, real-browser secret clearing and a restore/rollback drill. Track acceptance in [Panel-first Management](PANEL_MANAGEMENT.md).
-7. Validate the Pterodactyl Egg and container startup on a disposable Panel 1.13.0 server; verify anonymous GHCR pulls and the proxy-to-allocation path.
-8. Apply and test the Caddy/Nginx network design on the actual Leaseweb VPS, including firewall rules, TLS certificates, edge limits and private Tailscale Serve.
-9. Browser-test mobile navigation, narrow-screen layout and account settings on iOS, Android and desktop. Do not begin Discord voice until text integration is accepted.
+1. Publish a fresh beta from the reviewed current main commit using the manual beta workflow. Record the immutable image tag and registry digest, then verify the digest on a disposable test node before testing. Do not assume a moving tag or an older run represents current main.
+2. Complete the disposable diagnostics acceptance in [DISCORD_STAGING.md](DISCORD_STAGING.md): verify admin-only access, support ZIP contents, redaction, log handling, resource meters and recovery evidence. Do not use raw customer logs containing secrets or message content as test evidence.
+3. Complete live Discord text acceptance: verify unlinked general questions, public Minecraft how-to, link-required personal hosting requests, linked customer server status, channel allowlists and the configurable reassurance behaviour.
+4. Validate the full monitoring workflow on a disposable Panel 1.13.0/Wings instance, including per-server opt-in, fair/adaptive read-only checks, shared capacity, provider backoff and private inbox alerts. Confirm no Panel mutation endpoints are used.
+5. Configure and test Business Knowledge on a disposable instance: index the public website, connect a least-privilege WHMCS API identity, verify current products/prices/order links, and test stale-catalogue failure behaviour.
+6. Run the documented Welsh/English quality benchmark against the chosen local Ollama model before finalising the default. Track results in [Language Support](LANGUAGE_SUPPORT.md) and [issue #7](https://github.com/lcswolf/orinoco-ai/issues/7).
+7. Complete Panel-first management acceptance, including first-admin setup, one-time administrator recovery, browser-only backup-key generation, real-browser secret clearing and a restore/rollback drill.
+8. Validate the Pterodactyl Egg, anonymous GHCR pull and container startup on a disposable Panel 1.13.0 server; then test the proxy-to-allocation path.
+9. Apply and test the Caddy/Nginx network design on the target VPS, including firewall rules, TLS certificates, edge limits and private Tailscale Serve.
+10. Browser-test mobile navigation, narrow-screen layout and account settings on iOS, Android and desktop. Do not begin Discord voice until text integration is accepted.
 
 ## Resource assumptions
 
