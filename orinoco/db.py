@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 26
+CURRENT_SCHEMA_VERSION = 27
 
 
 class MemoryLimitExceeded(ValueError):
@@ -714,6 +714,29 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         )
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_action_audit_ref ON action_audit_events(action_ref, id)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS model_performance_samples (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL,
+                model TEXT,
+                prompt_tokens REAL,
+                reply_tokens REAL,
+                prompt_eval_ms REAL,
+                generation_ms REAL,
+                total_model_ms REAL,
+                wall_time_ms REAL,
+                tokens_per_second REAL,
+                inference_threads INTEGER,
+                cpu_percent REAL,
+                cpu_count INTEGER
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_model_performance_samples_id "
+            "ON model_performance_samples(id DESC)"
         )
         connection.execute(
             """

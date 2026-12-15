@@ -9,7 +9,7 @@ def test_bedrock_fire_spread_question_gets_correct_local_command():
     assert answer is not None
     assert "/gamerule dofiretick false" in answer
     assert "/gamerule dofiretick true" in answer
-    assert "Source:" in answer
+    assert "Source:" not in answer
 
 
 def test_bedrock_fire_spread_answer_supports_welsh():
@@ -18,7 +18,7 @@ def test_bedrock_fire_spread_answer_supports_welsh():
     )
     assert answer is not None
     assert "/gamerule dofiretick false" in answer
-    assert "Ffynhonnell:" in answer
+    assert "Ffynhonnell:" not in answer
 
 
 def test_unknown_or_ambiguous_game_question_falls_through():
@@ -41,3 +41,19 @@ def test_common_bedrock_gamerules_are_available_locally():
         answer = lookup_game_answer(question)
         assert answer is not None
         assert command in answer
+
+def test_rust_time_question_returns_server_commands_directly():
+    answer = lookup_game_answer("What command changes the time in a Rust server?")
+    assert answer is not None
+    assert "`env.time 12`" in answer
+    assert "`env.time 0`" in answer
+    assert "`env.progresstime false`" in answer
+    assert "`env.progresstime true`" in answer
+    assert "admin permissions required" in answer
+    assert "Source:" not in answer
+
+def test_rust_time_question_supports_welsh():
+    answer = lookup_game_answer("Sut mae newid yr amser mewn gweinydd Rust?", language="cy")
+    assert answer is not None
+    assert "`env.time 12`" in answer
+    assert "`env.progresstime false`" in answer
