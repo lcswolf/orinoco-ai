@@ -190,7 +190,7 @@ def register_server_manager(client: discord.Client) -> None:
                     )
                     view = AskOrinocoView(
                         owner_id=owner_id,
-                        linked_user_id=str(current_user),
+                        linked_user_id=current_user,
                         server_name=str(selected["name"]),
                         server_identifier=identifier,
                     )
@@ -205,7 +205,7 @@ def register_server_manager(client: discord.Client) -> None:
                     )
 
         class AskOrinocoView(discord.ui.View):
-            def __init__(self, *, owner_id: int, linked_user_id: str, server_name: str, server_identifier: str) -> None:
+            def __init__(self, *, owner_id: int, linked_user_id: int, server_name: str, server_identifier: str) -> None:
                 super().__init__(timeout=180)
                 self.owner_id = owner_id
                 self.linked_user_id = linked_user_id
@@ -244,7 +244,7 @@ def register_server_manager(client: discord.Client) -> None:
                 required=True,
             )
 
-            def __init__(self, *, owner_id: int, linked_user_id: str, server_name: str, server_identifier: str) -> None:
+            def __init__(self, *, owner_id: int, linked_user_id: int, server_name: str, server_identifier: str) -> None:
                 super().__init__(timeout=300)
                 self.owner_id = owner_id
                 self.linked_user_id = linked_user_id
@@ -275,7 +275,7 @@ def register_server_manager(client: discord.Client) -> None:
                     )
                     return
                 prompt = (
-                    f"The customer selected their Pterodactyl server '{self.server_name}' "
+                    f"The customer asks for help with their server hosted with you, '{self.server_name}' "
                     f"(identifier {self.server_identifier}) and asks: {str(self.request.value).strip()}\n\n"
                     "Treat this as a support request, not permission to execute changes. "
                     "Do not invent access to files, console, plugins, backups, or server settings. "
