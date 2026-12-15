@@ -143,3 +143,29 @@ def test_definition_versions_are_retained_and_exported_exactly(tmp_path):
     exported, exported_digest = export_egg_definition("42", 1, database_path=database)
     assert exported == definition
     assert exported_digest == digest
+
+
+
+def test_egg_definition_accepts_pterodactyl_exported_json_config_strings():
+    from orinoco.egg_catalogue import validate_egg_definition
+
+    definition = _egg_definition()
+    definition["config"] = {
+        "files": "{}",
+        "startup": "{\"done\": \"Server started\"}",
+        "logs": "{}",
+        "stop": "stop",
+    }
+    assert validate_egg_definition(definition)["config"]["files"] == "{}"
+
+
+def test_catalogue_download_path_allows_encoded_spaces():
+    from urllib.parse import unquote
+
+    entry = _entry(
+        filePath="League Sandbox/egg-league-sandbox.json",
+        downloadUrl="https://raw.githubusercontent.com/pterodactyl/game-eggs/main/League%20Sandbox/egg-league-sandbox.json",
+        repo="https://github.com/pterodactyl/game-eggs",
+    )
+    normalized = validate_catalogue([entry])[0]
+    assert unquote(normalized["downloadUrl"]).endswith(normalized["filePath"])
