@@ -113,17 +113,6 @@ _GAME_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("factorio", ("factorio")),
     ("palworld", ("palworld")),
 )
-_SOFTWARE_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("paper", ("paper", "papermc")),
-    ("purpur", ("purpur",)),
-    ("fabric", ("fabric",)),
-    ("forge", ("forge",)),
-    ("vanilla", ("vanilla",)),
-    ("spigot", ("spigot",)),
-    ("folia", ("folia",)),
-)
-
-
 def _normalise(value: str) -> str:
     return _TOKEN_RE.sub(" ", value.casefold()).strip()
 
