@@ -189,7 +189,7 @@ def store_researched_pages(source_id: int, pages: list, *, status: str, database
     fetched_at = datetime.now(timezone.utc).isoformat()
     stored = 0
     with _connect(database_path) as connection:
-        for page in pages[:5]:
+        for page in pages[:250]:
             content = str(getattr(page, 'text', ''))[:16000]
             url = str(getattr(page, 'url', ''))[:2048]
             title = str(getattr(page, 'title', ''))[:240]
