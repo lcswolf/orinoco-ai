@@ -59,3 +59,10 @@ The administrator registry now supports two source labels: website/documentation
 Exact Egg identifiers are the strongest intended match. Name and author are supporting metadata, not proof that two Eggs behave identically. Existing sources are migrated additively and default to website type with no Egg restriction.
 
 This first stage stores and displays the source type and Egg association in the admin registry. The existing Research now action still uses the bounded public webpage fetcher; it does not yet clone or comprehensively index repository code, inspect Egg install scripts, or automatically select sources using live server Egg metadata. Those require the next implementation stage. Never execute repository code or Egg install scripts as part of source research. Before any update strategy is recommended, the separate Egg inspection and evidence checks described in issue #273 must be implemented.
+
+
+## Conservative Egg-aware retrieval
+
+The knowledge cache now accepts a verified Egg identity when selecting references. With no Egg identity, only globally scoped sources are eligible; Egg-scoped sources are excluded. With an identity, eligible sources are global sources, exact Egg identifier matches, and conservative Egg-name matches (a configured maintainer must also match). Exact Egg identifiers rank ahead of name matches, then normal source priority and product/version scoping apply.
+
+This is a selection primitive, not yet a live Panel discovery feature. The existing customer Client API inventory deliberately returns a narrow allowlist and does not currently provide a verified Egg identity to chat retrieval. Until a separately permissioned and tested Egg metadata lookup is implemented, callers must not derive an Egg identity from chat text, a model guess, Docker image alone, or an unverified display name. Do not pass an Egg scope unless it came from trusted Panel metadata or an administrator-verified mapping. A missing identity safely falls back to global sources only.
