@@ -143,6 +143,7 @@ async def security_headers(request, call_next):
 @app.on_event("startup")
 async def activate_identity_profile() -> None:
     """Promote a validated pending identity profile, retaining safe defaults on failure."""
+    global _egg_catalogue_task
     try:
         initialise_database(get_database_path())
         reset_runtime_settings()
