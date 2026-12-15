@@ -113,6 +113,10 @@ class TrustedKnowledgeSourceCreateRequest(BaseModel):
     priority: str = "normal"
     product: str | None = Field(default=None, max_length=80)
     version: str | None = Field(default=None, max_length=40)
+    source_type: str = "website"
+    egg_id: str | None = Field(default=None, max_length=128)
+    egg_name: str | None = Field(default=None, max_length=120)
+    egg_author: str | None = Field(default=None, max_length=120)
 
 
 class TrustedKnowledgeSourceUpdateRequest(BaseModel):
@@ -123,6 +127,10 @@ class TrustedKnowledgeSourceUpdateRequest(BaseModel):
     enabled: bool
     product: str | None = Field(default=None, max_length=80)
     version: str | None = Field(default=None, max_length=40)
+    source_type: str = "website"
+    egg_id: str | None = Field(default=None, max_length=128)
+    egg_name: str | None = Field(default=None, max_length=120)
+    egg_author: str | None = Field(default=None, max_length=120)
 
 
 class AssistantPersonaRequest(BaseModel):
