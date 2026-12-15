@@ -5,7 +5,9 @@ research fetcher and must independently enforce DNS/IP and redirect checks.
 """
 from __future__ import annotations
 
+import hashlib
 import ipaddress
+from datetime import datetime, timezone
 import json
 import sqlite3
 from urllib.parse import urlsplit, urlunsplit
@@ -70,6 +72,18 @@ def _connect(database_path: str | None = None) -> sqlite3.Connection:
             last_status TEXT
         )
     """)
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS trusted_knowledge_documents (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_id INTEGER NOT NULL,
+            url TEXT NOT NULL,
+            title TEXT NOT NULL,
+            content TEXT NOT NULL,
+            content_sha256 TEXT NOT NULL,
+            fetched_at TEXT NOT NULL,
+            UNIQUE(source_id, url)
+        )
+    """)
     return connection
 
 
@@ -121,3 +135,32 @@ def delete_source(source_id: int, *, database_path: str | None = None) -> bool:
     with _connect(database_path) as connection:
         cursor = connection.execute("DELETE FROM trusted_knowledge_sources WHERE id=?", (source_id,))
     return cursor.rowcount == 1
+
+
+def get_source(source_id: int, *, database_path: str | None = None):
+    with _connect(database_path) as connection:
+        row = connection.execute('SELECT id,url,label,category,priority,enabled FROM trusted_knowledge_sources WHERE id=?', (source_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def store_researched_pages(source_id: int, pages: list, *, status: str, database_path: str | None = None) -> int:
+    fetched_at = datetime.now(timezone.utc).isoformat()
+    stored = 0
+    with _connect(database_path) as connection:
+        for page in pages[:5]:
+            content = str(getattr(page, 'text', ''))[:16000]
+            url = str(getattr(page, 'url', ''))[:2048]
+            title = str(getattr(page, 'title', ''))[:240]
+            if not content.strip() or not url:
+                continue
+            digest = hashlib.sha256(content.encode('utf-8')).hexdigest()
+            connection.execute('INSERT INTO trusted_knowledge_documents (source_id,url,title,content,content_sha256,fetched_at) VALUES(?,?,?,?,?,?) ON CONFLICT(source_id,url) DO UPDATE SET title=excluded.title,content=excluded.content,content_sha256=excluded.content_sha256,fetched_at=excluded.fetched_at', (source_id,url,title,content,digest,fetched_at))
+            stored += 1
+        connection.execute('UPDATE trusted_knowledge_sources SET last_checked_at=?,last_status=? WHERE id=?', (fetched_at,status[:120],source_id))
+    return stored
+
+
+def list_researched_pages(source_id: int, *, database_path: str | None = None) -> list[dict]:
+    with _connect(database_path) as connection:
+        rows = connection.execute('SELECT id,url,title,substr(content,1,500) AS preview,content_sha256,fetched_at FROM trusted_knowledge_documents WHERE source_id=? ORDER BY fetched_at DESC,url LIMIT 20', (source_id,)).fetchall()
+    return [dict(row) for row in rows]
