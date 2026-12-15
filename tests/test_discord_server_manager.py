@@ -58,7 +58,9 @@ def test_selected_customer_identity_is_kept_as_integer_for_chat_service():
     assert "user_id=self.linked_user_id" in source
     assert "linked_user_id=current_user" in source
 
-\n\ndef test_selected_server_menu_exposes_confirmation_gated_power_controls():
+
+
+def test_selected_server_menu_exposes_confirmation_gated_power_controls():
     source = _source()
     assert "ServerControlsView(" in source
     assert '@discord.ui.button(label="Start"' in source
