@@ -214,8 +214,12 @@ class RustA2SInfoClient:
         """Query only an exact, trusted, operator-approved UDP endpoint."""
         if not isinstance(endpoint, ApprovedGameEndpoint):
             raise TypeError("query requires an ApprovedGameEndpoint")
-        if not endpoint.approval_id:
-            raise PermissionError("An operator-approved Rust endpoint is required.")
+        if (
+            not endpoint.approval_id
+            or endpoint.protocol != "valve-a2s-info"
+            or endpoint.transport != "udp"
+        ):
+            raise PermissionError("A Rust Valve A2S UDP approval is required.")
         await self._admit_target(endpoint)
         async with self._semaphore:
             try:
