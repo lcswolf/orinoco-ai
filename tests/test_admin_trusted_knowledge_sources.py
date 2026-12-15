@@ -497,3 +497,53 @@ def test_admin_research_uses_same_origin_sitemap_and_configurable_page_budget(tm
         listed = client.get(f"/api/admin/knowledge/sources/{source_id}/pages")
         assert len(listed.json()["pages"]) == 3
     reset_runtime_settings()
+
+
+def test_research_refresh_keeps_unchanged_document_content_and_updates_revision(tmp_path):
+    from types import SimpleNamespace
+    from orinoco.knowledge_sources import add_source, store_researched_pages
+    import sqlite3
+
+    database = str(tmp_path / "unchanged-refresh.sqlite3")
+    source = add_source(
+        url="https://wiki.example/",
+        label="Game wiki",
+        category="games",
+        database_path=database,
+    )
+    original = SimpleNamespace(
+        url="https://wiki.example/wiki/Commands",
+        title="Commands",
+        text="Original article content with enough useful details.",
+        revision_timestamp="2026-12-14T10:00:00Z",
+    )
+    assert store_researched_pages(source["id"], [original], status="success", database_path=database) == 1
+
+    # Re-fetching the same revision should refresh cache freshness, not replace article text.
+    unchanged = SimpleNamespace(
+        url=original.url,
+        title="Commands (renamed display title)",
+        text=original.text,
+        revision_timestamp=original.revision_timestamp,
+    )
+    assert store_researched_pages(source["id"], [unchanged], status="success", database_path=database) == 1
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            "SELECT title,content,revision_timestamp FROM trusted_knowledge_documents WHERE source_id=?",
+            (source["id"],),
+        ).fetchone()
+    assert row == ("Commands (renamed display title)", original.text, original.revision_timestamp)
+
+    changed = SimpleNamespace(
+        url=original.url,
+        title="Commands",
+        text="Updated article content with additional useful configuration details.",
+        revision_timestamp="2026-12-15T10:00:00Z",
+    )
+    store_researched_pages(source["id"], [changed], status="success", database_path=database)
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            "SELECT content,revision_timestamp FROM trusted_knowledge_documents WHERE source_id=?",
+            (source["id"],),
+        ).fetchone()
+    assert row == (changed.text, changed.revision_timestamp)
