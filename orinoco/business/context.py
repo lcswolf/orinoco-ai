@@ -23,7 +23,7 @@ _CATALOGUE_REFRESH_LOCK = asyncio.Lock()
 _CATALOGUE_FAILURE_UNTIL: dict[str, float] = {}
 _CATALOGUE_FAILURE_COOLDOWN_SECONDS = 30
 _MAX_CONTEXT_CHARS = 10_000
-_MAX_PRODUCTS = 8
+_MAX_PRODUCTS = 16
 _MAX_WEBSITE_PAGES = 4
 
 _BUSINESS_PHRASES = (
@@ -310,7 +310,7 @@ async def build_business_context(
                 product_lines = []
                 for product in products:
                     name = " ".join(str(product.get("name") or "").split())[:160]
-                    description = " ".join(str(product.get("description") or "").split())[:900]
+                    description = " ".join(str(product.get("description") or "").split())[:350]
                     product_id = product.get("product_id")
                     order_url = _safe_source_url(product.get("order_url"))
                     if not name or order_url is None:
