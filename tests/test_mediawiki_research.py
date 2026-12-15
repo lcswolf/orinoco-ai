@@ -119,4 +119,4 @@ def test_mediawiki_provider_rejects_cross_origin_article_url(monkeypatch):
         "https://wiki.example/", "commands", max_pages=1
     ))
     assert failed == 0
-    assert pages[0].url == "https://wiki.example/wiki/Safe_title/part"
+    assert pages[0].url == "https://wiki.example/wiki/Safe_title%2Fpart"
