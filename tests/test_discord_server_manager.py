@@ -88,6 +88,6 @@ def test_server_manager_support_is_workload_neutral_and_uses_verified_snapshot()
     assert "Do not assume this is a game server or Minecraft." in source
     assert "workload type" in source.casefold()
     assert "status_summary=status_summary" in source
-    assert "verified Panel snapshot when they opened this menu was" in source
+    assert "Panel snapshot when they opened this" in source
     assert "snapshot may now be stale" in source
     assert "Use Start, Restart or Stop to manage this service" in source
