@@ -31,6 +31,7 @@ def test_redacts_common_secrets_before_model_ingestion():
     assert "hunter2" not in value
     assert "abc123" not in value
     assert "Bearer xyz" not in value
+    assert "xyz" not in value
     assert "json-secret" not in value
     assert "json-key" not in value
     assert "[REDACTED]" in value
