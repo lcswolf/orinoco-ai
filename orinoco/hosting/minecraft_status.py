@@ -10,7 +10,10 @@ from orinoco.game_servers.investigation import game_server_status_check
 from orinoco.game_servers.minecraft_adapter import MinecraftJavaAdapter
 from orinoco.game_servers.minecraft_bedrock_adapter import MinecraftBedrockAdapter
 from orinoco.game_servers.evidence import WorkloadAssessment
-from orinoco.game_servers.workload_assessment import assess_minecraft_java_workload
+from orinoco.game_servers.workload_assessment import (
+    assess_minecraft_bedrock_workload,
+    assess_minecraft_java_workload,
+)
 from orinoco.investigation.contracts import CheckContext, CheckResult
 from orinoco.investigation.coordinator import InvestigationCoordinator
 
@@ -55,8 +58,9 @@ class MinecraftStatusService:
         authenticated_user_id: int,
         server_id: str,
         egg: object,
+        game: str = "minecraft_java",
     ) -> WorkloadAssessment:
-        """Assess Java workload using the same approved, bounded status path.
+        """Assess Java or Bedrock using the same approved, bounded status path.
 
         The Egg must be a sanitised result from the authenticated customer's
         Pterodactyl Client API detail lookup. The adapter still rechecks current
@@ -70,20 +74,14 @@ class MinecraftStatusService:
             or authenticated_user_id < 1
         ):
             raise PermissionError("An authenticated Orinoco account is required.")
-        server = ServerReference(
-            customer_id=authenticated_user_id,
-            server_id=server_id,
-            game="minecraft_java",
-        )
-        adapter = self._adapters.get("minecraft_java")
+        if game not in {"minecraft_java", "minecraft_bedrock"}:
+            raise ValueError("Only Minecraft Java and Bedrock workload assessment is supported.")
+        server = ServerReference(customer_id=authenticated_user_id, server_id=server_id, game=game)
+        adapter = self._adapters.get(game)
+        assess = assess_minecraft_bedrock_workload if game == "minecraft_bedrock" else assess_minecraft_java_workload
         observed_at = datetime.now(timezone.utc)
         if not self._enabled or adapter is None:
-            return assess_minecraft_java_workload(
-                egg=egg,
-                status=None,
-                expected_server_id=server.server_id,
-                observed_at=observed_at,
-            )
+            return assess(egg=egg, status=None, expected_server_id=server.server_id, observed_at=observed_at)
         context = CheckContext(
             tenant_id=str(authenticated_user_id),
             resource_id=server.server_id,
@@ -101,12 +99,7 @@ class MinecraftStatusService:
             max_level=1,
         )
         status = captured_status[0] if captured_status else None
-        return assess_minecraft_java_workload(
-            egg=egg,
-            status=status,
-            expected_server_id=server.server_id,
-            observed_at=observed_at,
-        )
+        return assess(egg=egg, status=status, expected_server_id=server.server_id, observed_at=observed_at)
 
     async def check(
         self,
