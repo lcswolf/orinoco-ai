@@ -109,9 +109,9 @@ def test_rejects_inconsistent_player_counts():
 def test_rejects_unknown_edf_flags_and_trailing_bytes():
     with pytest.raises(A2SProtocolError):
         parse_a2s_info(_packet(edf=0x02))
+    valid_edf = _packet(edf=0x80, tail=struct.pack("<H", 28015))
     with pytest.raises(A2SProtocolError):
-        parse_a2s_info(_packet() + b"\x00")
-
+        parse_a2s_info(valid_edf + b"\x00")
 
 def test_rejects_invalid_utf8():
     packet = (
