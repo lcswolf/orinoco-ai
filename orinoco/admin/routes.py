@@ -918,6 +918,25 @@ async def save_application_settings(
     }
 
 
+@router.get("/eggs/catalogue")
+async def egg_catalogue_status(request: Request) -> dict[str, object]:
+    """Return cached official Egg catalogue metadata to administrators."""
+    _require_admin(request)
+    from orinoco.egg_catalogue import get_catalogue_status
+    result = get_catalogue_status(database_path=get_database_path())
+    result.pop("entries", None)
+    return result
+
+
+@router.post("/eggs/catalogue/refresh")
+async def refresh_egg_catalogue(request: Request) -> dict[str, object]:
+    """Refresh the official Egg catalogue after administrator and CSRF checks."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.egg_catalogue import refresh_catalogue
+    return await refresh_catalogue(database_path=get_database_path())
+
+
 @router.get("/knowledge/sources")
 async def list_trusted_knowledge_sources(request: Request) -> dict[str, object]:
     """List approved public research source preferences for administrators."""
