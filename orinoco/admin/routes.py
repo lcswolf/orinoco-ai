@@ -1039,6 +1039,8 @@ async def research_trusted_knowledge_source(
             return None
         return candidate
 
+    from orinoco.research.robots import robots_allows
+
     pages = []
     page_errors = []
     visited_pages: set[str] = set()
@@ -1050,26 +1052,31 @@ async def research_trusted_knowledge_source(
         first = await fetch_public_page(root_url, same_origin_as=root_url)
         pages.append(first)
         visited_pages.add(first.url)
-        candidates.extend(
-            candidate for link in first.links
-            if (candidate := same_origin_url(link)) is not None
-        )
-
-        # Discover sitemap locations from robots.txt and conventional sitemap.xml.
+        # Respect robots.txt before following any discovered link or sitemap.
+        # If policy cannot be fetched, keep the explicitly configured homepage only.
+        robots_text: str | None = None
         robots_url = urljoin(root_url, "/robots.txt")
         try:
             robots = await fetch_public_page(robots_url, same_origin_as=root_url)
-            for line in robots.text.splitlines():
-                match = re.match(r"(?i)^\s*sitemap:\s*(\S+)", line)
+            robots_text = robots.text
+        except SafeFetchError:
+            robots_text = None
+
+        if robots_text is not None:
+            candidates.extend(
+                candidate for link in first.links
+                if (candidate := same_origin_url(link)) is not None
+                and robots_allows(candidate, robots_text)
+            )
+            for line in robots_text.splitlines():
+                match = re.match(r"(?i)^\\s*Sitemap:\\s*(\\S+)", line)
                 if match:
                     candidate = same_origin_url(match.group(1))
-                    if candidate:
+                    if candidate and robots_allows(candidate, robots_text):
                         sitemap_urls.append(candidate)
-        except SafeFetchError:
-            pass
-        conventional = same_origin_url(urljoin(root_url, "/sitemap.xml"))
-        if conventional:
-            sitemap_urls.append(conventional)
+            conventional = same_origin_url(urljoin(root_url, "/sitemap.xml"))
+            if conventional and robots_allows(conventional, robots_text):
+                sitemap_urls.append(conventional)
 
         # Sitemap indexes are followed only a few levels/files; XML <loc> entries
         # are treated as URLs, never as executable instructions or arbitrary hosts.
@@ -1086,7 +1093,7 @@ async def research_trusted_knowledge_source(
                 continue
             for link in sitemap.links[:500]:
                 candidate = same_origin_url(link)
-                if not candidate:
+                if not candidate or robots_text is None or not robots_allows(candidate, robots_text):
                     continue
                 path = urlsplit(candidate).path.casefold()
                 if path.endswith((".xml", ".xml.gz")) and sitemap_files < 5:
@@ -1110,7 +1117,7 @@ async def research_trusted_knowledge_source(
             pages.append(page)
             for link in page.links:
                 discovered = same_origin_url(link)
-                if discovered and discovered not in visited_pages:
+                if discovered and robots_text is not None and robots_allows(discovered, robots_text) and discovered not in visited_pages:
                     candidates.append(discovered)
     except SafeFetchError as exc:
         store_researched_pages(source_id, [], status="error: " + str(exc), database_path=get_database_path())
