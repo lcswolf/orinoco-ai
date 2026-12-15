@@ -357,6 +357,7 @@ def register_server_manager(client: discord.Client) -> None:
                 await interaction.response.send_modal(ServerHelpModal(
                     owner_id=self.owner_id, linked_user_id=self.linked_user_id,
                     server_name=self.server_name, server_identifier=self.server_identifier,
+                    status_summary=self.status_summary,
                 ))
 
         class AskOrinocoView(discord.ui.View):
@@ -399,12 +400,13 @@ def register_server_manager(client: discord.Client) -> None:
                 required=True,
             )
 
-            def __init__(self, *, owner_id: int, linked_user_id: int, server_name: str, server_identifier: str) -> None:
+            def __init__(self, *, owner_id: int, linked_user_id: int, server_name: str, server_identifier: str, status_summary: str) -> None:
                 super().__init__(timeout=300)
                 self.owner_id = owner_id
                 self.linked_user_id = linked_user_id
                 self.server_name = server_name
                 self.server_identifier = server_identifier
+                self.status_summary = status_summary
 
             async def on_submit(self, modal_interaction: discord.Interaction) -> None:
                 if modal_interaction.user.id != self.owner_id:
