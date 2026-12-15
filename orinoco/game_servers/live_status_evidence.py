@@ -24,11 +24,13 @@ def evidence_from_minecraft_java_status(
     if not isinstance(status, ServerStatus):
         raise TypeError("A validated game-server status result is required.")
     if (
-        status.adapter_id != "minecraft_java_status"
+        not isinstance(expected_server_id, str)
+        or not expected_server_id.strip()
+        or len(expected_server_id) > 128
+        or not isinstance(status.state, str)
+        or status.adapter_id != "minecraft_java_status"
         or status.server_id != expected_server_id
         or status.state.casefold().strip() != "online"
-        or not expected_server_id
-        or len(expected_server_id) > 128
     ):
         return ()
 
