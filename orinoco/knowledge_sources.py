@@ -98,7 +98,7 @@ def list_sources(*, database_path: str | None = None) -> list[dict[str, object]]
             "SELECT id,url,label,category,priority,enabled,product,version,created_at,updated_at,last_checked_at,last_status "
             "FROM trusted_knowledge_sources ORDER BY CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, label COLLATE NOCASE"
         ).fetchall()
-    return [dict(row) for row in rows]
+    return [dict(row) | {"enabled": bool(row["enabled"])} for row in rows]
 
 
 def add_source(*, url: str, label: str, category: str, priority: str = "normal", product: str | None = None, version: str | None = None, database_path: str | None = None) -> dict[str, object]:
@@ -145,7 +145,7 @@ def delete_source(source_id: int, *, database_path: str | None = None) -> bool:
 def get_source(source_id: int, *, database_path: str | None = None):
     with _connect(database_path) as connection:
         row = connection.execute('SELECT id,url,label,category,priority,enabled,product,version FROM trusted_knowledge_sources WHERE id=?', (source_id,)).fetchone()
-    return dict(row) if row else None
+    return (dict(row) | {"enabled": bool(row["enabled"])}) if row else None
 
 
 def store_researched_pages(source_id: int, pages: list, *, status: str, database_path: str | None = None) -> int:
