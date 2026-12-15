@@ -15,7 +15,7 @@ def test_verified_egg_maps_only_uuid_and_name_to_bounded_evidence():
     facts = evidence_from_pterodactyl_egg(
         {
             "uuid": UUID.upper(),
-            "name": "Minecraft\\x00   Paper",
+            "name": "Minecraft\x00   Paper",
             "author": "must not be trusted",
             "install_script": "must not be accepted",
             "environment": {"PASSWORD": "secret"},
