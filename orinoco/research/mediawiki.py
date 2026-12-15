@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from urllib.parse import urlencode, urlsplit, urlunsplit
+from urllib.parse import quote, urlencode, urlsplit, urlunsplit
 
 from orinoco.research.webpage import SafeFetchError, fetch_public_page
 
@@ -149,9 +149,22 @@ async def research_mediawiki(
                 value = revisions[0].get("timestamp")
                 revision_timestamp = value if isinstance(value, str) else None
             article_url = detail.get("fullurl")
-            if not isinstance(article_url, str) or urlsplit(article_url).netloc != parsed.netloc:
+            valid_article_url = False
+            if isinstance(article_url, str):
+                try:
+                    article = urlsplit(article_url)
+                    valid_article_url = (
+                        not article.username and not article.password
+                        and article.scheme == parsed.scheme
+                        and article.hostname == parsed.hostname
+                        and (article.port or (443 if article.scheme == "https" else 80))
+                        == (parsed.port or (443 if parsed.scheme == "https" else 80))
+                    )
+                except ValueError:
+                    valid_article_url = False
+            if not valid_article_url:
                 title = str(detail.get("title") or titles.get(page_id, ""))
-                article_url = origin.rstrip("/") + "/wiki/" + title.replace(" ", "_")
+                article_url = origin.rstrip("/") + "/wiki/" + quote(title.replace(" ", "_"), safe="/")
             pages.append(MediaWikiPage(
                 url=article_url,
                 title=str(detail.get("title") or titles.get(page_id, ""))[:240],
