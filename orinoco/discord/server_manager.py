@@ -571,7 +571,7 @@ def register_server_manager(client: discord.Client) -> None:
                                 )
                                 java_release_reference = (
                                     "Verified upstream Minecraft Java release metadata "
-                                    f"(checked at {release_data['checked_at']}):\\n"
+                                    f"(checked at {release_data['checked_at']}):\n"
                                     + format_java_release_summary(
                                         release_data,
                                         language="cy" if detect_message_language(
@@ -594,15 +594,23 @@ def register_server_manager(client: discord.Client) -> None:
                     current_info_request = is_current_information_request(prompt)
                     current_info_guidance = ""
                     if current_info_request:
-                        current_info_guidance = (
-                            "The customer is asking for potentially time-sensitive information. "
-                            "Use the administrator-approved knowledge excerpts if they directly support the answer, "
-                            "and identify their source and fetch date. Do not use model memory as evidence for the "
-                            "latest release, version or features. If no relevant trusted excerpt is supplied, say "
-                            "you cannot currently verify the latest information and avoid guessing or presenting "
-                            "old information as current. Ask the customer to try again after the administrator "
-                            "refreshes the trusted source."
-                        )
+                        if java_release_reference:
+                            current_info_guidance = (
+                                "A live, provider-verified Minecraft Java release result is supplied. "
+                                "Use its exact release and Paper stable-build fields, preserve the distinction "
+                                "between stable release and snapshot, and state that no server update occurred. "
+                                "Do not contradict it with model memory or invent Bedrock information."
+                            )
+                        else:
+                            current_info_guidance = (
+                                "The customer is asking for potentially time-sensitive information. "
+                                "Use the administrator-approved knowledge excerpts if they directly support the answer, "
+                                "and identify their source and fetch date. Do not use model memory as evidence for the "
+                                "latest release, version or features. If no relevant trusted excerpt is supplied, say "
+                                "you cannot currently verify the latest information and avoid guessing or presenting "
+                                "old information as current. Ask the customer to try again after the administrator "
+                                "refreshes the trusted source."
+                            )
                     turn = await run_chat_turn(
                         user_id=self.linked_user_id,
                         message=prompt,
