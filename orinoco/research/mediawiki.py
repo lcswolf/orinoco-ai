@@ -44,7 +44,7 @@ def _validate_json_nesting(raw: str, *, maximum_depth: int = 100) -> None:
         elif character in "[{":
             depth += 1
             if depth > maximum_depth:
-                raise SafeFetchError("The MediaWiki API response exceeds the JSON nesting limit.")
+                raise SafeFetchError("The MediaWiki API returned invalid JSON (nesting limit exceeded).")
         elif character in "]}":
             depth = max(0, depth - 1)
 
