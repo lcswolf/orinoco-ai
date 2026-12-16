@@ -299,8 +299,16 @@ async def build_chat_context(
     business_sources: list[dict[str, str]] = []
     business_context_used = False
     explicit_research = is_explicit_research_request(message)
+    minecraft_release_question = (
+        "minecraft" in message.casefold()
+        and any(term in message.casefold() for term in (
+            "latest", "newest", "current", "up to date", "up-to-date",
+            "release", "changelog", "updates",
+        ))
+    )
     research_intent = web_search or (
-        should_research(message) and lookup_game_answer(message) is None
+        should_research(message)
+        and (lookup_game_answer(message) is None or minecraft_release_question)
     )
     automatic_research = (
         not web_search
