@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 
 import httpx
 import pytest
@@ -108,12 +109,20 @@ def test_refresh_keeps_last_known_good_when_upstream_fails(tmp_path):
         [{"id": 18, "channel": "STABLE"}],
     ])
     original = asyncio.run(refresh_java_release_intelligence(database_path=db, client=fake))
-    # Force expiry so the next call exercises the stale last-known-good path.
-    from orinoco.db import _database
-    with _database(db) as connection:
+    # The cache reader derives freshness from the expiry stored in its JSON
+    # payload, so update both persisted representations consistently.
+    expired_at = "2000-01-01T00:00:00+00:00"
+    with sqlite3.connect(db) as connection:
+        row = connection.execute(
+            "SELECT payload_json FROM upstream_intelligence_cache WHERE cache_key=?",
+            ("minecraft_java_release_intelligence",),
+        ).fetchone()
+        payload = json.loads(row[0])
+        payload["expires_at"] = expired_at
         connection.execute(
-            "UPDATE upstream_intelligence_cache SET expires_at=? WHERE cache_key=?",
-            ("2000-01-01T00:00:00+00:00", "minecraft_java_release_intelligence"),
+            "UPDATE upstream_intelligence_cache SET payload_json=?, expires_at=? "
+            "WHERE cache_key=?",
+            (json.dumps(payload), expired_at, "minecraft_java_release_intelligence"),
         )
 
     class BrokenClient:
