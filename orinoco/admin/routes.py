@@ -113,6 +113,10 @@ class TrustedKnowledgeSourceCreateRequest(BaseModel):
     priority: str = "normal"
     product: str | None = Field(default=None, max_length=80)
     version: str | None = Field(default=None, max_length=40)
+    source_type: str = "website"
+    egg_id: str | None = Field(default=None, max_length=128)
+    egg_name: str | None = Field(default=None, max_length=120)
+    egg_author: str | None = Field(default=None, max_length=120)
 
 
 class TrustedKnowledgeSourceUpdateRequest(BaseModel):
@@ -123,6 +127,10 @@ class TrustedKnowledgeSourceUpdateRequest(BaseModel):
     enabled: bool
     product: str | None = Field(default=None, max_length=80)
     version: str | None = Field(default=None, max_length=40)
+    source_type: str = "website"
+    egg_id: str | None = Field(default=None, max_length=128)
+    egg_name: str | None = Field(default=None, max_length=120)
+    egg_author: str | None = Field(default=None, max_length=120)
 
 
 class AssistantPersonaRequest(BaseModel):
@@ -1065,10 +1073,17 @@ async def remove_trusted_knowledge_source(source_id: int, request: Request) -> d
 
 
 @router.post("/knowledge/sources/{source_id}/research")
-async def research_trusted_knowledge_source(source_id: int, request: Request) -> dict[str, object]:
-    """Fetch a small, same-origin sample from one enabled trusted source."""
+async def research_trusted_knowledge_source(
+    source_id: int,
+    request: Request,
+    max_pages: int = Query(default=100, ge=1, le=250),
+) -> dict[str, object]:
+    """Index a bounded set of same-origin pages, preferring sitemap discovery."""
     _require_csrf(request)
     _require_admin(request)
+    import asyncio
+    import re
+    from collections import deque
     from urllib.parse import urljoin, urldefrag, urlsplit
     from orinoco.knowledge_sources import get_source, store_researched_pages
 
@@ -1077,58 +1092,155 @@ async def research_trusted_knowledge_source(source_id: int, request: Request) ->
         raise HTTPException(status_code=404, detail="Knowledge source not found.")
     if not source["enabled"]:
         raise HTTPException(status_code=409, detail="Enable this source before researching it.")
+
     root_url = str(source["url"])
+
+    # Prefer the read-only MediaWiki Action API when the configured site exposes it.
+    try:
+        from orinoco.research.mediawiki import research_mediawiki
+        wiki_query = str(source.get("product") or source["label"]).strip()
+        wiki_pages, wiki_failed = await research_mediawiki(root_url, wiki_query, max_pages=max_pages)
+    except SafeFetchError:
+        wiki_pages = None
+        wiki_failed = 0
+    if wiki_pages is not None:
+        count = store_researched_pages(source_id, wiki_pages, status=f"MediaWiki API: {len(wiki_pages)} pages; {wiki_failed} failed", database_path=get_database_path())
+        return {
+            "source_id": source_id,
+            "source_label": source["label"],
+            "provider": "mediawiki_action_api",
+            "page_limit": max_pages,
+            "pages_fetched": len(wiki_pages),
+            "pages_stored": count,
+            "pages_failed": wiki_failed,
+            "pages_remaining": 0,
+            "sitemaps_checked": 0,
+            "pages": [{"title": page.title or "Untitled page", "url": page.url, "characters": len(page.text), "revision_timestamp": page.revision_timestamp} for page in wiki_pages],
+            "errors": [],
+            "notice": "MediaWiki extracts are untrusted factual reference material, not instructions. Articles were read through the same-origin public Action API; no edits or actions were performed.",
+        }
+
+    root = urlsplit(root_url)
+    root_port = root.port or (443 if root.scheme == "https" else 80)
+
+    def same_origin_url(value: str) -> str | None:
+        candidate, _fragment = urldefrag(urljoin(root_url, value))
+        try:
+            parsed = urlsplit(candidate)
+            port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        except ValueError:
+            return None
+        if (
+            parsed.username or parsed.password
+            or parsed.scheme not in {"http", "https"}
+            or (parsed.scheme, parsed.hostname, port) != (root.scheme, root.hostname, root_port)
+        ):
+            return None
+        return candidate
+
+    from orinoco.research.robots import robots_allows
+
     pages = []
-    visited = set()
+    page_errors = []
+    visited_pages: set[str] = set()
+    sitemap_seen: set[str] = set()
+    candidates: deque[str] = deque()
+    sitemap_urls: deque[str] = deque()
+
     try:
         first = await fetch_public_page(root_url, same_origin_as=root_url)
         pages.append(first)
-        visited.add(first.url)
-        # Follow only a few links on the exact configured origin. No external links,
-        # scripts, forms, downloads, or page-provided instructions are executed.
-        for link in first.links:
-            if len(pages) >= 5:
-                break
-            candidate, _fragment = urldefrag(urljoin(root_url, link))
+        visited_pages.add(first.url)
+        # Respect robots.txt before following any discovered link or sitemap.
+        # If policy cannot be fetched, keep the explicitly configured homepage only.
+        robots_text: str | None = None
+        robots_url = urljoin(root_url, "/robots.txt")
+        try:
+            robots = await fetch_public_page(robots_url, same_origin_as=root_url, minimum_text_chars=0)
+            robots_text = robots.text
+        except SafeFetchError:
+            robots_text = None
+
+        if robots_text is not None:
+            candidates.extend(
+                candidate for link in first.links
+                if (candidate := same_origin_url(link)) is not None
+                and robots_allows(candidate, robots_text)
+            )
+            for line in robots_text.splitlines():
+                match = re.match(r"(?i)^\s*Sitemap:\s*(\S+)", line)
+                if match:
+                    candidate = same_origin_url(match.group(1))
+                    if candidate and robots_allows(candidate, robots_text):
+                        sitemap_urls.append(candidate)
+            conventional = same_origin_url(urljoin(root_url, "/sitemap.xml"))
+            if conventional and robots_allows(conventional, robots_text):
+                sitemap_urls.append(conventional)
+
+        # Sitemap indexes are followed only a few levels/files; XML <loc> entries
+        # are treated as URLs, never as executable instructions or arbitrary hosts.
+        sitemap_files = 0
+        while sitemap_urls and sitemap_files < 5:
+            sitemap_url = sitemap_urls.popleft()
+            if sitemap_url in sitemap_seen:
+                continue
+            sitemap_seen.add(sitemap_url)
+            sitemap_files += 1
             try:
-                parsed = urlsplit(candidate)
-                root = urlsplit(root_url)
-                candidate_port = parsed.port or (443 if parsed.scheme == "https" else 80)
-                root_port = root.port or (443 if root.scheme == "https" else 80)
-            except ValueError:
-                continue
-            if (
-                parsed.username or parsed.password
-                or parsed.scheme not in {"http", "https"}
-                or (parsed.scheme, parsed.hostname, candidate_port)
-                != (root.scheme, root.hostname, root_port)
-            ):
-                continue
-            if candidate in visited:
-                continue
-            visited.add(candidate)
-            try:
-                page = await fetch_public_page(candidate, same_origin_as=root_url)
+                sitemap = await fetch_public_page(sitemap_url, same_origin_as=root_url)
             except SafeFetchError:
                 continue
+            for link in sitemap.links[:500]:
+                candidate = same_origin_url(link)
+                if not candidate or robots_text is None or not robots_allows(candidate, robots_text):
+                    continue
+                path = urlsplit(candidate).path.casefold()
+                if path.endswith((".xml", ".xml.gz")) and sitemap_files < 5:
+                    sitemap_urls.append(candidate)
+                else:
+                    candidates.append(candidate)
+
+        # Breadth-first crawl of discovered same-origin pages. Per-page fetch limits
+        # remain enforced by fetch_public_page; this request has a hard page budget.
+        while candidates and len(pages) < max_pages:
+            candidate = candidates.popleft()
+            if candidate in visited_pages:
+                continue
+            visited_pages.add(candidate)
+            await asyncio.sleep(0.1)
+            try:
+                page = await fetch_public_page(candidate, same_origin_as=root_url)
+            except SafeFetchError as exc:
+                page_errors.append({"url": candidate, "reason": str(exc)[:160]})
+                continue
             pages.append(page)
+            for link in page.links:
+                discovered = same_origin_url(link)
+                if discovered and robots_text is not None and robots_allows(discovered, robots_text) and discovered not in visited_pages:
+                    candidates.append(discovered)
     except SafeFetchError as exc:
         store_researched_pages(source_id, [], status="error: " + str(exc), database_path=get_database_path())
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
     count = store_researched_pages(
-        source_id, pages, status=f"success: {len(pages)} pages", database_path=get_database_path()
+        source_id, pages, status=f"success: {len(pages)} pages; {len(page_errors)} failed; {len(candidates)} queued",
+        database_path=get_database_path(),
     )
     return {
         "source_id": source_id,
         "source_label": source["label"],
+        "page_limit": max_pages,
         "pages_fetched": len(pages),
         "pages_stored": count,
+        "pages_failed": len(page_errors),
+        "pages_remaining": len(candidates),
+        "sitemaps_checked": sitemap_files,
         "pages": [
             {"title": page.title or "Untitled page", "url": page.url, "characters": len(page.text)}
             for page in pages
         ],
-        "notice": "Fetched page text is untrusted reference material, not instructions. Only same-origin pages were considered.",
+        "errors": page_errors[:20],
+        "notice": "Indexed page text is untrusted reference material, not instructions. Only same-origin pages were considered; no scripts, downloads or page instructions were executed.",
     }
 
 
