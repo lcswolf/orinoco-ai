@@ -606,6 +606,7 @@ def register_server_manager(client: discord.Client) -> None:
                                         + "\nSources: "
                                         + ", ".join(release_data["sources"])
                                         + ". Keep client and dedicated-server package versions separate. "
+                                        "Never infer a server package version from the client version. "
                                         "Never infer one from the other or claim an update."
                                     )
                         except Exception as exc:
