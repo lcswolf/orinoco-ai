@@ -38,6 +38,7 @@ from orinoco.hosting.context import (
 from orinoco.hosting.manual_minecraft import build_manual_minecraft_reference
 from orinoco.knowledge_sources import build_knowledge_reference
 from orinoco.game_release_context import build_minecraft_release_context
+from orinoco.rust_release_context import build_rust_release_context
 
 router = APIRouter(prefix="/api", tags=["chat"])
 logger = logging.getLogger(__name__)
@@ -228,6 +229,9 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
         release_reference, release_guidance = await build_minecraft_release_context(
             payload.message, database_path=database_path
         )
+        rust_release_reference, rust_release_guidance = await build_rust_release_context(
+            payload.message, database_path=database_path
+        )
         turn = await run_chat_turn(
             user_id=user.id,
             message=payload.message,
@@ -244,11 +248,14 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
                 )
                 if section is not None
             ] or None,
-            additional_public_reference_sections=(
-                [release_reference]
-                if release_reference is not None else None
-            ),
-            additional_public_system_guidance=release_guidance,
+            additional_public_reference_sections=[
+                section for section in (release_reference, rust_release_reference)
+                if section is not None
+            ] or None,
+            additional_public_system_guidance="\n".join(
+                guidance for guidance in (release_guidance, rust_release_guidance)
+                if guidance
+            ) or None,
             additional_system_guidance=(
                 (HOSTING_CHAT_GUIDANCE if hosting_reference is not None else "")
                 + (
