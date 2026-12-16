@@ -60,13 +60,15 @@ async def build_minecraft_release_context(
                     "Mae'r cwsmer yn gofyn am fersiwn Minecraft Bedrock gyfredol, "
                 "ond nid yw'r gwiriad rhyddhau swyddogol ar gael. Defnyddiwch dystiolaeth "
                 "Mojang swyddogol gyfredol o ymchwil gwe os yw ar gael yn y tro hwn; fel arall, "
-                "dywedwch na ellir gwirio'r fersiwn. Peidiwch â dyfalu na defnyddio cof y model."
+                "dywedwch na ellir gwirio'r fersiwn. Peidiwch â dyfalu na defnyddio cof y model. "
+                "Peidiwch â llenwi'r ateb â rhestrau cyffredinol o nodweddion neu enghreifftiau diweddaru."
                 )
             return None, (
                 "The customer asks for the current Minecraft Bedrock release, but "
                 "the official release lookup is unavailable. Use current official Mojang "
                 "evidence supplied by web research in this turn if available; otherwise say "
-                "the version cannot be verified. Do not guess or use model memory as current evidence."
+                "the version cannot be verified. Do not guess or use model memory as current evidence. "
+            "Do not pad the answer with generic feature lists, speculative examples or unverified update claims."
             )
 
         reference = (
