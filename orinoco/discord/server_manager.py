@@ -631,8 +631,9 @@ def register_server_manager(client: discord.Client) -> None:
                                     )
                         except Exception as exc:
                             logger.warning(
-                                "Discord Minecraft release lookup was unavailable (%s)",
+                                "Discord game release lookup was unavailable (%s)",
                                 type(exc).__name__,
+                                extra={"event_code": "discord.game_release_lookup_failed"},
                             )
                     if java_release_reference:
                         references.append(java_release_reference)
