@@ -37,6 +37,13 @@ async def build_discord_game_version_context(
     Java release lookup uses the shared six-hour cache and stale-data disclosure.
     """
     if is_bedrock_release_request(message):
+        if detect_message_language(message) == "cy":
+            return None, (
+                "Mae'r cwsmer yn gofyn am y fersiwn Minecraft Bedrock ddiweddaraf. "
+                "Nid oes gan Orinoco ffynhonnell Bedrock wedi'i dilysu eto. Peidiwch "
+                "â dyfalu na defnyddio gwybodaeth Java Edition; eglurwch na ellir "
+                "dilysu'r fersiwn Bedrock ddiweddaraf ar hyn o bryd."
+            )
         return None, (
             "The customer asks for the current Minecraft Bedrock release. Orinoco "
             "does not yet have a verified Bedrock release feed. Do not guess, do not "
@@ -63,9 +70,9 @@ async def build_discord_game_version_context(
 
     language = "cy" if detect_message_language(message) == "cy" else "en"
     reference = (
-        "Verified upstream Minecraft Java release metadata:\\n"
+        "Verified upstream Minecraft Java release metadata:\n"
         + format_java_release_summary(data, language=language)
-        + "\\nSources: "
+        + "\nSources: "
         + ", ".join(data["sources"])
         + ". Treat these provider fields as authoritative. Do not substitute "
         "model-memory versions, invent Bedrock information, or claim a server update."
