@@ -21,6 +21,7 @@ from orinoco.hosting.pterodactyl import (
     get_server_resources,
     list_accessible_servers,
 )
+from orinoco.chat.context import detect_message_language
 from orinoco.chat.turn import run_chat_turn
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.discord.routes import discord_integration_enabled
