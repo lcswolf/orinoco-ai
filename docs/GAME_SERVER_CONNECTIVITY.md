@@ -193,3 +193,23 @@ The Bedrock adapter implements the RakNet Unconnected Ping/Pong exchange over UD
 The transport accepts only an `ApprovedGameEndpoint` supplied by an injected trusted resolver, resolves DNS itself, rejects any non-public address in the answer set, pins the selected numeric address for the UDP socket, and applies bounded DNS/connect/query deadlines, concurrency and per-target rate limits. The adapter is optional and disabled by default.
 
 **Integration boundary:** the Bedrock adapter is connected to the Pterodactyl endpoint resolver, durable owner-scoped approval workflow, customer edition selector, Admin approval queue and customer-facing status service. The approval digest binds `raknet-unconnected-ping`, UDP, the exact public IP and port, customer and server; each query rechecks the live Panel inventory and approval. The global game-server status feature remains disabled by default. Manual public hostname/IP checks are still Java-only.
+
+
+## Valve A2S_INFO parser foundation
+
+`orinoco.game_servers.a2s` currently provides an offline parser for one
+bounded, unsplit Valve/Source `A2S_INFO` response. It validates the response
+header and type, all required fields, bounded UTF-8 strings, player-count
+consistency, server/environment flags, optional EDF fields and exact packet
+consumption. Challenge responses are identified separately; split packets,
+unknown response types, malformed frames and unsupported EDF flags fail
+closed.
+
+This is **parser-only groundwork**, not a Rust ping implementation. It opens
+no sockets, performs no challenge exchange, does not resolve an endpoint and
+does not prove that a server is Rust. Parsed server strings and metadata remain
+untrusted and must not be forwarded wholesale to Orinoco or used as workload
+identity. The next stage must add a separately approved UDP endpoint resolver
+and bounded A2S transport, including challenge handling, before an adapter or
+Discord integration is exposed. Automated tests use synthetic packet fixtures
+only; no customer or public game server is contacted.
