@@ -24,6 +24,7 @@ from orinoco.hosting.pterodactyl import (
 from orinoco.chat.context import detect_message_language
 from orinoco.chat.turn import run_chat_turn
 from orinoco.runtime_settings import get_runtime_setting
+from orinoco.game_servers.evidence import candidate_game_from_egg_name
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.discord.support_attachments import register_pending_support_upload
 from orinoco.knowledge_sources import build_knowledge_reference
@@ -479,11 +480,8 @@ def register_server_manager(client: discord.Client) -> None:
                         if server_egg and isinstance(server_egg.get("name"), str)
                         else ""
                     )
-                    workload_game = (
-                        "minecraft_bedrock" if "minecraft" in egg_name and "bedrock" in egg_name
-                        else "minecraft_java" if "minecraft" in egg_name and "bedrock" not in egg_name
-                        else "rust" if "rust" in egg_name
-                        else None
+                    workload_game = candidate_game_from_egg_name(egg_name) or (
+                        "rust" if "rust" in egg_name else None
                     )
                     if workload_game is not None:
                         try:
@@ -497,7 +495,8 @@ def register_server_manager(client: discord.Client) -> None:
                             assessment = await status_service.assess_workload(
                                 authenticated_user_id=self.linked_user_id,
                                 server_id=self.server_identifier,
-                                egg=server_egg,                                game=workload_game,
+                                egg=server_egg,
+                                game=workload_game,
                             )
                         except Exception as exc:
                             logger.warning(
