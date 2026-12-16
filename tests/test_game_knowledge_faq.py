@@ -152,3 +152,28 @@ def test_rust_plugin_failure_supports_welsh():
 
 def test_unmatched_rust_plugin_or_startup_symptom_still_falls_through():
     assert lookup_game_answer("Why does my Rust server crash only after three hours?") is None
+
+
+def test_rust_custom_map_freeze_explains_known_cause_without_claiming_certainty():
+    answer = lookup_game_answer("My Rust server freezes while loading map")
+    assert answer is not None
+    assert "custom map" in answer
+    assert "ocean area" in answer
+    assert "does not prove this is the cause" in answer
+    assert "Don't delete the map" in answer
+
+
+def test_rust_null_reference_startup_error_requests_full_log():
+    answer = lookup_game_answer("Rust server NullReferenceException on startup")
+    assert answer is not None
+    assert "broken prefab" in answer
+    assert "full server log" in answer
+    assert "Don't delete map or save files" in answer
+
+
+def test_rust_custom_map_download_error_checks_direct_url():
+    answer = lookup_game_answer("Rust couldn't download map")
+    assert answer is not None
+    assert "direct-download link" in answer
+    assert "private tokens removed" in answer
+    assert "Don't reset the world" in answer
