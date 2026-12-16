@@ -1,0 +1,123 @@
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+
+from orinoco.game_version_intelligence import (
+    CACHE_KEY,
+    GameVersionError,
+    _parse_manifest,
+    _parse_paper_builds,
+    format_java_release_summary,
+    get_cached_java_release_intelligence,
+    refresh_java_release_intelligence,
+)
+
+
+def test_manifest_parser_uses_latest_release_and_keeps_snapshot_separate():
+    release, snapshot, released = _parse_manifest({
+        "latest": {"release": "26.3", "snapshot": "26.4-pre-3"},
+        "versions": [
+            {"id": "26.4-pre-3", "type": "snapshot", "releaseTime": "2026-12-01T00:00:00Z"},
+            {"id": "26.3", "type": "release", "releaseTime": "2026-11-01T00:00:00Z"},
+        ],
+    })
+    assert (release, snapshot, released) == ("26.3", "26.4-pre-3", "2026-11-01T00:00:00Z")
+
+
+@pytest.mark.parametrize("payload", [None, [], {}, {"latest": {}, "versions": []}])
+def test_manifest_parser_rejects_invalid_payload(payload):
+    with pytest.raises(GameVersionError):
+        _parse_manifest(payload)
+
+
+def test_paper_build_parser_ignores_non_stable_and_invalid_ids():
+    assert _parse_paper_builds([
+        {"id": 999, "channel": "ALPHA", "time": "bad"},
+        {"id": True, "channel": "STABLE"},
+        {"id": 42, "channel": "STABLE", "time": "2026-12-01T00:00:00Z"},
+    ]) == (42, "2026-12-01T00:00:00Z")
+
+
+def test_paper_build_parser_does_not_fall_back_to_prerelease():
+    assert _parse_paper_builds([{"id": 99, "channel": "BETA"}]) == (None, None)
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+        self.headers = {"content-type": "application/json"}
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return None
+
+    def raise_for_status(self):
+        return None
+
+    async def aiter_bytes(self):
+        yield json.dumps(self.payload).encode()
+
+
+class FakeClient:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.urls = []
+
+    def stream(self, method, url):
+        self.urls.append(url)
+        return FakeResponse(self.responses.pop(0))
+
+
+@pytest.mark.asyncio
+async def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
+    db = tmp_path / "orinoco.sqlite3"
+    fake = FakeClient([
+        {"latest": {"release": "26.3", "snapshot": "26.4-pre-3"},
+         "versions": [{"id": "26.3", "type": "release", "releaseTime": "2026-11-01T00:00:00Z"}]},
+        {"project": {"id": "paper", "name": "Paper"}, "versions": {"26.3": ["26.3"]}},
+        [{"id": 18, "channel": "STABLE", "time": "2026-12-01T00:00:00Z"}],
+    ])
+    result = await refresh_java_release_intelligence(database_path=db, client=fake)
+    assert result["latest_release"] == "26.3"
+    assert result["latest_snapshot"] == "26.4-pre-3"
+    assert result["paper_stable_build"] == 18
+    assert len(fake.urls) == 3
+    cached = get_cached_java_release_intelligence(database_path=db)
+    assert cached["latest_release"] == "26.3"
+    assert cached["stale"] is False
+
+
+@pytest.mark.asyncio
+async def test_refresh_keeps_last_known_good_when_upstream_fails(tmp_path):
+    db = tmp_path / "orinoco.sqlite3"
+    fake = FakeClient([
+        {"latest": {"release": "26.3", "snapshot": None},
+         "versions": [{"id": "26.3", "type": "release"}]},
+        {"project": {"id": "paper"}},
+        [{"id": 18, "channel": "STABLE"}],
+    ])
+    original = await refresh_java_release_intelligence(database_path=db, client=fake)
+
+    class BrokenClient:
+        def stream(self, method, url):
+            raise httpx.ConnectError("offline")
+
+    stale = await refresh_java_release_intelligence(database_path=db, client=BrokenClient())
+    assert stale["latest_release"] == original["latest_release"]
+    assert stale["stale"] is True
+
+
+def test_summary_discloses_stale_data_and_no_automatic_update():
+    answer = format_java_release_summary({
+        "latest_release": "26.3", "latest_snapshot": "26.4-pre-3",
+        "paper_stable_build": None, "stale": True,
+    })
+    assert "cached data" in answer
+    assert "no server update" in answer
+    assert "No stable Paper build" in answer
