@@ -12,6 +12,7 @@ from orinoco.game_version_intelligence import (
     _parse_paper_builds,
     format_java_release_summary,
     get_cached_java_release_intelligence,
+    is_java_release_request,
     refresh_java_release_intelligence,
 )
 
@@ -118,3 +119,11 @@ def test_summary_discloses_stale_data_and_no_automatic_update():
     assert "cached data" in answer
     assert "no server update" in answer
     assert "No stable Paper build" in answer
+
+
+def test_java_release_request_detection_excludes_bedrock_and_general_questions():
+    assert is_java_release_request("What is the latest Minecraft version?")
+    assert is_java_release_request("What is the current Java Edition release?")
+    assert not is_java_release_request("What is the latest Minecraft Bedrock version?")
+    assert not is_java_release_request("How do I update my Minecraft server?")
+    assert not is_java_release_request("What is the latest Rust version?")
