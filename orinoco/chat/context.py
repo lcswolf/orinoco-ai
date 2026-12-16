@@ -20,6 +20,7 @@ from orinoco.db import (
 )
 from orinoco.identity import get_active_identity
 from orinoco.game_knowledge.faq import lookup_game_answer
+from orinoco.rust_release_context import is_rust_release_request
 from orinoco.research.cache import get_cached_results, store_cached_results
 from orinoco.research.intent import build_public_research_query, is_cacheable_public_question, is_explicit_research_request, research_cache_ttl_seconds, should_research
 from orinoco.research.searxng import SearchUnavailable, SearXNGClient
@@ -306,9 +307,14 @@ async def build_chat_context(
             "release", "changelog", "updates",
         ))
     )
+    rust_release_question = is_rust_release_request(message)
     research_intent = web_search or (
         should_research(message)
-        and (lookup_game_answer(message) is None or minecraft_release_question)
+        and (
+            lookup_game_answer(message) is None
+            or minecraft_release_question
+            or rust_release_question
+        )
     )
     automatic_research = (
         not web_search
