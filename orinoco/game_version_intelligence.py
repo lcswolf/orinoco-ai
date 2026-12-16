@@ -41,6 +41,7 @@ class ReleaseIntelligence:
     paper_stable_build: int | None
     paper_build_time: str | None
     paper_api_url: str
+    paper_available: bool
     checked_at: str
     expires_at: str
     sources: tuple[str, ...]
@@ -211,23 +212,41 @@ async def refresh_java_release_intelligence(
     try:
         manifest = await _get_json(http, MOJANG_MANIFEST_URL)
         release, snapshot, release_time = _parse_manifest(manifest)
-        paper_payload = await _get_json(http, PAPER_PROJECT_URL)
-        project = paper_payload.get("project") if isinstance(paper_payload, dict) else None
-        if not isinstance(project, dict) or project.get("id") != "paper":
-            raise GameVersionError("PaperMC returned metadata for an unexpected project.")
-        builds_url = PAPER_BUILDS_URL.format(version=release)
-        builds = await _get_json(http, builds_url)
-        stable_build, build_time = _parse_paper_builds(builds)
+        # Mojang is authoritative for the game release. Paper is supplementary
+        # metadata: its outage must not erase a verified Mojang release.
+        paper_version = None
+        stable_build = None
+        build_time = None
+        builds_url = PAPER_PROJECT_URL
+        paper_available = False
+        paper_sources: tuple[str, ...] = ()
+        try:
+            paper_payload = await _get_json(http, PAPER_PROJECT_URL)
+            project = paper_payload.get("project") if isinstance(paper_payload, dict) else None
+            if not isinstance(project, dict) or project.get("id") != "paper":
+                raise GameVersionError("PaperMC returned metadata for an unexpected project.")
+            builds_url = PAPER_BUILDS_URL.format(version=release)
+            builds = await _get_json(http, builds_url)
+            stable_build, build_time = _parse_paper_builds(builds)
+            paper_version = release
+            paper_available = True
+            paper_sources = (PAPER_PROJECT_URL, builds_url)
+        except GameVersionError:
+            # Never fabricate a build or turn a successful Mojang result into
+            # a total lookup failure. The summary marks Paper as unavailable.
+            pass
+
         checked = _now()
         result = ReleaseIntelligence(
             game="Minecraft", edition="Java",
             latest_release=release, latest_snapshot=snapshot,
             release_time=release_time, manifest_url=MOJANG_MANIFEST_URL,
-            paper_version=release, paper_stable_build=stable_build,
+            paper_version=paper_version, paper_stable_build=stable_build,
             paper_build_time=build_time, paper_api_url=builds_url,
+            paper_available=paper_available,
             checked_at=checked.isoformat(),
             expires_at=(checked + CACHE_TTL).isoformat(),
-            sources=(MOJANG_MANIFEST_URL, PAPER_PROJECT_URL, builds_url),
+            sources=(MOJANG_MANIFEST_URL, *paper_sources),
         ).to_dict()
         _store_cache(result, database_path=database_path)
         return result
@@ -251,7 +270,9 @@ def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -
         lines = [f"Fersiwn Minecraft Java sefydlog ddiweddaraf: **{release}**."]
         if snapshot:
             lines.append(f"Snapshot diweddaraf (nid fersiwn sefydlog): **{snapshot}**.")
-        if paper_build is not None:
+        if not data.get("paper_available", True):
+            lines.append("Nid oedd gwybodaeth adeiladu Paper ar gael dros dro; mae fersiwn Minecraft wedi'i gwirio o hyd.")
+        elif paper_build is not None:
             lines.append(f"Paper stable ar gyfer {release}: build **{paper_build}**.")
         else:
             lines.append(f"Nid oes build Paper stable wedi'i gadarnhau ar gyfer {release}.")
@@ -262,7 +283,9 @@ def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -
     lines = [f"Latest stable Minecraft Java release: **{release}**."]
     if snapshot:
         lines.append(f"Latest snapshot (not a stable release): **{snapshot}**.")
-    if paper_build is not None:
+    if not data.get("paper_available", True):
+        lines.append("Paper build information is temporarily unavailable; the Minecraft release above was still verified.")
+    elif paper_build is not None:
         lines.append(f"Paper stable build for {release}: **{paper_build}**.")
     else:
         lines.append(f"No stable Paper build has been confirmed for {release}.")
