@@ -210,8 +210,11 @@ def _rust_answer(question: str, *, language: str) -> str | None:
                 "gyda `oxide.version`. Mae ategion Rust fel arfer yn mynd yn y ffolder "
                 "`oxide/plugins` (oni bai bod y gwesteiwr wedi newid y llwybr).\n\n"
                 "Ar ôl diweddariad gêm, gwiria am ddiweddariad uMod/Oxide a chydnawsedd pob ategyn. "
-                "Peidiwch â chymryd yn ganiataol bod ategyn wedi torri cyn gwirio logiau a'i "
-                "ddibyniaethau.\n\n"
+                "Gwiriwch y logiau dyddiol y gweinydd a'r compiler yn `oxide/logs`; nid yw rhybudd "
+                "compiler ar ei ben ei hun yn profi bod ategyn wedi methu llwytho. Gwiriwch y logiau "
+                "a'r dibyniaethau cyn penderfynu bod ategyn wedi torri.\n\n"
+                "Os oes angen, atodwch hyd at dri ffeil TXT/LOG yn y DM preifat hwn o fewn 10 munud "
+                "i fy ateb. Cuddiwch gyfrineiriau, allweddi API a thocynnau cyn rhannu.\n\n"
                 f"Ffynonellau: {umod_guide} | {umod_plugins}"
             )
         return (
@@ -219,7 +222,11 @@ def _rust_answer(question: str, *, language: str) -> str | None:
             "the server's current Rust build; `oxide.version` is a documented installation check. "
             "Rust plugin files normally go in `oxide/plugins`, unless the host has changed the path.\n\n"
             "After a game update, check for a matching uMod/Oxide update and plugin compatibility. "
-            "Don't assume a plugin is broken until you have checked its logs and dependencies.\n\n"
+            "Check the daily server and compiler logs under `oxide/logs`; a compiler warning by itself "
+            "does not prove that a plugin failed to load. Don't assume a plugin is broken until you have "
+            "checked its logs and dependencies.\n\n"
+            "If needed, attach up to three TXT/LOG files in this private DM within 10 minutes of my reply. "
+            "Redact passwords, API keys and tokens before sharing.\n\n"
             f"Sources: {umod_guide} | {umod_plugins}"
         )
 
