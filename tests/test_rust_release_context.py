@@ -54,6 +54,24 @@ def test_rust_parser_accepts_official_steam_announcement_url():
     assert rust._parse_news(payload)["latest_announcement"]["title"] == "SKIN DEEP"
 
 
+def test_rust_parser_rejects_lookalike_or_embedded_official_hosts():
+    payload = _news_payload()
+    payload["appnews"]["newsitems"][0]["url"] = (
+        "https://attacker.example/?next=https://rust.facepunch.com/news/fake/"
+    )
+    payload["appnews"]["newsitems"][1] = {
+        "title": "Fake latest announcement",
+        "url": "https://attacker.example/rust.facepunch.com/news/fake/",
+        "date": 1796400000,
+        "contents": "Untrusted content",
+    }
+    try:
+        rust._parse_news(payload)
+    except rust.RustReleaseError:
+        return
+    raise AssertionError("A lookalike host must not be accepted as Facepunch")
+
+
 def test_rust_release_lookup_failure_returns_no_guessing_guidance(monkeypatch):
     async def failed_refresh(**kwargs):
         raise rust.RustReleaseError("offline")
