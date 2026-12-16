@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 
 import httpx
@@ -72,8 +73,7 @@ class FakeClient:
         return FakeResponse(self.responses.pop(0))
 
 
-@pytest.mark.asyncio
-async def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
+def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
     db = tmp_path / "orinoco.sqlite3"
     fake = FakeClient([
         {"latest": {"release": "26.3", "snapshot": "26.4-pre-3"},
@@ -81,7 +81,7 @@ async def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
         {"project": {"id": "paper", "name": "Paper"}, "versions": {"26.3": ["26.3"]}},
         [{"id": 18, "channel": "STABLE", "time": "2026-12-01T00:00:00Z"}],
     ])
-    result = await refresh_java_release_intelligence(database_path=db, client=fake)
+    result = asyncio.run(refresh_java_release_intelligence(database_path=db, client=fake))
     assert result["latest_release"] == "26.3"
     assert result["latest_snapshot"] == "26.4-pre-3"
     assert result["paper_stable_build"] == 18
@@ -91,8 +91,7 @@ async def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
     assert cached["stale"] is False
 
 
-@pytest.mark.asyncio
-async def test_refresh_keeps_last_known_good_when_upstream_fails(tmp_path):
+def test_refresh_keeps_last_known_good_when_upstream_fails(tmp_path):
     db = tmp_path / "orinoco.sqlite3"
     fake = FakeClient([
         {"latest": {"release": "26.3", "snapshot": None},
@@ -100,13 +99,13 @@ async def test_refresh_keeps_last_known_good_when_upstream_fails(tmp_path):
         {"project": {"id": "paper"}},
         [{"id": 18, "channel": "STABLE"}],
     ])
-    original = await refresh_java_release_intelligence(database_path=db, client=fake)
+    original = asyncio.run(refresh_java_release_intelligence(database_path=db, client=fake))
 
     class BrokenClient:
         def stream(self, method, url):
             raise httpx.ConnectError("offline")
 
-    stale = await refresh_java_release_intelligence(database_path=db, client=BrokenClient())
+    stale = asyncio.run(refresh_java_release_intelligence(database_path=db, client=BrokenClient()))
     assert stale["latest_release"] == original["latest_release"]
     assert stale["stale"] is True
 
