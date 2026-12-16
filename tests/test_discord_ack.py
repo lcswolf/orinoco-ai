@@ -588,9 +588,6 @@ def test_delayed_ack_sends_processing_then_one_welsh_reassurance(monkeypatch):
         await worker.OrinocoDiscordClient._delayed_ack(harness, message)
         assert sent == ["processing", "Dw i dal yn gweithio arno."]
 
-    async def _unused():
-        return None
-
     async def _record(sent, text):
         sent.append(text)
 
