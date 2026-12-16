@@ -33,6 +33,12 @@ def test_web_chat_java_question_uses_official_release_and_paper_data(monkeypatch
     assert "release-candidate details not present" in guidance
 
 
+def test_natural_newest_java_wording_is_recognised(monkeypatch):
+    assert release_context.is_java_release_request("What is the newest Minecraft Java version?")
+    assert release_context.is_java_release_request("What is the newest Java version?")
+    assert release_context.is_java_release_request("What is the newest Minecraft version?")
+
+
 def test_web_chat_bedrock_question_never_uses_java_provider(monkeypatch):
     calls = []
 
