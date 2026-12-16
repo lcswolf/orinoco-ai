@@ -1780,11 +1780,11 @@ async function loadGameServerApprovals() {
   try {
     const response = await fetch("/api/admin/approvals/game-servers", { headers: { Accept: "application/json" } });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || "Could not load Minecraft ping approvals.");
+    if (!response.ok) throw new Error(result.detail || "Could not load game-server endpoint approvals.");
     if (!result.approvals.length) {
       const empty = document.createElement("p");
       empty.className = "settings-description";
-      empty.textContent = "There are no pending Minecraft Java or Bedrock endpoint requests.";
+      empty.textContent = "There are no pending game-server endpoint requests.";
       list.appendChild(empty);
       feedback.hidden = true;
       return;
@@ -1794,12 +1794,12 @@ async function loadGameServerApprovals() {
       const item = document.createElement("div");
       item.className = "discord-channel-policy";
       const summary = document.createElement("p");
-      const protocolLabel = payload.protocol === "raknet-unconnected-ping" && payload.transport === "udp" ? "Bedrock UDP" : (payload.protocol === "minecraft-java-status" && payload.transport === "tcp" ? "Java TCP" : "Unknown protocol");
+      const protocolLabel = payload.protocol === "raknet-unconnected-ping" && payload.transport === "udp" ? "Bedrock RakNet UDP" : (payload.protocol === "minecraft-java-status" && payload.transport === "tcp" ? "Minecraft Java TCP" : (payload.protocol === "valve-a2s-info" && payload.transport === "udp" ? "Rust / Valve A2S UDP" : "Unknown protocol"));
       summary.textContent = "Account " + approval.owner_user_id + " · server " + approval.intent.resource_id
         + " · " + protocolLabel + " · " + payload.hostname + ":" + payload.port
         + " · expires " + new Date(approval.expires_at).toLocaleString();
       item.appendChild(summary);
-      for (const decision of [{ approve: true, label: "Approve ping" }, { approve: false, label: "Reject" }]) {
+      for (const decision of [{ approve: true, label: "Approve status check" }, { approve: false, label: "Reject" }]) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = decision.approve ? "login-submit" : "dialog-cancel";
@@ -1830,7 +1830,7 @@ async function loadGameServerApprovals() {
     }
     feedback.hidden = true;
   } catch (error) {
-    showFeedback(feedback, error.message || "Could not load Minecraft ping approvals.", true);
+    showFeedback(feedback, error.message || "Could not load game-server endpoint approvals.", true);
   }
 }
 

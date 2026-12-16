@@ -10,11 +10,14 @@ from orinoco.hosting.minecraft_resolver import (
     MINECRAFT_JAVA_TRANSPORT,
     MINECRAFT_BEDROCK_PROTOCOL,
     MINECRAFT_BEDROCK_TRANSPORT,
+    RUST_A2S_PROTOCOL,
+    RUST_A2S_TRANSPORT,
     PterodactylMinecraftEndpointResolver,
 )
 
 SERVER = ServerReference(customer_id=42, server_id="srvABC123", game="minecraft_java")
 BEDROCK_SERVER = ServerReference(customer_id=42, server_id="srvABC123", game="minecraft_bedrock")
+RUST_SERVER = ServerReference(customer_id=42, server_id="srvABC123", game="rust")
 CREDENTIAL = {"panel_origin": "https://panel.example.test", "encrypted_token": "encrypted-test-token"}
 ALLOCATION = {"ip": "8.8.8.8", "port": 25565, "is_default": True, "operator_approval_required": True}
 
@@ -122,6 +125,84 @@ async def test_resolves_only_exact_approved_bedrock_udp_allocation():
         "hostname": "8.8.8.8",
         "port": 19132,
     }]
+
+
+@pytest.mark.anyio
+async def test_resolves_rust_only_with_exact_valve_a2s_udp_approval():
+    allocation = {"ip": "8.8.8.8", "port": 28015}
+    approval = make_approval(
+        protocol=RUST_A2S_PROTOCOL,
+        transport=RUST_A2S_TRANSPORT,
+        port=28015,
+    )
+    harness = Harness(approval=approval, allocations=[allocation])
+    endpoint = await harness.build()(RUST_SERVER)
+
+    assert endpoint.tenant_id == "42"
+    assert endpoint.resource_id == "srvABC123"
+    assert endpoint.hostname == "8.8.8.8"
+    assert endpoint.port == 28015
+    assert endpoint.approval_id == "operator-approval-1"
+    assert harness.approval_calls == [{
+        "tenant_id": "42",
+        "resource_id": "srvABC123",
+        "protocol": RUST_A2S_PROTOCOL,
+        "transport": RUST_A2S_TRANSPORT,
+        "hostname": "8.8.8.8",
+        "port": 28015,
+    }]
+
+
+@pytest.mark.anyio
+async def test_rust_rejects_minecraft_and_bedrock_endpoint_approvals():
+    for approval in (
+        make_approval(),
+        make_approval(
+            protocol=MINECRAFT_BEDROCK_PROTOCOL,
+            transport=MINECRAFT_BEDROCK_TRANSPORT,
+            port=28015,
+        ),
+    ):
+        harness = Harness(
+            approval=approval,
+            allocations=[{"ip": "8.8.8.8", "port": 28015}],
+        )
+        with pytest.raises(PermissionError):
+            await harness.build()(RUST_SERVER)
+        assert harness.approval_calls[0]["protocol"] == RUST_A2S_PROTOCOL
+        assert harness.approval_calls[0]["transport"] == RUST_A2S_TRANSPORT
+
+
+@pytest.mark.anyio
+async def test_rust_approval_request_binds_valve_a2s_udp(monkeypatch, tmp_path):
+    import orinoco.approvals.store as approval_store
+
+    captured = {}
+
+    def create_request(owner_id, intent, **kwargs):
+        captured["owner_id"] = owner_id
+        captured["intent"] = intent
+        captured["kwargs"] = kwargs
+        return object()
+
+    monkeypatch.setattr(approval_store, "create_approval_request", create_request)
+    harness = Harness(allocations=[{"ip": "8.8.8.8", "port": 28015}])
+    resolver = harness.build()
+
+    await resolver.request_endpoint_approval(
+        RUST_SERVER,
+        hostname="8.8.8.8",
+        port=28015,
+        database_path=tmp_path / "approvals.sqlite3",
+    )
+
+    assert captured["owner_id"] == 42
+    assert captured["intent"].payload == {
+        "protocol": RUST_A2S_PROTOCOL,
+        "transport": RUST_A2S_TRANSPORT,
+        "hostname": "8.8.8.8",
+        "port": 28015,
+    }
 
 
 @pytest.mark.anyio
@@ -262,7 +343,7 @@ async def test_credential_replacement_during_lookup_revokes_resolution():
 
 
 @pytest.mark.anyio
-async def test_rejects_non_minecraft_game():
+async def test_rejects_unsupported_game():
     resolver = Harness(approval=make_approval()).build()
-    with pytest.raises(PermissionError, match="Minecraft Java"):
-        await resolver(ServerReference(customer_id=42, server_id="srvABC123", game="rust"))
+    with pytest.raises(PermissionError, match="supported game server"):
+        await resolver(ServerReference(customer_id=42, server_id="srvABC123", game="unknown_game"))

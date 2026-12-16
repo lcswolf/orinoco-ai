@@ -140,6 +140,7 @@ Pterodactyl allocation through:
 
 - `POST /api/hosting/servers/{identifier}/minecraft-java-approval`
 - `POST /api/hosting/servers/{identifier}/minecraft-bedrock-approval`
+- `POST /api/hosting/servers/{identifier}/rust-a2s-approval`
 - JSON body: `allocation_ip` and `allocation_port`
 
 The request route derives the customer ID from the signed-in Orinoco session;
@@ -181,7 +182,7 @@ The manual status helper runs before model generation and attaches a bounded, fa
 
 An authenticated user can request a one-off public Java ping in web chat or linked Discord by explicitly asking Orinoco to ping/check a hostname or IP. If no port is supplied, Orinoco checks the standard Minecraft Java SRV record first and otherwise uses TCP 25565. An explicit `:port` is used as supplied. DNS/SRV lookup failures, timeouts, blocked destinations and invalid protocol replies are reported as inconclusive; none is described as proof that a server is offline.
 
-For a customer's own Pterodactyl server, the Hosting Support page lists only that account's servers. The user selects Java or Bedrock, inspects its public IP allocations and submits one exact allocation for administrator approval. The administrator reviews the pending request in Admin → User management → Minecraft server ping approvals. Approval is scoped to the customer, server, protocol, transport (TCP for Java, UDP for Bedrock), exact IP and port, and expires after one hour. Every subsequent status check re-fetches the customer's current Panel inventory and revalidates the approval. Private/container-only addresses are deliberately excluded because the Orinoco VPS must not probe private network targets.
+For a customer's own Pterodactyl server, the Hosting Support page lists only that account's servers. The user selects Java or Bedrock, inspects its public IP allocations and submits one exact allocation for administrator approval. The administrator reviews the pending request in Admin → User management → Game-server endpoint approvals. Approval is scoped to the customer, server, protocol, transport (TCP for Java, RakNet UDP for Bedrock, or Valve A2S UDP for Rust), exact IP and port, and expires after one hour. Every subsequent status check re-fetches the customer's current Panel inventory and revalidates the approval. Private/container-only addresses are deliberately excluded because the Orinoco VPS must not probe private network targets.
 
 Customer-owned Minecraft Bedrock status uses the separate RakNet UDP adapter. The Java ping client is never used to claim Bedrock status. Manual arbitrary-host checks remain Java-only.
 
@@ -206,10 +207,16 @@ unknown response types, malformed frames and unsupported EDF flags fail
 closed.
 
 This is **parser-only groundwork**, not a Rust ping implementation. It opens
-no sockets, performs no challenge exchange, does not resolve an endpoint and
-does not prove that a server is Rust. Parsed server strings and metadata remain
-untrusted and must not be forwarded wholesale to Orinoco or used as workload
-identity. The next stage must add a separately approved UDP endpoint resolver
-and bounded A2S transport, including challenge handling, before an adapter or
-Discord integration is exposed. Automated tests use synthetic packet fixtures
-only; no customer or public game server is contacted.
+no sockets, performs no challenge exchange and does not prove that a server is
+Rust. Parsed server strings and metadata remain untrusted and must not be
+forwarded wholesale to Orinoco or used as workload identity.
+
+The customer approval flow now has a distinct `valve-a2s-info` / UDP scope for
+Rust, bound to the customer's current Pterodactyl allocation and a separate
+administrator decision. Requesting approval only reads Panel metadata; it does
+not contact the game server. This permission is not interchangeable with
+Minecraft Java TCP or Bedrock RakNet UDP approval. The next stage is the bounded
+A2S UDP transport and challenge exchange, followed by Rust-only workload
+corroboration before any adapter or Discord integration is exposed. Automated
+tests use synthetic packet fixtures and fake Panel clients only; no customer or
+public game server is contacted.
