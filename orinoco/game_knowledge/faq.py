@@ -302,7 +302,7 @@ def _rust_answer(question: str, *, language: str) -> str | None:
         )
 
     if any(term in question for term in (
-        "rust couldnt download map", "rust could not download map",
+        "rust couldnt download map", "rust couldn t download map", "rust could not download map",
         "rust couldn't download map", "rust map download failed",
         "rust errors downloading map", "rust server map url",
     )):
