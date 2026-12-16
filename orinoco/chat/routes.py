@@ -37,6 +37,7 @@ from orinoco.hosting.context import (
 )
 from orinoco.hosting.manual_minecraft import build_manual_minecraft_reference
 from orinoco.knowledge_sources import build_knowledge_reference
+from orinoco.game_release_context import build_minecraft_release_context
 
 router = APIRouter(prefix="/api", tags=["chat"])
 logger = logging.getLogger(__name__)
@@ -224,6 +225,9 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
             )
         )
         knowledge_reference = build_knowledge_reference(payload.message, database_path=database_path)
+        release_reference, release_guidance = await build_minecraft_release_context(
+            payload.message, database_path=database_path
+        )
         turn = await run_chat_turn(
             user_id=user.id,
             message=payload.message,
@@ -235,7 +239,10 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
             client_factory=OllamaClient,
             lock=generation_lock,
             additional_reference_sections=[
-                section for section in (manual_minecraft_reference, hosting_reference, knowledge_reference)
+                section for section in (
+                    manual_minecraft_reference, hosting_reference, knowledge_reference,
+                    release_reference,
+                )
                 if section is not None
             ] or None,
             additional_system_guidance=(
@@ -247,6 +254,7 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
                     "A timeout or unreachable endpoint is not proof the server is offline."
                     if manual_minecraft_reference is not None else ""
                 )
+                + (release_guidance or "")
                 or None
             ),
             # Live hosting/status data is reference-only, never a memory source.
