@@ -224,11 +224,11 @@ def _rust_answer(question: str, *, language: str) -> str | None:
         )
 
     if any(term in question for term in (
-        "rust server wont start", "rust server will not start", "rust server won't start",
-        "rust wont start", "rust won't start", "rust will not start",
+        "rust server wont start", "rust server won t start", "rust server will not start", "rust server won't start",
+        "rust wont start", "rust won t start", "rust won't start", "rust will not start",
         "rust startup failed", "rust server startup failed", "rust server stuck starting",
         "rust server keeps crashing on startup", "rust crash on startup",
-        "rust server crashes when starting", "rust server not booting",
+        "rust server crashes when starting", "rust server not booting", "nid yw fy ngweinydd rust yn cychwyn", "gweinydd rust ddim yn cychwyn",
     )):
         if is_welsh:
             return (
@@ -257,10 +257,10 @@ def _rust_answer(question: str, *, language: str) -> str | None:
         )
 
     if any(term in question for term in (
-        "rust plugin not loading", "rust plugins not loading", "rust plugin wont load",
+        "rust plugin not loading", "rust plugins not loading", "rust plugin wont load", "rust plugin won t load",
         "rust plugin won't load", "rust plugin will not load", "oxide plugin not loading",
         "oxide plugins not loading", "rust plugin compile error", "oxide compile error",
-        "rust plugin error", "oxide plugin error",
+        "rust plugin error", "oxide plugin error", "ategyn rust ddim yn llwytho", "ategyn rust yn methu llwytho",
     )):
         if is_welsh:
             return (
