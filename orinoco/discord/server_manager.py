@@ -247,8 +247,7 @@ def register_server_manager(client: discord.Client) -> None:
                 linked_id = await asyncio.to_thread(
                     get_discord_panel_customer_user_id, str(self.owner_id),
                     database_path=get_database_path(),
-                )
-                account = await asyncio.to_thread(
+                )                account = await asyncio.to_thread(
                     get_discord_panel_account, str(self.owner_id), None,
                     database_path=get_database_path(),
                 )
@@ -497,8 +496,7 @@ def register_server_manager(client: discord.Client) -> None:
                             assessment = await status_service.assess_workload(
                                 authenticated_user_id=self.linked_user_id,
                                 server_id=self.server_identifier,
-                                egg=server_egg,
-                                game=workload_game,
+                                egg=server_egg,                                game=workload_game,
                             )
                         except Exception as exc:
                             logger.warning(
@@ -650,7 +648,9 @@ def register_server_manager(client: discord.Client) -> None:
                         user_id=self.linked_user_id,
                         message=prompt,
                         conversation_id=None,
-                        web_search=current_info_request and not (\n                            java_release_reference or bedrock_release_reference\n                        ),
+                        web_search=current_info_request and not (
+                            java_release_reference or bedrock_release_reference
+                        ),
                         database_path=get_database_path(),
                         additional_reference_sections=references or None,
                         additional_system_guidance=(
