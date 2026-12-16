@@ -19,6 +19,7 @@ from orinoco.db import _database, get_database_path
 
 CATEGORIES = frozenset({"games", "hosting", "bots", "applications", "plugins", "troubleshooting", "general"})
 PRIORITIES = frozenset({"high", "normal", "supporting"})
+SOURCE_TYPES = frozenset({"website", "github"})
 
 
 class KnowledgeSourceError(ValueError):
@@ -84,6 +85,14 @@ def _connect(database_path: str | None = None) -> Iterator[sqlite3.Connection]:
             connection.execute("ALTER TABLE trusted_knowledge_sources ADD COLUMN product TEXT")
         if "version" not in columns:
             connection.execute("ALTER TABLE trusted_knowledge_sources ADD COLUMN version TEXT")
+        for column, definition in (
+            ("source_type", "TEXT NOT NULL DEFAULT 'website'"),
+            ("egg_id", "TEXT"),
+            ("egg_name", "TEXT"),
+            ("egg_author", "TEXT"),
+        ):
+            if column not in columns:
+                connection.execute(f"ALTER TABLE trusted_knowledge_sources ADD COLUMN {column} {definition}")
         connection.execute("""
             CREATE TABLE IF NOT EXISTS trusted_knowledge_documents (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -93,23 +102,36 @@ def _connect(database_path: str | None = None) -> Iterator[sqlite3.Connection]:
                 content TEXT NOT NULL,
                 content_sha256 TEXT NOT NULL,
                 fetched_at TEXT NOT NULL,
+                revision_timestamp TEXT,
                 UNIQUE(source_id, url)
             )
         """)
+        document_columns = {row["name"] for row in connection.execute("PRAGMA table_info(trusted_knowledge_documents)")}
+        if "revision_timestamp" not in document_columns:
+            connection.execute("ALTER TABLE trusted_knowledge_documents ADD COLUMN revision_timestamp TEXT")
         yield connection
 
 
 def list_sources(*, database_path: str | None = None) -> list[dict[str, object]]:
     with _connect(database_path) as connection:
         rows = connection.execute(
-            "SELECT id,url,label,category,priority,enabled,product,version,created_at,updated_at,last_checked_at,last_status "
+            "SELECT id,url,label,category,priority,enabled,product,version,source_type,egg_id,egg_name,egg_author,created_at,updated_at,last_checked_at,last_status "
             "FROM trusted_knowledge_sources ORDER BY CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, label COLLATE NOCASE"
         ).fetchall()
     return [dict(row) | {"enabled": bool(row["enabled"])} for row in rows]
 
 
-def add_source(*, url: str, label: str, category: str, priority: str = "normal", product: str | None = None, version: str | None = None, database_path: str | None = None) -> dict[str, object]:
+def add_source(*, url: str, label: str, category: str, priority: str = "normal", product: str | None = None, version: str | None = None, source_type: str = "website", egg_id: str | None = None, egg_name: str | None = None, egg_author: str | None = None, database_path: str | None = None) -> dict[str, object]:
     clean_url = normalise_public_url(url)
+    if source_type not in SOURCE_TYPES:
+        raise KnowledgeSourceError("Choose website or GitHub repository as the source type.")
+    if source_type == "github" and (urlsplit(clean_url).hostname or "").lower() not in {"github.com", "www.github.com"}:
+        raise KnowledgeSourceError("GitHub repository sources must use github.com URLs.")
+    clean_egg_id = (egg_id or "").strip()
+    clean_egg_name = (egg_name or "").strip()
+    clean_egg_author = (egg_author or "").strip()
+    if any(len(value) > limit for value, limit in ((clean_egg_id, 128), (clean_egg_name, 120), (clean_egg_author, 120))):
+        raise KnowledgeSourceError("Egg matching fields are too long.")
     clean_label = label.strip()
     if not clean_label or len(clean_label) > 120:
         raise KnowledgeSourceError("Source name must be between 1 and 120 characters.")
@@ -120,8 +142,8 @@ def add_source(*, url: str, label: str, category: str, priority: str = "normal",
     try:
         with _connect(database_path) as connection:
             cursor = connection.execute(
-                "INSERT INTO trusted_knowledge_sources(url,label,category,priority,product,version) VALUES(?,?,?,?,?,?)",
-                (clean_url, clean_label, category, priority, (product or "").strip() or None, (version or "").strip() or None),
+                "INSERT INTO trusted_knowledge_sources(url,label,category,priority,product,version,source_type,egg_id,egg_name,egg_author) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (clean_url, clean_label, category, priority, (product or "").strip() or None, (version or "").strip() or None, source_type, clean_egg_id or None, clean_egg_name or None, clean_egg_author or None),
             )
             source_id = int(cursor.lastrowid)
     except sqlite3.IntegrityError:
@@ -129,14 +151,26 @@ def add_source(*, url: str, label: str, category: str, priority: str = "normal",
     return next(item for item in list_sources(database_path=database_path) if item["id"] == source_id)
 
 
-def update_source(source_id: int, *, label: str, category: str, priority: str, enabled: bool, product: str | None = None, version: str | None = None, database_path: str | None = None) -> dict[str, object]:
+def update_source(source_id: int, *, label: str, category: str, priority: str, enabled: bool, product: str | None = None, version: str | None = None, source_type: str = "website", egg_id: str | None = None, egg_name: str | None = None, egg_author: str | None = None, database_path: str | None = None) -> dict[str, object]:
     clean_label = label.strip()
+    if source_type not in SOURCE_TYPES:
+        raise KnowledgeSourceError("Choose website or GitHub repository as the source type.")
+    clean_egg_id = (egg_id or "").strip()
+    clean_egg_name = (egg_name or "").strip()
+    clean_egg_author = (egg_author or "").strip()
+    if any(len(value) > limit for value, limit in ((clean_egg_id, 128), (clean_egg_name, 120), (clean_egg_author, 120))):
+        raise KnowledgeSourceError("Egg matching fields are too long.")
     if not clean_label or len(clean_label) > 120 or category not in CATEGORIES or priority not in PRIORITIES:
         raise KnowledgeSourceError("Check the source name, category and priority.")
     with _connect(database_path) as connection:
+        existing = connection.execute("SELECT url FROM trusted_knowledge_sources WHERE id=?", (source_id,)).fetchone()
+        if existing is None:
+            raise KnowledgeSourceError("Knowledge source not found.")
+        if source_type == "github" and (urlsplit(str(existing["url"])).hostname or "").lower() not in {"github.com", "www.github.com"}:
+            raise KnowledgeSourceError("GitHub repository sources must use github.com URLs.")
         cursor = connection.execute(
-            "UPDATE trusted_knowledge_sources SET label=?,category=?,priority=?,enabled=?,product=?,version=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
-            (clean_label, category, priority, int(enabled), (product or "").strip() or None, (version or "").strip() or None, source_id),
+            "UPDATE trusted_knowledge_sources SET label=?,category=?,priority=?,enabled=?,product=?,version=?,source_type=?,egg_id=?,egg_name=?,egg_author=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+            (clean_label, category, priority, int(enabled), (product or "").strip() or None, (version or "").strip() or None, source_type, clean_egg_id or None, clean_egg_name or None, clean_egg_author or None, source_id),
         )
     if cursor.rowcount != 1:
         raise KnowledgeSourceError("Knowledge source not found.")
@@ -151,7 +185,7 @@ def delete_source(source_id: int, *, database_path: str | None = None) -> bool:
 
 def get_source(source_id: int, *, database_path: str | None = None):
     with _connect(database_path) as connection:
-        row = connection.execute('SELECT id,url,label,category,priority,enabled,product,version FROM trusted_knowledge_sources WHERE id=?', (source_id,)).fetchone()
+        row = connection.execute('SELECT id,url,label,category,priority,enabled,product,version,source_type,egg_id,egg_name,egg_author FROM trusted_knowledge_sources WHERE id=?', (source_id,)).fetchone()
     return (dict(row) | {"enabled": bool(row["enabled"])}) if row else None
 
 
@@ -159,14 +193,32 @@ def store_researched_pages(source_id: int, pages: list, *, status: str, database
     fetched_at = datetime.now(timezone.utc).isoformat()
     stored = 0
     with _connect(database_path) as connection:
-        for page in pages[:5]:
+        for page in pages[:250]:
             content = str(getattr(page, 'text', ''))[:16000]
             url = str(getattr(page, 'url', ''))[:2048]
             title = str(getattr(page, 'title', ''))[:240]
             if not content.strip() or not url:
                 continue
             digest = hashlib.sha256(content.encode('utf-8')).hexdigest()
-            connection.execute('INSERT INTO trusted_knowledge_documents (source_id,url,title,content,content_sha256,fetched_at) VALUES(?,?,?,?,?,?) ON CONFLICT(source_id,url) DO UPDATE SET title=excluded.title,content=excluded.content,content_sha256=excluded.content_sha256,fetched_at=excluded.fetched_at', (source_id,url,title,content,digest,fetched_at))
+            revision_timestamp = getattr(page, "revision_timestamp", None)
+            existing = connection.execute(
+                "SELECT content_sha256,revision_timestamp FROM trusted_knowledge_documents WHERE source_id=? AND url=?",
+                (source_id, url),
+            ).fetchone()
+            if existing is not None and existing["content_sha256"] == digest and existing["revision_timestamp"] == revision_timestamp:
+                # Revalidation refreshes cache freshness without rewriting unchanged article text.
+                connection.execute(
+                    "UPDATE trusted_knowledge_documents SET title=?,fetched_at=? WHERE source_id=? AND url=?",
+                    (title, fetched_at, source_id, url),
+                )
+            else:
+                connection.execute(
+                    "INSERT INTO trusted_knowledge_documents (source_id,url,title,content,content_sha256,fetched_at,revision_timestamp) "
+                    "VALUES(?,?,?,?,?,?,?) ON CONFLICT(source_id,url) DO UPDATE SET "
+                    "title=excluded.title,content=excluded.content,content_sha256=excluded.content_sha256,"
+                    "fetched_at=excluded.fetched_at,revision_timestamp=excluded.revision_timestamp",
+                    (source_id, url, title, content, digest, fetched_at, revision_timestamp),
+                )
             stored += 1
         connection.execute('UPDATE trusted_knowledge_sources SET last_checked_at=?,last_status=? WHERE id=?', (fetched_at,status[:120],source_id))
     return stored
@@ -174,13 +226,13 @@ def store_researched_pages(source_id: int, pages: list, *, status: str, database
 
 def list_researched_pages(source_id: int, *, database_path: str | None = None) -> list[dict]:
     with _connect(database_path) as connection:
-        rows = connection.execute('SELECT id,url,title,substr(content,1,500) AS preview,content_sha256,fetched_at FROM trusted_knowledge_documents WHERE source_id=? ORDER BY fetched_at DESC,url LIMIT 20', (source_id,)).fetchall()
+        rows = connection.execute('SELECT id,url,title,substr(content,1,500) AS preview,content_sha256,fetched_at,revision_timestamp FROM trusted_knowledge_documents WHERE source_id=? ORDER BY fetched_at DESC,url LIMIT 20', (source_id,)).fetchall()
     return [dict(row) for row in rows]
 
 
 
-def build_knowledge_reference(message: str, *, database_path: str | None = None) -> str | None:
-    """Build a small, fresh, category-matched reference with source citations."""
+def build_knowledge_reference(message: str, *, server_egg: dict[str, str] | None = None, database_path: str | None = None) -> str | None:
+    """Build a fresh reference, restricting Egg-scoped material to a verified Egg identity."""
     import re
     from datetime import timedelta
 
@@ -198,26 +250,48 @@ def build_knowledge_reference(message: str, *, database_path: str | None = None)
         if any(keyword in text for keyword in keywords):
             categories.add(category)
 
-    product = next((name for name in ("minecraft", "rust", "ark", "pterodactyl", "discord", "paper", "spigot", "fabric", "forge") if name in text), None)
+    product = next((name for name in ("paper", "spigot", "fabric", "forge", "minecraft", "rust", "ark", "pterodactyl", "discord") if name in text), None)
     import re
     version_match = re.search(r"\b(?:v)?(\d+(?:\.\d+){1,3})\b", text)
     requested_version = version_match.group(1) if version_match else None
     cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
     placeholders = ",".join("?" for _ in categories)
+    egg_id = (server_egg or {}).get("uuid", "").strip().lower() or None
+    egg_name = (server_egg or {}).get("name", "").strip() or None
+    # The customer Client API does not expose Egg author/maintainer metadata.
+    egg_author = None
+    # The customer Client API does not expose Egg author/maintainer metadata.
+    # Egg-scoped references are never eligible without verified server Egg metadata.
+    egg_filter = """
+        AND (
+            (s.egg_id IS NULL AND s.egg_name IS NULL AND s.egg_author IS NULL)
+            OR (? IS NOT NULL AND s.egg_id=? AND s.egg_author IS NULL)
+            OR (? IS NOT NULL AND s.egg_id IS NULL AND lower(s.egg_name)=lower(?)
+                AND (s.egg_author IS NULL OR (? IS NOT NULL AND lower(s.egg_author)=lower(?))))
+        )
+    """
     with _connect(database_path) as connection:
         rows = connection.execute(
-            f"""SELECT d.title,d.url,d.content,d.fetched_at,s.label,s.category,s.priority
+            f"""SELECT d.title,d.url,d.content,d.fetched_at,s.label,s.category,s.priority,
+                       s.source_type,s.egg_id,s.egg_name,s.egg_author
                 FROM trusted_knowledge_documents d
                 JOIN trusted_knowledge_sources s ON s.id=d.source_id
                 WHERE s.enabled=1 AND s.category IN ({placeholders}) AND d.fetched_at>=?
                   AND ((? IS NULL AND s.product IS NULL) OR (? IS NOT NULL AND (s.product IS NULL OR lower(s.product) LIKE ?)))
                   AND ((? IS NULL AND s.version IS NULL) OR (? IS NOT NULL AND (s.version IS NULL OR s.version=?)))
-                ORDER BY CASE s.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,
+                  {egg_filter}
+                ORDER BY CASE WHEN ? IS NOT NULL AND s.egg_id=? THEN 0
+                              WHEN ? IS NOT NULL AND s.egg_id IS NULL AND lower(s.egg_name)=lower(?) THEN 1
+                              ELSE 2 END,
+                         CASE s.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,
                          CASE WHEN s.product IS NULL THEN 1 ELSE 0 END,
                          CASE WHEN s.version IS NULL THEN 1 ELSE 0 END,
                          d.fetched_at DESC
                 LIMIT 3""",
-            (*sorted(categories), cutoff, product, product, "%" + product + "%" if product else None, requested_version, requested_version, requested_version),
+            (*sorted(categories), cutoff, product, product, "%" + product + "%" if product else None,
+             requested_version, requested_version, requested_version,
+             egg_id, egg_id, egg_name, egg_name, egg_author, egg_author,
+             egg_id, egg_id, egg_name, egg_name),
         ).fetchall()
     if not rows:
         return None
@@ -230,6 +304,8 @@ def build_knowledge_reference(message: str, *, database_path: str | None = None)
     for row in rows:
         sections.append(
             f"Source: {row['label']} — {row['title'] or 'Untitled'}\n"
+            f"Source type: {row['source_type']}\n"
+            f"Egg scope: {row['egg_id'] or row['egg_name'] or 'global'}\n"
             f"URL: {row['url']}\n"
             f"Fetched: {row['fetched_at']}\n"
             f"Reference text:\n{str(row['content'])[:5000]}"
