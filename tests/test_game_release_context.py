@@ -85,6 +85,12 @@ def test_web_chat_release_lookup_failure_explicitly_prevents_guessing(monkeypatc
     assert "cannot be verified" in guidance
 
 
+def test_bedrock_configuration_question_does_not_trigger_release_lookup(monkeypatch):
+    assert not release_context.is_bedrock_release_request(
+        "How do I change the Bedrock version on my server?"
+    )
+
+
 def test_unrelated_chat_does_not_trigger_release_lookup(monkeypatch):
     async def unexpected_refresh(**kwargs):
         raise AssertionError("No version lookup expected")
