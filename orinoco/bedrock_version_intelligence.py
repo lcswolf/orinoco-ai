@@ -19,6 +19,7 @@ from orinoco.db import _database, get_database_path
 
 BEDROCK_RELEASE_INDEX_URL = "https://feedback.minecraft.net/hc/en-us/sections/360001186971-Release-Changelogs"
 BEDROCK_SERVER_DOWNLOAD_URL = "https://www.minecraft.net/en-us/download/server/bedrock"
+BEDROCK_SERVER_LINKS_URL = "https://net-secondary.web.minecraft-services.net/api/v1.0/download/links"
 CACHE_KEY = "minecraft_bedrock_release_intelligence"
 CACHE_TTL = timedelta(hours=6)
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -118,15 +119,38 @@ def _parse_article(html: str) -> tuple[str | None, bool]:
     return (posted.group(1) if posted else None), rollout_pending
 
 
-def _parse_server_package_page(html: str) -> str | None:
-    """Only accept an explicit version in Mojang's own BDS ZIP link."""
-    parser = _PageParser()
-    parser.feed(html)
-    for href in parser.links:
-        match = _SERVER_ZIP.search(href)
+def _parse_server_package_links(payload: Any) -> dict[str, str]:
+    """Extract stable Windows/Linux packages from Mojang's official download API."""
+    if not isinstance(payload, dict):
+        raise BedrockVersionError("Mojang's server download response was not an object.")
+    result = payload.get("result")
+    links = result.get("links") if isinstance(result, dict) else None
+    if not isinstance(links, list):
+        raise BedrockVersionError("Mojang's server download response had no links list.")
+
+    versions: dict[str, str] = {}
+    for item in links:
+        if not isinstance(item, dict):
+            continue
+        download_type = item.get("downloadType")
+        if download_type not in {"serverBedrockWindows", "serverBedrockLinux"}:
+            continue
+        download_url = item.get("downloadUrl")
+        if not isinstance(download_url, str):
+            continue
+        parsed = urlparse(download_url)
+        if parsed.scheme != "https" or parsed.hostname != "www.minecraft.net":
+            continue
+        if parsed.path.startswith("/bedrockdedicatedserver/bin-win/") and download_type == "serverBedrockWindows":
+            platform = "windows"
+        elif parsed.path.startswith("/bedrockdedicatedserver/bin-linux/") and download_type == "serverBedrockLinux":
+            platform = "linux"
+        else:
+            continue
+        match = _SERVER_ZIP.search(parsed.path)
         if match:
-            return match.group(1)
-    return None
+            versions[platform] = match.group(1)
+    return versions
 
 
 async def _get_html(client: httpx.AsyncClient, url: str) -> str:
@@ -149,6 +173,28 @@ async def _get_html(client: httpx.AsyncClient, url: str) -> str:
         return body.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise BedrockVersionError("A Minecraft release page was not valid UTF-8.") from exc
+
+
+async def _get_json(client: httpx.AsyncClient, url: str) -> Any:
+    try:
+        async with client.stream("GET", url) as response:
+            response.raise_for_status()
+            content_type = response.headers.get("content-type", "").lower()
+            if "json" not in content_type:
+                raise BedrockVersionError("Mojang's server download API returned a non-JSON response.")
+            body = bytearray()
+            async for chunk in response.aiter_bytes():
+                if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
+                    raise BedrockVersionError("Mojang's server download response exceeded the size limit.")
+                body.extend(chunk)
+    except BedrockVersionError:
+        raise
+    except (httpx.HTTPError, OSError) as exc:
+        raise BedrockVersionError("Mojang's server download API could not be reached.") from exc
+    try:
+        return json.loads(body)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise BedrockVersionError("Mojang's server download response was not valid JSON.") from exc
 
 
 def _store_cache(payload: dict[str, Any], *, database_path: str | Path | None = None) -> None:
@@ -234,17 +280,20 @@ async def refresh_bedrock_release_intelligence(
         article_html = await _get_html(http, article_url)
         published_at, rollout_pending = _parse_article(article_html)
 
-        # The official download page does not always expose a versioned ZIP link
-        # in server-rendered HTML. In that case report BDS as unverified rather
-        # than infer its version from the Bedrock client changelog.
-        server_package_version = None
-        server_package_verified = False
+        # Mojang's download-links API provides stable Windows/Linux packages
+        # separately from Preview. Never infer BDS from the client changelog.
+        server_package_versions: dict[str, str] = {}
         try:
-            server_html = await _get_html(http, BEDROCK_SERVER_DOWNLOAD_URL)
-            server_package_version = _parse_server_package_page(server_html)
-            server_package_verified = server_package_version is not None
+            server_payload = await _get_json(http, BEDROCK_SERVER_LINKS_URL)
+            server_package_versions = _parse_server_package_links(server_payload)
         except BedrockVersionError:
             pass
+        server_package_version = (
+            next(iter(server_package_versions.values()))
+            if len(server_package_versions) == 2 and len(set(server_package_versions.values())) == 1
+            else None
+        )
+        server_package_verified = len(server_package_versions) == 2
 
         checked = _now()
         result = {
@@ -257,14 +306,17 @@ async def refresh_bedrock_release_intelligence(
             "release_index_url": BEDROCK_RELEASE_INDEX_URL,
             "release_url": article_url,
             "server_package_version": server_package_version,
+            "server_package_versions": server_package_versions,
             "server_package_verified": server_package_verified,
             "server_download_page": BEDROCK_SERVER_DOWNLOAD_URL,
+            "server_links_api": BEDROCK_SERVER_LINKS_URL,
             "checked_at": checked.isoformat(),
             "expires_at": (checked + CACHE_TTL).isoformat(),
             "sources": (
                 BEDROCK_RELEASE_INDEX_URL,
                 article_url,
                 BEDROCK_SERVER_DOWNLOAD_URL,
+                BEDROCK_SERVER_LINKS_URL,
             ),
             "stale": False,
         }
@@ -299,10 +351,14 @@ def format_bedrock_release_summary(data: dict[str, Any], *, language: str = "en"
             lines.append(f"Dyddiad cyhoeddi: {published}.")
         if rollout_pending:
             lines.append("Mae'r hotfix yn cael ei gyflwyno fesul platfform wrth i gymeradwyaeth gyrraedd.")
-        if server_verified and server_version:
+        server_versions = data.get("server_package_versions") or {}
+        if server_versions:
+            for platform, version in sorted(server_versions.items()):
+                lines.append(f"Pecyn Bedrock Dedicated Server swyddogol ({platform}): **{version}**.")
+        elif server_verified and server_version:
             lines.append(f"Pecyn Bedrock Dedicated Server swyddogol: **{server_version}**.")
         else:
-            lines.append("Ni ellir cadarnhau fersiwn pecyn Bedrock Dedicated Server o'r dudalen lawrlwytho swyddogol ar hyn o bryd.")
+            lines.append("Ni ellir cadarnhau fersiwn pecyn Bedrock Dedicated Server o API lawrlwytho swyddogol Mojang ar hyn o bryd.")
         lines.append("Nid yw fersiwn y cleient yn profi bod pecyn y gweinydd yr un fersiwn. Ni chafodd unrhyw weinydd ei ddiweddaru.")
         if stale:
             lines.append("Rhybudd: data wedi'i storio; ni lwyddodd y gwiriad byw.")
@@ -314,10 +370,14 @@ def format_bedrock_release_summary(data: dict[str, Any], *, language: str = "en"
         lines.append(f"Published: {published}.")
     if rollout_pending:
         lines.append("The hotfix is rolling out as each platform approves it; availability may vary by platform.")
-    if server_verified and server_version:
+    server_versions = data.get("server_package_versions") or {}
+    if server_versions:
+        for platform, version in sorted(server_versions.items()):
+            lines.append(f"Official Bedrock Dedicated Server package ({platform}): **{version}**.")
+    elif server_verified and server_version:
         lines.append(f"Official Bedrock Dedicated Server package: **{server_version}**.")
     else:
-        lines.append("The official download page did not expose a verifiable Bedrock Dedicated Server package version.")
+        lines.append("Mojang's official download API did not expose a verifiable Bedrock Dedicated Server package version.")
     lines.append("The client version does not prove the dedicated-server package has the same version. No server update has been performed.")
     if stale:
         lines.append("Warning: showing cached data because the live check did not succeed.")
