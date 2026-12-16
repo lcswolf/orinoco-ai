@@ -91,6 +91,13 @@ def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
     assert cached["latest_release"] == "26.3"
     assert cached["stale"] is False
 
+    unused_client = FakeClient([])
+    reused = asyncio.run(
+        refresh_java_release_intelligence(database_path=db, client=unused_client)
+    )
+    assert reused["latest_release"] == "26.3"
+    assert unused_client.urls == []
+
 
 def test_refresh_keeps_last_known_good_when_upstream_fails(tmp_path):
     db = tmp_path / "orinoco.sqlite3"
