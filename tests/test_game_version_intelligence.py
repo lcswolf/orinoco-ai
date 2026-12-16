@@ -131,6 +131,9 @@ def test_summary_discloses_stale_data_and_no_automatic_update():
 def test_java_release_request_detection_excludes_bedrock_and_general_questions():
     assert is_java_release_request("What is the latest Minecraft version?")
     assert is_java_release_request("What is the current Java Edition release?")
+    assert is_java_release_request("Beth yw'r fersiwn ddiweddaraf o Minecraft?")
+    assert is_java_release_request("Pa fersiwn Minecraft Java yw'r diweddaraf?")
     assert not is_java_release_request("What is the latest Minecraft Bedrock version?")
+    assert not is_java_release_request("Beth yw fersiwn ddiweddaraf Minecraft Bedrock?")
     assert not is_java_release_request("How do I update my Minecraft server?")
     assert not is_java_release_request("What is the latest Rust version?")
