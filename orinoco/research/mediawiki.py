@@ -28,11 +28,18 @@ def _query_url(api_url: str, params: dict[str, str]) -> str:
 def _json_payload(raw: str) -> dict:
     try:
         value = json.loads(raw)
-    except (TypeError, ValueError) as exc:
-        raise SafeFetchError("The MediaWiki API returned invalid JSON.") from exc
+    except (TypeError, ValueError, RecursionError):
+        raise SafeFetchError("The MediaWiki API returned invalid JSON.") from None
     if not isinstance(value, dict) or value.get("error"):
         raise SafeFetchError("The MediaWiki API returned an error response.")
     return value
+
+
+def _query_object(payload: dict) -> dict:
+    query = payload.get("query")
+    if not isinstance(query, dict):
+        raise SafeFetchError("The MediaWiki API returned a malformed query object.")
+    return query
 
 
 async def research_mediawiki(
@@ -58,7 +65,7 @@ async def research_mediawiki(
                 same_origin_as=origin, minimum_text_chars=2,
             )
             payload = _json_payload(response.text)
-            general = payload.get("query", {}).get("general", {})
+            general = _query_object(payload).get("general")
             if isinstance(general, dict) and general.get("sitename"):
                 api_url = candidate
                 break
@@ -85,7 +92,7 @@ async def research_mediawiki(
             _query_url(api_url, params), same_origin_as=origin, minimum_text_chars=2
         )
         payload = _json_payload(response.text)
-        items = payload.get("query", {}).get("search", [])
+        items = _query_object(payload).get("search")
         if not isinstance(items, list):
             raise SafeFetchError("The MediaWiki search response was malformed.")
         for item in items:
@@ -131,7 +138,7 @@ async def research_mediawiki(
         except SafeFetchError:
             failed += len(batch)
             continue
-        details = payload.get("query", {}).get("pages", [])
+        details = _query_object(payload).get("pages")
         if not isinstance(details, list):
             failed += len(batch)
             continue
