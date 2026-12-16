@@ -471,6 +471,7 @@ def register_server_manager(client: discord.Client) -> None:
                         current_origin, current_token, self.server_identifier
                     )
                     workload_reference = None
+                    verified_java_workload = False
                     egg_name = (
                         server_egg.get("name", "").casefold()
                         if server_egg and isinstance(server_egg.get("name"), str)
@@ -509,6 +510,9 @@ def register_server_manager(client: discord.Client) -> None:
                             )
                         else:
                             if assessment.status == "identified":
+                                verified_java_workload = (
+                                    assessment.workload == "minecraft_java"
+                                )
                                 workload_reference = (
                                     "Verified workload assessment: "
                                     + assessment.workload
@@ -549,6 +553,44 @@ def register_server_manager(client: discord.Client) -> None:
                         prompt, server_egg=server_egg, database_path=get_database_path()
                     )
                     references = [item for item in (reference, knowledge_reference) if item]
+                    java_release_reference = None
+                    if (
+                        verified_java_workload
+                        and is_current_information_request(prompt)
+                    ):
+                        try:
+                            from orinoco.game_version_intelligence import (
+                                format_java_release_summary,
+                                is_java_release_request,
+                                refresh_java_release_intelligence,
+                            )
+
+                            if is_java_release_request(str(self.request.value).strip()):
+                                release_data = await refresh_java_release_intelligence(
+                                    database_path=get_database_path()
+                                )
+                                java_release_reference = (
+                                    "Verified upstream Minecraft Java release metadata "
+                                    f"(checked at {release_data['checked_at']}):\\n"
+                                    + format_java_release_summary(
+                                        release_data,
+                                        language="cy" if detect_message_language(
+                                            str(self.request.value).strip()
+                                        ) == "cy" else "en",
+                                    )
+                                    + "\\nSources: "
+                                    + ", ".join(release_data["sources"])
+                                    + ". Treat these provider fields as authoritative. "
+                                    "Do not substitute a model-memory version or claim an update."
+                                )
+                        except Exception as exc:
+                            logger.warning(
+                                "Discord Minecraft release lookup was unavailable (%s)",
+                                type(exc).__name__,
+                            )
+                    if java_release_reference:
+                        references.append(java_release_reference)
+
                     current_info_request = is_current_information_request(prompt)
                     current_info_guidance = ""
                     if current_info_request:
@@ -565,7 +607,7 @@ def register_server_manager(client: discord.Client) -> None:
                         user_id=self.linked_user_id,
                         message=prompt,
                         conversation_id=None,
-                        web_search=current_info_request,
+                        web_search=current_info_request and not java_release_reference,
                         database_path=get_database_path(),
                         additional_reference_sections=references or None,
                         additional_system_guidance=(
