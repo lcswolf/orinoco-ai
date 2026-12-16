@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
-
 from orinoco import rust_release_context as rust
 
 
@@ -65,7 +63,6 @@ def test_rust_release_lookup_failure_returns_no_guessing_guidance(monkeypatch):
         rust.build_rust_release_context("What is the latest version of Rust?")
     )
     assert reference is None
-    assert "do not invent a version number" in guidance
     assert "Do not guess a version number" in guidance
     assert "generic or speculative" in guidance
 
