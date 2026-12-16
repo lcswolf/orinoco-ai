@@ -232,7 +232,7 @@ def _rust_answer(question: str, *, language: str) -> str | None:
     )):
         if is_welsh:
             return (
-                "Paid wipeio'r map nac ailosod y gweinydd eto. Gall cychwyn Rust gymryd sawl munud; "
+                "Paid â wipeio'r map nac ailosod y gweinydd eto. Gall cychwyn Rust gymryd sawl munud; "
                 "edrych yn y consol Pterodactyl am `Server startup complete`. Os nad yw'n cyrraedd yno, "
                 "mae angen gweld y gwall cyntaf, nid dyfalu'r achos.\n\n"
                 "Anfon y darn bach o'r consol o amgylch y `Error` neu `Exception` cyntaf (tua 20–30 llinell "
