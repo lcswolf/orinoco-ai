@@ -245,7 +245,7 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
                 if section is not None
             ] or None,
             additional_public_reference_sections=(
-                [release_reference + "\\n\\n" + (release_guidance or "")]
+                [release_reference + "\n\n" + (release_guidance or "")]
                 if release_reference is not None else None
             ),
             additional_system_guidance=(
