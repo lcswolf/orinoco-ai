@@ -42,7 +42,7 @@ def is_current_information_request(message: str) -> bool:
     import re
 
     return bool(re.search(
-        r"\b(latest|newest|current|recent|up[- ]to[- ]date|release|version|features?)\b",
+        r"\b(latest|newest|current|recent|up[- ]to[- ]date|release|version|features?|diweddaraf|presennol|rhyddhad|fersiwn)\b",
         message,
         re.IGNORECASE,
     ))
