@@ -393,23 +393,32 @@ def get_egg_definition_review(catalogue_id: str, *, database_path=None) -> dict[
     return {"catalogue_id": catalogue_id, "status": "cached", "versions": versions}
 
 
+def _validate_catalogue_download_binding(entry: dict[str, object]) -> str:
+    """Bind a raw GitHub URL to the exact repository, branch segment and catalogue file path."""
+    url = _validate_download_url(entry.get("downloadUrl"))
+    repo_parts = [part for part in urlsplit(str(entry.get("repo"))).path.split("/") if part]
+    download_parts = [part for part in unquote(urlsplit(url).path).split("/") if part]
+    expected_file_parts = str(entry.get("filePath", "")).split("/")
+    middle = download_parts[len(repo_parts):-len(expected_file_parts)] if expected_file_parts else []
+    if (
+        len(repo_parts) != 2
+        or len(expected_file_parts) < 1
+        or download_parts[:len(repo_parts)] != repo_parts
+        or len(middle) != 1
+        or not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", middle[0])
+        or download_parts[len(repo_parts) + 1:] != expected_file_parts
+    ):
+        raise EggCatalogueError("Egg download URL does not match its catalogue repository and file path.")
+    return url
+
+
 async def download_egg_definition(catalogue_id: str, *, database_path=None) -> dict[str, object]:
     """Download one catalogue-listed Egg, validate it, and retain a bounded history."""
     catalogue = get_catalogue_status(database_path=database_path)
     entry = next((item for item in catalogue["entries"] if item["id"] == catalogue_id), None)
     if entry is None:
         raise EggCatalogueError("Egg is not present in the cached official catalogue.")
-    url = _validate_download_url(entry["downloadUrl"])
-    parsed_url = urlsplit(url)
-    repo_parts = [part for part in urlsplit(str(entry["repo"])).path.split("/") if part]
-    download_parts = [part for part in unquote(parsed_url.path).split("/") if part]
-    expected_file_parts = str(entry["filePath"]).split("/")
-    if (
-        len(download_parts) < 4
-        or download_parts[:2] != repo_parts
-        or download_parts[-len(expected_file_parts):] != expected_file_parts
-    ):
-        raise EggCatalogueError("Egg download URL does not match its catalogue repository and file path.")
+    url = _validate_catalogue_download_binding(entry)
     started = time.perf_counter()
     timeout = httpx.Timeout(15.0, connect=5.0)
     try:
