@@ -28,12 +28,6 @@ def is_bedrock_release_request(message: str) -> bool:
     """Recognise Bedrock version questions regardless of word order."""
     text = " ".join(message.casefold().split())
     return "bedrock" in text and any(term in text for term in _BEDROCK_RELEASE_INTENT_TERMS)
-def is_bedrock_release_request(message: str) -> bool:
-    """Recognise explicit current/latest Bedrock version questions."""
-    text = " ".join(message.casefold().split())
-    return "bedrock" in text and any(term in text for term in _BEDROCK_RELEASE_TERMS)
-
-
 async def build_discord_game_version_context(
     message: str, *, database_path: str | Path | None = None
 ) -> tuple[str | None, str | None]:
