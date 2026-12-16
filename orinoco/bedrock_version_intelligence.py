@@ -109,10 +109,19 @@ def _parse_release_index(html: str) -> tuple[str, str, str]:
     raise BedrockVersionError("Mojang's release index did not contain a recognised Bedrock changelog.")
 
 
-def _parse_article(html: str) -> tuple[str | None, bool]:
+def _parse_article(
+    html: str, *, expected_version: str | None = None
+) -> tuple[str | None, bool]:
     parser = _PageParser()
     parser.feed(html)
     text = " ".join(" ".join(parser.text).split())
+    article_version = _VERSION_TITLE.search(text)
+    if expected_version is not None and (
+        article_version is None or article_version.group(1) != expected_version
+    ):
+        raise BedrockVersionError(
+            "The Bedrock changelog article version did not match its release-index entry."
+        )
     posted = re.search(r"Posted:\s*(\d{1,2}\s+[A-Za-z]+\s+\d{4})", text, re.IGNORECASE)
     lowered = text.casefold()
     rollout_pending = "rolling out" in lowered and "approved" in lowered
@@ -278,7 +287,7 @@ async def refresh_bedrock_release_intelligence(
         index_html = await _get_html(http, BEDROCK_RELEASE_INDEX_URL)
         release, release_type, article_url = _parse_release_index(index_html)
         article_html = await _get_html(http, article_url)
-        published_at, rollout_pending = _parse_article(article_html)
+        published_at, rollout_pending = _parse_article(article_html, expected_version=release)
 
         # Mojang's download-links API provides stable Windows/Linux packages
         # separately from Preview. Never infer BDS from the client changelog.
