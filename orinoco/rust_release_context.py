@@ -7,7 +7,6 @@ semantic version such as 1.17.3.
 """
 from __future__ import annotations
 
-import html
 import json
 import logging
 import re
