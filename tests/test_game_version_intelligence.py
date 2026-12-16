@@ -100,6 +100,47 @@ def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
     assert unused_client.urls == []
 
 
+
+@pytest.mark.parametrize("failure_url", [
+    "https://fill.papermc.io/v3/projects/paper",
+    "https://fill.papermc.io/v3/projects/paper/versions/26.3/builds?channel=STABLE",
+])
+def test_refresh_preserves_verified_mojang_release_when_paper_is_unavailable(tmp_path, failure_url):
+    db = tmp_path / "orinoco.sqlite3"
+    manifest = {
+        "latest": {"release": "26.3", "snapshot": "26.4-pre-3"},
+        "versions": [{"id": "26.3", "type": "release", "releaseTime": "2026-11-01T00:00:00Z"}],
+    }
+    project = {"project": {"id": "paper", "name": "Paper"}}
+    builds = [{"id": 18, "channel": "STABLE", "time": "2026-12-01T00:00:00Z"}]
+
+    class PartiallyUnavailableClient:
+        def stream(self, method, url):
+            if url == failure_url:
+                raise httpx.ConnectError("PaperMC temporarily unavailable")
+            if url == "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json":
+                return FakeResponse(manifest)
+            if url == "https://fill.papermc.io/v3/projects/paper":
+                return FakeResponse(project)
+            return FakeResponse(builds)
+
+    result = asyncio.run(refresh_java_release_intelligence(
+        database_path=db, client=PartiallyUnavailableClient()
+    ))
+    assert result["latest_release"] == "26.3"
+    assert result["latest_snapshot"] == "26.4-pre-3"
+    assert result["paper_available"] is False
+    assert result["paper_stable_build"] is None
+    assert result["stale"] is False
+    summary = format_java_release_summary(result)
+    assert "Latest stable Minecraft Java release: **26.3**." in summary
+    assert "Paper build information is temporarily unavailable" in summary
+    assert "no server update" in summary
+    cached = get_cached_java_release_intelligence(database_path=db)
+    assert cached["latest_release"] == "26.3"
+    assert cached["paper_available"] is False
+
+
 def test_refresh_keeps_last_known_good_when_upstream_fails(tmp_path):
     db = tmp_path / "orinoco.sqlite3"
     fake = FakeClient([
