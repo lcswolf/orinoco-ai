@@ -108,10 +108,10 @@ _GAME_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("minecraft_java", ("minecraft java", "minecraft-java", "java minecraft")),
     ("minecraft_bedrock", ("minecraft bedrock", "minecraft-bedrock", "bedrock minecraft")),
     ("rust", ("rust", "rust dedicated", "rust server")),
-    ("valheim", ("valheim")),
-    ("terraria", ("terraria")),
-    ("factorio", ("factorio")),
-    ("palworld", ("palworld")),
+    ("valheim", ("valheim",)),
+    ("terraria", ("terraria",)),
+    ("factorio", ("factorio",)),
+    ("palworld", ("palworld",)),
 )
 def _normalise(value: str) -> str:
     return _TOKEN_RE.sub(" ", value.casefold()).strip()
@@ -239,9 +239,7 @@ def assess_workload(evidence: Iterable[ServerEvidence]) -> WorkloadAssessment:
         game = next(iter(detected_games))
         corroborating = {
             item.source for item in identity_facts
-            if any(_matches_alias(item.value, alias)
-                   for candidate, aliases in _GAME_ALIASES if candidate == game
-                   for alias in aliases)
+            if game in _games_for_identity_label(item.value)
         }
         # A single Egg/image label may be suggestive, but does not establish
         # the actual workload. Require two distinct metadata/live evidence sources.
