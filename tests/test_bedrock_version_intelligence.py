@@ -138,7 +138,7 @@ def test_refresh_keeps_client_release_if_server_download_page_unavailable(tmp_pa
 def test_refresh_uses_last_known_good_cache_when_release_index_unavailable(tmp_path):
     db = tmp_path / "orinoco.sqlite3"
     result = asyncio.run(refresh_bedrock_release_intelligence(
-        database_path=db, client=FakeClient([INDEX, ARTICLE, SERVER_PAGE])
+        database_path=db, client=FakeClient([INDEX, ARTICLE, SERVER_LINKS])
     ))
     expired_at = "2000-01-01T00:00:00+00:00"
     with sqlite3.connect(db) as connection:
