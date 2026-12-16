@@ -10,10 +10,11 @@ import pytest
 from orinoco.bedrock_version_intelligence import (
     BEDROCK_RELEASE_INDEX_URL,
     BEDROCK_SERVER_DOWNLOAD_URL,
+    BEDROCK_SERVER_LINKS_URL,
     BedrockVersionError,
     _parse_article,
     _parse_release_index,
-    _parse_server_package_page,
+    _parse_server_package_links,
     format_bedrock_release_summary,
     get_cached_bedrock_release_intelligence,
     refresh_bedrock_release_intelligence,
@@ -33,9 +34,15 @@ ARTICLE = """
 <p>A new hotfix is rolling out to address issues found in the latest update.
 It will become available on each platform as it’s approved.</p></body></html>
 """
-SERVER_PAGE = """
-<html><body><a href="https://www.minecraft.net/bedrock-server-1.26.70.3.zip">Linux download</a></body></html>
-"""
+SERVER_LINKS = {
+    "result": {
+        "links": [
+            {"downloadType": "serverBedrockWindows", "downloadUrl": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.26.71.1.zip"},
+            {"downloadType": "serverBedrockLinux", "downloadUrl": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.26.71.1.zip"},
+            {"downloadType": "serverBedrockPreviewLinux", "downloadUrl": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux-preview/bedrock-server-1.27.0.22.zip"},
+        ]
+    }
+}
 
 
 def test_release_index_selects_latest_bedrock_hotfix_not_preview():
@@ -55,15 +62,25 @@ def test_article_parser_extracts_publication_and_platform_rollout():
     assert _parse_article(ARTICLE) == ("15 December 2026", True)
 
 
-def test_server_package_parser_requires_explicit_official_zip_version():
-    assert _parse_server_package_page(SERVER_PAGE) == "1.26.70.3"
-    assert _parse_server_package_page("<a href='/download/latest.zip'>Download</a>") is None
+def test_server_package_parser_accepts_stable_official_platform_links_and_excludes_preview():
+    assert _parse_server_package_links(SERVER_LINKS) == {
+        "windows": "1.26.71.1",
+        "linux": "1.26.71.1",
+    }
+
+
+def test_server_package_parser_rejects_untrusted_and_preview_urls():
+    payload = {"result": {"links": [
+        {"downloadType": "serverBedrockLinux", "downloadUrl": "https://evil.example/bedrock-server-99.0.zip"},
+        {"downloadType": "serverBedrockPreviewLinux", "downloadUrl": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux-preview/bedrock-server-99.0.zip"},
+    ]}}
+    assert _parse_server_package_links(payload) == {}
 
 
 class FakeResponse:
-    def __init__(self, html):
-        self.html = html
-        self.headers = {"content-type": "text/html; charset=utf-8"}
+    def __init__(self, payload):
+        self.payload = payload
+        self.headers = {"content-type": "application/json" if isinstance(payload, dict) else "text/html; charset=utf-8"}
 
     async def __aenter__(self):
         return self
@@ -75,7 +92,8 @@ class FakeResponse:
         return None
 
     async def aiter_bytes(self):
-        yield self.html.encode("utf-8")
+        body = json.dumps(self.payload) if isinstance(self.payload, dict) else self.payload
+        yield body.encode("utf-8")
 
 
 class FakeClient:
@@ -92,17 +110,18 @@ class FakeClient:
 
 def test_refresh_fetches_official_sources_and_caches_separate_server_version(tmp_path):
     db = tmp_path / "orinoco.sqlite3"
-    client = FakeClient([INDEX, ARTICLE, SERVER_PAGE])
+    client = FakeClient([INDEX, ARTICLE, SERVER_LINKS])
     result = asyncio.run(refresh_bedrock_release_intelligence(database_path=db, client=client))
     assert result["latest_release"] == "26.71"
     assert result["release_type"] == "hotfix"
     assert result["platform_rollout_pending"] is True
-    assert result["server_package_version"] == "1.26.70.3"
+    assert result["server_package_version"] == "1.26.71.1"
+    assert result["server_package_versions"] == {"windows": "1.26.71.1", "linux": "1.26.71.1"}
     assert result["server_package_verified"] is True
-    assert client.urls == [BEDROCK_RELEASE_INDEX_URL, result["release_url"], BEDROCK_SERVER_DOWNLOAD_URL]
+    assert client.urls == [BEDROCK_RELEASE_INDEX_URL, result["release_url"], BEDROCK_SERVER_LINKS_URL]
     cached = get_cached_bedrock_release_intelligence(database_path=db)
     assert cached["latest_release"] == "26.71"
-    assert cached["server_package_version"] == "1.26.70.3"
+    assert cached["server_package_version"] == "1.26.71.1"
     assert cached["stale"] is False
 
 
@@ -112,6 +131,7 @@ def test_refresh_keeps_client_release_if_server_download_page_unavailable(tmp_pa
     result = asyncio.run(refresh_bedrock_release_intelligence(database_path=db, client=client))
     assert result["latest_release"] == "26.71"
     assert result["server_package_version"] is None
+    assert result["server_package_versions"] == {}
     assert result["server_package_verified"] is False
 
 
@@ -164,9 +184,10 @@ def test_welsh_summary_keeps_server_package_distinct():
         "latest_release": "26.71",
         "release_type": "hotfix",
         "platform_rollout_pending": True,
-        "server_package_version": "1.26.70.3",
+        "server_package_version": "1.26.71.1",
+        "server_package_versions": {"linux": "1.26.71.1", "windows": "1.26.71.1"},
         "server_package_verified": True,
     }, language="cy")
     assert "Fersiwn Minecraft Bedrock diweddaraf" in answer
-    assert "Pecyn Bedrock Dedicated Server swyddogol: **1.26.70.3**" in answer
+    assert "Pecyn Bedrock Dedicated Server swyddogol (linux): **1.26.71.1**" in answer
     assert "Nid yw fersiwn y cleient" in answer
