@@ -399,21 +399,19 @@ def test_knowledge_reference_requires_matching_verified_egg_scope(tmp_path):
 
     database = str(tmp_path / "egg-aware-references.sqlite3")
     now_sources = [
-        ("https://docs.example.com/global", "Global Paper docs", None, None, None),
-        ("https://github.com/PaperMC/Paper", "Exact Paper Egg docs", "paper-egg-uuid", "Paper Minecraft", None),
-        ("https://github.com/Other/Paper", "Different Egg docs", "other-egg-uuid", "Paper Minecraft", "other-maintainer"),
-        ("https://github.com/Old/Paper", "Name-only conflicting maintainer", None, "Paper Minecraft", "unverified-maintainer"),
+        ("https://docs.example.com/global", "Global Paper docs", "website", None, None, None),
+        ("https://github.com/PaperMC/Paper", "Exact Paper Egg docs", "github", "paper-egg-uuid", "Paper Minecraft", None),
+        ("https://github.com/Other/Paper", "Different Egg docs", "github", "other-egg-uuid", "Paper Minecraft", "other-maintainer"),
+        ("https://github.com/Old/Paper", "Name-only conflicting maintainer", "github", None, "Paper Minecraft", "unverified-maintainer"),
     ]
-    from urllib.parse import urlsplit
-
-    for url, label, egg_id, egg_name, egg_author in now_sources:
+    for url, label, source_type, egg_id, egg_name, egg_author in now_sources:
         source = add_source(
             url=url,
             label=label,
             category="plugins",
             priority="high",
             product="Paper",
-            source_type="github" if (urlsplit(url).hostname or "").lower() in {"github.com", "www.github.com"} else "website",
+            source_type=source_type,
             egg_id=egg_id,
             egg_name=egg_name,
             egg_author=egg_author,
