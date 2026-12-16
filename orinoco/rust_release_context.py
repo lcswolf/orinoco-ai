@@ -104,7 +104,7 @@ def _parse_news(payload: Any) -> dict[str, Any]:
         "latest_announcement": latest,
         "checked_at": datetime.now(UTC).isoformat(),
         "expires_at": (datetime.now(UTC) + CACHE_TTL).isoformat(),
-        "source": RUST_STEAM_NEWS_URL,
+        "source": RUST_NEWS_URL,
         "stale": False,
     }
 
