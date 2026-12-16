@@ -247,7 +247,8 @@ def register_server_manager(client: discord.Client) -> None:
                 linked_id = await asyncio.to_thread(
                     get_discord_panel_customer_user_id, str(self.owner_id),
                     database_path=get_database_path(),
-                )                account = await asyncio.to_thread(
+                )
+                account = await asyncio.to_thread(
                     get_discord_panel_account, str(self.owner_id), None,
                     database_path=get_database_path(),
                 )
