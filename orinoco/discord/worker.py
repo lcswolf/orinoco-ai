@@ -82,6 +82,7 @@ from orinoco.discord.credentials import get_discord_bot_token
 from orinoco.logging_config import configure_logging
 
 from orinoco.discord.server_manager import register_server_manager
+from orinoco.discord.game_versions import build_discord_game_version_context
 
 from orinoco.discord.runtime_status import (
     format_orinoco_runtime_status,
@@ -1224,6 +1225,12 @@ class OrinocoDiscordClient(discord.Client):
             )
             return
 
+        game_version_reference, game_version_guidance = (
+            await build_discord_game_version_context(
+                content, database_path=get_database_path()
+            )
+        )
+
         turn = await run_chat_turn(
             user_id=chat_user_id,
             message=content,
@@ -1231,13 +1238,16 @@ class OrinocoDiscordClient(discord.Client):
             web_search=False,
             database_path=get_database_path(),
             additional_reference_sections=[
-                section for section in (manual_minecraft_reference, hosting_reference)
+                section for section in (
+                    manual_minecraft_reference, hosting_reference, game_version_reference
+                )
                 if section is not None
             ] or None,
             additional_system_guidance=(
                 format_capability_guidance()
                 + "\n"
                 + (HOSTING_CHAT_GUIDANCE if hosting_reference is not None else "")
+                + ("\n" + game_version_guidance if game_version_guidance else "")
                 + (
                     "\nFor this turn, a manual Minecraft status result may be attached. "
                     "Report its exact outcome. A timeout or unreachable endpoint is not "
@@ -1252,6 +1262,7 @@ class OrinocoDiscordClient(discord.Client):
                 and not private_hosting_request
                 and hosting_reference is None
                 and manual_minecraft_reference is None
+                and game_version_guidance is None
             ),
             # Private Panel data and one-off live status are reply-only; do not
             # create an unlinked orphan conversation or retain customer details.

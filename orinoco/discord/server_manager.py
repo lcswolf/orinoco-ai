@@ -21,6 +21,7 @@ from orinoco.hosting.pterodactyl import (
     get_server_resources,
     list_accessible_servers,
 )
+from orinoco.chat.context import detect_message_language
 from orinoco.chat.turn import run_chat_turn
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.game_servers.evidence import candidate_game_from_egg_name
@@ -42,7 +43,7 @@ def is_current_information_request(message: str) -> bool:
     import re
 
     return bool(re.search(
-        r"\b(latest|newest|current|recent|up[- ]to[- ]date|release|version|features?)\b",
+        r"\b(latest|newest|current|recent|up[- ]to[- ]date|release|version|features?|diweddaraf|presennol|rhyddhad|fersiwn)\b",
         message,
         re.IGNORECASE,
     ))
@@ -472,6 +473,7 @@ def register_server_manager(client: discord.Client) -> None:
                         current_origin, current_token, self.server_identifier
                     )
                     workload_reference = None
+                    verified_java_workload = False
                     egg_name = (
                         server_egg.get("name", "").casefold()
                         if server_egg and isinstance(server_egg.get("name"), str)
@@ -507,6 +509,9 @@ def register_server_manager(client: discord.Client) -> None:
                             )
                         else:
                             if assessment.status == "identified":
+                                verified_java_workload = (
+                                    assessment.workload == "minecraft_java"
+                                )
                                 workload_reference = (
                                     "Verified workload assessment: "
                                     + assessment.workload
@@ -547,23 +552,69 @@ def register_server_manager(client: discord.Client) -> None:
                         prompt, server_egg=server_egg, database_path=get_database_path()
                     )
                     references = [item for item in (reference, knowledge_reference) if item]
+                    java_release_reference = None
+                    if (
+                        verified_java_workload
+                        and is_current_information_request(prompt)
+                    ):
+                        try:
+                            from orinoco.game_version_intelligence import (
+                                format_java_release_summary,
+                                is_java_release_request,
+                                refresh_java_release_intelligence,
+                            )
+
+                            if is_java_release_request(str(self.request.value).strip()):
+                                release_data = await refresh_java_release_intelligence(
+                                    database_path=get_database_path()
+                                )
+                                java_release_reference = (
+                                    "Verified upstream Minecraft Java release metadata "
+                                    f"(checked at {release_data['checked_at']}:\n"
+                                    + format_java_release_summary(
+                                        release_data,
+                                        language="cy" if detect_message_language(
+                                            str(self.request.value).strip()
+                                        ) == "cy" else "en",
+                                    )
+                                    + "\nSources: "
+                                    + ", ".join(release_data["sources"])
+                                    + ". Treat these provider fields as authoritative. "
+                                    "Do not substitute a model-memory version or claim an update."
+                                )
+                        except Exception as exc:
+                            logger.warning(
+                                "Discord Minecraft release lookup was unavailable (%s)",
+                                type(exc).__name__,
+                            )
+                    if java_release_reference:
+                        references.append(java_release_reference)
+
                     current_info_request = is_current_information_request(prompt)
                     current_info_guidance = ""
                     if current_info_request:
-                        current_info_guidance = (
-                            "The customer is asking for potentially time-sensitive information. "
-                            "Use the administrator-approved knowledge excerpts if they directly support the answer, "
-                            "and identify their source and fetch date. Do not use model memory as evidence for the "
-                            "latest release, version or features. If no relevant trusted excerpt is supplied, say "
-                            "you cannot currently verify the latest information and avoid guessing or presenting "
-                            "old information as current. Ask the customer to try again after the administrator "
-                            "refreshes the trusted source."
-                        )
+                        if java_release_reference:
+                            current_info_guidance = (
+                                "A live, provider-verified Minecraft Java release result is supplied. "
+                                "Use its exact release and Paper stable-build fields, preserve the distinction "
+                                "between stable release and snapshot, and state that no server update occurred. "
+                                "Do not contradict it with model memory or invent Bedrock information."
+                            )
+                        else:
+                            current_info_guidance = (
+                                "The customer is asking for potentially time-sensitive information. "
+                                "Use the administrator-approved knowledge excerpts if they directly support the answer, "
+                                "and identify their source and fetch date. Do not use model memory as evidence for the "
+                                "latest release, version or features. If no relevant trusted excerpt is supplied, say "
+                                "you cannot currently verify the latest information and avoid guessing or presenting "
+                                "old information as current. Ask the customer to try again after the administrator "
+                                "refreshes the trusted source."
+                            )
                     turn = await run_chat_turn(
                         user_id=self.linked_user_id,
                         message=prompt,
                         conversation_id=None,
-                        web_search=current_info_request,
+                        web_search=current_info_request and not java_release_reference,
                         database_path=get_database_path(),
                         additional_reference_sections=references or None,
                         additional_system_guidance=(

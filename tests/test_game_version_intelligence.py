@@ -1,0 +1,196 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import sqlite3
+
+import httpx
+import pytest
+
+from orinoco.game_version_intelligence import (
+    GameVersionError,
+    _parse_manifest,
+    _parse_paper_builds,
+    format_java_release_summary,
+    get_cached_java_release_intelligence,
+    is_java_release_request,
+    refresh_java_release_intelligence,
+)
+
+
+def test_manifest_parser_uses_latest_release_and_keeps_snapshot_separate():
+    release, snapshot, released = _parse_manifest({
+        "latest": {"release": "26.3", "snapshot": "26.4-pre-3"},
+        "versions": [
+            {"id": "26.4-pre-3", "type": "snapshot", "releaseTime": "2026-12-01T00:00:00Z"},
+            {"id": "26.3", "type": "release", "releaseTime": "2026-11-01T00:00:00Z"},
+        ],
+    })
+    assert (release, snapshot, released) == ("26.3", "26.4-pre-3", "2026-11-01T00:00:00Z")
+
+
+@pytest.mark.parametrize("payload", [None, [], {}, {"latest": {}, "versions": []}])
+def test_manifest_parser_rejects_invalid_payload(payload):
+    with pytest.raises(GameVersionError):
+        _parse_manifest(payload)
+
+
+def test_paper_build_parser_ignores_non_stable_and_invalid_ids():
+    assert _parse_paper_builds([
+        {"id": 999, "channel": "ALPHA", "time": "bad"},
+        {"id": True, "channel": "STABLE"},
+        {"id": 42, "channel": "STABLE", "time": "2026-12-01T00:00:00Z"},
+    ]) == (42, "2026-12-01T00:00:00Z")
+
+
+def test_paper_build_parser_does_not_fall_back_to_prerelease():
+    assert _parse_paper_builds([{"id": 99, "channel": "BETA"}]) == (None, None)
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+        self.headers = {"content-type": "application/json"}
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return None
+
+    def raise_for_status(self):
+        return None
+
+    async def aiter_bytes(self):
+        yield json.dumps(self.payload).encode()
+
+
+class FakeClient:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.urls = []
+
+    def stream(self, method, url):
+        self.urls.append(url)
+        return FakeResponse(self.responses.pop(0))
+
+
+def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
+    db = tmp_path / "orinoco.sqlite3"
+    fake = FakeClient([
+        {"latest": {"release": "26.3", "snapshot": "26.4-pre-3"},
+         "versions": [{"id": "26.3", "type": "release", "releaseTime": "2026-11-01T00:00:00Z"}]},
+        {"project": {"id": "paper", "name": "Paper"}, "versions": {"26.3": ["26.3"]}},
+        [{"id": 18, "channel": "STABLE", "time": "2026-12-01T00:00:00Z"}],
+    ])
+    result = asyncio.run(refresh_java_release_intelligence(database_path=db, client=fake))
+    assert result["latest_release"] == "26.3"
+    assert result["latest_snapshot"] == "26.4-pre-3"
+    assert result["paper_stable_build"] == 18
+    assert len(fake.urls) == 3
+    cached = get_cached_java_release_intelligence(database_path=db)
+    assert cached["latest_release"] == "26.3"
+    assert cached["stale"] is False
+
+    unused_client = FakeClient([])
+    reused = asyncio.run(
+        refresh_java_release_intelligence(database_path=db, client=unused_client)
+    )
+    assert reused["latest_release"] == "26.3"
+    assert unused_client.urls == []
+
+
+
+@pytest.mark.parametrize("failure_url", [
+    "https://fill.papermc.io/v3/projects/paper",
+    "https://fill.papermc.io/v3/projects/paper/versions/26.3/builds?channel=STABLE",
+])
+def test_refresh_preserves_verified_mojang_release_when_paper_is_unavailable(tmp_path, failure_url):
+    db = tmp_path / "orinoco.sqlite3"
+    manifest = {
+        "latest": {"release": "26.3", "snapshot": "26.4-pre-3"},
+        "versions": [{"id": "26.3", "type": "release", "releaseTime": "2026-11-01T00:00:00Z"}],
+    }
+    project = {"project": {"id": "paper", "name": "Paper"}}
+    builds = [{"id": 18, "channel": "STABLE", "time": "2026-12-01T00:00:00Z"}]
+
+    class PartiallyUnavailableClient:
+        def stream(self, method, url):
+            if url == failure_url:
+                raise httpx.ConnectError("PaperMC temporarily unavailable")
+            if url == "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json":
+                return FakeResponse(manifest)
+            if url == "https://fill.papermc.io/v3/projects/paper":
+                return FakeResponse(project)
+            return FakeResponse(builds)
+
+    result = asyncio.run(refresh_java_release_intelligence(
+        database_path=db, client=PartiallyUnavailableClient()
+    ))
+    assert result["latest_release"] == "26.3"
+    assert result["latest_snapshot"] == "26.4-pre-3"
+    assert result["paper_available"] is False
+    assert result["paper_stable_build"] is None
+    assert result["stale"] is False
+    summary = format_java_release_summary(result)
+    assert "Latest stable Minecraft Java release: **26.3**." in summary
+    assert "Paper build information is temporarily unavailable" in summary
+    assert "no server update" in summary
+    cached = get_cached_java_release_intelligence(database_path=db)
+    assert cached["latest_release"] == "26.3"
+    assert cached["paper_available"] is False
+
+
+def test_refresh_keeps_last_known_good_when_upstream_fails(tmp_path):
+    db = tmp_path / "orinoco.sqlite3"
+    fake = FakeClient([
+        {"latest": {"release": "26.3", "snapshot": None},
+         "versions": [{"id": "26.3", "type": "release"}]},
+        {"project": {"id": "paper"}},
+        [{"id": 18, "channel": "STABLE"}],
+    ])
+    original = asyncio.run(refresh_java_release_intelligence(database_path=db, client=fake))
+    # The cache reader derives freshness from the expiry stored in its JSON
+    # payload, so update both persisted representations consistently.
+    expired_at = "2000-01-01T00:00:00+00:00"
+    with sqlite3.connect(db) as connection:
+        row = connection.execute(
+            "SELECT payload_json FROM upstream_intelligence_cache WHERE cache_key=?",
+            ("minecraft_java_release_intelligence",),
+        ).fetchone()
+        payload = json.loads(row[0])
+        payload["expires_at"] = expired_at
+        connection.execute(
+            "UPDATE upstream_intelligence_cache SET payload_json=?, expires_at=? "
+            "WHERE cache_key=?",
+            (json.dumps(payload), expired_at, "minecraft_java_release_intelligence"),
+        )
+
+    class BrokenClient:
+        def stream(self, method, url):
+            raise httpx.ConnectError("offline")
+
+    stale = asyncio.run(refresh_java_release_intelligence(database_path=db, client=BrokenClient()))
+    assert stale["latest_release"] == original["latest_release"]
+    assert stale["stale"] is True
+
+
+def test_summary_discloses_stale_data_and_no_automatic_update():
+    answer = format_java_release_summary({
+        "latest_release": "26.3", "latest_snapshot": "26.4-pre-3",
+        "paper_stable_build": None, "stale": True,
+    })
+    assert "cached data" in answer
+    assert "no server update" in answer
+    assert "No stable Paper build" in answer
+
+
+def test_java_release_request_detection_excludes_bedrock_and_general_questions():
+    assert is_java_release_request("What is the latest Minecraft version?")
+    assert is_java_release_request("What is the current Java Edition release?")
+    assert is_java_release_request("Beth yw'r fersiwn ddiweddaraf o Minecraft?")
+    assert is_java_release_request("Pa fersiwn Minecraft Java yw'r diweddaraf?")
+    assert not is_java_release_request("What is the latest Minecraft Bedrock version?")
+    assert not is_java_release_request("Beth yw fersiwn ddiweddaraf Minecraft Bedrock?")
+    assert not is_java_release_request("How do I update my Minecraft server?")
+    assert not is_java_release_request("What is the latest Rust version?")

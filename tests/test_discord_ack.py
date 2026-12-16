@@ -562,3 +562,81 @@ def test_reassurance_defaults_are_bilingual_and_enabled_by_default():
     assert settings.reassurance_delay_seconds == 30.0
     assert settings.reassurance_message_en == DEFAULT_REASSURANCE_EN
     assert settings.reassurance_message_cy == DEFAULT_REASSURANCE_CY
+
+
+
+def test_delayed_ack_sends_processing_then_one_welsh_reassurance(monkeypatch):
+    pytest.importorskip("discord")
+    import orinoco.discord.worker as worker
+    from orinoco.discord.ack import DiscordAckSettings
+
+    async def scenario():
+        sent = []
+        message = SimpleNamespace(content="Dw i angen help gyda fy ngweinydd")
+        harness = SimpleNamespace(
+            ack_settings=DiscordAckSettings(
+                0, "processing", "queued", "error",
+                reassurance_enabled=True,
+                reassurance_delay_seconds=0,
+                reassurance_message_en="still working",
+                reassurance_message_cy="Dw i dal yn gweithio arno.",
+            ),
+            _message_is_authorised=lambda _message: asyncio.sleep(0, result=True),
+            _send_ack=lambda _message, text: _record(sent, text),
+        )
+        monkeypatch.setattr(worker, "detect_message_language", lambda _message: "cy")
+        await worker.OrinocoDiscordClient._delayed_ack(harness, message)
+        assert sent == ["processing", "Dw i dal yn gweithio arno."]
+
+    async def _record(sent, text):
+        sent.append(text)
+
+    asyncio.run(scenario())
+
+
+def test_delayed_ack_for_queued_request_skips_redundant_processing_notice():
+    pytest.importorskip("discord")
+    from orinoco.discord.worker import OrinocoDiscordClient
+    from orinoco.discord.ack import DiscordAckSettings
+
+    async def scenario():
+        sent = []
+        async def send(_message, text):
+            sent.append(text)
+        harness = SimpleNamespace(
+            ack_settings=DiscordAckSettings(
+                0, "processing", "queued", "error",
+                reassurance_enabled=True,
+                reassurance_delay_seconds=0,
+                reassurance_message_en="still working",
+            ),
+            _message_is_authorised=lambda _message: asyncio.sleep(0, result=True),
+            _send_ack=send,
+        )
+        await OrinocoDiscordClient._delayed_ack(
+            harness, SimpleNamespace(content="hello"), queued=True
+        )
+        assert sent == ["still working"]
+
+    asyncio.run(scenario())
+
+
+def test_cancel_ack_stops_pending_reassurance_task():
+    pytest.importorskip("discord")
+    from orinoco.discord.worker import OrinocoDiscordClient
+
+    async def scenario():
+        started = asyncio.Event()
+        async def pending_ack():
+            started.set()
+            await asyncio.Event().wait()
+        task = asyncio.create_task(pending_ack())
+        harness = SimpleNamespace(ack_tasks={"message-1": task})
+        await started.wait()
+        await OrinocoDiscordClient._cancel_ack(
+            harness, SimpleNamespace(id="message-1")
+        )
+        assert task.cancelled()
+        assert harness.ack_tasks == {}
+
+    asyncio.run(scenario())
