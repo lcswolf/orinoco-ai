@@ -33,6 +33,16 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def _decode_json_document(body: bytes, *, label: str) -> object:
+    """Decode bounded untrusted JSON and normalize malformed/deeply nested input."""
+    try:
+        return json.loads(body)
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+        raise EggCatalogueError(f"{label} returned invalid JSON.") from None
+
+
+
+
 def _validate_download_url(value: object) -> str:
     if not isinstance(value, str) or len(value) > MAX_STRING:
         raise EggCatalogueError("Catalogue contains an invalid Egg download URL.")
@@ -215,10 +225,7 @@ async def refresh_catalogue(*, database_path=None) -> dict[str, object]:
                         raise EggCatalogueError("Official catalogue exceeded the response size limit.")
                     chunks.append(chunk)
                 body = b"".join(chunks)
-        try:
-            payload = json.loads(body)
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise EggCatalogueError("Official catalogue returned invalid JSON.") from exc
+        payload = _decode_json_document(body, label="Official catalogue")
         entries = validate_catalogue(payload)
         feed_hash = hashlib.sha256(body).hexdigest()
         now = _now()
@@ -440,9 +447,9 @@ async def download_egg_definition(catalogue_id: str, *, database_path=None) -> d
                         raise EggCatalogueError("Egg definition exceeded the response size limit.")
                     chunks.append(chunk)
                 body = b"".join(chunks)
-        payload = json.loads(body)
+        payload = _decode_json_document(body, label="Egg definition")
         definition = validate_egg_definition(payload)
-    except (httpx.HTTPError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (httpx.HTTPError, OSError) as exc:
         raise EggCatalogueError("Egg definition could not be safely downloaded or parsed.") from exc
     digest = hashlib.sha256(body).hexdigest()
     now = _now()
