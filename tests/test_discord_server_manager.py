@@ -123,3 +123,11 @@ def test_ask_orinoco_uses_verified_bedrock_release_for_bedrock_workloads():
     assert "Keep client and dedicated-server package versions separate." in source
     assert "Never infer a server package version from the client version." in source
     assert "java_release_reference or bedrock_release_reference" in source
+
+
+def test_release_lookup_failure_logging_is_game_neutral():
+    source = _source()
+    assert '"Discord game release lookup was unavailable (%s)"' in source
+    assert '"discord.game_release_lookup_failed"' in source
+    assert '"Discord Minecraft release lookup was unavailable (%s)"' not in source
+    assert "verified_rust_workload" in source
