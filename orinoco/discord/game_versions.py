@@ -17,6 +17,7 @@ logger = logging.getLogger("orinoco.discord.game_versions")
 _BEDROCK_RELEASE_TERMS = (
     "latest version", "current version", "newest version", "latest release",
     "current release", "newest release", "what version is", "which version is",
+    "latest bedrock", "current bedrock", "newest bedrock",
     "fersiwn ddiweddaraf", "fersiwn presennol", "fersiwn newydd",
     "rhyddhad diweddaraf", "pa fersiwn", "diweddaraf",
 )
