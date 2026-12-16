@@ -1023,7 +1023,8 @@ async function loadTrustedKnowledgeSources() {
       url.textContent = source.url;
       const meta = document.createElement("span");
       const priority = ({ high: "High priority", normal: "Normal priority", supporting: "Supporting source" })[source.priority] || source.priority;
-      meta.textContent = source.category + " · " + priority + " · " + (source.product || "All products") + " · " + (source.version || "All versions") + " · " + (source.enabled ? "Enabled" : "Paused");
+      const eggScope = source.egg_id ? "Egg UUID " + source.egg_id : (source.egg_name ? "Egg " + source.egg_name : "All Eggs");
+      meta.textContent = (source.source_type === "github" ? "GitHub repository" : "Website") + " · " + source.category + " · " + priority + " · " + (source.product || "All products") + " · " + (source.version || "All versions") + " · " + eggScope + " · " + (source.enabled ? "Enabled" : "Paused");
       copy.append(name, url, meta);
       const actions = document.createElement("div");
       actions.className = "document-actions";
@@ -1050,33 +1051,56 @@ async function loadTrustedKnowledgeSources() {
           remove.disabled = false;
         }
       });
+      const pageBudget = document.createElement("input");
+      pageBudget.type = "number";
+      pageBudget.min = "1";
+      pageBudget.max = "250";
+      pageBudget.step = "1";
+      pageBudget.value = "100";
+      pageBudget.setAttribute("aria-label", "Maximum pages to index");
+      pageBudget.title = "Maximum pages to index (1–250)";
+      pageBudget.className = "trusted-source-page-budget";
+      pageBudget.disabled = !source.enabled;
       const research = document.createElement("button");
       research.type = "button";
       research.className = "document-refresh";
       research.textContent = "Research now";
       research.disabled = !source.enabled;
       research.addEventListener("click", async () => {
+        const budget = Number.parseInt(pageBudget.value, 10);
+        if (!Number.isInteger(budget) || budget < 1 || budget > 250) {
+          showFeedback(feedback, "Choose a page limit between 1 and 250.", true);
+          pageBudget.focus();
+          return;
+        }
         research.disabled = true;
+        pageBudget.disabled = true;
         research.textContent = "Researching…";
         try {
           const csrf = await getCsrfToken();
-          const response = await fetch("/api/admin/knowledge/sources/" + source.id + "/research", {
+          const response = await fetch("/api/admin/knowledge/sources/" + source.id + "/research?max_pages=" + budget, {
             method: "POST",
             headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
           });
           const result = await response.json();
           if (!response.ok) throw new Error(result.detail || "Research failed.");
-          showFeedback(feedback, "Fetched " + result.pages_fetched + " page(s) from " + source.label + ".");
+          showFeedback(
+            feedback,
+            "Indexed " + result.pages_stored + "/" + result.page_limit + " pages from " + source.label +
+            " · " + result.pages_failed + " failed · " + result.pages_remaining + " queued · " +
+            result.sitemaps_checked + " sitemaps checked."
+          );
           await loadTrustedKnowledgeSources();
           await loadTrustedKnowledgePages(source.id, item);
         } catch (error) {
           showFeedback(feedback, error.message || "Research failed.", true);
         } finally {
           research.disabled = false;
+          pageBudget.disabled = false;
           research.textContent = "Research now";
         }
       });
-      actions.append(research, toggle, remove);
+      actions.append(pageBudget, research, toggle, remove);
       item.append(copy, actions);
       list.append(item);
     }
@@ -1119,7 +1143,7 @@ async function updateTrustedKnowledgeSource(source, enabled) {
     const response = await fetch("/api/admin/knowledge/sources/" + source.id, {
       method: "PUT",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-      body: JSON.stringify({ label: source.label, category: source.category, priority: source.priority, enabled, product: source.product || null, version: source.version || null }),
+      body: JSON.stringify({ label: source.label, category: source.category, priority: source.priority, enabled, product: source.product || null, version: source.version || null, source_type: source.source_type || "website", egg_id: source.egg_id || null, egg_name: source.egg_name || null, egg_author: source.egg_author || null }),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not update source.");
@@ -1157,6 +1181,10 @@ document.getElementById("trusted-source-form").addEventListener("submit", async 
         priority: document.getElementById("trusted-source-priority").value,
         product: document.getElementById("trusted-source-product").value.trim() || null,
         version: document.getElementById("trusted-source-version").value.trim() || null,
+        source_type: document.getElementById("trusted-source-type").value,
+        egg_id: document.getElementById("trusted-source-egg-id").value.trim() || null,
+        egg_name: document.getElementById("trusted-source-egg-name").value.trim() || null,
+        egg_author: document.getElementById("trusted-source-egg-author").value.trim() || null,
       }),
     });
     const result = await response.json();

@@ -120,7 +120,7 @@ def _extract_readable_text(content: bytes, content_type: str, charset: str | Non
         raw = content.decode(encoding, errors="replace")
     except LookupError:
         raw = content.decode("utf-8", errors="replace")
-    if content_type == "text/plain":
+    if content_type in {"text/plain", "application/json"}:
         return "", raw[:MAX_PAGE_TEXT], []
 
     if content_type in {"application/xml", "text/xml", "application/rss+xml", "application/atom+xml"}:
@@ -172,7 +172,7 @@ async def fetch_public_page(
     timeout = aiohttp.ClientTimeout(total=15, connect=5, sock_read=8)
     headers = {
         "User-Agent": "Orinoco/0.1 (+self-hosted assistant; webpage summary request)",
-        "Accept": "text/html,application/xhtml+xml,application/xml,text/xml,text/plain;q=0.9",
+        "Accept": "text/html,application/xhtml+xml,application/xml,text/xml,application/json,text/plain;q=0.9",
     }
 
     try:
@@ -203,7 +203,7 @@ async def fetch_public_page(
                     content_type = response.content_type.lower()
                     if content_type not in {
                         "text/html", "application/xhtml+xml", "text/plain",
-                        "application/xml", "text/xml", "application/rss+xml", "application/atom+xml",
+                        "application/xml", "text/xml", "application/rss+xml", "application/atom+xml", "application/json",
                     }:
                         raise SafeFetchError("This link does not point to a readable webpage or text file.")
 

@@ -17,6 +17,7 @@ from orinoco.hosting.context import build_hosting_reference_section
 from orinoco.hosting.credentials import decrypt_client_token
 from orinoco.hosting.pterodactyl import (
     configured_panel_origin,
+    get_server_egg,
     get_server_resources,
     list_accessible_servers,
 )
@@ -33,6 +34,17 @@ from orinoco.hosting.power_actions import (
 )
 
 logger = logging.getLogger("orinoco.discord.server_manager")
+
+
+def is_current_information_request(message: str) -> bool:
+    """Identify questions that need fresh evidence rather than model memory."""
+    import re
+
+    return bool(re.search(
+        r"\b(latest|newest|current|recent|up[- ]to[- ]date|release|version|features?)\b",
+        message,
+        re.IGNORECASE,
+    ))
 
 
 def register_server_manager(client: discord.Client) -> None:
@@ -451,20 +463,50 @@ def register_server_manager(client: discord.Client) -> None:
                     "has been made unless a separately authorised tool confirms it."
                 )
                 try:
+                    current_origin = configured_panel_origin()
+                    if current_origin != str(current_record["panel_origin"]):
+                        raise RuntimeError("Configured Panel origin changed.")
+                    current_token = decrypt_client_token(str(current_record["encrypted_token"]))
+                    server_egg = await get_server_egg(
+                        current_origin, current_token, self.server_identifier
+                    )
+                    if server_egg:
+                        egg_label = (
+                            f"Verified Pterodactyl Egg: {server_egg['name']} "
+                            f"(Egg UUID {server_egg['uuid']}). This identity came from the selected server's authorised Client API details."
+                        )
+                        prompt += "\n\n" + egg_label
+                    else:
+                        prompt += (
+                            "\n\nPterodactyl Egg identity: not available from the authorised server details. "
+                            "Do not infer the Egg from the server name, Docker image or customer wording."
+                        )
                     reference = await build_hosting_reference_section(
                         user_id=self.linked_user_id,
                         message=prompt,
                         database_path=get_database_path(),
                     )
                     knowledge_reference = build_knowledge_reference(
-                        prompt, database_path=get_database_path()
+                        prompt, server_egg=server_egg, database_path=get_database_path()
                     )
                     references = [item for item in (reference, knowledge_reference) if item]
+                    current_info_request = is_current_information_request(prompt)
+                    current_info_guidance = ""
+                    if current_info_request:
+                        current_info_guidance = (
+                            "The customer is asking for potentially time-sensitive information. "
+                            "Use the administrator-approved knowledge excerpts if they directly support the answer, "
+                            "and identify their source and fetch date. Do not use model memory as evidence for the "
+                            "latest release, version or features. If no relevant trusted excerpt is supplied, say "
+                            "you cannot currently verify the latest information and avoid guessing or presenting "
+                            "old information as current. Ask the customer to try again after the administrator "
+                            "refreshes the trusted source."
+                        )
                     turn = await run_chat_turn(
                         user_id=self.linked_user_id,
                         message=prompt,
                         conversation_id=None,
-                        web_search=False,
+                        web_search=current_info_request,
                         database_path=get_database_path(),
                         additional_reference_sections=references or None,
                         additional_system_guidance=(
@@ -475,6 +517,7 @@ def register_server_manager(client: discord.Client) -> None:
                             "those actions itself; direct the customer to the controls when appropriate. "
                             "Do not claim direct console, file, plugin, backup or game-setting access. "
                             "Never fabricate file contents, console output, server state or completed actions."
+                            + current_info_guidance
                         ),
                         allow_auto_save_memories=False,
                         persist_exchange=False,

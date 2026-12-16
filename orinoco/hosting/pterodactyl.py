@@ -78,7 +78,7 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
         endpoint,
     )
     server_endpoint = re.fullmatch(
-        r"/api/client/servers/[A-Za-z0-9]{1,64}(?:/resources)?",
+        r"/api/client/servers/[A-Za-z0-9]{1,64}(?:/resources|\?include=egg)?",
         endpoint,
     )
     if endpoint != "/api/client/account" and not server_list_endpoint and not server_endpoint:
@@ -284,6 +284,50 @@ async def list_accessible_servers(origin: str, token: str) -> list[dict[str, obj
             servers.append(server)
     return servers
 
+
+
+async def get_server_egg(origin: str, token: str, identifier: str) -> dict[str, str] | None:
+    """Return verified Egg identity from a server the customer's Client API key can access.
+
+    The detail request is deliberately scoped to one validated server and asks only
+    for the read-only Egg relationship. Missing or malformed relationship data is
+    represented as unknown; callers must not infer an Egg from the server name.
+    """
+    if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
+        raise PterodactylError("That server identifier is invalid.")
+    payload = await _request_json(
+        origin, token, f"/api/client/servers/{identifier}?include=egg"
+    )
+    attributes = payload.get("attributes")
+    if not isinstance(attributes, dict):
+        raise PterodactylError("The Panel did not return valid server details.")
+    relationships = attributes.get("relationships")
+    relationship = relationships.get("egg") if isinstance(relationships, dict) else None
+    if not isinstance(relationship, dict):
+        return None
+    # Pterodactyl's Fractal relationship may expose attributes directly or
+    # wrap them in a data object depending on Panel/API version.
+    egg_attributes = relationship.get("attributes")
+    if not isinstance(egg_attributes, dict):
+        data = relationship.get("data")
+        egg_attributes = data.get("attributes") if isinstance(data, dict) else None
+    if not isinstance(egg_attributes, dict):
+        return None
+    # Pterodactyl 1.x Client EggTransformer exposes only uuid and name.
+    # Numeric Egg IDs and author/maintainer are not available through this API.
+    egg_uuid = egg_attributes.get("uuid")
+    egg_name = egg_attributes.get("name")
+    if (
+        not isinstance(egg_uuid, str)
+        or not re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", egg_uuid)
+        or not isinstance(egg_name, str)
+        or not egg_name.strip()
+    ):
+        return None
+    clean_name = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]+", " ", egg_name)).strip()
+    if not clean_name or len(clean_name) > 120:
+        return None
+    return {"uuid": egg_uuid.lower(), "name": clean_name}
 
 
 async def get_server_resources(origin: str, token: str, identifier: str) -> dict[str, object]:

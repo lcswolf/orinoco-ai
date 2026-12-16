@@ -128,8 +128,17 @@ def test_admin_researches_and_lists_same_origin_pages(tmp_path, monkeypatch):
     create_user("sourceadmin", "a-long-admin-password-123", role="admin", database_path=database)
     calls = []
 
-    async def fake_fetch(url, *, same_origin_as=None):
+    async def fake_fetch(url, *, same_origin_as=None, **kwargs):
         calls.append((url, same_origin_as))
+        if url.endswith("/robots.txt"):
+            return FetchedPage(
+                url=url,
+                title="Robots",
+                text="User-agent: *\nAllow: /",
+            )
+        if url.endswith("/sitemap.xml"):
+            from orinoco.research.webpage import SafeFetchError
+            raise SafeFetchError("Not found")
         if url.endswith("/"):
             return FetchedPage(
                 url=url,
@@ -280,3 +289,302 @@ def test_knowledge_retrieval_respects_product_and_version_scope(tmp_path):
     assert general is not None
     assert "global" in general
     assert "mc121" not in general
+
+
+def test_github_source_and_exact_egg_scope_are_persisted(tmp_path):
+    from orinoco.knowledge_sources import KnowledgeSourceError, add_source, list_sources
+
+    database = str(tmp_path / "github-egg-scope.sqlite3")
+    source = add_source(
+        url="https://github.com/PaperMC/Paper",
+        label="Paper upstream repository",
+        category="plugins",
+        priority="high",
+        product="Paper",
+        source_type="github",
+        egg_id="12345678-1234-1234-1234-123456789abc",
+        egg_name="Paper Minecraft",
+        egg_author="parkervcp",
+        database_path=database,
+    )
+    listed = list_sources(database_path=database)
+    assert listed[0]["source_type"] == "github"
+    assert listed[0]["egg_id"] == "12345678-1234-1234-1234-123456789abc"
+    assert listed[0]["egg_name"] == "Paper Minecraft"
+    assert listed[0]["egg_author"] == "parkervcp"
+
+    try:
+        add_source(
+            url="https://example.com/not-a-repository",
+            label="Fake GitHub source",
+            category="general",
+            source_type="github",
+            database_path=database,
+        )
+    except KnowledgeSourceError as exc:
+        assert isinstance(exc, KnowledgeSourceError)
+    else:
+        raise AssertionError("Non-GitHub host was accepted as a GitHub source")
+
+
+def test_existing_trusted_sources_migrate_with_safe_defaults(tmp_path):
+    import sqlite3
+    from orinoco.knowledge_sources import list_sources
+
+    database = str(tmp_path / "legacy-trusted-sources.sqlite3")
+    with sqlite3.connect(database) as connection:
+        connection.execute("""
+            CREATE TABLE trusted_knowledge_sources (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                url TEXT NOT NULL UNIQUE,
+                label TEXT NOT NULL,
+                category TEXT NOT NULL,
+                priority TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                last_checked_at TEXT,
+                last_status TEXT,
+                product TEXT,
+                version TEXT
+            )
+        """)
+        connection.execute(
+            "INSERT INTO trusted_knowledge_sources(url,label,category,priority,product,version) VALUES(?,?,?,?,?,?)",
+            ("https://docs.example.com", "Legacy docs", "general", "normal", None, None),
+        )
+    sources = list_sources(database_path=database)
+    assert sources[0]["source_type"] == "website"
+    assert sources[0]["egg_id"] is None
+    assert sources[0]["egg_name"] is None
+    assert sources[0]["egg_author"] is None
+
+
+def test_admin_api_accepts_github_repository_with_egg_match(tmp_path, monkeypatch):
+    database = tmp_path / "admin-github-egg.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    reset_runtime_settings()
+    initialise_database(database)
+    create_user("sourceadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _login(client, "sourceadmin", "a-long-admin-password-123")
+        created = client.post(
+            "/api/admin/knowledge/sources",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={
+                "url": "https://github.com/PaperMC/Paper",
+                "label": "Paper upstream",
+                "category": "plugins",
+                "priority": "high",
+                "source_type": "github",
+                "product": "Paper",
+                "egg_id": "paper-egg-uuid",
+                "egg_name": "Paper Minecraft",
+                "egg_author": "official-maintainer",
+            },
+        )
+        assert created.status_code == 201
+        source = created.json()["source"]
+        assert source["source_type"] == "github"
+        assert source["egg_id"] == "paper-egg-uuid"
+        assert source["egg_name"] == "Paper Minecraft"
+        assert source["egg_author"] == "official-maintainer"
+    reset_runtime_settings()
+
+
+def test_knowledge_reference_requires_matching_verified_egg_scope(tmp_path):
+    from types import SimpleNamespace
+    from orinoco.knowledge_sources import add_source, build_knowledge_reference, store_researched_pages
+
+    database = str(tmp_path / "egg-aware-references.sqlite3")
+    now_sources = [
+        ("https://docs.example.com/global", "Global Paper docs", "website", None, None, None),
+        ("https://github.com/PaperMC/Paper", "Exact Paper Egg docs", "github", "paper-egg-uuid", "Paper Minecraft", None),
+        ("https://github.com/Other/Paper", "Different Egg docs", "github", "other-egg-uuid", "Paper Minecraft", "other-maintainer"),
+        ("https://github.com/Old/Paper", "Name-only conflicting maintainer", "github", None, "Paper Minecraft", "unverified-maintainer"),
+    ]
+    for url, label, source_type, egg_id, egg_name, egg_author in now_sources:
+        source = add_source(
+            url=url,
+            label=label,
+            category="plugins",
+            priority="high",
+            product="Paper",
+            source_type=source_type,
+            egg_id=egg_id,
+            egg_name=egg_name,
+            egg_author=egg_author,
+            database_path=database,
+        )
+        store_researched_pages(
+            source["id"],
+            [SimpleNamespace(url=url + "/guide", title=label, text=label + " command reference")],
+            status="success",
+            database_path=database,
+        )
+
+    # Without verified Egg metadata, only global references are eligible.
+    unknown = build_knowledge_reference("Paper Minecraft plugin commands", database_path=database)
+    assert unknown is not None
+    assert "Global Paper docs" in unknown
+    assert "Exact Paper Egg docs" not in unknown
+    assert "Different Egg docs" not in unknown
+
+    matched = build_knowledge_reference(
+        "Paper Minecraft plugin commands",
+        server_egg={"uuid": "paper-egg-uuid", "name": "Paper Minecraft"},
+        database_path=database,
+    )
+    assert matched is not None
+    assert "Exact Paper Egg docs" in matched
+    assert "Global Paper docs" in matched
+    assert "Different Egg docs" not in matched
+    assert "Name-only conflicting maintainer" not in matched
+
+    mismatched = build_knowledge_reference(
+        "Paper Minecraft plugin commands",
+        server_egg={"uuid": "unknown-egg-uuid", "name": "Paper Minecraft"},
+        database_path=database,
+    )
+    assert mismatched is not None
+    assert "Global Paper docs" in mismatched
+    assert "Exact Paper Egg docs" not in mismatched
+
+
+def test_admin_research_uses_same_origin_sitemap_and_configurable_page_budget(tmp_path, monkeypatch):
+    from orinoco.admin import routes as admin_routes
+    from orinoco.research.webpage import FetchedPage
+
+    database = tmp_path / "trusted-sitemap.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    reset_runtime_settings()
+    initialise_database(database)
+    create_user("sitemapadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    calls = []
+
+    async def fake_fetch(url, *, same_origin_as=None, **kwargs):
+        calls.append(url)
+        if url.endswith("/"):
+            return FetchedPage(url, "Home", "Home documentation with enough useful technical detail.", ["/linked", "/private/secret"])
+        if url.endswith("/robots.txt"):
+            return FetchedPage(url, "robots", "User-agent: *\nDisallow: /private\nAllow: /private/public$\nSitemap: https://docs.example.com/sitemap.xml", [])
+        if url.endswith("/sitemap.xml"):
+            return FetchedPage(url, "sitemap", "<urlset/>", [
+                "https://docs.example.com/sitemap-page-a",
+                "https://docs.example.com/sitemap-page-b",
+                "https://docs.example.com/private/sitemap-secret",
+                "https://external.example/outside",
+            ])
+        return FetchedPage(url, "Indexed page", "A sufficiently detailed trusted documentation page.", [])
+
+    monkeypatch.setattr(admin_routes, "fetch_public_page", fake_fetch)
+    with TestClient(app, base_url="https://testserver") as client:
+        _login(client, "sitemapadmin", "a-long-admin-password-123")
+        created = client.post(
+            "/api/admin/knowledge/sources",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={"url": "https://docs.example.com/", "label": "Docs", "category": "games"},
+        )
+        source_id = created.json()["source"]["id"]
+        response = client.post(
+            f"/api/admin/knowledge/sources/{source_id}/research?max_pages=3",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+        assert response.status_code == 200
+        result = response.json()
+        assert result["page_limit"] == 3
+        assert result["pages_fetched"] == 3
+        assert result["pages_stored"] == 3
+        assert result["sitemaps_checked"] == 1
+        assert result["pages_remaining"] >= 1
+        assert not any("external.example" in url for url in calls)
+        assert not any("/private/" in url for url in calls)
+        listed = client.get(f"/api/admin/knowledge/sources/{source_id}/pages")
+        assert len(listed.json()["pages"]) == 3
+    reset_runtime_settings()
+
+
+def test_research_refresh_keeps_unchanged_document_content_and_updates_revision(tmp_path):
+    from types import SimpleNamespace
+    from orinoco.knowledge_sources import add_source, store_researched_pages
+    import sqlite3
+
+    database = str(tmp_path / "unchanged-refresh.sqlite3")
+    source = add_source(
+        url="https://wiki.example/",
+        label="Game wiki",
+        category="games",
+        database_path=database,
+    )
+    original = SimpleNamespace(
+        url="https://wiki.example/wiki/Commands",
+        title="Commands",
+        text="Original article content with enough useful details.",
+        revision_timestamp="2026-12-14T10:00:00Z",
+    )
+    assert store_researched_pages(source["id"], [original], status="success", database_path=database) == 1
+
+    # Re-fetching the same revision should refresh cache freshness, not replace article text.
+    unchanged = SimpleNamespace(
+        url=original.url,
+        title="Commands (renamed display title)",
+        text=original.text,
+        revision_timestamp=original.revision_timestamp,
+    )
+    assert store_researched_pages(source["id"], [unchanged], status="success", database_path=database) == 1
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            "SELECT title,content,revision_timestamp FROM trusted_knowledge_documents WHERE source_id=?",
+            (source["id"],),
+        ).fetchone()
+    assert row == ("Commands (renamed display title)", original.text, original.revision_timestamp)
+
+    changed = SimpleNamespace(
+        url=original.url,
+        title="Commands",
+        text="Updated article content with additional useful configuration details.",
+        revision_timestamp="2026-12-15T10:00:00Z",
+    )
+    store_researched_pages(source["id"], [changed], status="success", database_path=database)
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            "SELECT content,revision_timestamp FROM trusted_knowledge_documents WHERE source_id=?",
+            (source["id"],),
+        ).fetchone()
+    assert row == (changed.text, changed.revision_timestamp)
+
+
+def test_exact_egg_uuid_does_not_bypass_unverified_maintainer_scope(tmp_path):
+    from types import SimpleNamespace
+    from orinoco.knowledge_sources import add_source, build_knowledge_reference, store_researched_pages
+
+    database = str(tmp_path / "egg-maintainer-scope.sqlite3")
+    source = add_source(
+        url="https://github.com/PaperMC/Paper",
+        label="Maintainer-restricted Paper source",
+        category="plugins",
+        product="Paper",
+        source_type="github",
+        egg_id="paper-egg-uuid",
+        egg_author="official-maintainer",
+        database_path=database,
+    )
+    store_researched_pages(
+        source["id"],
+        [SimpleNamespace(
+            url="https://github.com/PaperMC/Paper/guide",
+            title="Maintainer-only guide",
+            text="This guide must not be selected without verified maintainer metadata.",
+        )],
+        status="success",
+        database_path=database,
+    )
+
+    reference = build_knowledge_reference(
+        "Paper Minecraft plugin commands",
+        server_egg={"uuid": "paper-egg-uuid", "name": "Paper Minecraft"},
+        database_path=database,
+    )
+
+    assert reference is None
