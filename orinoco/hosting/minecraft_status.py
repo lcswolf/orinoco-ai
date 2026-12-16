@@ -2,12 +2,18 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime, timezone
 
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.game_servers.contracts import GameServerAdapter, ServerReference
 from orinoco.game_servers.investigation import game_server_status_check
 from orinoco.game_servers.minecraft_adapter import MinecraftJavaAdapter
 from orinoco.game_servers.minecraft_bedrock_adapter import MinecraftBedrockAdapter
+from orinoco.game_servers.evidence import WorkloadAssessment
+from orinoco.game_servers.workload_assessment import (
+    assess_minecraft_bedrock_workload,
+    assess_minecraft_java_workload,
+)
 from orinoco.investigation.contracts import CheckContext, CheckResult
 from orinoco.investigation.coordinator import InvestigationCoordinator
 
@@ -45,6 +51,55 @@ class MinecraftStatusService:
             max_queued_investigations=16,
             max_cache_entries=512,
         )
+
+    async def assess_workload(
+        self,
+        *,
+        authenticated_user_id: int,
+        server_id: str,
+        egg: object,
+        game: str = "minecraft_java",
+    ) -> WorkloadAssessment:
+        """Assess Java or Bedrock using the same approved, bounded status path.
+
+        The Egg must be a sanitised result from the authenticated customer's
+        Pterodactyl Client API detail lookup. The adapter still rechecks current
+        ownership and exact operator endpoint approval. If status checks are
+        disabled or fail to produce a validated status, Egg-only evidence stays
+        unknown rather than guessing.
+        """
+        if (
+            not isinstance(authenticated_user_id, int)
+            or isinstance(authenticated_user_id, bool)
+            or authenticated_user_id < 1
+        ):
+            raise PermissionError("An authenticated Orinoco account is required.")
+        if game not in {"minecraft_java", "minecraft_bedrock"}:
+            raise ValueError("Only Minecraft Java and Bedrock workload assessment is supported.")
+        server = ServerReference(customer_id=authenticated_user_id, server_id=server_id, game=game)
+        adapter = self._adapters.get(game)
+        assess = assess_minecraft_bedrock_workload if game == "minecraft_bedrock" else assess_minecraft_java_workload
+        observed_at = datetime.now(timezone.utc)
+        if not self._enabled or adapter is None:
+            return assess(egg=egg, status=None, expected_server_id=server.server_id, observed_at=observed_at)
+        context = CheckContext(
+            tenant_id=str(authenticated_user_id),
+            resource_id=server.server_id,
+        )
+        captured_status = []
+        spec = game_server_status_check(
+            adapter,
+            server,
+            cache_ttl_seconds=0.0,
+            on_status=captured_status.append,
+        )
+        await self._coordinator.investigate(
+            context,
+            [spec],
+            max_level=1,
+        )
+        status = captured_status[0] if captured_status else None
+        return assess(egg=egg, status=status, expected_server_id=server.server_id, observed_at=observed_at)
 
     async def check(
         self,

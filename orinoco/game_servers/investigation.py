@@ -6,6 +6,7 @@ for resolving approved endpoints and re-checking customer ownership.
 from __future__ import annotations
 
 from hashlib import sha256
+from collections.abc import Callable
 
 from orinoco.game_servers.contracts import GameServerAdapter, ServerReference, ServerStatus
 from orinoco.investigation.contracts import CheckContext, CheckResult, CheckSpec
@@ -21,6 +22,7 @@ def game_server_status_check(
     server: ServerReference,
     *,
     cache_ttl_seconds: float = 5.0,
+    on_status: Callable[[ServerStatus], None] | None = None,
 ) -> CheckSpec:
     """Create a quick, customer-scoped Level 1 status check for one server.
 
@@ -29,6 +31,8 @@ def game_server_status_check(
     player counts are forwarded; provider-controlled map/version/text fields
     are deliberately omitted from the model-facing result.
     """
+    if on_status is not None and not callable(on_status):
+        raise TypeError("The status observer must be callable.")
     adapter_spec = adapter.spec
     adapter_id = adapter_spec.adapter_id
     if not isinstance(adapter_id, str) or not adapter_id:
@@ -46,6 +50,8 @@ def game_server_status_check(
             return CheckResult(status="unknown")
         if status.server_id != server.server_id or status.adapter_id != adapter_id:
             return CheckResult(status="unknown")
+        if on_status is not None:
+            on_status(status)
 
         state = status.state.casefold().strip() if isinstance(status.state, str) else ""
         if state in _HEALTHY_STATES:

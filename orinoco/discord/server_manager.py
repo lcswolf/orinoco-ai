@@ -23,6 +23,7 @@ from orinoco.hosting.pterodactyl import (
 )
 from orinoco.chat.turn import run_chat_turn
 from orinoco.runtime_settings import get_runtime_setting
+from orinoco.game_servers.evidence import candidate_game_from_egg_name
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.discord.support_attachments import register_pending_support_upload
 from orinoco.knowledge_sources import build_knowledge_reference
@@ -470,6 +471,60 @@ def register_server_manager(client: discord.Client) -> None:
                     server_egg = await get_server_egg(
                         current_origin, current_token, self.server_identifier
                     )
+                    workload_reference = None
+                    egg_name = (
+                        server_egg.get("name", "").casefold()
+                        if server_egg and isinstance(server_egg.get("name"), str)
+                        else ""
+                    )
+                    workload_game = candidate_game_from_egg_name(egg_name)
+                    if workload_game is not None:
+                        try:
+                            from orinoco.hosting.minecraft_status import (
+                                build_pterodactyl_minecraft_status_service,
+                            )
+
+                            status_service = build_pterodactyl_minecraft_status_service(
+                                database_path=get_database_path()
+                            )
+                            assessment = await status_service.assess_workload(
+                                authenticated_user_id=self.linked_user_id,
+                                server_id=self.server_identifier,
+                                egg=server_egg,
+                                game=workload_game,
+                            )
+                        except Exception as exc:
+                            logger.warning(
+                                "Discord Minecraft workload assessment was unavailable (%s)",
+                                type(exc).__name__,
+                            )
+                            workload_reference = (
+                                "Workload assessment: unknown. The independent live "
+                                "protocol check could not be completed; do not infer "
+                                "the game or server software."
+                            )
+                        else:
+                            if assessment.status == "identified":
+                                workload_reference = (
+                                    "Verified workload assessment: "
+                                    + assessment.workload
+                                    + (
+                                        "; server software: " + assessment.software
+                                        if assessment.software else ""
+                                    )
+                                    + ". This classification requires matching "
+                                    "authenticated Egg and approved live-protocol evidence. "
+                                    "No game or software version has been verified."
+                                )
+                            else:
+                                workload_reference = (
+                                    "Workload assessment: unknown. The Egg metadata and "
+                                    "approved live protocol did not provide sufficient "
+                                    "independent matching evidence. Do not guess the "
+                                    "workload or server software."
+                                )
+                    if workload_reference:
+                        prompt += "\n\n" + workload_reference
                     if server_egg:
                         egg_label = (
                             f"Verified Pterodactyl Egg: {server_egg['name']} "
@@ -511,7 +566,7 @@ def register_server_manager(client: discord.Client) -> None:
                         additional_reference_sections=references or None,
                         additional_system_guidance=(
                             "You are helping a customer with a Pterodactyl-hosted service. Pterodactyl can host many workloads, including game servers, bots, applications and other services. Never assume the selected service is a game server or Minecraft; its workload type is unknown unless supplied by the customer or verified evidence. Ask a clarifying question when the workload matters. "
-                            "The customer is linked to Pterodactyl. The selected server's verified Panel snapshot at menu-open time is supplied in the user request and may be stale. The application can fetch live status "
+                            "The customer is linked to Pterodactyl. The selected server's verified Panel snapshot at menu-open time is supplied in the user request and may be stale. A supplied verified workload assessment is a bounded read-only classification only; if it says unknown, do not infer the workload, and never infer a game or software version from Egg labels or live status text. The application can fetch live status "
                             "and offers dedicated Start, Stop and Restart controls with separate "
                             "confirmation and fresh permission checks. This chat modal cannot execute "
                             "those actions itself; direct the customer to the controls when appropriate. "
