@@ -85,6 +85,8 @@ async def test_resolves_only_exact_fresh_server_allocation_and_approval():
     assert endpoint.hostname == "8.8.8.8"
     assert endpoint.port == 25565
     assert endpoint.approval_id == "operator-approval-1"
+    assert endpoint.protocol == MINECRAFT_JAVA_PROTOCOL
+    assert endpoint.transport == MINECRAFT_JAVA_TRANSPORT
     assert harness.server_calls == [("https://panel.example.test", "decrypted-token")]
     assert harness.allocation_calls == [
         ("https://panel.example.test", "decrypted-token", "srvABC123")
@@ -117,6 +119,8 @@ async def test_resolves_only_exact_approved_bedrock_udp_allocation():
     assert endpoint.hostname == "8.8.8.8"
     assert endpoint.port == 19132
     assert endpoint.approval_id == "operator-approval-1"
+    assert endpoint.protocol == MINECRAFT_BEDROCK_PROTOCOL
+    assert endpoint.transport == MINECRAFT_BEDROCK_TRANSPORT
     assert harness.approval_calls == [{
         "tenant_id": "42",
         "resource_id": "srvABC123",
@@ -143,6 +147,8 @@ async def test_resolves_rust_only_with_exact_valve_a2s_udp_approval():
     assert endpoint.hostname == "8.8.8.8"
     assert endpoint.port == 28015
     assert endpoint.approval_id == "operator-approval-1"
+    assert endpoint.protocol == RUST_A2S_PROTOCOL
+    assert endpoint.transport == RUST_A2S_TRANSPORT
     assert harness.approval_calls == [{
         "tenant_id": "42",
         "resource_id": "srvABC123",

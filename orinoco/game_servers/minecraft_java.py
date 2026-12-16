@@ -57,6 +57,8 @@ class ApprovedGameEndpoint:
     port: int
     approval_id: str
     connect_hostname: str | None = None
+    protocol: str | None = None
+    transport: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.tenant_id, str) or not self.tenant_id or len(self.tenant_id) > 128:

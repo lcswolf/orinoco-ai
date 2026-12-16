@@ -7,6 +7,8 @@ from orinoco.game_servers.minecraft_adapter import MinecraftJavaAdapter
 from orinoco.game_servers.minecraft_bedrock_adapter import MinecraftBedrockAdapter
 from orinoco.game_servers.minecraft_bedrock import MinecraftBedrockStatus
 from orinoco.game_servers.minecraft_java import ApprovedGameEndpoint
+from orinoco.game_servers.rust_a2s import RustA2SStatus
+from orinoco.game_servers.rust_adapter import RustA2SAdapter
 from orinoco.game_servers.query import MinecraftJavaStatus
 from orinoco.hosting.minecraft_status import MinecraftJavaStatusService, MinecraftStatusService
 
@@ -276,3 +278,81 @@ async def test_assess_bedrock_workload_uses_approved_raknet_status():
     assert resolver.servers[0].game == "minecraft_bedrock"
     assert client.endpoints[0].port == 19132
     assert client.endpoints[0].approval_id == "bedrock-approved"
+
+
+@pytest.mark.anyio
+async def test_service_assesses_rust_only_with_approved_a2s_game_id_and_egg():
+    class RustResolver:
+        def __init__(self):
+            self.servers = []
+        async def __call__(self, server):
+            self.servers.append(server)
+            return ApprovedGameEndpoint(
+                tenant_id=str(server.customer_id),
+                resource_id=server.server_id,
+                hostname="8.8.8.8",
+                port=28015,
+                approval_id="rust-approved",
+                protocol="valve-a2s-info",
+                transport="udp",
+            )
+
+    class RustClient:
+        def __init__(self):
+            self.endpoints = []
+        async def query(self, endpoint):
+            self.endpoints.append(endpoint)
+            return RustA2SStatus(
+                app_id=730, game_id=252490, players_online=4, players_max=100, bots=0
+            )
+
+    resolver, client = RustResolver(), RustClient()
+    service = MinecraftStatusService(
+        adapters={"rust": RustA2SAdapter(endpoint_resolver=resolver, client=client)},
+        enabled=True,
+    )
+    assessment = await service.assess_workload(
+        authenticated_user_id=42,
+        server_id="srvRust123",
+        egg={
+            "uuid": "12345678-1234-1234-1234-123456789abc",
+            "name": "Rust Dedicated",
+        },
+        game="rust",
+    )
+    assert assessment.status == "identified"
+    assert assessment.workload == "rust"
+    assert assessment.software is None
+    assert assessment.game_version is None
+    assert assessment.software_version is None
+    assert {fact.source for fact in assessment.evidence} == {
+        "pterodactyl_egg", "live_status"
+    }
+    assert resolver.servers[0].customer_id == 42
+    assert resolver.servers[0].server_id == "srvRust123"
+    assert resolver.servers[0].game == "rust"
+    assert client.endpoints[0].protocol == "valve-a2s-info"
+    assert client.endpoints[0].transport == "udp"
+
+
+@pytest.mark.anyio
+async def test_service_keeps_rust_egg_unknown_when_disabled():
+    resolver = FakeResolver()
+    client = FakeClient()
+    service = MinecraftStatusService(
+        adapters={"rust": RustA2SAdapter(endpoint_resolver=resolver, client=client)},
+        enabled=False,
+    )
+    assessment = await service.assess_workload(
+        authenticated_user_id=42,
+        server_id="srvRust123",
+        egg={
+            "uuid": "12345678-1234-1234-1234-123456789abc",
+            "name": "Rust Dedicated",
+        },
+        game="rust",
+    )
+    assert assessment.status == "unknown"
+    assert assessment.workload == "unknown"
+    assert resolver.servers == []
+    assert client.endpoints == []

@@ -206,17 +206,56 @@ consumption. Challenge responses are identified separately; split packets,
 unknown response types, malformed frames and unsupported EDF flags fail
 closed.
 
-This is **parser-only groundwork**, not a Rust ping implementation. It opens
-no sockets, performs no challenge exchange and does not prove that a server is
-Rust. Parsed server strings and metadata remain untrusted and must not be
-forwarded wholesale to Orinoco or used as workload identity.
+The bounded transport now lives in `orinoco.game_servers.rust_a2s`.
+It accepts only an `ApprovedGameEndpoint` carrying the exact `valve-a2s-info` / `udp` protocol scope from the trusted Pterodactyl resolver (Minecraft Java and Bedrock approvals are rejected), resolves the approved allocation
+again, rejects the entire DNS answer if any address is non-public, and connects
+a UDP socket to one pinned numeric address and exact approved port. It sends
+one A2S_INFO request and permits at most one four-byte challenge retry on the
+same connected socket. Query and DNS deadlines, response-size bounds,
+concurrency limits and per-tenant/server-target rate limits (which cannot be bypassed by requesting a replacement approval) are enforced.
+Split packets and repeated challenges remain unsupported and fail closed.
 
-The customer approval flow now has a distinct `valve-a2s-info` / UDP scope for
+The transport exposes only numeric app/game identifiers and player counts;
+server name, map, keywords, description and version strings are deliberately
+not passed into Orinoco. This transport alone does not prove that a server is
+Rust. A future adapter must require the A2S GameID for Rust (252490) and
+independent trusted Pterodactyl Egg evidence before workload identification.
+
+The customer approval flow has a distinct `valve-a2s-info` / UDP scope for
 Rust, bound to the customer's current Pterodactyl allocation and a separate
 administrator decision. Requesting approval only reads Panel metadata; it does
 not contact the game server. This permission is not interchangeable with
-Minecraft Java TCP or Bedrock RakNet UDP approval. The next stage is the bounded
-A2S UDP transport and challenge exchange, followed by Rust-only workload
-corroboration before any adapter or Discord integration is exposed. Automated
-tests use synthetic packet fixtures and fake Panel clients only; no customer or
-public game server is contacted.
+Minecraft Java TCP or Bedrock RakNet UDP approval. Tests use synthetic packet
+fixtures and fake DNS/socket transports only; no customer or public game
+server is contacted.
+
+
+## Rust A2S workload recognition
+
+The optional Rust adapter accepts only the trusted Pterodactyl resolver's exact
+`valve-a2s-info` / `udp` approval for the authenticated customer's selected
+server. It requires the A2S optional 64-bit GameID to equal `252490` before it
+returns an online status. The legacy 16-bit AppID, server name, description,
+map, keywords and version string are not used to identify Rust.
+
+Workload classification additionally requires the selected server's
+customer-authenticated Pterodactyl Egg evidence to independently agree with the
+Rust A2S protocol evidence. Missing Egg, missing approval, failed query,
+unknown GameID, or mismatched GameID remains unknown. The evidence boundary
+retains only the fixed phrase "Rust server" and protocol provenance; no
+server-controlled strings or version claims enter the workload assessment.
+The adapter is read-only and optional, disabled by default.
+
+
+## Discord workload assessment
+
+The Discord support modal uses the authenticated customer's selected Pterodactyl
+server Egg as a hint for choosing a reviewed protocol adapter. Rust Egg names
+select the optional Rust A2S path; they do not establish Rust identity by
+themselves. The shared status service rechecks current customer ownership and
+the exact operator-approved Rust UDP endpoint, then requires A2S GameID
+`252490`. Only when both the authenticated Egg and live GameID agree does the
+support prompt receive the fixed "rust" workload classification. If the status
+module is disabled, approval is missing, the query fails, or evidence conflicts,
+the workload remains unknown and the support flow continues without a guess.
+No A2S server-provided text or version field is included in the prompt.

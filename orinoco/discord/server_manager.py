@@ -477,14 +477,16 @@ def register_server_manager(client: discord.Client) -> None:
                         if server_egg and isinstance(server_egg.get("name"), str)
                         else ""
                     )
-                    workload_game = candidate_game_from_egg_name(egg_name)
+                    workload_game = candidate_game_from_egg_name(egg_name) or (
+                        "rust" if "rust" in egg_name else None
+                    )
                     if workload_game is not None:
                         try:
                             from orinoco.hosting.minecraft_status import (
-                                build_pterodactyl_minecraft_status_service,
+                                build_pterodactyl_game_server_status_service,
                             )
 
-                            status_service = build_pterodactyl_minecraft_status_service(
+                            status_service = build_pterodactyl_game_server_status_service(
                                 database_path=get_database_path()
                             )
                             assessment = await status_service.assess_workload(
@@ -495,7 +497,7 @@ def register_server_manager(client: discord.Client) -> None:
                             )
                         except Exception as exc:
                             logger.warning(
-                                "Discord Minecraft workload assessment was unavailable (%s)",
+                                "Discord game-server workload assessment was unavailable (%s)",
                                 type(exc).__name__,
                             )
                             workload_reference = (

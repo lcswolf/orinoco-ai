@@ -319,6 +319,8 @@ class PterodactylGameServerEndpointResolver:
             hostname=record.hostname,
             port=record.port,
             approval_id=record.approval_id,
+            protocol=record.protocol,
+            transport=record.transport,
         )
 
 
