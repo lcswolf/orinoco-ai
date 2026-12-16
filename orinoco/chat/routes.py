@@ -241,10 +241,13 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
             additional_reference_sections=[
                 section for section in (
                     manual_minecraft_reference, hosting_reference, knowledge_reference,
-                    release_reference,
                 )
                 if section is not None
             ] or None,
+            additional_public_reference_sections=(
+                [release_reference + "\\n\\n" + (release_guidance or "")]
+                if release_reference is not None else None
+            ),
             additional_system_guidance=(
                 (HOSTING_CHAT_GUIDANCE if hosting_reference is not None else "")
                 + (
@@ -254,7 +257,6 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
                     "A timeout or unreachable endpoint is not proof the server is offline."
                     if manual_minecraft_reference is not None else ""
                 )
-                + (release_guidance or "")
                 or None
             ),
             # Live hosting/status data is reference-only, never a memory source.
