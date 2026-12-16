@@ -58,9 +58,9 @@ async def build_minecraft_release_context(
             if language == "cy":
                 return None, (
                     "Mae'r cwsmer yn gofyn am fersiwn Minecraft Bedrock gyfredol, "
-                    "ond nid yw'r ffynhonnell swyddogol ar gael. Peidiwch â dyfalu "
-                    "na defnyddio cof y model; dywedwch na ellir gwirio'r fersiwn ar hyn o bryd."
-                )
+                "ond nid yw'r gwiriad rhyddhau swyddogol ar gael. Defnyddiwch dystiolaeth "
+                "Mojang swyddogol gyfredol o ymchwil gwe os yw ar gael yn y tro hwn; fel arall, "
+                "dywedwch na ellir gwirio'r fersiwn. Peidiwch â dyfalu na defnyddio cof y model."
             return None, (
                 "The customer asks for the current Minecraft Bedrock release, but "
                 "the official release lookup is unavailable. Use current official Mojang "
@@ -103,9 +103,9 @@ async def build_minecraft_release_context(
             )
         return None, (
             "The customer asks for the current Minecraft Java release, but the "
-            "official release lookup is unavailable. Do not guess or use model "
-            "memory as current evidence; say the version cannot be verified."
-        )
+            "official release lookup is unavailable. Use current official Mojang "
+            "evidence supplied by web research in this turn if available; otherwise say "
+            "the version cannot be verified. Do not guess or use model memory as current evidence."
 
     reference = (
         "Verified official Minecraft Java release metadata:\n"
