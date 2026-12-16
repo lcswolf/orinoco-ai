@@ -47,7 +47,7 @@ def _decode_json_document(body: bytes, *, label: str) -> object:
         if in_string:
             if escaped:
                 escaped = False
-            elif character == "\\\\":
+            elif character == "\\":
                 escaped = True
             elif character == '"':
                 in_string = False
