@@ -258,6 +258,7 @@ async def build_chat_context(
     additional_reference_sections: list[str] | None = None,
     additional_public_reference_sections: list[str] | None = None,
     additional_system_guidance: str | None = None,
+    additional_public_system_guidance: str | None = None,
 ) -> ChatContext:
     """Build model messages using only the selected user's authorised data."""
     history: list[dict[str, str]] = []
@@ -476,6 +477,13 @@ async def build_chat_context(
             + additional_system_guidance[:4000]
             if isinstance(additional_system_guidance, str)
             and additional_system_guidance.strip()
+            else ""
+        )
+        + (
+            "\n\nAdditional trusted public-facts guidance (not user/provider content): "
+            + additional_public_system_guidance[:4000]
+            if isinstance(additional_public_system_guidance, str)
+            and additional_public_system_guidance.strip()
             else ""
         )
         + "\n\nCURRENT TURN LANGUAGE REQUIREMENT: " + turn_language_guidance
