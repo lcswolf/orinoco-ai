@@ -60,6 +60,11 @@ def test_freshness_question_automatically_researches_and_reuses_cache(tmp_path, 
         async def aclose(self) -> None:
             return None
 
+    async def no_live_game_release_lookup(message: str, *, database_path=None):
+        # This test isolates the automatic SearXNG research/cache path.
+        return None, None
+
+    monkeypatch.setattr(chat_routes, "build_minecraft_release_context", no_live_game_release_lookup)
     monkeypatch.setattr(chat_routes, "SearXNGClient", FakeSearchClient)
     monkeypatch.setattr(chat_routes, "OllamaClient", FakeOllamaClient)
     reset_runtime_settings()
