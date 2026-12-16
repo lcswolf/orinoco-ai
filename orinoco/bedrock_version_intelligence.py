@@ -177,7 +177,7 @@ async def _get_html(client: httpx.AsyncClient, url: str) -> str:
 
 async def _get_json(client: httpx.AsyncClient, url: str) -> Any:
     try:
-        async with client.stream("GET", url) as response:
+        async with client.stream("GET", url, headers={"Accept": "application/json"}) as response:
             response.raise_for_status()
             content_type = response.headers.get("content-type", "").lower()
             if "json" not in content_type:
