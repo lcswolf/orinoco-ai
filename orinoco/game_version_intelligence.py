@@ -1,0 +1,255 @@
+"""Read-only Minecraft Java and Paper release intelligence.
+
+The module reports upstream metadata only. It never downloads or installs server
+software, changes a server version, or treats snapshots as stable releases.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sqlite3
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from orinoco.db import _database, get_database_path
+
+MOJANG_MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+PAPER_PROJECT_URL = "https://fill.papermc.io/v3/projects/paper"
+PAPER_BUILDS_URL = "https://fill.papermc.io/v3/projects/paper/versions/{version}/builds?channel=STABLE"
+CACHE_KEY = "minecraft_java_release_intelligence"
+CACHE_TTL = timedelta(hours=6)
+MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+REQUEST_TIMEOUT = httpx.Timeout(12.0, connect=5.0)
+USER_AGENT = "Orinoco-AI/0.1 (https://github.com/lcswolf/orinoco-ai)"
+
+
+class GameVersionError(RuntimeError):
+    """Raised when an upstream version feed is invalid or unavailable."""
+
+
+@dataclass(frozen=True)
+class ReleaseIntelligence:
+    game: str
+    edition: str
+    latest_release: str
+    latest_snapshot: str | None
+    release_time: str | None
+    manifest_url: str
+    paper_version: str | None
+    paper_stable_build: int | None
+    paper_build_time: str | None
+    paper_api_url: str
+    checked_at: str
+    expires_at: str
+    sources: tuple[str, ...]
+    stale: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _parse_manifest(payload: Any) -> tuple[str, str | None, str | None]:
+    if not isinstance(payload, dict):
+        raise GameVersionError("Mojang returned an invalid version manifest.")
+    latest = payload.get("latest")
+    versions = payload.get("versions")
+    if not isinstance(latest, dict) or not isinstance(versions, list):
+        raise GameVersionError("Mojang's version manifest is missing required fields.")
+    release = latest.get("release")
+    snapshot = latest.get("snapshot")
+    if not isinstance(release, str) or not release or len(release) > 40:
+        raise GameVersionError("Mojang's manifest did not contain a valid latest release.")
+    if snapshot is not None and (not isinstance(snapshot, str) or len(snapshot) > 40):
+        raise GameVersionError("Mojang's manifest contained an invalid snapshot version.")
+    release_time = None
+    for item in versions:
+        if isinstance(item, dict) and item.get("id") == release and item.get("type") == "release":
+            candidate = item.get("releaseTime")
+            if isinstance(candidate, str) and len(candidate) <= 64:
+                release_time = candidate
+            break
+    return release, snapshot, release_time
+
+
+def _parse_paper_builds(payload: Any) -> tuple[int | None, str | None]:
+    if not isinstance(payload, list):
+        raise GameVersionError("PaperMC returned an invalid stable-build list.")
+    for item in payload:
+        if not isinstance(item, dict) or item.get("channel") != "STABLE":
+            continue
+        build = item.get("id")
+        if isinstance(build, bool) or not isinstance(build, int) or build < 1:
+            continue
+        build_time = item.get("time")
+        return build, build_time if isinstance(build_time, str) and len(build_time) <= 64 else None
+    return None, None
+
+
+async def _get_json(client: httpx.AsyncClient, url: str) -> Any:
+    try:
+        async with client.stream("GET", url) as response:
+            response.raise_for_status()
+            content_type = response.headers.get("content-type", "").lower()
+            if "json" not in content_type:
+                raise GameVersionError("A version provider returned a non-JSON response.")
+            body = bytearray()
+            async for chunk in response.aiter_bytes():
+                if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
+                    raise GameVersionError("A version provider response exceeded the size limit.")
+                body.extend(chunk)
+    except GameVersionError:
+        raise
+    except (httpx.HTTPError, OSError) as exc:
+        raise GameVersionError("A Minecraft version provider could not be reached.") from exc
+    try:
+        return json.loads(body)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise GameVersionError("A version provider returned invalid JSON.") from exc
+
+
+def _store_cache(payload: dict[str, Any], *, database_path: str | Path | None = None) -> None:
+    path = Path(database_path) if database_path is not None else get_database_path()
+    now = _now().isoformat()
+    encoded = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+    with _database(path) as connection:
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS upstream_intelligence_cache (
+                cache_key TEXT PRIMARY KEY,
+                payload_json TEXT NOT NULL,
+                checked_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            """INSERT INTO upstream_intelligence_cache(cache_key,payload_json,checked_at,expires_at)
+               VALUES(?,?,?,?) ON CONFLICT(cache_key) DO UPDATE SET
+               payload_json=excluded.payload_json,checked_at=excluded.checked_at,
+               expires_at=excluded.expires_at""",
+            (CACHE_KEY, encoded, payload["checked_at"], payload["expires_at"]),
+        )
+
+
+def _read_cache(*, database_path: str | Path | None = None) -> dict[str, Any] | None:
+    path = Path(database_path) if database_path is not None else get_database_path()
+    with _database(path) as connection:
+        exists = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='upstream_intelligence_cache'"
+        ).fetchone()
+        if not exists:
+            return None
+        row = connection.execute(
+            "SELECT payload_json FROM upstream_intelligence_cache WHERE cache_key=?",
+            (CACHE_KEY,),
+        ).fetchone()
+    if row is None:
+        return None
+    try:
+        payload = json.loads(row["payload_json"])
+    except (TypeError, json.JSONDecodeError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def get_cached_java_release_intelligence(
+    *, allow_stale: bool = True, database_path: str | Path | None = None
+) -> dict[str, Any] | None:
+    payload = _read_cache(database_path=database_path)
+    if payload is None:
+        return None
+    try:
+        expires_at = datetime.fromisoformat(str(payload["expires_at"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+    stale = _now() >= expires_at
+    if stale and not allow_stale:
+        return None
+    return payload | {"stale": stale}
+
+
+async def refresh_java_release_intelligence(
+    *, database_path: str | Path | None = None,
+    client: httpx.AsyncClient | None = None,
+) -> dict[str, Any]:
+    """Refresh official Java release metadata and Paper's latest stable build.
+
+    The Paper lookup is deliberately scoped to Mojang's latest stable release;
+    no automatic fallback to an older/newer game version or prerelease occurs.
+    """
+    owns_client = client is None
+    http = client or httpx.AsyncClient(
+        timeout=REQUEST_TIMEOUT,
+        trust_env=False,
+        follow_redirects=False,
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+    )
+    try:
+        manifest = await _get_json(http, MOJANG_MANIFEST_URL)
+        release, snapshot, release_time = _parse_manifest(manifest)
+        paper_payload = await _get_json(http, PAPER_PROJECT_URL)
+        if not isinstance(paper_payload, dict) or paper_payload.get("project", {}).get("id") != "paper":
+            raise GameVersionError("PaperMC returned metadata for an unexpected project.")
+        builds = await _get_json(http, PAPER_BUILDS_URL.format(version=release))
+        stable_build, build_time = _parse_paper_builds(builds)
+        checked = _now()
+        result = ReleaseIntelligence(
+            game="Minecraft", edition="Java",
+            latest_release=release, latest_snapshot=snapshot,
+            release_time=release_time, manifest_url=MOJANG_MANIFEST_URL,
+            paper_version=release, paper_stable_build=stable_build,
+            paper_build_time=build_time,
+            paper_api_url=PAPER_BUILDS_URL.format(version=release),
+            checked_at=checked.isoformat(),
+            expires_at=(checked + CACHE_TTL).isoformat(),
+            sources=(MOJANG_MANIFEST_URL, PAPER_PROJECT_URL,
+                     PAPER_BUILDS_URL.format(version=release)),
+        ).to_dict()
+        _store_cache(result, database_path=database_path)
+        return result
+    except Exception:
+        cached = get_cached_java_release_intelligence(allow_stale=True, database_path=database_path)
+        if cached is not None:
+            return cached
+        raise
+    finally:
+        if owns_client:
+            await http.aclose()
+
+
+def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -> str:
+    """Render a concise sourced answer without implying an update was installed."""
+    release = str(data.get("latest_release") or "unknown")
+    snapshot = data.get("latest_snapshot")
+    paper_build = data.get("paper_stable_build")
+    stale = bool(data.get("stale"))
+    if language == "cy":
+        lines = [f"Fersiwn Minecraft Java sefydlog ddiweddaraf: **{release}**."]
+        if snapshot:
+            lines.append(f"Snapshot diweddaraf (nid fersiwn sefydlog): **{snapshot}**.")
+        if paper_build is not None:
+            lines.append(f"Paper stable ar gyfer {release}: build **{paper_build}**.")
+        else:
+            lines.append(f"Nid oes build Paper stable wedi'i gadarnhau ar gyfer {release}.")
+        lines.append("Gwybodaeth yn unig — ni chafodd y gweinydd ei ddiweddaru.")
+        if stale:
+            lines.append("Rhybudd: data wedi'i storio; ni lwyddodd y gwiriad byw.")
+        return "\n".join(lines)
+    lines = [f"Latest stable Minecraft Java release: **{release}**."]
+    if snapshot:
+        lines.append(f"Latest snapshot (not a stable release): **{snapshot}**.")
+    if paper_build is not None:
+        lines.append(f"Paper stable build for {release}: **{paper_build}**.")
+    else:
+        lines.append(f"No stable Paper build has been confirmed for {release}.")
+    lines.append("Information only — no server update has been performed.")
+    if stale:
+        lines.append("Warning: showing cached data because the live check did not succeed.")
+    return "\n".join(lines)
