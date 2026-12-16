@@ -25,7 +25,34 @@ def _query_url(api_url: str, params: dict[str, str]) -> str:
     return api_url + "?" + urlencode(params)
 
 
+def _validate_json_nesting(raw: str, *, maximum_depth: int = 100) -> None:
+    """Reject excessively nested JSON before the standard decoder allocates it."""
+    depth = 0
+    in_string = False
+    escaped = False
+    for character in raw:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif character == "\\\\":
+                escaped = True
+            elif character == '"':
+                in_string = False
+            continue
+        if character == '"':
+            in_string = True
+        elif character in "[{":
+            depth += 1
+            if depth > maximum_depth:
+                raise SafeFetchError("The MediaWiki API response exceeds the JSON nesting limit.")
+        elif character in "]}":
+            depth = max(0, depth - 1)
+
+
 def _json_payload(raw: str) -> dict:
+    if not isinstance(raw, str):
+        raise SafeFetchError("The MediaWiki API returned invalid JSON.")
+    _validate_json_nesting(raw)
     try:
         value = json.loads(raw)
     except (TypeError, ValueError, RecursionError):
