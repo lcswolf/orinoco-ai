@@ -177,7 +177,7 @@ def is_java_release_request(message: str) -> bool:
     text = " ".join(message.casefold().split())
     if "bedrock" in text:
         return False
-    game_mentioned = "minecraft" in text or "java edition" in text
+    game_mentioned = "minecraft" in text or "java edition" in text or "java version" in text
     release_intent = any(term in text for term in (
         "latest version", "current version", "newest version", "latest release",
         "current release", "newest release", "what version is", "which version is",
