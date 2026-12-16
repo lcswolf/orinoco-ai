@@ -257,6 +257,74 @@ def _rust_answer(question: str, *, language: str) -> str | None:
         )
 
     if any(term in question for term in (
+        "rust server freezes while loading map", "rust server frozen loading map",
+        "rust server stuck loading map", "rust map loading freeze",
+        "rust server freezes on map load",
+    )):
+        if is_welsh:
+            return (
+                "Os yw gweinydd Rust yn rhewi wrth lwytho map personol, mae un achos hysbys yn ymwneud "
+                "â map heb ardal gefnfor addas ar gyfer llwybrau Cargo Ship; gall map sydd bron i gyd yn "
+                "ddŵr achosi problemau hefyd. Nid yw hyn yn profi mai dyna'r broblem ar dy weinydd.\n\n"
+                "Cadarnha mai map personol sy'n cael ei ddefnyddio, anfon ei enw/ffynhonnell a'r darn log "
+                "o amgylch y rhewi. Paid â dileu'r map na newid gosodiadau Cargo Ship cyn gwirio'r dystiolaeth.\n\n"
+                f"Ffynhonnell: https://wiki.facepunch.com/rust/FAQ_and_Troubleshooting"
+            )
+        return (
+            "If a Rust server freezes while loading a custom map, one documented cause is a map without "
+            "suitable surrounding ocean area for Cargo Ship path generation; an almost-all-water map can "
+            "also cause problems. That does not prove this is the cause on your server.\n\n"
+            "Confirm whether a custom map is in use, then share its name/source and the log excerpt around "
+            "the freeze. Don't delete the map or change Cargo Ship settings until the evidence supports it.\n\n"
+            "Source: https://wiki.facepunch.com/rust/FAQ_and_Troubleshooting"
+        )
+
+    if any(term in question for term in (
+        "rust nullreferenceexception on startup", "rust server nullreferenceexception",
+        "rust nre on startup", "rust server nre", "rust null reference on startup",
+    )):
+        if is_welsh:
+            return (
+                "Nid yw NullReferenceException ar y consol yn nodi'r achos ar ei ben ei hun. Mae "
+                "dogfennaeth Facepunch yn nodi y gall map personol â prefab diffygiol achosi NRE wrth "
+                "gychwyn, a bod angen y log gweinydd llawn i weld manylion y gwall.\n\n"
+                "Anfon y darn log llawn o amgylch yr NRE (gan gynnwys stack trace os yw ar gael), "
+                "a dweud a yw map personol neu ategion wedi'u defnyddio. Paid â dileu ffeiliau map/save.\n\n"
+                f"Ffynhonnell: https://wiki.facepunch.com/rust/FAQ_and_Troubleshooting"
+            )
+        return (
+            "A NullReferenceException in the console does not identify the cause by itself. Facepunch "
+            "notes that a broken prefab in a custom map can cause an NRE during startup, and that the "
+            "full server log is needed for the detailed error.\n\n"
+            "Send the full log excerpt around the NRE (including its stack trace if present), and say "
+            "whether a custom map or plugins are in use. Don't delete map or save files.\n\n"
+            "Source: https://wiki.facepunch.com/rust/FAQ_and_Troubleshooting"
+        )
+
+    if any(term in question for term in (
+        "rust couldnt download map", "rust could not download map",
+        "rust couldn't download map", "rust map download failed",
+        "rust errors downloading map", "rust server map url",
+    )):
+        if is_welsh:
+            return (
+                "Os na all gweinydd Rust lawrlwytho map personol, gwiria fod URL y map yn ddolen "
+                "lawrlwytho uniongyrchol gyhoeddus, heb dudalen mewngofnodi na dolen rhannu ffeil. "
+                "Gwiriwch hefyd nad oes camgymeriad teipio a bod y safle'n hygyrch.\n\n"
+                "Anfon y neges gwall a'r URL (heb unrhyw docyn preifat). Paid â newid y byd neu "
+                "ddileu ffeiliau presennol cyn cadarnhau'r URL.\n\n"
+                f"Ffynhonnell: https://wiki.facepunch.com/rust/FAQ_and_Troubleshooting"
+            )
+        return (
+            "If a Rust server cannot download a custom map, check that its map URL is a publicly "
+            "accessible direct-download link, not a login page or file-sharing page. Also check for "
+            "typos and confirm the hosting site is reachable.\n\n"
+            "Share the exact error and the URL (with any private tokens removed). Don't reset the world "
+            "or delete existing files before the URL has been checked.\n\n"
+            "Source: https://wiki.facepunch.com/rust/FAQ_and_Troubleshooting"
+        )
+
+    if any(term in question for term in (
         "rust plugin not loading", "rust plugins not loading", "rust plugin wont load", "rust plugin won t load",
         "rust plugin won't load", "rust plugin will not load", "oxide plugin not loading",
         "oxide plugins not loading", "rust plugin compile error", "oxide compile error",
