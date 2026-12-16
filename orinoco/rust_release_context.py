@@ -75,7 +75,10 @@ def _parse_news(payload: Any) -> dict[str, Any]:
             not title
             or not isinstance(url, str)
             or not url.startswith("https://")
-            or "rust.facepunch.com/" not in url
+            or not (
+                "rust.facepunch.com/news/" in url
+                or "steamcommunity.com/games/252490/announcements/detail/" in url
+            )
             or isinstance(published, bool)
             or not isinstance(published, int)
             or published <= 0
