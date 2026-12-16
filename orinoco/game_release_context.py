@@ -68,7 +68,6 @@ async def build_minecraft_release_context(
                 "the official release lookup is unavailable. Use current official Mojang "
                 "evidence supplied by web research in this turn if available; otherwise say "
                 "the version cannot be verified. Do not guess or use model memory as current evidence. "
-        )
                 "Do not pad the answer with generic feature lists, speculative examples or unverified update claims."
             )
 
@@ -110,6 +109,8 @@ async def build_minecraft_release_context(
             "official release lookup is unavailable. Use current official Mojang "
             "evidence supplied by web research in this turn if available; otherwise say "
             "the version cannot be verified. Do not guess or use model memory as current evidence."
+
+        )
 
     reference = (
         "Verified official Minecraft Java release metadata:\n"
