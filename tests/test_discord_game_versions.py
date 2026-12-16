@@ -36,6 +36,18 @@ def test_bedrock_latest_release_uses_official_provider_and_never_java(monkeypatc
     assert "Never infer the server package version" in guidance
 
 
+def test_bedrock_release_detection_handles_natural_word_order():
+    messages = (
+        "What's the latest Minecraft version for Bedrock?",
+        "What is the current Minecraft version on Bedrock?",
+        "Which Bedrock version is newest?",
+        "Beth yw'r fersiwn Minecraft ddiweddaraf ar gyfer Bedrock?",
+    )
+    for message in messages:
+        assert game_versions.is_bedrock_release_request(message)
+        assert not game_versions.is_java_release_request(message)
+
+
 def test_bedrock_latest_release_lookup_failure_returns_no_guess_guardrail(monkeypatch):
     async def failed_refresh(**kwargs):
         raise RuntimeError("provider unavailable")
