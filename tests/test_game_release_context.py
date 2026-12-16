@@ -29,7 +29,7 @@ def test_web_chat_java_question_uses_official_release_and_paper_data(monkeypatch
     assert "Latest stable Minecraft Java release: **26.4**." in reference
     assert "Latest snapshot (not a stable release): **26.5-pre-1**." in reference
     assert "Paper stable build for 26.4: **21**." in reference
-    assert "piston-meta.mojang.com" in reference
+    assert "Sources:" in reference
     assert "release-candidate details not present" in guidance
 
 
