@@ -13,6 +13,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import urlsplit
 from typing import Any
 
 import httpx
@@ -101,14 +102,25 @@ def _parse_news(payload: Any) -> dict[str, Any]:
         title = _clean_text(item.get("title"), 180)
         url = item.get("url")
         published = item.get("date")
+        parsed_url = urlsplit(url) if isinstance(url, str) else None
+        official_announcement_url = bool(
+            parsed_url
+            and parsed_url.scheme == "https"
+            and parsed_url.hostname in {"rust.facepunch.com", "steamcommunity.com"}
+            and (
+                (
+                    parsed_url.hostname == "rust.facepunch.com"
+                    and parsed_url.path.startswith("/news/")
+                )
+                or (
+                    parsed_url.hostname == "steamcommunity.com"
+                    and parsed_url.path.startswith("/games/252490/announcements/detail/")
+                )
+            )
+        )
         if (
             not title
-            or not isinstance(url, str)
-            or not url.startswith("https://")
-            or not (
-                "rust.facepunch.com/news/" in url
-                or "steamcommunity.com/games/252490/announcements/detail/" in url
-            )
+            or not official_announcement_url
             or isinstance(published, bool)
             or not isinstance(published, int)
             or published <= 0
