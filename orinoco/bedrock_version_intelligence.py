@@ -260,7 +260,7 @@ async def refresh_bedrock_release_intelligence(
     database_path: str | Path | None = None,
     client: httpx.AsyncClient | None = None,
 ) -> dict[str, Any]:
-    """Refresh official Bedrock changelog and separately inspect the BDS download page."""
+    """Refresh official Bedrock changelog and separately inspect stable BDS packages."""
     fresh_cache = get_cached_bedrock_release_intelligence(
         allow_stale=False, database_path=database_path
     )
