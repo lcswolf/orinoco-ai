@@ -58,6 +58,17 @@ def test_release_index_rejects_untrusted_or_unrecognised_links():
         _parse_release_index('<a href="https://evil.example/a">Minecraft: Bedrock Edition 99.1 Changelog</a>')
 
 
+def test_article_parser_rejects_version_mismatch_with_release_index():
+    with pytest.raises(BedrockVersionError, match="did not match"):
+        _parse_article(ARTICLE.replace("26.71", "26.70"), expected_version="26.71")
+
+
+def test_article_parser_requires_expected_version_to_be_present():
+    with pytest.raises(BedrockVersionError, match="did not match"):
+        _parse_article("<html><body><p>Posted: 15 December 2026</p></body></html>",
+                       expected_version="26.71")
+
+
 def test_article_parser_extracts_publication_and_platform_rollout():
     assert _parse_article(ARTICLE) == ("15 December 2026", True)
 
