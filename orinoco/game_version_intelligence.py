@@ -5,10 +5,7 @@ software, changes a server version, or treats snapshots as stable releases.
 """
 from __future__ import annotations
 
-import asyncio
 import json
-import os
-import sqlite3
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -118,7 +115,6 @@ async def _get_json(client: httpx.AsyncClient, url: str) -> Any:
 
 def _store_cache(payload: dict[str, Any], *, database_path: str | Path | None = None) -> None:
     path = Path(database_path) if database_path is not None else get_database_path()
-    now = _now().isoformat()
     encoded = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
     with _database(path) as connection:
         connection.execute(
@@ -195,9 +191,11 @@ async def refresh_java_release_intelligence(
         manifest = await _get_json(http, MOJANG_MANIFEST_URL)
         release, snapshot, release_time = _parse_manifest(manifest)
         paper_payload = await _get_json(http, PAPER_PROJECT_URL)
-        if not isinstance(paper_payload, dict) or paper_payload.get("project", {}).get("id") != "paper":
+        project = paper_payload.get("project") if isinstance(paper_payload, dict) else None
+        if not isinstance(project, dict) or project.get("id") != "paper":
             raise GameVersionError("PaperMC returned metadata for an unexpected project.")
-        builds = await _get_json(http, PAPER_BUILDS_URL.format(version=release))
+        builds_url = PAPER_BUILDS_URL.format(version=release)
+        builds = await _get_json(http, builds_url)
         stable_build, build_time = _parse_paper_builds(builds)
         checked = _now()
         result = ReleaseIntelligence(
@@ -205,12 +203,10 @@ async def refresh_java_release_intelligence(
             latest_release=release, latest_snapshot=snapshot,
             release_time=release_time, manifest_url=MOJANG_MANIFEST_URL,
             paper_version=release, paper_stable_build=stable_build,
-            paper_build_time=build_time,
-            paper_api_url=PAPER_BUILDS_URL.format(version=release),
+            paper_build_time=build_time, paper_api_url=builds_url,
             checked_at=checked.isoformat(),
             expires_at=(checked + CACHE_TTL).isoformat(),
-            sources=(MOJANG_MANIFEST_URL, PAPER_PROJECT_URL,
-                     PAPER_BUILDS_URL.format(version=release)),
+            sources=(MOJANG_MANIFEST_URL, PAPER_PROJECT_URL, builds_url),
         ).to_dict()
         _store_cache(result, database_path=database_path)
         return result
