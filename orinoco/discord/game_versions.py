@@ -18,6 +18,8 @@ _BEDROCK_RELEASE_TERMS = (
     "latest version", "current version", "newest version", "latest release",
     "current release", "newest release", "what version is", "which version is",
     "latest bedrock", "current bedrock", "newest bedrock",
+    "latest minecraft bedrock", "current minecraft bedrock",
+    "newest minecraft bedrock",
     "fersiwn ddiweddaraf", "fersiwn presennol", "fersiwn newydd",
     "rhyddhad diweddaraf", "pa fersiwn", "diweddaraf",
 )
