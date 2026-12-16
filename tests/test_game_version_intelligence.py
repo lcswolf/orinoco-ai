@@ -1,13 +1,11 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 
 from orinoco.game_version_intelligence import (
-    CACHE_KEY,
     GameVersionError,
     _parse_manifest,
     _parse_paper_builds,
