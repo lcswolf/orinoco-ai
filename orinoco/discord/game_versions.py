@@ -6,6 +6,10 @@ import logging
 from pathlib import Path
 
 from orinoco.chat.context import detect_message_language
+from orinoco.bedrock_version_intelligence import (
+    format_bedrock_release_summary,
+    refresh_bedrock_release_intelligence,
+)
 from orinoco.game_version_intelligence import (
     format_java_release_summary,
     is_java_release_request,
@@ -14,45 +18,62 @@ from orinoco.game_version_intelligence import (
 
 logger = logging.getLogger("orinoco.discord.game_versions")
 
-_BEDROCK_RELEASE_TERMS = (
-    "latest version", "current version", "newest version", "latest release",
-    "current release", "newest release", "what version is", "which version is",
-    "latest bedrock", "current bedrock", "newest bedrock",
-    "latest minecraft bedrock", "current minecraft bedrock",
-    "newest minecraft bedrock",
-    "fersiwn ddiweddaraf", "fersiwn presennol", "fersiwn newydd",
-    "rhyddhad diweddaraf", "pa fersiwn", "diweddaraf",
+_BEDROCK_RELEASE_INTENT_TERMS = (
+    "latest", "current", "newest", "version", "release",
+    "fersiwn", "diweddaraf", "presennol", "rhyddhad",
 )
 
 
 def is_bedrock_release_request(message: str) -> bool:
-    """Recognise explicit current/latest Bedrock version questions."""
+    """Recognise Bedrock version questions regardless of word order."""
     text = " ".join(message.casefold().split())
-    return "bedrock" in text and any(term in text for term in _BEDROCK_RELEASE_TERMS)
-
-
+    return "bedrock" in text and any(term in text for term in _BEDROCK_RELEASE_INTENT_TERMS)
 async def build_discord_game_version_context(
     message: str, *, database_path: str | Path | None = None
 ) -> tuple[str | None, str | None]:
-    """Return a factual reference and guardrail for a current game-version question.
+    """Return source-backed release context for an explicit current-version question.
 
-    Bedrock is deliberately not guessed until a verified upstream feed is added.
-    Java release lookup uses the shared six-hour cache and stale-data disclosure.
+    Java and Bedrock use separate official sources and separate cache entries.
+    Client release versions are never used as a substitute for dedicated-server packages.
     """
     if is_bedrock_release_request(message):
-        if detect_message_language(message) == "cy":
-            return None, (
-                "Mae'r cwsmer yn gofyn am y fersiwn Minecraft Bedrock ddiweddaraf. "
-                "Nid oes gan Orinoco ffynhonnell Bedrock wedi'i dilysu eto. Peidiwch "
-                "â dyfalu na defnyddio gwybodaeth Java Edition; eglurwch na ellir "
-                "dilysu'r fersiwn Bedrock ddiweddaraf ar hyn o bryd."
+        try:
+            data = await refresh_bedrock_release_intelligence(database_path=database_path)
+        except Exception as exc:
+            logger.warning(
+                "Discord Minecraft Bedrock release lookup unavailable (%s).",
+                type(exc).__name__,
+                extra={"event_code": "discord.bedrock_version_lookup_failed"},
             )
-        return None, (
-            "The customer asks for the current Minecraft Bedrock release. Orinoco "
-            "does not yet have a verified Bedrock release feed. Do not guess, do not "
-            "substitute Java Edition information, and clearly say the current Bedrock "
-            "version cannot be verified at the moment."
+            if detect_message_language(message) == "cy":
+                return None, (
+                    "Mae'r cwsmer yn gofyn am fersiwn Minecraft Bedrock gyfredol, "
+                    "ond nid yw'r ffynhonnell swyddogol ar gael. Peidiwch â dyfalu "
+                    "na defnyddio cof y model; dywedwch na ellir gwirio'r fersiwn ar hyn o bryd."
+                )
+            return None, (
+                "The customer asks for the current Minecraft Bedrock release, but "
+                "the official release lookup is unavailable. Do not guess or use "
+                "model memory as current evidence; say the version cannot be verified."
+            )
+
+        language = "cy" if detect_message_language(message) == "cy" else "en"
+        reference = (
+            "Verified official Minecraft Bedrock release metadata:\n"
+            + format_bedrock_release_summary(data, language=language)
+            + "\nSources: "
+            + ", ".join(data["sources"])
+            + ". Treat client release and dedicated-server package as separate versions. "
+            "Do not claim a server update."
         )
+        guidance = (
+            "A provider-verified Minecraft Bedrock release result is supplied. Use "
+            "its exact published client release, preserve the hotfix/rollout caveat, "
+            "and report the Bedrock Dedicated Server package only if its own official "
+            "download link exposed a version. Never infer the server package version "
+            "from the client version. State that no server update occurred."
+        )
+        return reference, guidance
 
     if not is_java_release_request(message):
         return None, None

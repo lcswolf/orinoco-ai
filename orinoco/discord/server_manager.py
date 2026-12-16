@@ -474,6 +474,7 @@ def register_server_manager(client: discord.Client) -> None:
                     )
                     workload_reference = None
                     verified_java_workload = False
+                    verified_bedrock_workload = False
                     egg_name = (
                         server_egg.get("name", "").casefold()
                         if server_egg and isinstance(server_egg.get("name"), str)
@@ -511,6 +512,9 @@ def register_server_manager(client: discord.Client) -> None:
                             if assessment.status == "identified":
                                 verified_java_workload = (
                                     assessment.workload == "minecraft_java"
+                                )
+                                verified_bedrock_workload = (
+                                    assessment.workload == "minecraft_bedrock"
                                 )
                                 workload_reference = (
                                     "Verified workload assessment: "
@@ -553,35 +557,57 @@ def register_server_manager(client: discord.Client) -> None:
                     )
                     references = [item for item in (reference, knowledge_reference) if item]
                     java_release_reference = None
-                    if (
-                        verified_java_workload
-                        and is_current_information_request(prompt)
-                    ):
+                    bedrock_release_reference = None
+                    customer_question = str(self.request.value).strip()
+                    if is_current_information_request(prompt):
                         try:
-                            from orinoco.game_version_intelligence import (
-                                format_java_release_summary,
-                                is_java_release_request,
-                                refresh_java_release_intelligence,
-                            )
+                            if verified_java_workload:
+                                from orinoco.game_version_intelligence import (
+                                    format_java_release_summary,
+                                    is_java_release_request,
+                                    refresh_java_release_intelligence,
+                                )
 
-                            if is_java_release_request(str(self.request.value).strip()):
-                                release_data = await refresh_java_release_intelligence(
-                                    database_path=get_database_path()
-                                )
-                                java_release_reference = (
-                                    "Verified upstream Minecraft Java release metadata "
-                                    f"(checked at {release_data['checked_at']}:\n"
-                                    + format_java_release_summary(
-                                        release_data,
-                                        language="cy" if detect_message_language(
-                                            str(self.request.value).strip()
-                                        ) == "cy" else "en",
+                                if is_java_release_request(customer_question):
+                                    release_data = await refresh_java_release_intelligence(
+                                        database_path=get_database_path()
                                     )
-                                    + "\nSources: "
-                                    + ", ".join(release_data["sources"])
-                                    + ". Treat these provider fields as authoritative. "
-                                    "Do not substitute a model-memory version or claim an update."
+                                    java_release_reference = (
+                                        "Verified upstream Minecraft Java release metadata "
+                                        f"(checked at {release_data['checked_at']}):\n"
+                                        + format_java_release_summary(
+                                            release_data,
+                                            language="cy" if detect_message_language(customer_question) == "cy" else "en",
+                                        )
+                                        + "\nSources: "
+                                        + ", ".join(release_data["sources"])
+                                        + ". Treat these provider fields as authoritative. "
+                                        "Do not substitute a model-memory version or claim an update."
+                                    )
+                            elif verified_bedrock_workload:
+                                from orinoco.bedrock_version_intelligence import (
+                                    format_bedrock_release_summary,
+                                    refresh_bedrock_release_intelligence,
                                 )
+                                from orinoco.discord.game_versions import is_bedrock_release_request
+
+                                if is_bedrock_release_request(customer_question):
+                                    release_data = await refresh_bedrock_release_intelligence(
+                                        database_path=get_database_path()
+                                    )
+                                    bedrock_release_reference = (
+                                        "Verified official Minecraft Bedrock release metadata "
+                                        f"(checked at {release_data['checked_at']}):\n"
+                                        + format_bedrock_release_summary(
+                                            release_data,
+                                            language="cy" if detect_message_language(customer_question) == "cy" else "en",
+                                        )
+                                        + "\nSources: "
+                                        + ", ".join(release_data["sources"])
+                                        + ". Keep client and dedicated-server package versions separate. "
+                                        "Never infer a server package version from the client version. "
+                                        "Never infer one from the other or claim an update."
+                                    )
                         except Exception as exc:
                             logger.warning(
                                 "Discord Minecraft release lookup was unavailable (%s)",
@@ -589,6 +615,8 @@ def register_server_manager(client: discord.Client) -> None:
                             )
                     if java_release_reference:
                         references.append(java_release_reference)
+                    if bedrock_release_reference:
+                        references.append(bedrock_release_reference)
 
                     current_info_request = is_current_information_request(prompt)
                     current_info_guidance = ""
@@ -599,6 +627,13 @@ def register_server_manager(client: discord.Client) -> None:
                                 "Use its exact release and Paper stable-build fields, preserve the distinction "
                                 "between stable release and snapshot, and state that no server update occurred. "
                                 "Do not contradict it with model memory or invent Bedrock information."
+                            )
+                        elif bedrock_release_reference:
+                            current_info_guidance = (
+                                "A provider-verified Minecraft Bedrock result is supplied. Use the exact "
+                                "published client release and separately reported Windows/Linux dedicated-server "
+                                "package versions. Preserve rollout and stale-cache caveats. Never infer a server "
+                                "package version from the client version. State that no server update occurred."
                             )
                         else:
                             current_info_guidance = (
@@ -614,7 +649,9 @@ def register_server_manager(client: discord.Client) -> None:
                         user_id=self.linked_user_id,
                         message=prompt,
                         conversation_id=None,
-                        web_search=current_info_request and not java_release_reference,
+                        web_search=current_info_request and not (
+                            java_release_reference or bedrock_release_reference
+                        ),
                         database_path=get_database_path(),
                         additional_reference_sections=references or None,
                         additional_system_guidance=(

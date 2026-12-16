@@ -111,3 +111,15 @@ def test_discord_support_uses_only_verified_workload_assessment():
     assert "never infer a game or software version from Egg labels or live status text" in source
     assert "type(exc).__name__" in source
     assert "exc_info=True" not in source
+
+
+def test_ask_orinoco_uses_verified_bedrock_release_for_bedrock_workloads():
+    source = _source()
+    assert 'verified_bedrock_workload = (' in source
+    assert 'assessment.workload == "minecraft_bedrock"' in source
+    assert "refresh_bedrock_release_intelligence(" in source
+    assert "format_bedrock_release_summary(" in source
+    assert "is_bedrock_release_request(customer_question)" in source
+    assert "Keep client and dedicated-server package versions separate." in source
+    assert "Never infer a server package version from the client version." in source
+    assert "java_release_reference or bedrock_release_reference" in source
