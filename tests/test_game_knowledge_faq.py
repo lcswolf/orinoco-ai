@@ -110,3 +110,45 @@ def test_rust_console_find_help_is_sourced_and_welsh():
 
 def test_unmatched_rust_question_falls_through_without_guessing():
     assert lookup_game_answer("Why is my Rust server crashing after an unknown plugin error?") is None
+
+
+def test_rust_startup_failure_requests_relevant_evidence_without_destructive_advice():
+    answer = lookup_game_answer("My Rust server won't start")
+    assert answer is not None
+    assert "`Server startup complete`" in answer
+    assert "20–30 lines" in answer
+    assert "oxide/logs" in answer
+    assert "Don't wipe" in answer
+    assert "Don't delete `.sav`, `.map`" in answer
+    assert "wiki.facepunch.com/rust/FAQ_and_Troubleshooting" in answer
+
+
+def test_rust_startup_failure_supports_welsh():
+    answer = lookup_game_answer("Nid yw fy ngweinydd Rust yn cychwyn", language="cy")
+    assert answer is not None
+    assert "`Server startup complete`" in answer
+    assert "Peidiwch â dileu" in answer
+    assert "Ffynonellau:" in answer
+
+
+def test_rust_plugin_failure_requests_logs_and_checks_oxide():
+    answer = lookup_game_answer("My Rust plugin won't load")
+    assert answer is not None
+    assert "`oxide.version`" in answer
+    assert "`oxide/plugins`" in answer
+    assert "`oxide/logs`" in answer
+    assert "compiler warning" in answer
+    assert "up to three TXT/LOG files" in answer
+    assert "Redact passwords, API keys and tokens" in answer
+
+
+def test_rust_plugin_failure_supports_welsh():
+    answer = lookup_game_answer("Ategyn Rust ddim yn llwytho", language="cy")
+    assert answer is not None
+    assert "`oxide.version`" in answer
+    assert "`oxide/logs`" in answer
+    assert "Ffynonellau:" in answer
+
+
+def test_unmatched_rust_plugin_or_startup_symptom_still_falls_through():
+    assert lookup_game_answer("Why does my Rust server crash only after three hours?") is None
