@@ -139,6 +139,7 @@ async def run_chat_turn(
     additional_reference_sections: list[str] | None = None,
     additional_public_reference_sections: list[str] | None = None,
     additional_system_guidance: str | None = None,
+    additional_public_system_guidance: str | None = None,
     allow_auto_save_memories: bool = True,
     persist_exchange: bool = True,
 ) -> ChatTurnResult:
@@ -158,6 +159,7 @@ async def run_chat_turn(
         additional_reference_sections=additional_reference_sections,
         additional_public_reference_sections=additional_public_reference_sections,
         additional_system_guidance=additional_system_guidance,
+        additional_public_system_guidance=additional_public_system_guidance,
     )
 
     # Simple group greetings are deterministic: a small local model must not
