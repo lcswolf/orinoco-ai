@@ -171,6 +171,19 @@ def get_cached_java_release_intelligence(
     return payload | {"stale": stale}
 
 
+def is_java_release_request(message: str) -> bool:
+    """Recognise explicit latest/current Minecraft Java release questions."""
+    text = " ".join(message.casefold().split())
+    if "bedrock" in text:
+        return False
+    game_mentioned = "minecraft" in text or "java edition" in text
+    release_intent = any(term in text for term in (
+        "latest version", "current version", "newest version", "latest release",
+        "current release", "newest release", "what version is", "which version is",
+        "latest minecraft",
+    ))
+    return game_mentioned and release_intent
+
 async def refresh_java_release_intelligence(
     *, database_path: str | Path | None = None,
     client: httpx.AsyncClient | None = None,
@@ -180,6 +193,12 @@ async def refresh_java_release_intelligence(
     The Paper lookup is deliberately scoped to Mojang's latest stable release;
     no automatic fallback to an older/newer game version or prerelease occurs.
     """
+    fresh_cache = get_cached_java_release_intelligence(
+        allow_stale=False, database_path=database_path
+    )
+    if fresh_cache is not None:
+        return fresh_cache
+
     owns_client = client is None
     http = client or httpx.AsyncClient(
         timeout=REQUEST_TIMEOUT,
