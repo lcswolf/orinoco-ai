@@ -34,10 +34,36 @@ def _now() -> str:
 
 
 def _decode_json_document(body: bytes, *, label: str) -> object:
-    """Decode bounded untrusted JSON and normalize malformed/deeply nested input."""
+    """Decode bounded untrusted JSON and reject excessive nesting before parsing."""
     try:
-        return json.loads(body)
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+        raw = body.decode("utf-8")
+    except UnicodeDecodeError:
+        raise EggCatalogueError(f"{label} returned invalid JSON.") from None
+
+    depth = 0
+    in_string = False
+    escaped = False
+    for character in raw:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif character == "\\\\":
+                escaped = True
+            elif character == '"':
+                in_string = False
+            continue
+        if character == '"':
+            in_string = True
+        elif character in "[{":
+            depth += 1
+            if depth > 100:
+                raise EggCatalogueError(f"{label} exceeds the JSON nesting limit.")
+        elif character in "]}":
+            depth = max(0, depth - 1)
+
+    try:
+        return json.loads(raw)
+    except (TypeError, ValueError, RecursionError):
         raise EggCatalogueError(f"{label} returned invalid JSON.") from None
 
 
