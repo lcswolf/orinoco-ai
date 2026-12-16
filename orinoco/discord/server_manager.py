@@ -23,6 +23,7 @@ from orinoco.hosting.pterodactyl import (
 )
 from orinoco.chat.turn import run_chat_turn
 from orinoco.runtime_settings import get_runtime_setting
+from orinoco.game_servers.evidence import candidate_game_from_egg_name
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.discord.support_attachments import register_pending_support_upload
 from orinoco.knowledge_sources import build_knowledge_reference
@@ -476,11 +477,7 @@ def register_server_manager(client: discord.Client) -> None:
                         if server_egg and isinstance(server_egg.get("name"), str)
                         else ""
                     )
-                    workload_game = (
-                        "minecraft_bedrock" if "minecraft" in egg_name and "bedrock" in egg_name
-                        else "minecraft_java" if "minecraft" in egg_name and "bedrock" not in egg_name
-                        else None
-                    )
+                    workload_game = candidate_game_from_egg_name(egg_name)
                     if workload_game is not None:
                         try:
                             from orinoco.hosting.minecraft_status import (
