@@ -193,3 +193,45 @@ def test_catalogue_comparison_uses_only_low_confidence_exact_normalised_names():
     assert result["comparisons"][0]["match_confidence"] == "low"
     assert "not proof" in result["comparisons"][0]["warning"]
     assert result["unmatched_installed_eggs"][0]["panel_egg_id"] == 18
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {
+            "repo": "https://github.com/pterodactyl/game-eggs",
+            "filePath": "League Sandbox/egg-league-sandbox.json",
+            "downloadUrl": "https://raw.githubusercontent.com/pterodactyl/game-eggs/main/League%20Sandbox/egg-league-sandbox.json",
+        },
+        {
+            "repo": "https://github.com/pterodactyl/game-eggs",
+            "filePath": "minecraft/paper/egg-paper.json",
+            "downloadUrl": "https://raw.githubusercontent.com/pterodactyl/game-eggs/main/minecraft/paper/egg-paper.json",
+        },
+    ],
+)
+def test_catalogue_download_binding_accepts_exact_upstream_paths(entry):
+    from orinoco.egg_catalogue import _validate_catalogue_download_binding
+
+    assert _validate_catalogue_download_binding(entry) == entry["downloadUrl"]
+
+
+@pytest.mark.parametrize(
+    "download_url",
+    [
+        "https://raw.githubusercontent.com/pterodactyl/game-eggs/main/unexpected/minecraft/paper/egg-paper.json",
+        "https://raw.githubusercontent.com/pterodactyl/other-eggs/main/minecraft/paper/egg-paper.json",
+        "https://raw.githubusercontent.com/pterodactyl/game-eggs/main/minecraft/other/egg-paper.json",
+        "https://raw.githubusercontent.com/pterodactyl/game-eggs/main/minecraft/paper/extra/egg-paper.json",
+    ],
+)
+def test_catalogue_download_binding_rejects_path_mismatch(download_url):
+    from orinoco.egg_catalogue import EggCatalogueError, _validate_catalogue_download_binding
+
+    entry = {
+        "repo": "https://github.com/pterodactyl/game-eggs",
+        "filePath": "minecraft/paper/egg-paper.json",
+        "downloadUrl": download_url,
+    }
+    with pytest.raises(EggCatalogueError):
+        _validate_catalogue_download_binding(entry)
