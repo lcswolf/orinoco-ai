@@ -19,8 +19,8 @@ from orinoco.game_version_intelligence import (
 logger = logging.getLogger("orinoco.game_release_context")
 
 _BEDROCK_RELEASE_INTENT_TERMS = (
-    "latest", "current", "newest", "version", "release",
-    "fersiwn", "diweddaraf", "presennol", "rhyddhad",
+    "latest", "current", "newest", "up to date", "up-to-date", "release",
+    "fersiwn ddiweddaraf", "diweddaraf", "presennol", "rhyddhad diweddaraf",
 )
 
 
