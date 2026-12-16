@@ -100,9 +100,11 @@ class FakeClient:
     def __init__(self, responses):
         self.responses = list(responses)
         self.urls = []
+        self.request_headers = []
 
-    def stream(self, method, url):
+    def stream(self, method, url, **kwargs):
         self.urls.append(url)
+        self.request_headers.append(kwargs.get("headers"))
         if not self.responses:
             raise httpx.ConnectError("offline")
         return FakeResponse(self.responses.pop(0))
@@ -119,6 +121,7 @@ def test_refresh_fetches_official_sources_and_caches_separate_server_version(tmp
     assert result["server_package_versions"] == {"windows": "1.26.71.1", "linux": "1.26.71.1"}
     assert result["server_package_verified"] is True
     assert client.urls == [BEDROCK_RELEASE_INDEX_URL, result["release_url"], BEDROCK_SERVER_LINKS_URL]
+    assert client.request_headers[-1] == {"Accept": "application/json"}
     cached = get_cached_bedrock_release_intelligence(database_path=db)
     assert cached["latest_release"] == "26.71"
     assert cached["server_package_version"] == "1.26.71.1"
