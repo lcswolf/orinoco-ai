@@ -107,7 +107,7 @@ class WorkloadAssessment:
 _GAME_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("minecraft_java", ("minecraft java", "minecraft-java", "java minecraft")),
     ("minecraft_bedrock", ("minecraft bedrock", "minecraft-bedrock", "bedrock minecraft")),
-    ("rust", ("rust dedicated", "rust server")),
+    ("rust", ("rust", "rust dedicated", "rust server")),
     ("valheim", ("valheim")),
     ("terraria", ("terraria")),
     ("factorio", ("factorio")),
@@ -145,6 +145,33 @@ def _version_fact(facts: tuple[ServerEvidence, ...], kind: str) -> tuple[str | N
     return value, False
 
 
+def _games_for_identity_label(value: str) -> set[str]:
+    """Return candidate game labels; live protocol evidence must still corroborate them."""
+    normal = _normalise(value)
+    tokens = set(normal.split())
+    if "bedrock" in tokens:
+        return {"minecraft_bedrock"}
+    if "minecraft" in tokens or tokens.intersection({
+        "paper", "papermc", "purpur", "fabric", "forge", "vanilla", "spigot", "folia"
+    }):
+        return {"minecraft_java"}
+    detected: set[str] = set()
+    for game, aliases in _GAME_ALIASES:
+        if game.startswith("minecraft_"):
+            continue
+        if any(_matches_alias(value, alias) for alias in aliases):
+            detected.add(game)
+    return detected
+
+
+def candidate_game_from_egg_name(egg_name: object) -> str | None:
+    """Select a protocol adapter candidate from a known Egg label, never prove identity."""
+    if not isinstance(egg_name, str) or not egg_name.strip() or len(egg_name) > 120:
+        return None
+    candidates = _games_for_identity_label(egg_name)
+    return next(iter(candidates)) if len(candidates) == 1 else None
+
+
 def assess_workload(evidence: Iterable[ServerEvidence]) -> WorkloadAssessment:
     """Classify only when evidence is consistent; never infer a version.
 
@@ -177,9 +204,7 @@ def assess_workload(evidence: Iterable[ServerEvidence]) -> WorkloadAssessment:
     })
     detected_games: set[str] = set()
     for item in identity_facts:
-        for game, aliases in _GAME_ALIASES:
-            if any(_matches_alias(item.value, alias) for alias in aliases):
-                detected_games.add(game)
+        detected_games.update(_games_for_identity_label(item.value))
 
     declared_workload = (
         _normalise(explicit_workload).replace(" ", "_")
