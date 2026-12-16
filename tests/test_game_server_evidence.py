@@ -3,7 +3,11 @@ from datetime import datetime, timezone
 
 import pytest
 
-from orinoco.game_servers.evidence import ServerEvidence, assess_workload
+from orinoco.game_servers.evidence import (
+    ServerEvidence,
+    assess_workload,
+    candidate_game_from_egg_name,
+)
 
 
 NOW = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
@@ -11,6 +15,35 @@ NOW = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
 
 def fact(kind, value, source="pterodactyl_egg", confidence=1.0):
     return ServerEvidence(kind, value, source, NOW, confidence)
+
+
+@pytest.mark.parametrize(
+    ("egg_name", "expected"),
+    [
+        ("Paper", "minecraft_java"),
+        ("Purpur", "minecraft_java"),
+        ("Fabric", "minecraft_java"),
+        ("Vanilla", "minecraft_java"),
+        ("Minecraft", "minecraft_java"),
+        ("Minecraft Bedrock", "minecraft_bedrock"),
+        ("Bedrock", "minecraft_bedrock"),
+        ("Rust", "rust"),
+        ("Valheim", "valheim"),
+        ("Some custom application", None),
+    ],
+)
+def test_common_pterodactyl_egg_names_only_select_candidate_adapters(egg_name, expected):
+    assert candidate_game_from_egg_name(egg_name) == expected
+
+
+def test_paper_egg_requires_live_java_protocol_and_does_not_claim_software():
+    result = assess_workload([
+        fact("egg_name", "Paper"),
+        fact("live_protocol", "Minecraft Java", "live_status"),
+    ])
+    assert result.status == "identified"
+    assert result.workload == "minecraft_java"
+    assert result.software is None
 
 
 def test_identifies_minecraft_java_but_requires_explicit_software_evidence():

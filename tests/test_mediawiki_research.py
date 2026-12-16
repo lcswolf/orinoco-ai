@@ -120,3 +120,15 @@ def test_mediawiki_provider_rejects_cross_origin_article_url(monkeypatch):
     ))
     assert failed == 0
     assert pages[0].url == "https://wiki.example/wiki/Safe_title%2Fpart"
+
+
+def test_mediawiki_json_decoder_rejects_deeply_nested_untrusted_payload():
+    deeply_nested = "[" * 1500 + "]" * 1500
+    with pytest.raises(SafeFetchError, match="invalid JSON"):
+        mediawiki._json_payload(deeply_nested)
+
+
+@pytest.mark.parametrize("payload", [{"query": []}, {"query": "unexpected"}, {}])
+def test_mediawiki_query_shape_must_be_an_object(payload):
+    with pytest.raises(SafeFetchError, match="malformed query object"):
+        mediawiki._query_object(payload)
