@@ -578,7 +578,7 @@ def register_server_manager(client: discord.Client) -> None:
                                             str(self.request.value).strip()
                                         ) == "cy" else "en",
                                     )
-                                    + "\\nSources: "
+                                    + "\nSources: "
                                     + ", ".join(release_data["sources"])
                                     + ". Treat these provider fields as authoritative. "
                                     "Do not substitute a model-memory version or claim an update."
