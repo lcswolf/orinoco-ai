@@ -108,6 +108,13 @@ def test_refresh_keeps_last_known_good_when_upstream_fails(tmp_path):
         [{"id": 18, "channel": "STABLE"}],
     ])
     original = asyncio.run(refresh_java_release_intelligence(database_path=db, client=fake))
+    # Force expiry so the next call exercises the stale last-known-good path.
+    from orinoco.db import _database
+    with _database(db) as connection:
+        connection.execute(
+            "UPDATE upstream_intelligence_cache SET expires_at=? WHERE cache_key=?",
+            ("2000-01-01T00:00:00+00:00", "minecraft_java_release_intelligence"),
+        )
 
     class BrokenClient:
         def stream(self, method, url):
