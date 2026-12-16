@@ -224,7 +224,7 @@ def _rust_answer(question: str, *, language: str) -> str | None:
         )
 
     if any(term in question for term in (
-        "find command", "find console", "search rust commands", "unknown rust command",
+        "find command", "find console", "search rust commands", "search for rust console commands", "unknown rust command",
         "what command", "console command list",
     )):
         if is_welsh:
