@@ -18,17 +18,16 @@ from orinoco.game_version_intelligence import (
 
 logger = logging.getLogger("orinoco.discord.game_versions")
 
-_BEDROCK_RELEASE_TERMS = (
-    "latest version", "current version", "newest version", "latest release",
-    "current release", "newest release", "what version is", "which version is",
-    "latest bedrock", "current bedrock", "newest bedrock",
-    "latest minecraft bedrock", "current minecraft bedrock",
-    "newest minecraft bedrock",
-    "fersiwn ddiweddaraf", "fersiwn presennol", "fersiwn newydd",
-    "rhyddhad diweddaraf", "pa fersiwn", "diweddaraf",
+_BEDROCK_RELEASE_INTENT_TERMS = (
+    "latest", "current", "newest", "version", "release",
+    "fersiwn", "diweddaraf", "presennol", "rhyddhad",
 )
 
 
+def is_bedrock_release_request(message: str) -> bool:
+    """Recognise Bedrock version questions regardless of word order."""
+    text = " ".join(message.casefold().split())
+    return "bedrock" in text and any(term in text for term in _BEDROCK_RELEASE_INTENT_TERMS)
 def is_bedrock_release_request(message: str) -> bool:
     """Recognise explicit current/latest Bedrock version questions."""
     text = " ".join(message.casefold().split())
