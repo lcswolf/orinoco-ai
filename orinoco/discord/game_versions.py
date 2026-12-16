@@ -66,9 +66,9 @@ async def build_discord_game_version_context(
 
         language = "cy" if detect_message_language(message) == "cy" else "en"
         reference = (
-            "Verified official Minecraft Bedrock release metadata:\\n"
+            "Verified official Minecraft Bedrock release metadata:\n"
             + format_bedrock_release_summary(data, language=language)
-            + "\\nSources: "
+            + "\nSources: "
             + ", ".join(data["sources"])
             + ". Treat client release and dedicated-server package as separate versions. "
             "Do not claim a server update."
