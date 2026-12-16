@@ -67,6 +67,14 @@ def test_catalogue_status_starts_empty_and_persists_store(tmp_path):
 
 
 
+def test_bounded_json_decoder_rejects_deeply_nested_documents():
+    from orinoco.egg_catalogue import _decode_json_document
+
+    deeply_nested = b"[" * 1500 + b"]" * 1500
+    with pytest.raises(EggCatalogueError, match="invalid JSON"):
+        _decode_json_document(deeply_nested, label="Egg definition")
+
+
 def _egg_definition():
     return {
         "name": "Example Egg",
