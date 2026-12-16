@@ -188,6 +188,12 @@
             <p>Manage documents that standard users can read without exposing private libraries.</p>
             <button class="login-submit" type="button" data-admin-action="shared-documents">Manage shared library</button>
           </article>
+
+          <article class="admin-dashboard-card">
+            <span class="admin-card-kicker">PTERODACTYL</span><h2>Egg Manager</h2>
+            <p>Browse the official Egg catalogue, review definition changes and prepare safe imports for your Panel.</p>
+            <button class="login-submit" type="button" id="open-egg-manager">Open Egg Manager</button>
+          </article>
           <article class="admin-dashboard-card"><span class="admin-card-kicker">KNOWLEDGE</span><h2>Trusted knowledge sources</h2><p>Prioritise official documentation and trusted websites when Orinoco researches technical questions.</p><button class="login-submit" type="button" id="open-trusted-sources">Manage trusted sources</button></article>
           <article class="admin-dashboard-card admin-module-card">
             <span class="admin-card-kicker">MODULES &amp; INTEGRATIONS</span><h2>Optional features</h2>
@@ -198,6 +204,26 @@
             <p class="admin-card-footnote">Enable or disable server-level modules in the Pterodactyl Egg. Configuration changes require a backup, validation and a separate restart. No credentials are shown here.</p>
           </article>
         </div>
+
+        <section class="settings-section trusted-sources-panel" id="egg-manager-panel" aria-labelledby="egg-manager-heading" hidden>
+          <div class="document-section-heading"><h2 id="egg-manager-heading">Pterodactyl Egg Manager</h2><button class="document-refresh" id="egg-catalogue-refresh" type="button">Refresh catalogue</button></div>
+          <p class="settings-description">Read-only catalogue monitoring with administrator-reviewed Egg snapshots. Nothing is imported into Pterodactyl automatically.</p>
+          <div class="egg-catalogue-status" id="egg-catalogue-status" role="status" aria-live="polite">Checking catalogue status…</div>
+          <div class="egg-installed-actions"><button class="document-refresh" id="egg-compare-installed" type="button">Compare with installed Panel Eggs</button><span class="settings-description">Read-only. Requires the administrator Application API key with Nest/Egg read permission.</span></div>
+          <section class="egg-review-panel" id="egg-installed-panel" aria-labelledby="egg-installed-heading" hidden>
+            <div class="document-section-heading"><h3 id="egg-installed-heading">Installed Egg comparison</h3><span id="egg-installed-summary" class="settings-description"></span></div>
+            <div id="egg-installed-results" aria-live="polite"></div>
+          </section>
+          <label for="egg-catalogue-search">Search Eggs</label>
+          <input id="egg-catalogue-search" type="search" maxlength="120" placeholder="Search by name, category or description">
+          <div class="document-list" id="egg-catalogue-list" aria-live="polite"><p class="conversation-empty">Loading catalogue…</p></div>
+          <section class="egg-review-panel" id="egg-review-panel" aria-labelledby="egg-review-heading" hidden>
+            <div class="document-section-heading"><h3 id="egg-review-heading">Egg definition review</h3></div>
+            <div id="egg-review-content"></div>
+          </section>
+          <p class="admin-card-footnote">For Panel 1.x, use the exported JSON in Admin → Nests → Import Egg. Review the target Nest and changes in Pterodactyl before importing. Egg updates do not update or reinstall existing customer servers.</p>
+          <p class="settings-feedback" id="egg-manager-feedback" role="status" hidden></p>
+        </section>
         <section class="settings-section trusted-sources-panel" id="trusted-sources-panel" aria-labelledby="trusted-sources-heading" hidden>
           <div class="document-section-heading"><h2 id="trusted-sources-heading">Trusted knowledge sources</h2><button class="document-refresh" id="trusted-sources-refresh" type="button">Refresh</button></div>
           <p class="settings-description">Add public documentation sites that Orinoco should prefer. High-priority sources are considered first. Registering a site does not yet crawl or index it.</p>
