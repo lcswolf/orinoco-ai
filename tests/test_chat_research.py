@@ -65,6 +65,8 @@ def test_freshness_question_automatically_researches_and_reuses_cache(tmp_path, 
         # Public release evidence must coexist with automatic web research.
         return "Verified Minecraft release metadata for Bedrock 1.26.63.1.", "Use the official result; do not guess."
 
+    from orinoco.chat import context as chat_context
+    monkeypatch.setattr(chat_context, "lookup_game_answer", lambda message: "Generic FAQ text is not current release evidence.")
     monkeypatch.setattr(chat_routes, "build_minecraft_release_context", no_live_game_release_lookup)
     monkeypatch.setattr(chat_routes, "SearXNGClient", FakeSearchClient)
     monkeypatch.setattr(chat_routes, "OllamaClient", FakeOllamaClient)
