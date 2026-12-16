@@ -48,7 +48,6 @@ def test_rust_time_question_returns_server_commands_directly():
     assert "`env.time 12`" in answer
     assert "`env.time 0`" in answer
     assert "`env.progresstime false`" in answer
-    assert "Ffynhonnell: https://wiki.facepunch.com/rust/useful_commands" in answer
     assert "`env.progresstime true`" in answer
     assert "admin permissions required" in answer
     assert "Source: https://wiki.facepunch.com/rust/useful_commands" in answer
@@ -58,6 +57,7 @@ def test_rust_time_question_supports_welsh():
     assert answer is not None
     assert "`env.time 12`" in answer
     assert "`env.progresstime false`" in answer
+    assert "Ffynhonnell: https://wiki.facepunch.com/rust/useful_commands" in answer
 
 
 def test_rust_server_cfg_answer_explains_standard_path_and_precedence():
