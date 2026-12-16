@@ -100,8 +100,7 @@ def test_discord_support_uses_only_verified_workload_assessment():
     assert "authenticated_user_id=self.linked_user_id" in source
     assert "server_id=self.server_identifier" in source
     assert 'server_egg.get("name", "").casefold()' in source
-    assert '"minecraft_java" if "minecraft" in egg_name and "bedrock" not in egg_name' in source
-    assert '"minecraft_bedrock" if "minecraft" in egg_name and "bedrock" in egg_name' in source
+    assert "candidate_game_from_egg_name(egg_name)" in source
     assert "game=workload_game" in source
     assert "assessment.status == \"identified\"" in source
     assert "No game or software version has been verified." in source
