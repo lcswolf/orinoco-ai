@@ -57,7 +57,7 @@ def _decode_json_document(body: bytes, *, label: str) -> object:
         elif character in "[{":
             depth += 1
             if depth > 100:
-                raise EggCatalogueError(f"{label} exceeds the JSON nesting limit.")
+                raise EggCatalogueError(f"{label} returned invalid JSON (nesting limit exceeded).")
         elif character in "]}":
             depth = max(0, depth - 1)
 
