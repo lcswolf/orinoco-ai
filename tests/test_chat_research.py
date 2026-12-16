@@ -55,14 +55,15 @@ def test_freshness_question_automatically_researches_and_reuses_cache(tmp_path, 
             nonlocal model_calls
             model_calls += 1
             assert any("Web search results" in item["content"] for item in messages)
+            assert any("Verified Minecraft release metadata" in item["content"] for item in messages)
             return "I checked the available release information."
 
         async def aclose(self) -> None:
             return None
 
     async def no_live_game_release_lookup(message: str, *, database_path=None):
-        # This test isolates the automatic SearXNG research/cache path.
-        return None, None
+        # Public release evidence must coexist with automatic web research.
+        return "Verified Minecraft release metadata for Bedrock 1.26.63.1.", "Use the official result; do not guess."
 
     monkeypatch.setattr(chat_routes, "build_minecraft_release_context", no_live_game_release_lookup)
     monkeypatch.setattr(chat_routes, "SearXNGClient", FakeSearchClient)
