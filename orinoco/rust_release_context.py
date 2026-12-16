@@ -12,6 +12,7 @@ import json
 import logging
 import re
 from datetime import UTC, datetime, timedelta
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -47,13 +48,43 @@ def is_rust_release_request(message: str) -> bool:
     ))
 
 
+class _AnnouncementTextParser(HTMLParser):
+    """Extract visible announcement text while ignoring executable/style blocks."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self._skip_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in {"script", "style"}:
+            self._skip_depth += 1
+        elif self._skip_depth == 0 and tag in {
+            "p", "br", "div", "li", "ul", "ol", "h1", "h2", "h3", "blockquote"
+        }:
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in {"script", "style"} and self._skip_depth:
+            self._skip_depth -= 1
+        elif self._skip_depth == 0:
+            self.parts.append(" ")
+
+    def handle_data(self, data: str) -> None:
+        if self._skip_depth == 0:
+            self.parts.append(data)
+
+
 def _clean_text(value: Any, limit: int = 1200) -> str:
     if not isinstance(value, str):
         return ""
-    value = re.sub(r"(?is)<(script|style).*?>.*?</\1>", " ", value)
-    value = re.sub(r"(?s)<[^>]+>", " ", value)
-    value = html.unescape(value)
-    return " ".join(value.split())[:limit]
+    parser = _AnnouncementTextParser()
+    try:
+        parser.feed(value[:12000])
+        parser.close()
+    except (AssertionError, ValueError):
+        return ""
+    return " ".join(" ".join(parser.parts).split())[:limit]
 
 
 def _parse_news(payload: Any) -> dict[str, Any]:
