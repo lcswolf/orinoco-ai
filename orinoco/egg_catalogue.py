@@ -330,33 +330,95 @@ SENSITIVE_EGG_FIELDS = {"scripts", "startup", "docker_images", "config", "file_d
 
 
 def validate_egg_definition(payload: object) -> dict[str, object]:
-    """Validate the core Pterodactyl Egg JSON shape without executing any content."""
+    """Validate the supported Pterodactyl Egg export structure without executing content."""
     if not isinstance(payload, dict) or len(payload) > 80:
         raise EggCatalogueError("Egg definition has an unexpected structure.")
-    required_text = ("name", "author", "description", "startup")
-    if any(not isinstance(payload.get(key), str) or not payload[key].strip() for key in required_text):
-        raise EggCatalogueError("Egg definition is missing required text fields.")
-    if not isinstance(payload.get("config"), dict) or not isinstance(payload.get("scripts"), dict):
+
+    for key, maximum in (("name", 191), ("author", 191), ("startup", 5000)):
+        value = payload.get(key)
+        if not isinstance(value, str) or not value.strip() or len(value) > maximum:
+            raise EggCatalogueError(f"Egg definition field {key} is missing or invalid.")
+    author = str(payload["author"]).strip()
+    if not re.fullmatch(r"[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+", author):
+        raise EggCatalogueError("Egg definition author must be a valid email address.")
+    description = payload.get("description", "")
+    if not isinstance(description, str) or len(description) > 10000:
+        raise EggCatalogueError("Egg definition description is invalid.")
+
+    config = payload.get("config")
+    scripts = payload.get("scripts")
+    if not isinstance(config, dict) or not isinstance(scripts, dict):
         raise EggCatalogueError("Egg definition configuration or scripts are invalid.")
-    config = payload["config"]
-    scripts = payload["scripts"]
     for config_key in ("files", "startup", "logs"):
         config_value = config.get(config_key, "{}")
         if isinstance(config_value, str):
             try:
                 config_value = json.loads(config_value)
-            except json.JSONDecodeError as exc:
+            except (json.JSONDecodeError, RecursionError) as exc:
                 raise EggCatalogueError("Egg definition configuration JSON is invalid.") from exc
         if not isinstance(config_value, dict):
             raise EggCatalogueError("Egg definition configuration maps are invalid.")
+    stop_command = config.get("stop")
+    if stop_command is not None and (not isinstance(stop_command, str) or len(stop_command) > 191):
+        raise EggCatalogueError("Egg stop command is invalid.")
+
     installation = scripts.get("installation")
-    if not isinstance(installation, dict) or not isinstance(installation.get("script"), str):
+    if not isinstance(installation, dict):
         raise EggCatalogueError("Egg installation script is missing or invalid.")
-    if len(installation["script"]) > 500_000:
-        raise EggCatalogueError("Egg installation script exceeds the size limit.")
-    docker_images = payload.get("docker_images", {})
-    if not isinstance(docker_images, dict) or len(docker_images) > 50:
-        raise EggCatalogueError("Egg Docker image map is invalid.")
+    install_script = installation.get("script")
+    install_container = installation.get("container")
+    entrypoint = installation.get("entrypoint")
+    if not isinstance(install_script, str) or len(install_script) > 500_000:
+        raise EggCatalogueError("Egg installation script is missing or exceeds the size limit.")
+    if not isinstance(install_container, str) or not install_container.strip() or len(install_container) > 191:
+        raise EggCatalogueError("Egg installation container image is missing or invalid.")
+    if entrypoint is not None and (not isinstance(entrypoint, str) or len(entrypoint) > 191):
+        raise EggCatalogueError("Egg installation entrypoint is invalid.")
+
+    docker_images = payload.get("docker_images", payload.get("images"))
+    if docker_images is not None:
+        if not isinstance(docker_images, dict) or not 1 <= len(docker_images) <= 50:
+            raise EggCatalogueError("Egg Docker image map is invalid.")
+        for label, image in docker_images.items():
+            if (not isinstance(label, str) or not label.strip() or len(label) > 120
+                    or not isinstance(image, str) or not image.strip() or len(image) > 191):
+                raise EggCatalogueError("Egg Docker image entry is invalid.")
+    elif payload.get("image") is not None:
+        if not isinstance(payload["image"], str) or not payload["image"].strip() or len(payload["image"]) > 191:
+            raise EggCatalogueError("Egg Docker image is invalid.")
+
+    variables = payload.get("variables", [])
+    if not isinstance(variables, list) or len(variables) > 200:
+        raise EggCatalogueError("Egg variables must be a bounded list.")
+    seen_variables: set[str] = set()
+    reserved_variables = {"SERVER_MEMORY", "SERVER_IP", "SERVER_PORT", "ENV", "HOME", "USER", "STARTUP", "SERVER_UUID", "UUID"}
+    for variable in variables:
+        if not isinstance(variable, dict):
+            raise EggCatalogueError("Egg variable entry is invalid.")
+        env_name = variable.get("env_variable")
+        if (not isinstance(env_name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", env_name)
+                or env_name in reserved_variables or env_name in seen_variables):
+            raise EggCatalogueError("Egg variable environment names must be unique, uppercase and non-reserved.")
+        seen_variables.add(env_name)
+        if not isinstance(variable.get("name"), str) or not variable["name"].strip() or len(variable["name"]) > 191:
+            raise EggCatalogueError("Egg variable display name is invalid.")
+        if not isinstance(variable.get("description", ""), str) or len(variable.get("description", "")) > 2000:
+            raise EggCatalogueError("Egg variable description is invalid.")
+        if not isinstance(variable.get("default_value", ""), (str, int, float)):
+            raise EggCatalogueError("Egg variable default value is invalid.")
+        if not isinstance(variable.get("user_viewable", False), bool) or not isinstance(variable.get("user_editable", False), bool):
+            raise EggCatalogueError("Egg variable visibility/editability flags must be boolean.")
+        if not isinstance(variable.get("rules", ""), str) or len(variable.get("rules", "")) > 500:
+            raise EggCatalogueError("Egg variable validation rules are invalid.")
+        field_type = variable.get("field_type", "text")
+        if not isinstance(field_type, str) or field_type not in {"text", "password", "checkbox", "dropdown"}:
+            raise EggCatalogueError("Egg variable field type is unsupported.")
+
+    for list_key in ("features", "file_denylist"):
+        values = payload.get(list_key, [])
+        if not isinstance(values, list) or len(values) > 200 or any(not isinstance(item, str) or len(item) > 500 for item in values):
+            raise EggCatalogueError(f"Egg {list_key} must be a bounded list of strings.")
+
     for key, value in payload.items():
         if not isinstance(key, str) or len(key) > 100:
             raise EggCatalogueError("Egg definition contains an invalid field name.")
