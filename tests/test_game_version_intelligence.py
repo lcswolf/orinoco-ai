@@ -13,6 +13,7 @@ from orinoco.game_version_intelligence import (
     _parse_paper_builds,
     _parse_purpur_build,
     _parse_fabric_loader,
+    _parse_forge_promotions,
     format_java_release_summary,
     get_cached_java_release_intelligence,
     is_java_release_request,
@@ -96,6 +97,7 @@ def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
         [{"id": 18, "channel": "STABLE", "time": "2026-12-01T00:00:00Z"}],
         {"project": "purpur", "version": "26.3", "builds": {"latest": "2450", "all": [2450]}},
         [{"loader": {"version": "0.20.1", "stable": True}, "intermediary": {"version": "26.3", "stable": True}}],
+        {"promos": {"26.3-latest": "66.1.12", "26.3-recommended": "66.1.12", "26.2-latest": "65.1.9"}},
     ])
     result = asyncio.run(refresh_java_release_intelligence(database_path=db, client=fake))
     assert result["latest_release"] == "26.3"
@@ -106,8 +108,16 @@ def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
     assert result["purpur_available"] is True
     assert result["fabric_loader_version"] == "0.20.1"
     assert result["fabric_available"] is True
-    assert fake.urls[-1] == "https://meta.fabricmc.net/v2/versions/loader/26.3"
-    assert len(fake.urls) == 5
+    assert result["forge_available"] is True
+    assert result["forge_game_version"] == "26.3"
+    assert result["forge_latest_version"] == "66.1.12"
+    assert result["forge_recommended_version"] == "66.1.12"
+    summary = format_java_release_summary(result)
+    assert "Forge recommended build for 26.3: **66.1.12**." in summary
+    assert "Forge latest build for 26.3: **66.1.12**." in summary
+    assert fake.urls[-2] == "https://meta.fabricmc.net/v2/versions/loader/26.3"
+    assert fake.urls[-1] == "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"
+    assert len(fake.urls) == 6
     cached = get_cached_java_release_intelligence(database_path=db)
     assert cached["latest_release"] == "26.3"
     assert cached["stale"] is False
@@ -175,6 +185,7 @@ def test_refresh_keeps_last_known_good_when_upstream_fails(tmp_path):
         [{"id": 18, "channel": "STABLE"}],
         {"project": "purpur", "version": "26.3", "builds": {"latest": "2450"}},
         [{"loader": {"version": "0.20.1", "stable": True}, "intermediary": {"version": "26.3"}}],
+        {"promos": {"26.3-latest": "66.1.12", "26.3-recommended": "66.1.10"}},
     ])
     original = asyncio.run(refresh_java_release_intelligence(database_path=db, client=fake))
     # The cache reader derives freshness from the expiry stored in its JSON
@@ -294,6 +305,53 @@ def test_fabric_loader_parser_requires_stable_loader_and_intermediary_metadata()
         _parse_fabric_loader({})
     with pytest.raises(GameVersionError, match="invalid loader metadata"):
         _parse_fabric_loader([{"id": 18}])
+
+
+def test_forge_promotion_parser_uses_exact_game_version_and_distinguishes_channels():
+    payload = {"promos": {
+        "26.3-latest": "66.1.12",
+        "26.3-recommended": "66.1.10",
+        "26.2-latest": "65.1.9",
+    }}
+    assert _parse_forge_promotions(payload, expected_version="26.3") == ("66.1.12", "66.1.10")
+    assert _parse_forge_promotions(payload, expected_version="26.2") == ("65.1.9", None)
+    assert _parse_forge_promotions({"promos": {}}, expected_version="26.3") == (None, None)
+    with pytest.raises(GameVersionError, match="invalid promotions"):
+        _parse_forge_promotions([], expected_version="26.3")
+    with pytest.raises(GameVersionError, match="invalid promotion value"):
+        _parse_forge_promotions({"promos": {"26.3-latest": "../../unsafe"}}, expected_version="26.3")
+
+
+def test_refresh_keeps_verified_release_when_forge_promotions_are_unavailable(tmp_path):
+    db = tmp_path / "orinoco.sqlite3"
+    manifest = {"latest": {"release": "26.3", "snapshot": None}, "versions": [{"id": "26.3", "type": "release"}]}
+    project = {"project": {"id": "paper"}}
+    builds = [{"id": 18, "channel": "STABLE"}]
+    purpur = {"project": "purpur", "version": "26.3", "builds": {"latest": "2450"}}
+    fabric = [{"loader": {"version": "0.20.1", "stable": True}, "intermediary": {"version": "26.3"}}]
+
+    class ForgeUnavailableClient:
+        def stream(self, method, url):
+            if url == "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json":
+                raise httpx.ConnectError("Forge promotions temporarily unavailable")
+            if url == "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json":
+                return FakeResponse(manifest)
+            if url == "https://fill.papermc.io/v3/projects/paper":
+                return FakeResponse(project)
+            if url == "https://fill.papermc.io/v3/projects/paper/versions/26.3/builds?channel=STABLE":
+                return FakeResponse(builds)
+            if url == "https://api.purpurmc.org/v2/purpur/26.3":
+                return FakeResponse(purpur)
+            return FakeResponse(fabric)
+
+    result = asyncio.run(refresh_java_release_intelligence(database_path=db, client=ForgeUnavailableClient()))
+    assert result["latest_release"] == "26.3"
+    assert result["paper_stable_build"] == 18
+    assert result["purpur_latest_build"] == 2450
+    assert result["fabric_loader_version"] == "0.20.1"
+    assert result["forge_available"] is False
+    assert result["forge_latest_version"] is None
+    assert "Forge build information is temporarily unavailable" in format_java_release_summary(result)
 
 
 def test_java_release_request_detection_excludes_bedrock_and_general_questions():

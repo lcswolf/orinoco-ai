@@ -37,12 +37,13 @@ Minecraft Java release questions use Mojang's official version manifest. The res
 - Paper stable builds are read from the official PaperMC v3 API.
 - Purpur's latest build is read from its official version-specific downloads API. Orinoco checks the API response's project and Minecraft version before accepting the build number.
 - Fabric Loader versions are read from Fabric Meta's version-specific compatibility endpoint. Orinoco queries the endpoint scoped to the exact Mojang-verified game version and accepts only structurally valid stable-loader metadata.
-- A PaperMC, Purpur or Fabric Meta outage does not invalidate a successfully verified Mojang release; the affected software is clearly marked unavailable instead of guessed.
+- Forge latest and recommended builds are read from Forge's official promotions document, using the exact `{Minecraft version}-latest` and `{Minecraft version}-recommended` keys. The two channels remain separate and may legitimately differ or be absent.
+- A PaperMC, Purpur, Fabric Meta or Forge outage does not invalidate a successfully verified Mojang release; the affected software is clearly marked unavailable instead of guessed.
 - Minecraft Bedrock uses its separate official changelog and download-link sources. Bedrock client releases and dedicated-server packages remain distinct.
 
-These provider records use a six-hour cache, retain their source URLs and fetch/expiry timestamps, and fall back to last-known-good data only with an explicit stale warning. This is release information only: it does not inspect a customer's installed server, choose an update strategy, download software or perform an update. The adapters currently cover Minecraft Java, Paper, Purpur, Fabric Loader and Bedrock; Forge and other games still require their own verified providers.
+These provider records use a six-hour cache, retain their source URLs and fetch/expiry timestamps, and fall back to last-known-good data only with an explicit stale warning. This is release information only: it does not inspect a customer's installed server, choose an update strategy, download software or perform an update. The adapters currently cover Minecraft Java, Paper, Purpur, Fabric Loader, Forge and Bedrock; other games still require their own verified providers.
 
-Provider references: [Mojang version manifest](https://piston-meta.mojang.com/mc/game/version_manifest_v2.json), [PaperMC API](https://fill.papermc.io/docs/), [Purpur downloads API](https://purpurmc.org/docs/purpur/), [Fabric Meta API](https://github.com/FabricMC/fabric-meta), and [Mojang Bedrock release changelogs](https://feedback.minecraft.net/hc/en-us/sections/360001186971-Release-Changelogs).
+Provider references: [Mojang version manifest](https://piston-meta.mojang.com/mc/game/version_manifest_v2.json), [PaperMC API](https://fill.papermc.io/docs/), [Purpur downloads API](https://purpurmc.org/docs/purpur/), [Fabric Meta API](https://github.com/FabricMC/fabric-meta), [Forge promotions](https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json), and [Mojang Bedrock release changelogs](https://feedback.minecraft.net/hc/en-us/sections/360001186971-Release-Changelogs).
 
 ## Privacy and source handling
 
