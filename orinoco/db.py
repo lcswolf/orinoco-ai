@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 27
+CURRENT_SCHEMA_VERSION = 28
 
 
 class MemoryLimitExceeded(ValueError):
@@ -607,6 +607,27 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_hosting_monitoring_notifications_user "
             "ON hosting_monitoring_notifications(user_id, created_at DESC)"
+        )
+        notification_columns = {
+            row["name"] for row in connection.execute(
+                "PRAGMA table_info(hosting_monitoring_notifications)"
+            )
+        }
+        for column, definition in (
+            ("discord_delivery_token", "TEXT"),
+            ("discord_delivery_discord_user_id", "TEXT"),
+            ("discord_delivery_lease_until", "TEXT"),
+            ("discord_delivered_at", "TEXT"),
+            ("discord_delivery_attempts", "INTEGER NOT NULL DEFAULT 0 CHECK (discord_delivery_attempts >= 0)"),
+            ("discord_next_delivery_at", "TEXT NOT NULL DEFAULT ''"),
+        ):
+            if column not in notification_columns:
+                connection.execute(
+                    f"ALTER TABLE hosting_monitoring_notifications ADD COLUMN {column} {definition}"
+                )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_hosting_monitoring_discord_delivery "
+            "ON hosting_monitoring_notifications(discord_delivered_at, discord_next_delivery_at, discord_delivery_lease_until, created_at)"
         )
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_hosting_monitoring_capacity_expiry "
@@ -3539,6 +3560,19 @@ def set_hosting_monitoring_notifications(
             """,
             (1 if enabled else 0, now, user_id, server_identifier),
         )
+        if not enabled:
+            connection.execute(
+                """
+                UPDATE hosting_monitoring_notifications
+                SET discord_delivered_at = COALESCE(discord_delivered_at, ?),
+                    discord_delivery_token = NULL,
+                    discord_delivery_discord_user_id = NULL,
+                    discord_delivery_lease_until = NULL
+                WHERE user_id = ? AND server_identifier = ?
+                  AND discord_delivered_at IS NULL
+                """,
+                (now, user_id, server_identifier),
+            )
         if enabled and bool(row["incident_active"]) and row["incident_id"]:
             incident_id = str(row["incident_id"])
             event_key = f"{server_identifier}:incident:{incident_id}"
@@ -3586,6 +3620,183 @@ def list_hosting_monitoring_notifications(
         ).fetchall()
     return [dict(row) for row in rows]
 
+
+
+def claim_discord_hosting_notification(
+    *,
+    lease_seconds: int = 120,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object] | None:
+    """Lease one opted-in alert for private DM delivery to its currently linked Discord identity."""
+    if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 30 <= lease_seconds <= 900:
+        raise ValueError("Discord notification lease must be between 30 and 900 seconds.")
+    now = datetime.now(UTC)
+    now_text = now.isoformat()
+    lease_until = (now + timedelta(seconds=lease_seconds)).isoformat()
+    token = secrets.token_urlsafe(32)
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            """
+            SELECT n.notification_id, n.user_id, n.server_identifier, n.event_type,
+                   n.title, n.body, n.created_at, g.discord_user_id
+            FROM hosting_monitoring_notifications n
+            JOIN hosting_monitoring_subscriptions s
+              ON s.user_id = n.user_id AND s.server_identifier = n.server_identifier
+             AND s.enabled = 1 AND s.notifications_enabled = 1
+            JOIN users u ON u.id = n.user_id AND u.active = 1
+            JOIN discord_guest_accounts g ON g.user_id = n.user_id
+            JOIN discord_pterodactyl_accounts p ON p.discord_user_id = g.discord_user_id
+            WHERE n.discord_delivered_at IS NULL
+              AND (n.discord_delivery_lease_until IS NULL OR n.discord_delivery_lease_until <= ?)
+              AND n.discord_next_delivery_at <= ?
+            ORDER BY n.created_at ASC, n.notification_id ASC
+            LIMIT 1
+            """,
+            (now_text, now_text),
+        ).fetchone()
+        if row is None:
+            return None
+        cursor = connection.execute(
+            """
+            UPDATE hosting_monitoring_notifications
+            SET discord_delivery_token = ?, discord_delivery_discord_user_id = ?,
+                discord_delivery_lease_until = ?
+            WHERE notification_id = ? AND discord_delivered_at IS NULL
+              AND (discord_delivery_lease_until IS NULL OR discord_delivery_lease_until <= ?)
+            """,
+            (token, row["discord_user_id"], lease_until, row["notification_id"], now_text),
+        )
+        if cursor.rowcount != 1:
+            return None
+        result = dict(row)
+        result.update({"discord_delivery_token": token, "discord_delivery_lease_until": lease_until})
+    return result
+
+
+def complete_discord_hosting_notification_delivery(
+    notification_id: int,
+    lease_token: str,
+    *,
+    delivered: bool,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Complete a DM lease or release it with bounded exponential retry after delivery failure."""
+    if isinstance(notification_id, bool) or not isinstance(notification_id, int) or notification_id <= 0:
+        raise ValueError("Invalid notification identifier.")
+    if not isinstance(lease_token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", lease_token):
+        raise ValueError("Invalid Discord delivery lease token.")
+    if not isinstance(delivered, bool):
+        raise ValueError("Delivery result must be boolean.")
+    now = datetime.now(UTC)
+    now_text = now.isoformat()
+    with _database(database_path) as connection:
+        if delivered:
+            cursor = connection.execute(
+                """
+                UPDATE hosting_monitoring_notifications
+                SET discord_delivered_at = ?, discord_delivery_token = NULL,
+                    discord_delivery_discord_user_id = NULL, discord_delivery_lease_until = NULL
+                WHERE notification_id = ? AND discord_delivery_token = ?
+                  AND discord_delivered_at IS NULL
+                  AND discord_delivery_lease_until > ?
+                  AND EXISTS (
+                      SELECT 1 FROM hosting_monitoring_subscriptions s
+                      JOIN users u ON u.id = s.user_id AND u.active = 1
+                      JOIN discord_guest_accounts g ON g.user_id = s.user_id
+                      JOIN discord_pterodactyl_accounts p ON p.discord_user_id = g.discord_user_id
+                      WHERE g.discord_user_id = hosting_monitoring_notifications.discord_delivery_discord_user_id
+                        AND s.user_id = hosting_monitoring_notifications.user_id
+                        AND s.server_identifier = hosting_monitoring_notifications.server_identifier
+                        AND s.enabled = 1 AND s.notifications_enabled = 1
+                  )
+                """,
+                (now_text, notification_id, lease_token, now_text),
+            )
+        else:
+            cursor = connection.execute(
+                """
+                UPDATE hosting_monitoring_notifications
+                SET discord_delivery_attempts = discord_delivery_attempts + 1,
+                    discord_next_delivery_at = ?,
+                    discord_delivery_token = NULL,
+                    discord_delivery_discord_user_id = NULL,
+                    discord_delivery_lease_until = NULL
+                WHERE notification_id = ? AND discord_delivery_token = ?
+                  AND discord_delivered_at IS NULL
+                """,
+                (
+                    (now + timedelta(seconds=min(3600, 60 * (2 ** min(5, _notification_attempts(connection, notification_id)))))).isoformat(),
+                    notification_id,
+                    lease_token,
+                ),
+            )
+    return cursor.rowcount == 1
+
+
+
+def suppress_discord_hosting_notification_delivery(
+    notification_id: int,
+    lease_token: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Discard a leased DM when its customer or Discord identity is no longer eligible."""
+    if isinstance(notification_id, bool) or not isinstance(notification_id, int) or notification_id <= 0:
+        raise ValueError("Invalid notification identifier.")
+    if not isinstance(lease_token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", lease_token):
+        raise ValueError("Invalid Discord delivery lease token.")
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            """
+            UPDATE hosting_monitoring_notifications
+            SET discord_delivered_at = ?, discord_delivery_token = NULL,
+                discord_delivery_discord_user_id = NULL,
+                discord_delivery_lease_until = NULL
+            WHERE notification_id = ? AND discord_delivery_token = ?
+              AND discord_delivery_lease_until > ?
+              AND discord_delivered_at IS NULL
+            """,
+            (now, notification_id, lease_token, now),
+        )
+    return cursor.rowcount == 1
+
+
+def _notification_attempts(connection: sqlite3.Connection, notification_id: int) -> int:
+    row = connection.execute(
+        "SELECT discord_delivery_attempts FROM hosting_monitoring_notifications WHERE notification_id = ?",
+        (notification_id,),
+    ).fetchone()
+    return int(row["discord_delivery_attempts"]) if row is not None else 0
+
+
+def discord_hosting_notification_lease_is_current(
+    notification_id: int,
+    lease_token: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Revalidate customer opt-in and the linked Discord identity immediately before sending."""
+    with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT 1
+            FROM hosting_monitoring_notifications n
+            JOIN hosting_monitoring_subscriptions s
+              ON s.user_id = n.user_id AND s.server_identifier = n.server_identifier
+             AND s.enabled = 1 AND s.notifications_enabled = 1
+            JOIN users u ON u.id = n.user_id AND u.active = 1
+            JOIN discord_guest_accounts g ON g.user_id = n.user_id
+            JOIN discord_pterodactyl_accounts p ON p.discord_user_id = g.discord_user_id
+            WHERE n.notification_id = ? AND n.discord_delivery_token = ?
+              AND n.discord_delivery_lease_until > ?
+              AND g.discord_user_id = n.discord_delivery_discord_user_id
+              AND n.discord_delivered_at IS NULL
+            """,
+            (notification_id, lease_token, datetime.now(UTC).isoformat()),
+        ).fetchone()
+    return row is not None
 
 def mark_hosting_monitoring_notification_read(
     user_id: int,
