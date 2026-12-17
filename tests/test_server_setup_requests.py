@@ -80,8 +80,21 @@ def test_admin_private_notes_never_appear_in_customer_view_and_replies_do(reques
         database_path=request_database,
     )
 
+    update_admin_request(
+        request_id,
+        status="candidate_review",
+        customer_message="Thanks, that gives us what we need.",
+        database_path=request_database,
+    )
+    from orinoco.hosting.server_setup_requests import list_admin_requests
+    admin_request = next(
+        item for item in list_admin_requests(database_path=request_database)
+        if item["request_id"] == request_id
+    )
+    assert admin_request["admin_notes"] == "Internal review: confirm upstream install method."
+
     customer_request = list_customer_requests(customer.id, database_path=request_database)[0]
-    assert customer_request["status"] == "more_information_needed"
+    assert customer_request["status"] == "under_review"
     assert "admin_notes" not in customer_request
     assert [item["body"] for item in customer_request["messages"]] == [
         "Linux server build, please.",
@@ -198,3 +211,18 @@ def test_terminal_request_cannot_be_reopened_by_admin(request_database):
     update_admin_request(request_id, status="declined", database_path=request_database)
     with pytest.raises(ServerSetupRequestError, match="cannot be reopened"):
         update_admin_request(request_id, status="candidate_review", database_path=request_database)
+
+
+def test_customer_ui_uses_cymru_game_panel_branding():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    javascript = (root / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert "securely connect your Cymru Hosting Game Panel account" in html
+    assert "Customer Panel accounts are linked privately in Discord" not in html
+    assert "securely connect your Pterodactyl account" not in html
+    assert "Could not load your Pterodactyl servers." not in javascript
+    assert "No servers were returned for this Pterodactyl account." not in javascript
+    assert "Cymru Hosting Game Panel accounts are linked privately in Discord" in javascript
