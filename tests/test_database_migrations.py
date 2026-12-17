@@ -231,7 +231,7 @@ def test_schema_v21_adds_monitoring_capacity_and_private_notifications(tmp_path)
         }
         version = connection.execute("PRAGMA user_version").fetchone()[0]
 
-    assert version == 27
+    assert version == 28
     assert {
         "lease_token", "lease_until", "last_claimed_at",
         "last_latency_ms", "scheduler_lag_seconds", "effective_interval_seconds",
@@ -241,6 +241,10 @@ def test_schema_v21_adds_monitoring_capacity_and_private_notifications(tmp_path)
     assert {"lease_token", "lease_kind", "user_id", "server_identifier", "lease_until"} <= capacity_columns
 
     assert {"event_key", "event_type", "title", "body", "read_at"} <= notification_columns
+    assert {
+        "discord_delivery_token", "discord_delivery_discord_user_id", "discord_delivery_lease_until", "discord_delivered_at",
+        "discord_delivery_attempts", "discord_next_delivery_at",
+    } <= notification_columns
     assert {"notifications_enabled", "incident_id"} <= subscription_columns
 
 
@@ -261,7 +265,7 @@ def test_schema_v21_adds_append_only_action_audit_events(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )
         }
-    assert version == 27
+    assert version == 28
     assert "action_audit_events" in tables
 
 
@@ -280,11 +284,11 @@ def test_schema_v22_adds_action_approval_reference_column(tmp_path):
         columns = {
             row[1] for row in connection.execute("PRAGMA table_info(action_audit_events)")
         }
-    assert version == 27
+    assert version == 28
     assert "approval_id" in columns
 
 
-def test_schema_v27_adds_shared_performance_samples(tmp_path):
+def test_schema_v28_adds_shared_performance_samples(tmp_path):
     database = tmp_path / "schema-v27-performance.sqlite3"
     initialise_database(database)
     with sqlite3.connect(database) as connection:
@@ -294,9 +298,67 @@ def test_schema_v27_adds_shared_performance_samples(tmp_path):
                 "PRAGMA table_info(performance_samples)"
             )
         }
-    assert version == 27
+    assert version == 28
     assert {
         "timestamp", "model", "prompt_tokens", "reply_tokens", "prompt_eval_ms",
         "generation_ms", "total_model_ms", "wall_time_ms", "tokens_per_second",
         "inference_threads", "cpu_percent", "cpu_count",
     } <= columns
+
+
+def test_schema_v27_adds_durable_discord_delivery_state(tmp_path):
+    database = tmp_path / "schema-v27-discord-delivery.sqlite3"
+    initialise_database(database)
+    user = create_user("legacydelivery", "a-long-test-password-123", database_path=database)
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP INDEX IF EXISTS idx_hosting_monitoring_discord_delivery")
+        connection.execute("DROP TABLE hosting_monitoring_notifications")
+        connection.execute(
+            """
+            CREATE TABLE hosting_monitoring_notifications (
+                notification_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                server_identifier TEXT NOT NULL CHECK (length(server_identifier) BETWEEN 1 AND 64),
+                event_key TEXT NOT NULL CHECK (length(event_key) BETWEEN 1 AND 160),
+                event_type TEXT NOT NULL CHECK (event_type IN ('incident_started', 'incident_active', 'incident_recovered')),
+                title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 120),
+                body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 500),
+                created_at TEXT NOT NULL,
+                read_at TEXT,
+                UNIQUE(user_id, event_key)
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO hosting_monitoring_notifications
+                (user_id, server_identifier, event_key, event_type, title, body, created_at)
+            VALUES (?, 'legacyserver', 'legacy-event', 'incident_started', 'Legacy alert', 'Legacy body', ?)
+            """,
+            (user.id, "2026-12-17T09:00:00+00:00"),
+        )
+        connection.execute("PRAGMA user_version = 27")
+
+    initialise_database(database)
+
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {
+            row[1] for row in connection.execute(
+                "PRAGMA table_info(hosting_monitoring_notifications)"
+            )
+        }
+        legacy = connection.execute(
+            "SELECT title, discord_delivery_attempts, discord_next_delivery_at "
+            "FROM hosting_monitoring_notifications WHERE event_key = 'legacy-event'"
+        ).fetchone()
+    assert version == 28
+    assert {
+        "discord_delivery_token",
+        "discord_delivery_discord_user_id",
+        "discord_delivery_lease_until",
+        "discord_delivered_at",
+        "discord_delivery_attempts",
+        "discord_next_delivery_at",
+    } <= columns
+    assert legacy == ("Legacy alert", 0, "")
