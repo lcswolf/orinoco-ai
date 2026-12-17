@@ -333,8 +333,8 @@ def validate_egg_definition(payload: object) -> dict[str, object]:
     """Validate the core Pterodactyl Egg JSON shape without executing any content."""
     if not isinstance(payload, dict) or len(payload) > 80:
         raise EggCatalogueError("Egg definition has an unexpected structure.")
-    required = ("name", "author", "description", "startup", "config", "scripts")
-    if any(not isinstance(payload.get(key), str) or not payload[key].strip() for key in required):
+    required_text = ("name", "author", "description", "startup")
+    if any(not isinstance(payload.get(key), str) or not payload[key].strip() for key in required_text):
         raise EggCatalogueError("Egg definition is missing required text fields.")
     if not isinstance(payload.get("config"), dict) or not isinstance(payload.get("scripts"), dict):
         raise EggCatalogueError("Egg definition configuration or scripts are invalid.")
