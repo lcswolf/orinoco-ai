@@ -3,6 +3,8 @@
 import ast
 from pathlib import Path
 
+from orinoco.discord.server_manager import _format_fresh_resource_summary
+
 SOURCE_PATH = Path("orinoco/discord/server_manager.py")
 
 
@@ -153,3 +155,36 @@ def test_ask_orinoco_classifies_research_from_customer_question_not_enriched_pro
     assert "This snapshot may now be stale; do not present it as " in source
     assert '"current without refreshing it.' in source
     assert "web_search=current_info_request and not (" in source
+
+
+def test_fresh_resource_summary_handles_missing_and_malformed_payloads():
+    assert _format_fresh_resource_summary(None) == "Status: unknown"
+    assert _format_fresh_resource_summary({"current_state": "running", "resources": None}) == (
+        "Status: Running"
+    )
+    assert _format_fresh_resource_summary({
+        "current_state": "running",
+        "resources": [],
+    }) == "Status: Running"
+
+
+def test_fresh_resource_summary_ignores_invalid_numeric_fields():
+    summary = _format_fresh_resource_summary({
+        "current_state": "running",
+        "resources": {
+            "cpu_absolute": float("nan"),
+            "memory_bytes": float("inf"),
+        },
+    })
+    assert summary == "Status: Running"
+
+
+def test_fresh_resource_summary_formats_valid_live_metrics():
+    summary = _format_fresh_resource_summary({
+        "current_state": "running",
+        "resources": {
+            "cpu_absolute": 42.25,
+            "memory_bytes": 1024 * 1024 * 512,
+        },
+    })
+    assert summary == "Status: Running; CPU: 42.2%; Memory: 512 MiB"
