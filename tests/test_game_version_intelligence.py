@@ -106,6 +106,7 @@ def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
     assert result["purpur_available"] is True
     assert result["fabric_loader_version"] == "0.20.1"
     assert result["fabric_available"] is True
+    assert fake.urls[-1] == "https://meta.fabricmc.net/v2/versions/loader/26.3"
     assert len(fake.urls) == 5
     cached = get_cached_java_release_intelligence(database_path=db)
     assert cached["latest_release"] == "26.3"
