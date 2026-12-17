@@ -2451,6 +2451,7 @@ function showSettingsHub() {
   document.getElementById("settings-back").hidden = true;
   document.getElementById("settings-title").textContent = "Account settings";
   document.getElementById("settings-hub-admin").hidden = !currentUser || currentUser.role !== "admin";
+  document.querySelector("#settings-hub [data-settings-open]")?.focus();
 }
 
 function showSettingsPanel(panelId) {
@@ -2463,6 +2464,10 @@ function showSettingsPanel(panelId) {
   const heading = panel.querySelector("h3");
   document.getElementById("settings-title").textContent = heading ? heading.textContent : "Account settings";
   panel.scrollIntoView({ block: "start" });
+  if (heading) {
+    heading.setAttribute("tabindex", "-1");
+    heading.focus({ preventScroll: true });
+  }
 }
 
 document.querySelectorAll("[data-settings-open]").forEach(button => {
