@@ -33,8 +33,8 @@ from orinoco.approvals.store import (
 from orinoco.db import get_database_path, get_hosting_client_credential
 from orinoco.hosting.credentials import decrypt_client_token
 from orinoco.hosting.pterodactyl import (
-    Game PanelError,
-    Game PanelRateLimitError,
+    PterodactylError,
+    PterodactylRateLimitError,
     configured_panel_origin,
     get_server_resources,
     list_accessible_servers,
@@ -340,7 +340,7 @@ async def create_power_action_request(
         record = _fresh_credential(user_id, database_path)
         token = decrypt_client_token(record["encrypted_token"])
         servers = await list_accessible_servers(record["panel_origin"], token)
-    except (Game PanelError, RuntimeError, ValueError):
+    except (PterodactylError, RuntimeError, ValueError):
         return unavailable("I couldn't verify your current Game Panel connection. Please check it in Orinoco and try again.")
 
     if not _credential_unchanged(user_id, record, database_path):
@@ -391,7 +391,7 @@ async def create_power_action_request(
 
     try:
         snapshot = await get_server_resources(record["panel_origin"], token, server_identifier)
-    except Game PanelError:
+    except PterodactylError:
         return unavailable(
             "I couldn't verify the server's current state, so I haven't requested a change.",
             server_identifier=server_identifier,
@@ -616,7 +616,7 @@ async def approve_and_execute_power_action(
         record = _fresh_credential(user_id, database_path)
         token = decrypt_client_token(record["encrypted_token"])
         servers = await list_accessible_servers(record["panel_origin"], token)
-    except (Game PanelError, RuntimeError, ValueError):
+    except (PterodactylError, RuntimeError, ValueError):
         return fail("I couldn't re-verify your Game Panel connection. No change was made.", "provider_unavailable")
 
     matches = [item for item in servers if item.get("identifier") == server_identifier]
@@ -654,7 +654,7 @@ async def approve_and_execute_power_action(
 
     try:
         snapshot = await get_server_resources(record["panel_origin"], token, server_identifier)
-    except Game PanelError:
+    except PterodactylError:
         return fail("I couldn't verify the server's current state. No change was made.", "state_unavailable")
     if not _credential_unchanged(user_id, record, database_path):
         return fail("Your Game Panel connection changed during confirmation. No change was made.", "credential_changed")
@@ -704,9 +704,9 @@ async def approve_and_execute_power_action(
             await send_server_power_signal(
                 record["panel_origin"], token, server_identifier, str(signal)
             )
-        except Game PanelRateLimitError:
+        except PterodactylRateLimitError:
             return fail("The Panel is rate-limiting actions. No further attempt was made; please try again later.", "provider_rate_limited")
-        except Game PanelError:
+        except PterodactylError:
             return fail("The Panel rejected or could not complete the action. Please check the server in your Panel.", "provider_action_failed")
 
     verified = already_target
@@ -727,7 +727,7 @@ async def approve_and_execute_power_action(
             await asyncio.sleep(2.0)
             try:
                 latest = await get_server_resources(record["panel_origin"], token, server_identifier)
-            except Game PanelError:
+            except PterodactylError:
                 poll_errors += 1
                 continue
             latest_state = latest.get("current_state")
