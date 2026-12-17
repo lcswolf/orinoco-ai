@@ -61,7 +61,7 @@ AllocationLister = Callable[[str, str, str], Awaitable[list[dict[str, object]]]]
 ApprovalLookup = Callable[..., Awaitable[EndpointApproval | None]]
 
 
-class Game PanelGameServerEndpointResolver:
+class PterodactylGameServerEndpointResolver:
     """Resolve only a fresh, customer-owned, operator-approved game-server target.
 
     `approval_lookup` must read the durable operator approval store. It is
@@ -409,7 +409,7 @@ def build_pterodactyl_minecraft_endpoint_resolver(
     *,
     database_path: Any,
     approval_lookup: ApprovalLookup | None = None,
-) -> Game PanelGameServerEndpointResolver:
+) -> PterodactylGameServerEndpointResolver:
     """Build the resolver using encrypted per-user credentials and durable approvals.
 
     The default approval lookup uses the durable owner-scoped approval store.
@@ -426,7 +426,7 @@ def build_pterodactyl_minecraft_endpoint_resolver(
     trusted_lookup = approval_lookup or build_operator_approval_lookup(
         database_path=database_path
     )
-    return Game PanelGameServerEndpointResolver(
+    return PterodactylGameServerEndpointResolver(
         credential_loader=lambda user_id: get_hosting_client_credential(
             user_id, database_path=database_path
         ),
@@ -440,5 +440,5 @@ def build_pterodactyl_minecraft_endpoint_resolver(
 
 # Preserve the original Minecraft names for existing callers while exposing
 # the shared resolver under a provider- and game-neutral name.
-Game PanelMinecraftEndpointResolver = Game PanelGameServerEndpointResolver
+PterodactylMinecraftEndpointResolver = PterodactylGameServerEndpointResolver
 build_pterodactyl_game_server_endpoint_resolver = build_pterodactyl_minecraft_endpoint_resolver
