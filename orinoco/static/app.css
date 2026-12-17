@@ -592,3 +592,30 @@ h1 em { color: #8bd9bd; font-style: normal; }
   resize: vertical;
   line-height: 1.45;
 }
+
+/* Keep settings navigation usable on short mobile viewports. */
+@media (max-width: 520px) {
+  .settings-dialog {
+    width: calc(100% - 12px);
+    max-height: calc(100dvh - 12px);
+    border-radius: 12px;
+  }
+  .settings-content { padding: 16px; }
+  .settings-heading {
+    position: sticky;
+    top: -1px;
+    z-index: 3;
+    padding: 2px 0 14px;
+    background: #14232e;
+  }
+}
+@media (max-width: 360px) {
+  .settings-heading h2 { font-size: 20px; }
+  .settings-hub-card { padding: 11px; }
+  .settings-hub-card strong { overflow-wrap: anywhere; }
+}
+.settings-heading :focus-visible,
+.settings-section h3:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 4px;
+}
