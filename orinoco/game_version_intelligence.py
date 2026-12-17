@@ -6,6 +6,8 @@ software, changes a server version, or treats snapshots as stable releases.
 from __future__ import annotations
 
 import json
+import re
+import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -22,6 +24,7 @@ PAPER_BUILDS_URL = "https://fill.papermc.io/v3/projects/paper/versions/{version}
 PURPUR_BUILDS_URL = "https://api.purpurmc.org/v2/purpur/{version}"
 FABRIC_LOADER_URL = "https://meta.fabricmc.net/v2/versions/loader/{version}"
 FORGE_PROMOTIONS_URL = "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"
+NEOFORGE_MAVEN_METADATA_URL = "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml"
 CACHE_KEY = "minecraft_java_release_intelligence"
 CACHE_TTL = timedelta(hours=6)
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -59,6 +62,11 @@ class ReleaseIntelligence:
     forge_recommended_version: str | None
     forge_api_url: str
     forge_available: bool
+    neoforge_game_version: str | None
+    neoforge_version: str | None
+    neoforge_prerelease_version: str | None
+    neoforge_maven_url: str
+    neoforge_available: bool
     checked_at: str
     expires_at: str
     sources: tuple[str, ...]
@@ -160,6 +168,56 @@ def _parse_forge_promotions(payload: Any, *, expected_version: str) -> tuple[str
     return read_promotion("latest"), read_promotion("recommended")
 
 
+def _neoforge_version_prefix(expected_version: str) -> str:
+    """Map a Minecraft release to NeoForge's documented Maven version prefix."""
+    if not isinstance(expected_version, str) or not re.fullmatch(r"\d+(?:\.\d+){1,2}", expected_version):
+        raise GameVersionError("Minecraft version is invalid for NeoForge lookup.")
+    parts = [int(part) for part in expected_version.split(".")]
+    if parts[0] == 1:
+        if len(parts) < 3:
+            raise GameVersionError("Minecraft version is incomplete for NeoForge lookup.")
+        # NeoForge's pre-26 scheme omits Minecraft's leading 1.
+        return f"{parts[1]}.{parts[2]}."
+    # Since Minecraft 26, NeoForge carries the full three-part game version
+    # before its own release counter (for example 26.3.0.119).
+    padded = (parts + [0, 0, 0])[:3]
+    return ".".join(str(part) for part in padded) + "."
+
+
+def _parse_neoforge_maven_metadata(
+    payload: str | bytes, *, expected_version: str
+) -> tuple[str | None, str | None]:
+    """Return newest stable and prerelease NeoForge versions for one game release."""
+    prefix = _neoforge_version_prefix(expected_version)
+    try:
+        root = ET.fromstring(payload)
+    except (ET.ParseError, TypeError, ValueError) as exc:
+        raise GameVersionError("NeoForge returned invalid Maven metadata.") from exc
+
+    versions: list[str] = []
+    for element in root.iter():
+        if element.tag.rsplit("}", 1)[-1] != "version" or not element.text:
+            continue
+        candidate = element.text.strip()
+        if not candidate.startswith(prefix) or len(candidate) > 100:
+            continue
+        if re.fullmatch(r"\d+(?:\.\d+){2,3}(?:-[0-9A-Za-z.-]+)?", candidate):
+            versions.append(candidate)
+    if not versions:
+        return None, None
+
+    def version_key(value: str) -> tuple[tuple[int, ...], str]:
+        numeric, separator, suffix = value.partition("-")
+        return tuple(int(part) for part in numeric.split(".")), suffix if separator else ""
+
+    stable = [value for value in versions if "-" not in value]
+    prerelease = [value for value in versions if "-" in value]
+    return (
+        max(stable, key=version_key) if stable else None,
+        max(prerelease, key=version_key) if prerelease else None,
+    )
+
+
 def _parse_paper_builds(payload: Any) -> tuple[int | None, str | None]:
     if not isinstance(payload, list):
         raise GameVersionError("PaperMC returned an invalid stable-build list.")
@@ -194,6 +252,26 @@ async def _get_json(client: httpx.AsyncClient, url: str) -> Any:
         return json.loads(body)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise GameVersionError("A version provider returned invalid JSON.") from exc
+
+
+async def _get_xml(client: httpx.AsyncClient, url: str) -> bytes:
+    """Fetch a bounded XML response from the fixed NeoForge Maven metadata URL."""
+    try:
+        async with client.stream("GET", url) as response:
+            response.raise_for_status()
+            content_type = response.headers.get("content-type", "").lower()
+            if "xml" not in content_type:
+                raise GameVersionError("NeoForge returned a non-XML metadata response.")
+            body = bytearray()
+            async for chunk in response.aiter_bytes():
+                if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
+                    raise GameVersionError("NeoForge metadata exceeded the size limit.")
+                body.extend(chunk)
+    except GameVersionError:
+        raise
+    except (httpx.HTTPError, OSError) as exc:
+        raise GameVersionError("NeoForge Maven metadata could not be reached.") from exc
+    return bytes(body)
 
 
 def _store_cache(payload: dict[str, Any], *, database_path: str | Path | None = None) -> None:
@@ -362,6 +440,21 @@ async def refresh_java_release_intelligence(
             # Forge promotions are supplementary to Mojang's game release.
             pass
 
+        neoforge_version = None
+        neoforge_prerelease = None
+        neoforge_available = False
+        neoforge_sources: tuple[str, ...] = ()
+        try:
+            neoforge_payload = await _get_xml(http, NEOFORGE_MAVEN_METADATA_URL)
+            neoforge_version, neoforge_prerelease = _parse_neoforge_maven_metadata(
+                neoforge_payload, expected_version=release
+            )
+            neoforge_available = True
+            neoforge_sources = (NEOFORGE_MAVEN_METADATA_URL,)
+        except GameVersionError:
+            # NeoForge is supplementary; its outage cannot invalidate Mojang.
+            pass
+
         checked = _now()
         result = ReleaseIntelligence(
             game="Minecraft", edition="Java",
@@ -383,9 +476,14 @@ async def refresh_java_release_intelligence(
             forge_recommended_version=forge_recommended,
             forge_api_url=FORGE_PROMOTIONS_URL,
             forge_available=forge_available,
+            neoforge_game_version=release if neoforge_available else None,
+            neoforge_version=neoforge_version,
+            neoforge_prerelease_version=neoforge_prerelease,
+            neoforge_maven_url=NEOFORGE_MAVEN_METADATA_URL,
+            neoforge_available=neoforge_available,
             checked_at=checked.isoformat(),
             expires_at=(checked + CACHE_TTL).isoformat(),
-            sources=(MOJANG_MANIFEST_URL, *paper_sources, *purpur_sources, *fabric_sources, *forge_sources),
+            sources=(MOJANG_MANIFEST_URL, *paper_sources, *purpur_sources, *fabric_sources, *forge_sources, *neoforge_sources),
         ).to_dict()
         _store_cache(result, database_path=database_path)
         return result
@@ -408,6 +506,8 @@ def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -
     fabric_loader = data.get("fabric_loader_version")
     forge_latest = data.get("forge_latest_version")
     forge_recommended = data.get("forge_recommended_version")
+    neoforge_version = data.get("neoforge_version")
+    neoforge_prerelease = data.get("neoforge_prerelease_version")
     stale = bool(data.get("stale"))
     if language == "cy":
         lines = [f"Fersiwn Minecraft Java sefydlog ddiweddaraf: **{release}**."]
@@ -440,6 +540,15 @@ def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -
                 lines.append(f"Forge latest ar gyfer {release}: **{forge_latest}**.")
             if not forge_recommended and not forge_latest:
                 lines.append(f"Nid oes adeilad Forge wedi'i restru ar gyfer {release}.")
+        if not data.get("neoforge_available", False):
+            lines.append("Nid oedd metadata NeoForge ar gael dros dro; mae fersiwn Minecraft wedi'i gwirio o hyd.")
+        else:
+            if neoforge_version:
+                lines.append(f"NeoForge sefydlog ar gyfer {release}: **{neoforge_version}**.")
+            else:
+                lines.append(f"Nid oes fersiwn NeoForge sefydlog wedi'i rhestru ar gyfer {release}.")
+            if neoforge_prerelease:
+                lines.append(f"NeoForge beta/prerelease ar gyfer {release} (nid sefydlog): **{neoforge_prerelease}**.")
         lines.append("Gwybodaeth yn unig — ni chafodd y gweinydd ei ddiweddaru.")
         if stale:
             lines.append("Rhybudd: data wedi'i storio; ni lwyddodd y gwiriad byw.")
@@ -474,6 +583,15 @@ def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -
             lines.append(f"Forge latest build for {release}: **{forge_latest}**.")
         if not forge_recommended and not forge_latest:
             lines.append(f"No Forge build is listed for Minecraft {release}.")
+    if not data.get("neoforge_available", False):
+        lines.append("NeoForge metadata is temporarily unavailable; the Minecraft release above was still verified.")
+    else:
+        if neoforge_version:
+            lines.append(f"Latest stable NeoForge for {release}: **{neoforge_version}**.")
+        else:
+            lines.append(f"No stable NeoForge version is listed for Minecraft {release}.")
+        if neoforge_prerelease:
+            lines.append(f"NeoForge prerelease/beta for {release} (not stable): **{neoforge_prerelease}**.")
     lines.append("Information only — no server update has been performed.")
     if stale:
         lines.append("Warning: showing cached data because the live check did not succeed.")
