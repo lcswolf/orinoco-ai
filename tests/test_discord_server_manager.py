@@ -135,7 +135,10 @@ def test_ask_orinoco_refreshes_authorised_live_resources_before_answering():
     assert "fresh_status.get(\"current_state\")" in modal_source
     assert "fresh_resources.get(\"cpu_absolute\")" in modal_source
     assert "fresh_resources.get(\"memory_bytes\")" in modal_source
-    assert "freshly retrieved, read-only Pterodactyl resource snapshot" in modal_source
+    # Adjacent Python string literals are concatenated at runtime but are
+    # represented as separate source lines in this prompt construction.
+    assert "This is a freshly retrieved, read-only Pterodactyl " in modal_source
+    assert '"resource snapshot. State its values as checked now; do not infer unavailable fields."' in modal_source
     assert "create_power_action_request(" not in modal_source
     assert "approve_and_execute_power_action(" not in modal_source
 
@@ -146,5 +149,7 @@ def test_ask_orinoco_classifies_research_from_customer_question_not_enriched_pro
     assert "current_info_request = is_current_information_request(prompt)" not in source
     # The enriched prompt intentionally contains the word "current" in its
     # stale-snapshot warning; that internal guidance must not trigger web search.
-    assert "snapshot may now be stale; do not present it as current" in source
+    # The f-string and adjacent literal form one runtime prompt sentence.
+    assert "This snapshot may now be stale; do not present it as " in source
+    assert '"current without refreshing it.' in source
     assert "web_search=current_info_request and not (" in source
