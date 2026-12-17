@@ -130,3 +130,28 @@ def test_admin_credentials_and_business_knowledge_are_separate_settings_panels()
         assert f'id="{panel}" data-settings-panel="{panel}"' in html
     assert '</section>\n      <section class="settings-section" id="admin-credentials"' in html
     assert '</section>\n      <section class="settings-section" id="admin-business-knowledge"' in html
+
+
+def test_admin_dashboard_shows_read_only_system_health_overview() -> None:
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="admin-health-overall"' in html
+    assert 'id="admin-health-components"' in html
+    assert 'id="admin-health-refresh"' in html
+    assert 'fetch("/api/admin/health"' in script
+    assert "async function loadAdminHealth()" in script
+    admin_view = script.split("function showAdminView()", 1)[1].split("function setDocumentFeedback", 1)[0]
+    assert "loadAdminHealth();" in admin_view
+
+
+def test_admin_module_readiness_summary_handles_unknown_and_empty_states() -> None:
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert 'Array.isArray(result.modules) ? result.modules : []' in script
+    assert '["enabled", "disabled", "needs_configuration", "not_implemented"].includes(moduleInfo.state)' in script
+    assert 'summary.textContent = `${counts.enabled || 0} ready' in script
+    assert 'moduleInfo.control_plane || "Orinoco administrator settings"' in script
+    assert 'moduleInfo.requires_restart' in script
+    assert 'No optional feature status is currently available.' in script
+    assert 'This is configuration readiness only, not a live worker-health check.' in script
