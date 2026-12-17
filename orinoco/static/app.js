@@ -784,6 +784,98 @@ function showResearchView() {
   setActiveNavigation(researchLink);
 }
 
+async function loadAdminHealth() {
+  const overall = document.getElementById("admin-health-overall");
+  const components = document.getElementById("admin-health-components");
+  const updated = document.getElementById("admin-health-updated");
+  if (!overall || !components || !updated) return;
+  overall.replaceChildren();
+  components.replaceChildren();
+  const indicator = document.createElement("span");
+  indicator.className = "admin-health-indicator state-unknown";
+  const label = document.createElement("strong");
+  label.textContent = "Checking system health…";
+  overall.append(indicator, label);
+  try {
+    const response = await fetch("/api/admin/health", {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Health status is unavailable.");
+    const states = {
+      healthy: "Healthy",
+      degraded: "Degraded",
+      unhealthy: "Unhealthy",
+      unknown: "Unknown",
+    };
+    const overallState = states[result.status] ? result.status : "unknown";
+    indicator.className = "admin-health-indicator state-" + overallState;
+    label.textContent = states[overallState];
+    const observed = document.createElement("span");
+    observed.textContent = result.status === "unknown"
+      ? "No recent health observations."
+      : (Array.isArray(result.components) ? result.components.length : 0) + " component checks";
+    overall.append(indicator, label, observed);
+
+    const componentNames = {
+      web: "Web application",
+      model_readiness: "Local AI model",
+      database: "Database",
+      disk_space: "Disk space",
+      "worker.discord": "Discord worker",
+      "worker.discord_queue": "Discord request queue",
+      "worker.backup_scheduler": "Backup scheduler",
+    };
+    const componentStates = {
+      healthy: "Healthy",
+      degraded: "Degraded",
+      unhealthy: "Unhealthy",
+      unknown: "Unknown",
+    };
+    for (const component of (Array.isArray(result.components) ? result.components : [])) {
+      const row = document.createElement("article");
+      row.className = "admin-health-component";
+      const name = document.createElement("strong");
+      name.textContent = componentNames[component.name] || "Other monitored component";
+      const state = document.createElement("span");
+      const stateKey = componentStates[component.status] ? component.status : "unknown";
+      state.className = "admin-health-state state-" + stateKey;
+      state.textContent = componentStates[stateKey];
+      row.append(name, state);
+      if (component.name === "worker.discord_queue") {
+        const metrics = [];
+        if (Number.isFinite(component.queue_depth)) metrics.push("Queue: " + component.queue_depth);
+        if (Number.isFinite(component.oldest_wait_seconds)) metrics.push("Oldest wait: " + Math.round(component.oldest_wait_seconds) + "s");
+        if (Number.isFinite(component.processing_seconds)) metrics.push("Active request: " + Math.round(component.processing_seconds) + "s");
+        if (metrics.length) {
+          const detail = document.createElement("small");
+          detail.textContent = metrics.join(" · ");
+          row.append(detail);
+        }
+      }
+      components.append(row);
+    }
+    if (!components.childElementCount) {
+      const empty = document.createElement("p");
+      empty.className = "admin-health-empty";
+      empty.textContent = "No component observations have been recorded yet.";
+      components.append(empty);
+    }
+    const timestamp = typeof result.observed_at === "string" ? new Date(result.observed_at) : null;
+    updated.textContent = timestamp && Number.isFinite(timestamp.getTime())
+      ? "Last watchdog aggregation: " + timestamp.toLocaleString() + ". Checks older than 90 seconds are marked unknown."
+      : "Watchdog timestamp unavailable. Checks older than 90 seconds are marked unknown.";
+  } catch (error) {
+    indicator.className = "admin-health-indicator state-unknown";
+    label.textContent = "Health unavailable";
+    const detail = document.createElement("span");
+    detail.textContent = error.message || "Could not retrieve health status.";
+    overall.append(indicator, label, detail);
+    updated.textContent = "The administrator health endpoint could not be read.";
+  }
+}
+
 async function loadAdminModules() {
   const list = document.getElementById("admin-module-list");
   const feedback = document.getElementById("admin-module-feedback");
@@ -862,6 +954,7 @@ function showAdminView() {
   adminView.hidden = false;
   setActiveNavigation(adminLink);
   loadAdminModules();
+  loadAdminHealth();
 }
 
 function setDocumentFeedback(id, message, isError = false) {
@@ -1024,6 +1117,7 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
   });
 });
 document.getElementById("admin-module-refresh").addEventListener("click", loadAdminModules);
+document.getElementById("admin-health-refresh").addEventListener("click", loadAdminHealth);
 
 // Administrator-managed trusted public knowledge sources.
 async function loadTrustedKnowledgeSources() {
