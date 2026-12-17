@@ -997,6 +997,269 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
 document.getElementById("admin-module-refresh").addEventListener("click", loadAdminModules);
 
 // Administrator-managed trusted public knowledge sources.
+// Administrator Egg Manager: browse the cached official catalogue and review snapshots.
+const eggCatalogueState = { entries: [], selectedId: null };
+const eggCatalogueList = document.getElementById("egg-catalogue-list");
+const eggCatalogueStatus = document.getElementById("egg-catalogue-status");
+const eggCatalogueSearch = document.getElementById("egg-catalogue-search");
+const eggReviewPanel = document.getElementById("egg-review-panel");
+const eggReviewContent = document.getElementById("egg-review-content");
+const eggManagerFeedback = document.getElementById("egg-manager-feedback");
+
+function eggManagerMessage(message, isError = false) {
+  eggManagerFeedback.textContent = message;
+  eggManagerFeedback.className = "settings-feedback" + (isError ? " error" : "");
+  eggManagerFeedback.hidden = false;
+}
+
+function renderEggCatalogue() {
+  eggCatalogueList.replaceChildren();
+  const query = eggCatalogueSearch.value.trim().toLowerCase();
+  const matches = eggCatalogueState.entries.filter(entry =>
+    [entry.name, entry.category, entry.description].some(value =>
+      String(value || "").toLowerCase().includes(query)
+    )
+  );
+  if (!matches.length) {
+    const empty = document.createElement("p");
+    empty.className = "conversation-empty";
+    empty.textContent = query ? "No Eggs match that search." : "The catalogue is empty. Refresh to check the official feed.";
+    eggCatalogueList.append(empty);
+    return;
+  }
+  for (const entry of matches) {
+    const item = document.createElement("article");
+    item.className = "document-item egg-catalogue-item";
+    const copy = document.createElement("div");
+    copy.className = "document-copy";
+    const name = document.createElement("strong");
+    name.textContent = entry.name;
+    const description = document.createElement("span");
+    description.textContent = entry.description || "No description supplied.";
+    const meta = document.createElement("span");
+    meta.textContent = entry.category + " · Catalogue ID " + entry.id + " · Updated " + (entry.lastUpdated || "unknown");
+    copy.append(name, description, meta);
+    const actions = document.createElement("div");
+    actions.className = "document-actions";
+    const review = document.createElement("button");
+    review.type = "button";
+    review.className = "document-refresh";
+    review.textContent = "Review versions";
+    review.addEventListener("click", () => loadEggReview(entry.id));
+    const download = document.createElement("button");
+    download.type = "button";
+    download.className = "document-refresh";
+    download.textContent = "Fetch definition";
+    download.addEventListener("click", () => fetchEggDefinition(entry.id, download));
+    actions.append(review, download);
+    item.append(copy, actions);
+    eggCatalogueList.append(item);
+  }
+}
+
+async function loadEggCatalogue() {
+  eggCatalogueStatus.textContent = "Loading cached catalogue status…";
+  eggManagerFeedback.hidden = true;
+  try {
+    const response = await fetch("/api/admin/eggs/catalogue", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load Egg catalogue.");
+    eggCatalogueState.entries = Array.isArray(result.entries) ? result.entries : [];
+    const checked = result.last_checked_at ? new Date(result.last_checked_at).toLocaleString() : "never";
+    const fetched = result.fetched_at ? new Date(result.fetched_at).toLocaleString() : "not yet";
+    const status = result.status === "current" ? "Current" : result.status === "stale" ? "Stale — showing last known-good data" : "Not checked";
+    eggCatalogueStatus.textContent = status + " · " + result.entry_count + " Eggs · Last checked " + checked + " · Last successful fetch " + fetched;
+    if (result.last_error_code) eggCatalogueStatus.textContent += " · Last error: " + result.last_error_code;
+    renderEggCatalogue();
+  } catch (error) {
+    eggCatalogueStatus.textContent = error.message || "Could not load Egg catalogue.";
+    eggCatalogueState.entries = [];
+    renderEggCatalogue();
+  }
+}
+
+async function refreshEggCatalogue() {
+  const button = document.getElementById("egg-catalogue-refresh");
+  button.disabled = true;
+  button.textContent = "Refreshing…";
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/admin/eggs/catalogue/refresh", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Catalogue refresh failed.");
+    await loadEggCatalogue();
+    if (result.status === "current") eggManagerMessage("Catalogue refreshed: " + result.entry_count + " Eggs.");
+    else eggManagerMessage("Refresh did not complete. Orinoco retained the last known-good catalogue.", true);
+  } catch (error) {
+    eggManagerMessage(error.message || "Catalogue refresh failed.", true);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Refresh catalogue";
+  }
+}
+
+async function fetchEggDefinition(catalogueId, button) {
+  button.disabled = true;
+  const oldLabel = button.textContent;
+  button.textContent = "Fetching…";
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/admin/eggs/catalogue/" + encodeURIComponent(catalogueId) + "/download", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Egg definition download failed.");
+    eggManagerMessage("Validated Egg definition saved. SHA-256: " + result.downloaded_sha256);
+    await loadEggReview(catalogueId);
+  } catch (error) {
+    eggManagerMessage(error.message || "Egg definition download failed.", true);
+  } finally {
+    button.disabled = false;
+    button.textContent = oldLabel;
+  }
+}
+
+async function loadEggReview(catalogueId) {
+  eggReviewPanel.hidden = false;
+  eggReviewContent.replaceChildren();
+  const loading = document.createElement("p");
+  loading.className = "conversation-empty";
+  loading.textContent = "Loading Egg definition history…";
+  eggReviewContent.append(loading);
+  eggCatalogueState.selectedId = catalogueId;
+  try {
+    const response = await fetch("/api/admin/eggs/catalogue/" + encodeURIComponent(catalogueId) + "/review", {
+      headers: { Accept: "application/json" },
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load Egg review.");
+    eggReviewContent.replaceChildren();
+    if (!result.versions || !result.versions.length) {
+      const empty = document.createElement("p");
+      empty.className = "conversation-empty";
+      empty.textContent = "No definition has been fetched yet. Use Fetch definition to create the first review snapshot.";
+      eggReviewContent.append(empty);
+    }
+    for (const version of result.versions || []) {
+      const item = document.createElement("article");
+      item.className = "egg-version-item";
+      const heading = document.createElement("strong");
+      heading.textContent = version.name + " · " + new Date(version.fetched_at).toLocaleString();
+      const checksum = document.createElement("code");
+      checksum.textContent = "SHA-256 " + version.sha256;
+      const changes = document.createElement("p");
+      changes.textContent = version.change_count
+        ? version.changes.map(change => change.field + (change.sensitive ? " (sensitive)" : "")).join(", ")
+        : "No top-level changes against the previous stored version.";
+      item.append(heading, checksum, changes);
+      const exportButton = document.createElement("button");
+      exportButton.type = "button";
+      exportButton.className = "document-refresh";
+      exportButton.textContent = "Export this JSON snapshot";
+      exportButton.addEventListener("click", () => {
+        window.location.assign("/api/admin/eggs/catalogue/" + encodeURIComponent(catalogueId) + "/export/" + encodeURIComponent(version.id));
+      });
+      item.append(exportButton);
+      eggReviewContent.append(item);
+    }
+    eggReviewPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (error) {
+    eggReviewContent.replaceChildren();
+    const failure = document.createElement("p");
+    failure.className = "settings-feedback error";
+    failure.textContent = error.message || "Could not load Egg review.";
+    eggReviewContent.append(failure);
+  }
+}
+
+document.getElementById("open-egg-manager").addEventListener("click", async () => {
+  if (!currentUser || currentUser.role !== "admin") return;
+  const panel = document.getElementById("egg-manager-panel");
+  panel.hidden = false;
+  panel.scrollIntoView({ behavior: "smooth", block: "start" });
+  await loadEggCatalogue();
+});
+document.getElementById("egg-catalogue-refresh").addEventListener("click", refreshEggCatalogue);
+eggCatalogueSearch.addEventListener("input", renderEggCatalogue);
+
+
+
+// Read-only comparison against Eggs installed in the configured Pterodactyl 1.x Panel.
+async function compareInstalledEggs() {
+  const button = document.getElementById("egg-compare-installed");
+  const panel = document.getElementById("egg-installed-panel");
+  const results = document.getElementById("egg-installed-results");
+  const summary = document.getElementById("egg-installed-summary");
+  button.disabled = true;
+  button.textContent = "Checking Panel…";
+  panel.hidden = false;
+  results.replaceChildren();
+  const loading = document.createElement("p");
+  loading.className = "conversation-empty";
+  loading.textContent = "Reading installed Nests and Eggs using the administrator read-only API key…";
+  results.append(loading);
+  try {
+    const response = await fetch("/api/admin/eggs/installed", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not compare installed Eggs.");
+    results.replaceChildren();
+    summary.textContent = result.installed_egg_count + " installed Eggs · " + result.nest_count + " Nests · checked " + new Date(result.checked_at).toLocaleString();
+    const warning = document.createElement("p");
+    warning.className = "settings-description";
+    warning.textContent = "Important: matches are based only on normalised exact names. They are low-confidence hints, not proof that two Eggs are the same. Do not update an Egg without checking its source, author, variables and local customisations.";
+    results.append(warning);
+    for (const item of result.comparisons || []) {
+      const article = document.createElement("article");
+      article.className = "egg-version-item";
+      const title = document.createElement("strong");
+      title.textContent = item.catalogue_name + " — " + (item.status === "possible_name_match" ? "Possible name match" : "No name match found");
+      article.append(title);
+      if (item.matches && item.matches.length) {
+        for (const match of item.matches) {
+          const detail = document.createElement("p");
+          detail.textContent = "Panel Egg #" + match.panel_egg_id + " · " + match.panel_egg_name + " · Nest: " + match.nest_name + " (#" + match.nest_id + ") · Panel updated: " + (match.updated_at || "unknown");
+          article.append(detail);
+        }
+      } else {
+        const detail = document.createElement("p");
+        detail.textContent = item.warning;
+        article.append(detail);
+      }
+      results.append(article);
+    }
+    if (result.unmatched_installed_eggs && result.unmatched_installed_eggs.length) {
+      const heading = document.createElement("h4");
+      heading.textContent = "Installed Eggs without a catalogue name match";
+      results.append(heading);
+      for (const egg of result.unmatched_installed_eggs) {
+        const line = document.createElement("p");
+        line.className = "settings-description";
+        line.textContent = "Panel Egg #" + egg.panel_egg_id + " · " + egg.panel_egg_name + " · Nest: " + egg.nest_name + " (#" + egg.nest_id + ")";
+        results.append(line);
+      }
+    }
+    eggManagerMessage("Installed Egg comparison completed. No Panel settings or Eggs were changed.");
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (error) {
+    results.replaceChildren();
+    const failure = document.createElement("p");
+    failure.className = "settings-feedback error";
+    failure.textContent = error.message || "Could not compare installed Eggs.";
+    results.append(failure);
+    summary.textContent = "Comparison unavailable";
+  } finally {
+    button.disabled = false;
+    button.textContent = "Compare with installed Panel Eggs";
+  }
+}
+
+document.getElementById("egg-compare-installed").addEventListener("click", compareInstalledEggs);
+
+// Administrator-managed trusted public knowledge sources.
 async function loadTrustedKnowledgeSources() {
   const list = document.getElementById("trusted-source-list");
   const feedback = document.getElementById("trusted-source-feedback");
