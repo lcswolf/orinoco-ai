@@ -1293,7 +1293,7 @@ async function loadEggCatalogue() {
     const checked = result.last_checked_at ? new Date(result.last_checked_at).toLocaleString() : "never";
     const fetched = result.fetched_at ? new Date(result.fetched_at).toLocaleString() : "not yet";
     const status = result.status === "current" ? "Current" : result.status === "stale" ? "Stale — showing last known-good data" : "Not checked";
-    eggCatalogueStatus.textContent = status + " · " + result.entry_count + " Eggs · Last checked " + checked + " · Last successful fetch " + fetched;
+    eggCatalogueStatus.textContent = status + " · " + result.entry_count + " installation definitions · Last checked " + checked + " · Last successful fetch " + fetched;
     if (result.last_error_code) eggCatalogueStatus.textContent += " · Last error: " + result.last_error_code;
     renderEggCatalogue();
   } catch (error) {
@@ -3907,7 +3907,7 @@ for (const config of credentialFormConfigs) {
 for (const button of document.querySelectorAll("[data-remove-credential]")) {
   button.addEventListener("click", async () => {
     const name = button.dataset.removeCredential;
-    if (!window.confirm("Remove this saved credential? Any legacy Pterodactyl fallback remains available.")) return;
+    if (!window.confirm("Remove this saved credential? Any legacy Game Panel credential fallback remains available.")) return;
     button.disabled = true;
     const feedback = button.closest(".settings-section")?.querySelector(".settings-feedback")
       || document.getElementById("integration-credentials-master-status");
