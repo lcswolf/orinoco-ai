@@ -346,15 +346,31 @@
     <button class="settings-hub-card" type="button" data-settings-open="password-settings"><span>⌑</span><strong>Change password</strong><small>Update your sign-in credentials</small></button>
   </div>
   <div class="settings-hub-admin" id="settings-hub-admin" hidden>
-    <h3>Administration</h3>
-    <div class="settings-hub-grid">
-      <button class="settings-hub-card" type="button" data-settings-open="admin-app-settings"><span>⚙</span><strong>Application settings</strong><small>AI, modules, performance and privacy controls</small></button>
-      <button class="settings-hub-card" type="button" data-settings-open="admin-discord-tools"><span>◈</span><strong>Discord channel access</strong><small>Choose allowed servers, channels and response modes</small></button>
-      <button class="settings-hub-card" type="button" data-settings-open="admin-tools"><span>♙</span><strong>Users &amp; system tools</strong><small>Accounts, diagnostics and backup</small></button>
-      <button class="settings-hub-card" type="button" data-settings-open="admin-diagnostics"><span>▣</span><strong>Monitoring &amp; diagnostics</strong><small>Action history, health checks, performance and support logs</small></button>
-      <button class="settings-hub-card" type="button" data-settings-open="admin-identity-tools"><span>✳</span><strong>Identity &amp; behaviour</strong><small>Name, creator, purpose and language policy</small></button>
-      <button class="settings-hub-card" type="button" data-settings-open="admin-persona-tools"><span>☼</span><strong>Core personality</strong><small>Shared personality and humour settings</small></button>
+    <div class="admin-settings-intro">
+      <h3>Administrator workspace</h3>
+      <p class="settings-description">Choose the area you want to manage. Each area keeps its own controls and save process.</p>
     </div>
+    <section class="admin-settings-category" aria-labelledby="admin-config-heading">
+      <h4 id="admin-config-heading">Configuration</h4>
+      <div class="settings-hub-grid">
+        <button class="settings-hub-card" type="button" data-settings-open="admin-app-settings"><span>⚙</span><strong>System configuration</strong><small>AI model, performance, modules, research, storage and privacy</small></button>
+        <button class="settings-hub-card" type="button" data-settings-open="admin-identity-tools"><span>✳</span><strong>Identity &amp; behaviour</strong><small>Assistant name, organisation, language and communication style</small></button>
+        <button class="settings-hub-card" type="button" data-settings-open="admin-persona-tools"><span>☼</span><strong>Additional persona guidance</strong><small>Separate shared persona override; does not edit the versioned identity profile</small></button>
+      </div>
+    </section>
+    <section class="admin-settings-category" aria-labelledby="admin-integrations-heading">
+      <h4 id="admin-integrations-heading">Integrations &amp; access</h4>
+      <div class="settings-hub-grid">
+        <button class="settings-hub-card" type="button" data-settings-open="admin-discord-tools"><span>◈</span><strong>Discord</strong><small>Bot connection, allowed servers, channels and response modes</small></button>
+        <button class="settings-hub-card" type="button" data-settings-open="admin-tools"><span>♙</span><strong>Users &amp; approvals</strong><small>Accounts, integration credentials, business knowledge and customer game-server endpoint approvals</small></button>
+      </div>
+    </section>
+    <section class="admin-settings-category" aria-labelledby="admin-operations-heading">
+      <h4 id="admin-operations-heading">Operations</h4>
+      <div class="settings-hub-grid">
+        <button class="settings-hub-card" type="button" data-settings-open="admin-diagnostics"><span>▣</span><strong>Monitoring &amp; diagnostics</strong><small>Health checks, action history, performance and support logs</small></button>
+      </div>
+    </section>
   </div>
 </div>
       <section class="settings-section" id="preferences-settings" data-settings-panel="preferences" hidden aria-labelledby="preferences-heading">
