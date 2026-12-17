@@ -117,3 +117,33 @@ def test_operational_alert_rejects_non_string_severity(tmp_path):
         db.record_operational_alert(
             "discord.queue_stuck", "queue_stuck", "discord", [], True, database_path=path,
         )
+
+
+def test_operational_alert_acknowledgement_is_attributed_and_cleared_on_reopen(tmp_path):
+    path = tmp_path / "orinoco.sqlite3"
+    db.initialise_database(path)
+    admin = db.create_user("adminuser", "correct horse battery staple", role="admin", database_path=path)
+    _record(path, "discord", "queue_stuck")
+    acknowledged = db.acknowledge_operational_alert("discord.queue_stuck", admin.id, database_path=path)
+    assert acknowledged["acknowledged_by_user_id"] == admin.id
+    history = db.list_operational_alerts(database_path=path)
+    assert history[0]["acknowledged_at"] == acknowledged["acknowledged_at"]
+    again = db.acknowledge_operational_alert("discord.queue_stuck", admin.id, database_path=path)
+    assert again == acknowledged
+    _record(path, "discord", "queue_stuck", False)
+    _record(path, "discord", "queue_stuck", True)
+    reopened = db.list_operational_alerts(database_path=path)
+    assert reopened[0]["acknowledged_by_user_id"] is None
+    assert reopened[0]["acknowledged_at"] is None
+
+
+def test_operational_alert_acknowledgement_rejects_unknown_and_recovered_alerts(tmp_path):
+    path = tmp_path / "orinoco.sqlite3"
+    db.initialise_database(path)
+    admin = db.create_user("adminuser", "correct horse battery staple", role="admin", database_path=path)
+    with pytest.raises(LookupError):
+        db.acknowledge_operational_alert("discord.queue_stuck", admin.id, database_path=path)
+    _record(path, "discord", "queue_stuck")
+    _record(path, "discord", "queue_stuck", False)
+    with pytest.raises(ValueError, match="active"):
+        db.acknowledge_operational_alert("discord.queue_stuck", admin.id, database_path=path)
