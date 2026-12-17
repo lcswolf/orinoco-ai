@@ -364,6 +364,39 @@ def test_refresh_keeps_verified_release_when_forge_promotions_are_unavailable(tm
     assert "Forge build information is temporarily unavailable" in format_java_release_summary(result)
 
 
+def test_refresh_keeps_verified_release_when_neoforge_maven_is_unavailable(tmp_path):
+    db = tmp_path / "orinoco.sqlite3"
+    manifest = {"latest": {"release": "26.3", "snapshot": None}, "versions": [{"id": "26.3", "type": "release"}]}
+    project = {"project": {"id": "paper"}}
+    builds = [{"id": 18, "channel": "STABLE"}]
+    purpur = {"project": "purpur", "version": "26.3", "builds": {"latest": "2450"}}
+    fabric = [{"loader": {"version": "0.20.1", "stable": True}, "intermediary": {"version": "26.3"}}]
+    forge = {"promos": {"26.3-latest": "66.1.12"}}
+
+    class NeoForgeUnavailableClient:
+        def stream(self, method, url):
+            if url == "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml":
+                raise httpx.ConnectError("NeoForge Maven temporarily unavailable")
+            if url == "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json":
+                return FakeResponse(manifest)
+            if url == "https://fill.papermc.io/v3/projects/paper":
+                return FakeResponse(project)
+            if url == "https://fill.papermc.io/v3/projects/paper/versions/26.3/builds?channel=STABLE":
+                return FakeResponse(builds)
+            if url == "https://api.purpurmc.org/v2/purpur/26.3":
+                return FakeResponse(purpur)
+            if url == "https://meta.fabricmc.net/v2/versions/loader/26.3":
+                return FakeResponse(fabric)
+            return FakeResponse(forge)
+
+    result = asyncio.run(refresh_java_release_intelligence(database_path=db, client=NeoForgeUnavailableClient()))
+    assert result["latest_release"] == "26.3"
+    assert result["forge_latest_version"] == "66.1.12"
+    assert result["neoforge_available"] is False
+    assert result["neoforge_version"] is None
+    assert "NeoForge metadata is temporarily unavailable" in format_java_release_summary(result)
+
+
 def test_neoforge_parser_maps_legacy_and_new_minecraft_version_schemes():
     metadata = """<metadata><versioning><versions>
       <version>21.1.200</version><version>21.1.234</version>
