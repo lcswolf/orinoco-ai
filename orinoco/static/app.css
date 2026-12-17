@@ -775,3 +775,28 @@ h1 em { color: #8bd9bd; font-style: normal; }
 
 
 /* Operational alert centre. */
+
+
+/* Clarify module readiness without implying a live worker-health check. */
+.admin-module-summary {
+  margin: 0 0 .15rem;
+  color: var(--muted, #aab4bb);
+  font-size: .82rem;
+  line-height: 1.5;
+}
+.admin-module-control,
+.admin-module-restart {
+  color: var(--muted, #aab4bb);
+  font-size: .78rem !important;
+}
+.admin-module-restart { color: var(--warning, #e5c27b); }
+.state-disabled { color: var(--muted, #aab4bb); }
+
+/* Long acknowledgement and reassurance copy is easier to edit as a multiline field. */
+.application-setting textarea.application-setting-control {
+  width: 100%;
+  max-width: 48rem;
+  min-height: 5.5rem;
+  resize: vertical;
+  line-height: 1.45;
+}
