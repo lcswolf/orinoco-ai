@@ -226,3 +226,29 @@ def test_customer_ui_uses_cymru_game_panel_branding():
     assert "Could not load your Pterodactyl servers." not in javascript
     assert "No servers were returned for this Pterodactyl account." not in javascript
     assert "Cymru Hosting Game Panel accounts are linked privately in Discord" in javascript
+
+
+def test_request_cannot_be_marked_available_without_game_panel_verification(request_database):
+    from orinoco.hosting.server_setup_requests import (
+        ServerSetupRequestError,
+        create_customer_request,
+        list_customer_requests,
+        update_admin_request,
+    )
+
+    customer = create_user("setupverifyuser", "a-long-test-password-123", database_path=request_database)
+    created = create_customer_request(customer.id, game="Satisfactory", database_path=request_database)
+    request_id = created["request"]["request_id"]
+    with pytest.raises(ServerSetupRequestError, match="verification note is required"):
+        update_admin_request(request_id, status="available", database_path=request_database)
+
+    update_admin_request(
+        request_id,
+        status="available",
+        verification_note="Fresh Game Panel inventory check confirms the requested setup is present.",
+        customer_message="Your requested game server setup is now available.",
+        database_path=request_database,
+    )
+    customer_view = list_customer_requests(customer.id, database_path=request_database)[0]
+    assert customer_view["status"] == "available"
+    assert "verification_note" not in customer_view
