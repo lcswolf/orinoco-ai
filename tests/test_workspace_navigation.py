@@ -49,3 +49,17 @@ def test_memory_navigation_and_settings_are_separate_from_admin_tools() -> None:
     assert 'id="settings-dialog"' in html
     assert 'id="personal-memories"' in html
     assert 'id="personal-memories" data-settings-panel' not in html
+
+
+def test_application_settings_save_independently_by_backend_group() -> None:
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="application-settings-save"' not in html
+    assert 'id="application-settings-refresh"' in html
+    assert 'save.dataset.saveSettingGroup = "true";' in script
+    assert 'document.getElementById("application-settings-groups").addEventListener("click"' in script
+    assert 'event.target.closest("[data-save-setting-group]")' in script
+    assert "async function saveApplicationSettings(group)" in script
+    assert 'body: JSON.stringify({ settings: values })' in script
+    assert "if (value !== applicationSettingsOriginal.get(control.dataset.settingKey))" in script
