@@ -2282,14 +2282,16 @@ async function saveApplicationSettings(group) {
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not save settings.");
     for (const [key, value] of Object.entries(values)) applicationSettingsOriginal.set(key, value);
-    applicationSettings = applicationSettings.map(item => Object.prototype.hasOwnProperty.call(values, item.key)
-      ? { ...item, current_value: values[item.key], pending_value: values[item.key], has_pending_change: true }
-      : item);
+    applicationSettings = applicationSettings.map(item => {
+      if (!Object.prototype.hasOwnProperty.call(values, item.key)) return item;
+      const hasPending = values[item.key] !== item.current_value;
+      return { ...item, pending_value: values[item.key], has_pending_change: hasPending, activation: hasPending ? "restart_required" : "active" };
+    });
     group.querySelectorAll(".application-setting-control").forEach(control => {
       const setting = applicationSettings.find(item => item.key === control.dataset.settingKey);
       const status = control.closest(".application-setting")?.querySelector(".application-setting-status");
       if (status && Object.prototype.hasOwnProperty.call(values, control.dataset.settingKey)) {
-        status.textContent = setting?.restart_required === false ? "Saved" : "Saved · restart required to apply";
+        status.textContent = setting?.has_pending_change ? "Saved · restart required to apply" : "Saved · active";
       }
     });
     showFeedback(feedback, result.message || "This category has been saved. Check the status above for restart requirements.");
