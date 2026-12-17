@@ -1494,7 +1494,7 @@ function customDefinitionTemplate() {
     config: { files: {}, startup: {}, logs: {}, stop: "stop" },
     scripts: {
       installation: {
-        script: "echo \\"Add reviewed installation steps here\\"",
+        script: "echo install",
         container: "ghcr.io/example/installers:java",
         entrypoint: "bash"
       }
