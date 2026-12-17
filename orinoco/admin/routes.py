@@ -412,6 +412,20 @@ async def read_hosting_monitoring_status(request: Request) -> dict[str, object]:
     }
 
 
+@router.get("/alerts")
+async def read_operational_alerts(request: Request, active_only: bool = False) -> dict[str, object]:
+    """Return bounded, privacy-safe operational alert history to administrators."""
+    _require_admin(request)
+    from orinoco.db import list_operational_alerts
+
+    alerts = list_operational_alerts(
+        active_only=active_only,
+        limit=100,
+        database_path=get_database_path(),
+    )
+    return {"alerts": alerts}
+
+
 @router.get("/health")
 async def read_self_health(request: Request) -> dict[str, object]:
     """Return the latest bounded watchdog observations to administrators only."""
