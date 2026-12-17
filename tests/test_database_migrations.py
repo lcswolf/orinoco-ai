@@ -242,7 +242,7 @@ def test_schema_v21_adds_monitoring_capacity_and_private_notifications(tmp_path)
 
     assert {"event_key", "event_type", "title", "body", "read_at"} <= notification_columns
     assert {
-        "discord_delivery_token", "discord_delivery_lease_until", "discord_delivered_at",
+        "discord_delivery_token", "discord_delivery_discord_user_id", "discord_delivery_lease_until", "discord_delivered_at",
         "discord_delivery_attempts", "discord_next_delivery_at",
     } <= notification_columns
     assert {"notifications_enabled", "incident_id"} <= subscription_columns
@@ -355,6 +355,7 @@ def test_schema_v27_adds_durable_discord_delivery_state(tmp_path):
     assert version == 28
     assert {
         "discord_delivery_token",
+        "discord_delivery_discord_user_id",
         "discord_delivery_lease_until",
         "discord_delivered_at",
         "discord_delivery_attempts",
