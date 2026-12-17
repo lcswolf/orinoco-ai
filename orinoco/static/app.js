@@ -794,27 +794,55 @@ async function loadAdminModules() {
     const response = await fetch("/api/admin/modules", { headers: { Accept: "application/json" } });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not load module status.");
-    for (const moduleInfo of result.modules || []) {
+    const modules = Array.isArray(result.modules) ? result.modules : [];
+    const counts = modules.reduce((summary, moduleInfo) => {
+      const state = ["enabled", "disabled", "needs_configuration", "not_implemented"].includes(moduleInfo.state)
+        ? moduleInfo.state : "unknown";
+      summary[state] = (summary[state] || 0) + 1;
+      return summary;
+    }, {});
+    const summary = document.createElement("p");
+    summary.className = "admin-module-summary";
+    summary.textContent = `${counts.enabled || 0} ready · ${counts.needs_configuration || 0} need setup · ${counts.disabled || 0} disabled · ${counts.not_implemented || 0} not implemented`;
+    list.append(summary);
+    for (const moduleInfo of modules) {
       const item = document.createElement("article");
       item.className = "admin-module-item";
       const copy = document.createElement("div");
       const name = document.createElement("strong");
-      name.textContent = moduleInfo.name;
+      name.textContent = moduleInfo.name || "Unnamed feature";
       const description = document.createElement("p");
-      description.textContent = moduleInfo.description;
+      description.textContent = moduleInfo.description || "No description is available.";
+      const control = document.createElement("p");
+      control.className = "admin-module-control";
+      control.textContent = `Managed in: ${moduleInfo.control_plane || "Orinoco administrator settings"}`;
       const state = document.createElement("span");
-      state.className = "admin-module-state state-" + moduleInfo.state;
-      state.textContent = ({
-        enabled: "Enabled in config",
-        disabled: "Disabled",
-        needs_configuration: "Needs configuration",
+      const knownStates = {
+        enabled: "Configured · enabled",
+        disabled: "Disabled in configuration",
+        needs_configuration: "Enabled · setup required",
         not_implemented: "Not implemented",
-      })[moduleInfo.state] || "Unknown";
-      copy.append(name, description);
+      };
+      const stateKey = knownStates[moduleInfo.state] ? moduleInfo.state : "unknown";
+      state.className = "admin-module-state state-" + stateKey;
+      state.textContent = knownStates[stateKey] || "Status unavailable";
+      copy.append(name, description, control);
+      if (moduleInfo.requires_restart) {
+        const restart = document.createElement("p");
+        restart.className = "admin-module-restart";
+        restart.textContent = "Configuration changes require an Orinoco restart.";
+        copy.append(restart);
+      }
       item.append(copy, state);
       list.append(item);
     }
-    feedback.textContent = "Module switches are managed in the Pterodactyl Egg. Changes require a reviewed configuration update and a separate restart.";
+    if (!modules.length) {
+      const empty = document.createElement("p");
+      empty.className = "admin-module-summary";
+      empty.textContent = "No optional feature status is currently available.";
+      list.append(empty);
+    }
+    feedback.textContent = "This is configuration readiness only, not a live worker-health check. Use the control location shown on each feature; deployment-level values remain in the Pterodactyl Egg.";
     feedback.hidden = false;
   } catch (error) {
     feedback.textContent = error.message || "Could not load module status.";
