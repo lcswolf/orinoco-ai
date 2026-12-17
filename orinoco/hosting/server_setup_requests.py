@@ -101,11 +101,21 @@ def _ensure_schema(database_path=None) -> None:
                     'pending_verification','blocked','available','declined','cancelled'
                 )),
                 admin_notes TEXT NOT NULL DEFAULT '',
+                verification_note TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )
             """
         )
+        request_columns = {
+            str(row["name"])
+            for row in connection.execute("PRAGMA table_info(customer_server_setup_requests)").fetchall()
+        }
+        if "verification_note" not in request_columns:
+            connection.execute(
+                "ALTER TABLE customer_server_setup_requests "
+                "ADD COLUMN verification_note TEXT NOT NULL DEFAULT ''"
+            )
         connection.execute(
             """
             CREATE UNIQUE INDEX IF NOT EXISTS idx_server_setup_open_dedupe
@@ -335,6 +345,7 @@ def list_admin_requests(*, status: str | None = None, database_path=None) -> lis
                 "request_key": str(row["request_key"]),
                 "internal_status": str(row["status"]),
                 "admin_notes": str(row["admin_notes"]),
+                "verification_note": str(row["verification_note"]),
             })
     return result
 
@@ -345,6 +356,7 @@ def update_admin_request(
     status: str,
     admin_notes: str | None = None,
     customer_message: str = "",
+    verification_note: str | None = None,
     database_path=None,
 ) -> dict[str, Any]:
     if not re.fullmatch(r"[a-f0-9]{32}", request_id or ""):
@@ -370,13 +382,22 @@ def update_admin_request(
         if reply and int(message_count) >= MAX_MESSAGES_PER_REQUEST:
             raise ServerSetupRequestError("This request has reached its message limit.")
         notes = str(row["admin_notes"]) if admin_notes is None else _clean(admin_notes, "details")
+        verification = (
+            str(row["verification_note"])
+            if verification_note is None
+            else _clean(verification_note, "details")
+        )
+        if status == "available" and not verification:
+            raise ServerSetupRequestError(
+                "A fresh Game Panel verification note is required before marking this setup available."
+            )
         connection.execute(
             """
             UPDATE customer_server_setup_requests
-            SET status=?, admin_notes=?, updated_at=?
+            SET status=?, admin_notes=?, verification_note=?, updated_at=?
             WHERE request_id=?
             """,
-            (status, notes, now, request_id),
+            (status, notes, verification, now, request_id),
         )
         if reply:
             connection.execute(
@@ -396,4 +417,5 @@ def update_admin_request(
         "owner_user_id": int(updated["owner_user_id"]),
         "internal_status": str(updated["status"]),
         "admin_notes": str(updated["admin_notes"]),
+        "verification_note": str(updated["verification_note"]),
     }
