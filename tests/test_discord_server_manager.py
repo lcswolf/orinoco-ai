@@ -229,3 +229,42 @@ def test_fresh_resource_summary_ignores_boolean_negative_and_string_metrics():
         },
     })
     assert summary == "Status: Running"
+
+
+def test_ask_orinoco_logs_safe_failure_stage_and_correlation_id():
+    source = _source()
+    assert "correlation_id = uuid.uuid4().hex[:12]" in source
+    assert '"event_code": "discord.server_support_failed"' in source
+    assert '"correlation_id": correlation_id' in source
+    for stage in (
+        "account_revalidation",
+        "panel_validation",
+        "server_access_revalidation",
+        "live_resource_refresh",
+        "server_setup_lookup",
+        "workload_assessment",
+        "hosting_reference_build",
+        "knowledge_reference_build",
+        "release_intelligence_lookup",
+        "model_generation",
+        "discord_delivery",
+        "support_upload_registration",
+    ):
+        assert f'stage = "{stage}"' in source
+
+
+def test_ask_orinoco_never_sends_a_second_failure_after_answer_delivery_attempt():
+    source = _source()
+    assert "response_delivery_attempted = False" in source
+    assert "response_delivery_attempted = True" in source
+    assert "if not response_delivery_attempted:" in source
+    assert "potentially contradictory response" in source
+
+
+def test_ask_orinoco_catches_account_revalidation_failures():
+    source = _source()
+    modal = source[source.index("class ServerHelpModal"):]
+    revalidation = modal[modal.index("stage = \"account_revalidation\""):modal.index("if current_user != self.linked_user_id")]
+    assert "try:" in revalidation
+    assert "discord.server_support_failed" in revalidation
+    assert "Please reopen /server and try again." in revalidation
