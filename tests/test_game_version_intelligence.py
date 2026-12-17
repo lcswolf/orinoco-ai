@@ -14,6 +14,7 @@ from orinoco.game_version_intelligence import (
     _parse_purpur_build,
     _parse_fabric_loader,
     _parse_forge_promotions,
+    _parse_neoforge_maven_metadata,
     format_java_release_summary,
     get_cached_java_release_intelligence,
     is_java_release_request,
@@ -63,7 +64,7 @@ def test_purpur_parser_requires_matching_project_and_game_version():
 class FakeResponse:
     def __init__(self, payload):
         self.payload = payload
-        self.headers = {"content-type": "application/json"}
+        self.headers = {"content-type": "application/xml" if isinstance(payload, str) else "application/json"}
 
     async def __aenter__(self):
         return self
@@ -75,7 +76,7 @@ class FakeResponse:
         return None
 
     async def aiter_bytes(self):
-        yield json.dumps(self.payload).encode()
+        yield self.payload.encode() if isinstance(self.payload, str) else json.dumps(self.payload).encode()
 
 
 class FakeClient:
@@ -98,6 +99,7 @@ def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
         {"project": "purpur", "version": "26.3", "builds": {"latest": "2450", "all": [2450]}},
         [{"loader": {"version": "0.20.1", "stable": True}, "intermediary": {"version": "26.3", "stable": True}}],
         {"promos": {"26.3-latest": "66.1.12", "26.3-recommended": "66.1.12", "26.2-latest": "65.1.9"}},
+        "<metadata><groupId>net.neoforged</groupId><artifactId>neoforge</artifactId><versioning><versions><version>26.3.0.9</version><version>26.3.0.119</version><version>26.3.0.120-beta</version><version>26.2.0.130</version></versions></versioning></metadata>",
     ])
     result = asyncio.run(refresh_java_release_intelligence(database_path=db, client=fake))
     assert result["latest_release"] == "26.3"
@@ -112,12 +114,19 @@ def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
     assert result["forge_game_version"] == "26.3"
     assert result["forge_latest_version"] == "66.1.12"
     assert result["forge_recommended_version"] == "66.1.12"
+    assert result["neoforge_available"] is True
+    assert result["neoforge_game_version"] == "26.3"
+    assert result["neoforge_version"] == "26.3.0.119"
+    assert result["neoforge_prerelease_version"] == "26.3.0.120-beta"
     summary = format_java_release_summary(result)
     assert "Forge recommended build for 26.3: **66.1.12**." in summary
     assert "Forge latest build for 26.3: **66.1.12**." in summary
-    assert fake.urls[-2] == "https://meta.fabricmc.net/v2/versions/loader/26.3"
-    assert fake.urls[-1] == "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"
-    assert len(fake.urls) == 6
+    assert "Latest stable NeoForge for 26.3: **26.3.0.119**." in summary
+    assert "NeoForge prerelease/beta for 26.3 (not stable): **26.3.0.120-beta**." in summary
+    assert fake.urls[-3] == "https://meta.fabricmc.net/v2/versions/loader/26.3"
+    assert fake.urls[-2] == "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"
+    assert fake.urls[-1] == "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml"
+    assert len(fake.urls) == 7
     cached = get_cached_java_release_intelligence(database_path=db)
     assert cached["latest_release"] == "26.3"
     assert cached["stale"] is False
@@ -186,6 +195,7 @@ def test_refresh_keeps_last_known_good_when_upstream_fails(tmp_path):
         {"project": "purpur", "version": "26.3", "builds": {"latest": "2450"}},
         [{"loader": {"version": "0.20.1", "stable": True}, "intermediary": {"version": "26.3"}}],
         {"promos": {"26.3-latest": "66.1.12", "26.3-recommended": "66.1.10"}},
+        "<metadata><groupId>net.neoforged</groupId><artifactId>neoforge</artifactId><versioning><versions><version>26.3.0.9</version><version>26.3.0.119</version><version>26.3.0.120-beta</version><version>26.2.0.130</version></versions></versioning></metadata>",
     ])
     original = asyncio.run(refresh_java_release_intelligence(database_path=db, client=fake))
     # The cache reader derives freshness from the expiry stored in its JSON
@@ -352,6 +362,56 @@ def test_refresh_keeps_verified_release_when_forge_promotions_are_unavailable(tm
     assert result["forge_available"] is False
     assert result["forge_latest_version"] is None
     assert "Forge build information is temporarily unavailable" in format_java_release_summary(result)
+
+
+def test_refresh_keeps_verified_release_when_neoforge_maven_is_unavailable(tmp_path):
+    db = tmp_path / "orinoco.sqlite3"
+    manifest = {"latest": {"release": "26.3", "snapshot": None}, "versions": [{"id": "26.3", "type": "release"}]}
+    project = {"project": {"id": "paper"}}
+    builds = [{"id": 18, "channel": "STABLE"}]
+    purpur = {"project": "purpur", "version": "26.3", "builds": {"latest": "2450"}}
+    fabric = [{"loader": {"version": "0.20.1", "stable": True}, "intermediary": {"version": "26.3"}}]
+    forge = {"promos": {"26.3-latest": "66.1.12"}}
+
+    class NeoForgeUnavailableClient:
+        def stream(self, method, url):
+            if url == "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml":
+                raise httpx.ConnectError("NeoForge Maven temporarily unavailable")
+            if url == "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json":
+                return FakeResponse(manifest)
+            if url == "https://fill.papermc.io/v3/projects/paper":
+                return FakeResponse(project)
+            if url == "https://fill.papermc.io/v3/projects/paper/versions/26.3/builds?channel=STABLE":
+                return FakeResponse(builds)
+            if url == "https://api.purpurmc.org/v2/purpur/26.3":
+                return FakeResponse(purpur)
+            if url == "https://meta.fabricmc.net/v2/versions/loader/26.3":
+                return FakeResponse(fabric)
+            return FakeResponse(forge)
+
+    result = asyncio.run(refresh_java_release_intelligence(database_path=db, client=NeoForgeUnavailableClient()))
+    assert result["latest_release"] == "26.3"
+    assert result["forge_latest_version"] == "66.1.12"
+    assert result["neoforge_available"] is False
+    assert result["neoforge_version"] is None
+    assert "NeoForge metadata is temporarily unavailable" in format_java_release_summary(result)
+
+
+def test_neoforge_parser_maps_legacy_and_new_minecraft_version_schemes():
+    metadata = """<metadata><versioning><versions>
+      <version>21.1.200</version><version>21.1.234</version>
+      <version>21.2.1</version><version>26.1.0.5-beta</version>
+    </versions></versioning></metadata>"""
+    assert _parse_neoforge_maven_metadata(metadata, expected_version="1.21.1") == ("21.1.234", None)
+    assert _parse_neoforge_maven_metadata(metadata, expected_version="26.1") == (None, "26.1.0.5-beta")
+    assert _parse_neoforge_maven_metadata(metadata, expected_version="26.3") == (None, None)
+
+
+def test_neoforge_parser_rejects_invalid_xml_and_version_input():
+    with pytest.raises(GameVersionError, match="invalid Maven metadata"):
+        _parse_neoforge_maven_metadata("<metadata>", expected_version="26.3")
+    with pytest.raises(GameVersionError, match="invalid for NeoForge"):
+        _parse_neoforge_maven_metadata("<metadata/>", expected_version="../26.3")
 
 
 def test_java_release_request_detection_excludes_bedrock_and_general_questions():
