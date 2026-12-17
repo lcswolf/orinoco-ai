@@ -50,6 +50,17 @@ def is_current_information_request(message: str) -> bool:
         re.IGNORECASE,
     ))
 
+def is_simple_status_request(message: str) -> bool:
+    """Recognise a plain status question that can be answered from the fresh Panel snapshot."""
+    import re
+
+    return bool(re.search(
+        r"\b(status|state|running|online|offline|server up|server down|statws|rhedeg|ar-lein|all-lein)\b",
+        message,
+        re.IGNORECASE,
+    ))
+
+
 def _find_authorised_server(
     accessible_servers: object, server_identifier: str
 ) -> dict[str, object] | None:
@@ -552,6 +563,8 @@ def register_server_manager(client: discord.Client) -> None:
                     # The menu snapshot can be several minutes old. Fetch a fresh
                     # read-only Client API resource snapshot at the point of the
                     # customer's question; this does not invoke any power action.
+                    fresh_status = None
+                    customer_question = str(self.request.value).strip()
                     stage = "live_resource_refresh"
                     try:
                         fresh_status = await get_server_resources(
@@ -572,6 +585,57 @@ def register_server_manager(client: discord.Client) -> None:
                         )
                     else:
                         fresh_status_summary = _format_fresh_resource_summary(fresh_status)
+                    if is_simple_status_request(customer_question):
+                        if isinstance(fresh_status, dict):
+                            state = fresh_status.get("current_state")
+                            if isinstance(state, str) and state.strip():
+                                answer = (
+                                    "Fresh Game Panel status:\n"
+                                    + fresh_status_summary
+                                )
+                            else:
+                                answer = (
+                                    "The Game Panel responded, but did not provide a reliable current state. "
+                                    "Please try the status check again shortly."
+                                )
+                        else:
+                            answer = (
+                                "I couldn't retrieve a fresh live status from the Game Panel just now. "
+                                "The older menu snapshot may be stale, so I won't present it as current. "
+                                "Please try again shortly."
+                            )
+                        upload_guidance = ""
+                        stage = "support_upload_registration"
+                        try:
+                            register_pending_support_upload(
+                                discord_user_id=str(self.owner_id),
+                                linked_user_id=self.linked_user_id,
+                                server_name=self.server_name,
+                                server_identifier=self.server_identifier,
+                                original_request=customer_question,
+                            )
+                        except Exception as upload_exc:
+                            logger.warning(
+                                "Ask Orinoco support attachment registration failed (%s).",
+                                type(upload_exc).__name__,
+                                extra={
+                                    "event_code": "discord.server_support_upload_registration_failed",
+                                    "stage": stage,
+                                    "correlation_id": correlation_id,
+                                },
+                            )
+                        else:
+                            upload_guidance = (
+                                "\n\nIf you have a small text log or configuration file, "
+                                "send it in this DM within 10 minutes and I can inspect it."
+                            )
+                        stage = "discord_delivery"
+                        response_delivery_attempted = True
+                        await modal_interaction.followup.send(
+                            answer + upload_guidance + "\n\nNo server changes were made.",
+                            ephemeral=True,
+                        )
+                        return
                     prompt = prompt.replace(
                         f"{self.status_summary}. This snapshot may now be stale; do not present it as "
                         "current without refreshing it.",
