@@ -233,6 +233,14 @@ class OrinocoDiscordClient(discord.Client):
                             )
                             continue
                         recipient = await self.fetch_user(int(notification["discord_user_id"]))
+                        current = await asyncio.to_thread(
+                            discord_hosting_notification_lease_is_current,
+                            notification_id,
+                            lease_token,
+                            database_path=get_database_path(),
+                        )
+                        if not current:
+                            continue
                         message = f"**{str(notification['title'])[:120]}**\n{str(notification['body'])[:500]}"
                         await recipient.send(
                             message,
