@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import uuid
 
 import discord
 from discord import app_commands
@@ -478,15 +479,30 @@ def register_server_manager(client: discord.Client) -> None:
                     )
                     return
                 await modal_interaction.response.defer(ephemeral=True, thinking=True)
+                correlation_id = uuid.uuid4().hex[:12]
+                stage = "account_revalidation"
+                response_delivery_attempted = False
                 # Revalidate account ownership immediately before supplying customer context.
-                current_user = await asyncio.to_thread(
-                    get_discord_panel_customer_user_id, str(self.owner_id),
-                    database_path=get_database_path(),
-                )
-                current_record = await asyncio.to_thread(
-                    get_discord_panel_account, str(self.owner_id), None,
-                    database_path=get_database_path(),
-                )
+                try:
+                    current_user = await asyncio.to_thread(
+                        get_discord_panel_customer_user_id, str(self.owner_id),
+                        database_path=get_database_path(),
+                    )
+                    current_record = await asyncio.to_thread(
+                        get_discord_panel_account, str(self.owner_id), None,
+                        database_path=get_database_path(),
+                    )
+                except Exception as exc:
+                    logger.warning(
+                        "Ask Orinoco server support failed at %s (%s).",
+                        stage, type(exc).__name__,
+                        extra={"event_code": "discord.server_support_failed", "stage": stage, "correlation_id": correlation_id},
+                    )
+                    await modal_interaction.followup.send(
+                        "I couldn't verify your linked Game Panel account just now. Please reopen /server and try again.",
+                        ephemeral=True,
+                    )
+                    return
                 if current_user != self.linked_user_id or current_record is None:
                     await modal_interaction.followup.send(
                         "Your linked Panel account changed. Please reopen /server.",
@@ -512,12 +528,14 @@ def register_server_manager(client: discord.Client) -> None:
                     "has been made unless a separately authorised tool confirms it."
                 )
                 try:
+                    stage = "panel_validation"
                     current_origin = configured_panel_origin()
                     if current_origin != str(current_record["panel_origin"]):
                         raise RuntimeError("Configured Panel origin changed.")
                     current_token = decrypt_client_token(str(current_record["encrypted_token"]))
                     # Re-check that this exact server is still visible to the linked
                     # customer before refreshing or sharing any live resource data.
+                    stage = "server_access_revalidation"
                     accessible_servers = await list_accessible_servers(
                         current_origin, current_token
                     )
@@ -534,6 +552,7 @@ def register_server_manager(client: discord.Client) -> None:
                     # The menu snapshot can be several minutes old. Fetch a fresh
                     # read-only Client API resource snapshot at the point of the
                     # customer's question; this does not invoke any power action.
+                    stage = "live_resource_refresh"
                     try:
                         fresh_status = await get_server_resources(
                             current_origin, current_token, self.server_identifier
@@ -563,6 +582,7 @@ def register_server_manager(client: discord.Client) -> None:
                             "resource snapshot. State its values as checked now; do not infer unavailable fields."
                         ),
                     )
+                    stage = "server_setup_lookup"
                     server_egg = await get_server_egg(
                         current_origin, current_token, self.server_identifier
                     )
@@ -584,6 +604,7 @@ def register_server_manager(client: discord.Client) -> None:
                                 build_pterodactyl_game_server_status_service,
                             )
 
+                            stage = "workload_assessment"
                             status_service = build_pterodactyl_game_server_status_service(
                                 database_path=get_database_path()
                             )
@@ -643,11 +664,13 @@ def register_server_manager(client: discord.Client) -> None:
                             "\n\nGame Panel setup identity: not available from the authorised server details. "
                             "Do not infer the game server setup profile from the server name, Docker image or customer wording."
                         )
+                    stage = "hosting_reference_build"
                     reference = await build_hosting_reference_section(
                         user_id=self.linked_user_id,
                         message=prompt,
                         database_path=get_database_path(),
                     )
+                    stage = "knowledge_reference_build"
                     knowledge_reference = build_knowledge_reference(
                         prompt, server_egg=server_egg, database_path=get_database_path()
                     )
@@ -657,6 +680,7 @@ def register_server_manager(client: discord.Client) -> None:
                     rust_release_reference = None
                     customer_question = str(self.request.value).strip()
                     if is_current_information_request(customer_question):
+                        stage = "release_intelligence_lookup"
                         try:
                             if verified_java_workload:
                                 from orinoco.game_version_intelligence import (
@@ -771,6 +795,7 @@ def register_server_manager(client: discord.Client) -> None:
                                 "old information as current. Ask the customer to try again after the administrator "
                                 "refreshes the trusted source."
                             )
+                    stage = "model_generation"
                     turn = await run_chat_turn(
                         user_id=self.linked_user_id,
                         message=prompt,
@@ -794,10 +819,15 @@ def register_server_manager(client: discord.Client) -> None:
                         persist_exchange=False,
                     )
                     answer = str(turn.answer).strip()[:1900] or "I couldn't produce a useful answer. Please try again."
+                    stage = "discord_delivery"
+                    # A delivery timeout can be ambiguous; never send a second,
+                    # potentially contradictory response after attempting the answer.
+                    response_delivery_attempted = True
                     await modal_interaction.followup.send(
                         answer + "\n\nIf you have a small text log or configuration file, send it in this DM within 10 minutes and I can inspect it. No changes will be made.",
                         ephemeral=True,
                     )
+                    stage = "support_upload_registration"
                     register_pending_support_upload(
                         discord_user_id=str(self.owner_id),
                         linked_user_id=self.linked_user_id,
@@ -806,11 +836,16 @@ def register_server_manager(client: discord.Client) -> None:
                         original_request=str(self.request.value).strip(),
                     )
                 except Exception as exc:
-                    logger.warning("Ask Orinoco server support failed (%s).", type(exc).__name__)
-                    await modal_interaction.followup.send(
-                        "I couldn't complete that support request just now. No server changes were made. Please try again.",
-                        ephemeral=True,
+                    logger.warning(
+                        "Ask Orinoco server support failed at %s (%s).",
+                        stage, type(exc).__name__,
+                        extra={"event_code": "discord.server_support_failed", "stage": stage, "correlation_id": correlation_id},
                     )
+                    if not response_delivery_attempted:
+                        await modal_interaction.followup.send(
+                            "I couldn't complete that support request just now. No server changes were made. Please try again.",
+                            ephemeral=True,
+                        )
 
         view = ServerManagerView()
         message = await interaction.followup.send(
