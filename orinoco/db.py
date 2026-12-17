@@ -615,6 +615,7 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         }
         for column, definition in (
             ("discord_delivery_token", "TEXT"),
+            ("discord_delivery_discord_user_id", "TEXT"),
             ("discord_delivery_lease_until", "TEXT"),
             ("discord_delivered_at", "TEXT"),
             ("discord_delivery_attempts", "INTEGER NOT NULL DEFAULT 0 CHECK (discord_delivery_attempts >= 0)"),
@@ -3565,6 +3566,7 @@ def set_hosting_monitoring_notifications(
                 UPDATE hosting_monitoring_notifications
                 SET discord_delivered_at = COALESCE(discord_delivered_at, ?),
                     discord_delivery_token = NULL,
+                    discord_delivery_discord_user_id = NULL,
                     discord_delivery_lease_until = NULL
                 WHERE user_id = ? AND server_identifier = ?
                   AND discord_delivered_at IS NULL
@@ -3658,11 +3660,12 @@ def claim_discord_hosting_notification(
         cursor = connection.execute(
             """
             UPDATE hosting_monitoring_notifications
-            SET discord_delivery_token = ?, discord_delivery_lease_until = ?
+            SET discord_delivery_token = ?, discord_delivery_discord_user_id = ?,
+                discord_delivery_lease_until = ?
             WHERE notification_id = ? AND discord_delivered_at IS NULL
               AND (discord_delivery_lease_until IS NULL OR discord_delivery_lease_until <= ?)
             """,
-            (token, lease_until, row["notification_id"], now_text),
+            (token, row["discord_user_id"], lease_until, row["notification_id"], now_text),
         )
         if cursor.rowcount != 1:
             return None
@@ -3693,7 +3696,7 @@ def complete_discord_hosting_notification_delivery(
                 """
                 UPDATE hosting_monitoring_notifications
                 SET discord_delivered_at = ?, discord_delivery_token = NULL,
-                    discord_delivery_lease_until = NULL
+                    discord_delivery_discord_user_id = NULL, discord_delivery_lease_until = NULL
                 WHERE notification_id = ? AND discord_delivery_token = ?
                   AND discord_delivered_at IS NULL
                   AND EXISTS (
@@ -3701,6 +3704,7 @@ def complete_discord_hosting_notification_delivery(
                       JOIN users u ON u.id = s.user_id AND u.active = 1
                       JOIN discord_guest_accounts g ON g.user_id = s.user_id
                       JOIN discord_pterodactyl_accounts p ON p.discord_user_id = g.discord_user_id
+                      WHERE g.discord_user_id = hosting_monitoring_notifications.discord_delivery_discord_user_id
                       WHERE s.user_id = hosting_monitoring_notifications.user_id
                         AND s.server_identifier = hosting_monitoring_notifications.server_identifier
                         AND s.enabled = 1 AND s.notifications_enabled = 1
@@ -3715,6 +3719,7 @@ def complete_discord_hosting_notification_delivery(
                 SET discord_delivery_attempts = discord_delivery_attempts + 1,
                     discord_next_delivery_at = ?,
                     discord_delivery_token = NULL,
+                    discord_delivery_discord_user_id = NULL,
                     discord_delivery_lease_until = NULL
                 WHERE notification_id = ? AND discord_delivery_token = ?
                   AND discord_delivered_at IS NULL
@@ -3755,6 +3760,7 @@ def discord_hosting_notification_lease_is_current(
             JOIN discord_guest_accounts g ON g.user_id = n.user_id
             JOIN discord_pterodactyl_accounts p ON p.discord_user_id = g.discord_user_id
             WHERE n.notification_id = ? AND n.discord_delivery_token = ?
+              AND g.discord_user_id = n.discord_delivery_discord_user_id
               AND n.discord_delivered_at IS NULL
             """,
             (notification_id, lease_token),
