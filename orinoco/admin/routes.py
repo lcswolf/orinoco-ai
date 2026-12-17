@@ -1259,6 +1259,7 @@ class ServerSetupRequestAdminUpdate(BaseModel):
     status: str = Field(min_length=1, max_length=40)
     admin_notes: str | None = Field(default=None, max_length=2000)
     customer_message: str = Field(default="", max_length=2000)
+    verification_note: str | None = Field(default=None, max_length=2000)
 
 
 @router.get("/server-setup-requests")
@@ -1299,6 +1300,7 @@ async def update_server_setup_request(
             status=payload.status,
             admin_notes=payload.admin_notes,
             customer_message=payload.customer_message,
+            verification_note=payload.verification_note,
             database_path=get_database_path(),
         )}
     except ServerSetupRequestError as exc:
