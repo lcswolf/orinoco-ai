@@ -1804,7 +1804,7 @@ async function loadHostingServers(gameStatusEnabled = false, monitoringEnabled =
   try {
     const response = await fetch("/api/hosting/servers", { headers: { Accept: "application/json" } });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || "Could not load your Pterodactyl servers.");
+    if (!response.ok) throw new Error(result.detail || "Could not load your Game Panel servers.");
     let monitoringSubscriptions = [];
     if (monitoringEnabled) {
       const monitoringResponse = await fetch("/api/hosting/monitoring", { headers: { Accept: "application/json" } });
@@ -1816,7 +1816,7 @@ async function loadHostingServers(gameStatusEnabled = false, monitoringEnabled =
     if (!result.servers.length) {
       const empty = document.createElement("p");
       empty.className = "settings-description";
-      empty.textContent = "No servers were returned for this Pterodactyl account.";
+      empty.textContent = "No servers were returned for this Game Panel account.";
       list.appendChild(empty);
       return;
     }
@@ -2030,7 +2030,7 @@ async function loadHostingServers(gameStatusEnabled = false, monitoringEnabled =
   } catch (error) {
     const message = document.createElement("p");
     message.className = "settings-feedback error";
-    message.textContent = error.message || "Could not load your Pterodactyl servers.";
+    message.textContent = error.message || "Could not load your Game Panel servers.";
     list.appendChild(message);
   }
 }
