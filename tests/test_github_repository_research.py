@@ -10,17 +10,19 @@ from orinoco.research import github_repository
 from orinoco.research.webpage import FetchedPage, SafeFetchError
 
 
+def _api_response(url: str) -> FetchedPage:
+    if "/commits/" in url:
+        return FetchedPage(url, "", json.dumps({"sha": "a" * 40}))
+    return FetchedPage(url, "", json.dumps({"default_branch": "main"}))
+
+
 def test_github_repository_reads_only_bounded_documentation_files(monkeypatch):
     calls = []
 
     async def fake_fetch(url, *, same_origin_as=None, minimum_text_chars=40):
         calls.append((url, same_origin_as))
-        if "/commits/" in url:
-            return FetchedPage(url, "", json.dumps({"sha": "a" * 40}))
-        if "/commits/" in url:
-            return FetchedPage(url, "", json.dumps({"sha": "d" * 40}))
         if url.startswith("https://api.github.com/"):
-            return FetchedPage(url, "", json.dumps({"default_branch": "main"}))
+            return _api_response(url)
         path = urlsplit(url).path
         if path.endswith("/README.md"):
             return FetchedPage(url, "", "# Example\n\nUseful server setup documentation. " * 4)
@@ -33,14 +35,16 @@ def test_github_repository_reads_only_bounded_documentation_files(monkeypatch):
         "https://github.com/example/game-server", max_pages=2
     ))
 
+    commit = "a" * 40
     assert failed == 0
     assert [page.title for page in pages] == ["README.md", "docs/CONFIGURATION.md"]
-    assert pages[0].url == "https://github.com/example/game-server/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/README.md"
-    assert pages[1].url.endswith("/blob/" + "a" * 40 + "/docs/CONFIGURATION.md")
+    assert pages[0].url == f"https://github.com/example/game-server/blob/{commit}/README.md"
+    assert pages[1].url.endswith(f"/blob/{commit}/docs/CONFIGURATION.md")
     assert calls[0][1] == "https://api.github.com/"
-    assert all(origin == "https://raw.githubusercontent.com/" for _, origin in calls[1:])
-    assert all("raw.githubusercontent.com" in url for url, _ in calls[1:])
-    assert all("/.github/" not in url and "/scripts/" not in url for url, _ in calls[1:])
+    assert calls[1][1] == "https://api.github.com/"
+    assert all(origin == "https://raw.githubusercontent.com/" for _, origin in calls[2:])
+    assert all("raw.githubusercontent.com" in url for url, _ in calls[2:])
+    assert all("/.github/" not in url and "/scripts/" not in url for url, _ in calls[2:])
 
 
 def test_github_repository_page_budget_counts_found_documents(monkeypatch):
@@ -48,9 +52,9 @@ def test_github_repository_page_budget_counts_found_documents(monkeypatch):
 
     async def fake_fetch(url, *, same_origin_as=None, minimum_text_chars=40):
         calls.append(url)
-        if "/commits/" in url:
-            return FetchedPage(url, "", json.dumps({"sha": "b" * 40}))
         if url.startswith("https://api.github.com/"):
+            if "/commits/" in url:
+                return FetchedPage(url, "", json.dumps({"sha": "b" * 40}))
             return FetchedPage(url, "", json.dumps({"default_branch": "stable"}))
         if url.endswith("/README.rst"):
             return FetchedPage(url, "", "A readme document with enough text to be stored. " * 2)
@@ -61,7 +65,8 @@ def test_github_repository_page_budget_counts_found_documents(monkeypatch):
         "https://github.com/example/server", max_pages=1
     ))
     assert len(pages) == 1
-    assert pages[0].title == "README.rst"\n    assert pages[0].url.endswith("/blob/" + "b" * 40 + "/README.rst")
+    assert pages[0].title == "README.rst"
+    assert pages[0].url.endswith("/blob/" + "b" * 40 + "/README.rst")
     assert failed == 0
     assert any(url.endswith("/README.rst") for url in calls)
     assert not any(url.endswith("/docs/README.md") for url in calls)
@@ -99,6 +104,8 @@ def test_github_repository_rejects_unsafe_default_branch(monkeypatch):
 
 def test_github_repository_requires_at_least_one_supported_document(monkeypatch):
     async def fake_fetch(url, *, same_origin_as=None, minimum_text_chars=40):
+        if "/commits/" in url:
+            return FetchedPage(url, "", json.dumps({"sha": "d" * 40}))
         if url.startswith("https://api.github.com/"):
             return FetchedPage(url, "", json.dumps({"default_branch": "main"}))
         raise SafeFetchError("The website returned HTTP 404.")
