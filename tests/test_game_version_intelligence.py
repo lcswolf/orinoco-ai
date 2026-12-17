@@ -12,6 +12,7 @@ from orinoco.game_version_intelligence import (
     _parse_manifest,
     _parse_paper_builds,
     _parse_purpur_build,
+    _parse_fabric_loader,
     format_java_release_summary,
     get_cached_java_release_intelligence,
     is_java_release_request,
@@ -94,6 +95,7 @@ def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
         {"project": {"id": "paper", "name": "Paper"}, "versions": {"26.3": ["26.3"]}},
         [{"id": 18, "channel": "STABLE", "time": "2026-12-01T00:00:00Z"}],
         {"project": "purpur", "version": "26.3", "builds": {"latest": "2450", "all": [2450]}},
+        [{"loader": {"version": "0.20.1", "stable": True}, "intermediary": {"version": "26.3", "stable": True}}],
     ])
     result = asyncio.run(refresh_java_release_intelligence(database_path=db, client=fake))
     assert result["latest_release"] == "26.3"
@@ -102,7 +104,9 @@ def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
     assert result["purpur_version"] == "26.3"
     assert result["purpur_latest_build"] == 2450
     assert result["purpur_available"] is True
-    assert len(fake.urls) == 4
+    assert result["fabric_loader_version"] == "0.20.1"
+    assert result["fabric_available"] is True
+    assert len(fake.urls) == 5
     cached = get_cached_java_release_intelligence(database_path=db)
     assert cached["latest_release"] == "26.3"
     assert cached["stale"] is False
@@ -243,6 +247,18 @@ def test_legacy_cached_java_record_does_not_claim_purpur_was_checked():
         "paper_available": True,
     })
     assert "Purpur build information is temporarily unavailable" in answer
+
+
+def test_fabric_loader_parser_requires_stable_exact_game_compatibility():
+    payload = [
+        {"loader": {"version": "0.21.0-beta", "stable": False}, "intermediary": {"version": "26.3"}},
+        {"loader": {"version": "0.20.1", "stable": True}, "intermediary": {"version": "26.3"}},
+    ]
+    assert _parse_fabric_loader(payload, expected_version="26.3") == "0.20.1"
+    assert _parse_fabric_loader(payload, expected_version="26.2") is None
+    assert _parse_fabric_loader([{"loader": {"version": "0.20.1", "stable": True}, "intermediary": {"version": "26.3"}}], expected_version="26.3") == "0.20.1"
+    with pytest.raises(GameVersionError, match="invalid loader list"):
+        _parse_fabric_loader({}, expected_version="26.3")
 
 
 def test_java_release_request_detection_excludes_bedrock_and_general_questions():
