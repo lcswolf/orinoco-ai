@@ -326,7 +326,7 @@ def update_admin_request(
     request_id: str,
     *,
     status: str,
-    admin_notes: str = "",
+    admin_notes: str | None = None,
     customer_message: str = "",
     database_path=None,
 ) -> dict[str, Any]:
@@ -334,7 +334,6 @@ def update_admin_request(
         raise ServerSetupRequestError("That request could not be found.")
     if status not in ALL_STATUSES:
         raise ServerSetupRequestError("Choose a valid request status.")
-    notes = _clean(admin_notes, "details")
     reply = _clean(customer_message, "details")
     _ensure_schema(database_path)
     now = _now()
@@ -345,6 +344,7 @@ def update_admin_request(
         ).fetchone()
         if row is None:
             raise ServerSetupRequestError("That request could not be found.")
+        notes = str(row["admin_notes"]) if admin_notes is None else _clean(admin_notes, "details")
         connection.execute(
             """
             UPDATE customer_server_setup_requests
