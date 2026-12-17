@@ -2203,14 +2203,21 @@ function createApplicationSettingControl(setting) {
     }
     control.value = String(shownValue);
   } else {
-    control = document.createElement("input");
-    control.type = setting.key === "backups.time" ? "time" : (setting.type === "integer" ? "number" : "text");
-    if (setting.type === "integer") {
-      if (Number.isInteger(setting.minimum)) control.min = String(setting.minimum);
-      if (Number.isInteger(setting.maximum)) control.max = String(setting.maximum);
-      control.step = "1";
+    const longTextSetting = setting.type === "string" && Number.isInteger(setting.max_length) && setting.max_length >= 500;
+    control = document.createElement(longTextSetting ? "textarea" : "input");
+    if (longTextSetting) {
+      control.rows = 3;
+      control.maxLength = setting.max_length;
+      control.spellcheck = true;
+    } else {
+      control.type = setting.key === "backups.time" ? "time" : (setting.type === "integer" ? "number" : "text");
+      if (setting.type === "integer") {
+        if (Number.isInteger(setting.minimum)) control.min = String(setting.minimum);
+        if (Number.isInteger(setting.maximum)) control.max = String(setting.maximum);
+        control.step = "1";
+      }
+      if (setting.type === "string" && Number.isInteger(setting.max_length)) control.maxLength = setting.max_length;
     }
-    if (setting.type === "string" && Number.isInteger(setting.max_length)) control.maxLength = setting.max_length;
     control.value = String(shownValue ?? "");
   }
   const isEmpty = shownValue === "" || shownValue === null || shownValue === undefined;
