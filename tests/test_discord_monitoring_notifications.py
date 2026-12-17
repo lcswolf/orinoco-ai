@@ -11,6 +11,7 @@ from orinoco.db import (
     initialise_database,
     save_hosting_client_credential,
     set_hosting_monitoring_notifications,
+    suppress_discord_hosting_notification_delivery,
 )
 
 
@@ -204,3 +205,9 @@ def test_discord_delivery_lease_is_invalidated_when_customer_relinks_identity(tm
         delivered=True,
         database_path=database,
     )
+    assert suppress_discord_hosting_notification_delivery(
+        int(notification["notification_id"]),
+        str(notification["discord_delivery_token"]),
+        database_path=database,
+    )
+    assert claim_discord_hosting_notification(database_path=database) is None
