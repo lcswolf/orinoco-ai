@@ -732,6 +732,15 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         )
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS operational_alert_acknowledgements (
+                alert_key TEXT PRIMARY KEY REFERENCES operational_alerts(alert_key) ON DELETE CASCADE,
+                acknowledged_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                acknowledged_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
             CREATE TABLE IF NOT EXISTS operational_alert_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 alert_key TEXT NOT NULL,
