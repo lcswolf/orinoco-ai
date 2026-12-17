@@ -616,6 +616,7 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         for column, definition in (
             ("discord_delivery_token", "TEXT"),
             ("discord_delivery_discord_user_id", "TEXT"),
+            ("discord_delivery_discord_user_id", "TEXT"),
             ("discord_delivery_lease_until", "TEXT"),
             ("discord_delivered_at", "TEXT"),
             ("discord_delivery_attempts", "INTEGER NOT NULL DEFAULT 0 CHECK (discord_delivery_attempts >= 0)"),
@@ -3705,7 +3706,7 @@ def complete_discord_hosting_notification_delivery(
                       JOIN discord_guest_accounts g ON g.user_id = s.user_id
                       JOIN discord_pterodactyl_accounts p ON p.discord_user_id = g.discord_user_id
                       WHERE g.discord_user_id = hosting_monitoring_notifications.discord_delivery_discord_user_id
-                      WHERE s.user_id = hosting_monitoring_notifications.user_id
+                        AND s.user_id = hosting_monitoring_notifications.user_id
                         AND s.server_identifier = hosting_monitoring_notifications.server_identifier
                         AND s.enabled = 1 AND s.notifications_enabled = 1
                   )
