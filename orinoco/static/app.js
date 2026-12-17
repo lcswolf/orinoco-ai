@@ -3832,6 +3832,14 @@ async function loadServerSetupAdminQueue() {
       notes.rows = 2;
       notes.value = item.admin_notes || "";
       notesLabel.append(notes);
+      const verificationLabel = document.createElement("label");
+      verificationLabel.textContent = "Game Panel verification evidence (required before marking available)";
+      const verification = document.createElement("textarea");
+      verification.maxLength = 2000;
+      verification.rows = 2;
+      verification.value = item.verification_note || "";
+      verification.placeholder = "Record the fresh Game Panel check confirming the exact setup is present.";
+      verificationLabel.append(verification);
       const replyLabel = document.createElement("label");
       replyLabel.textContent = "Reply to customer (optional)";
       const reply = document.createElement("textarea");
@@ -3839,6 +3847,9 @@ async function loadServerSetupAdminQueue() {
       reply.rows = 2;
       reply.placeholder = "This message will be visible to the customer.";
       replyLabel.append(reply);
+      status.addEventListener("change", () => {
+        verification.required = status.value === "available";
+      });
       const save = document.createElement("button");
       save.type = "button";
       save.className = "document-refresh";
@@ -3850,7 +3861,7 @@ async function loadServerSetupAdminQueue() {
           const update = await fetch("/api/admin/server-setup-requests/" + encodeURIComponent(item.request_id), {
             method: "PATCH",
             headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
-            body: JSON.stringify({ status: status.value, admin_notes: notes.value, customer_message: reply.value }),
+            body: JSON.stringify({ status: status.value, admin_notes: notes.value, customer_message: reply.value, verification_note: verification.value }),
           });
           const payload = await update.json().catch(() => ({}));
           if (!update.ok) throw new Error(payload.detail || "Could not update this request.");
@@ -3863,7 +3874,7 @@ async function loadServerSetupAdminQueue() {
           save.disabled = false;
         }
       });
-      card.append(statusLabel, notesLabel, replyLabel, save);
+      card.append(statusLabel, notesLabel, verificationLabel, replyLabel, save);
       list.append(card);
     }
   } catch (error) {
