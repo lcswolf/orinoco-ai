@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 28
+CURRENT_SCHEMA_VERSION = 29
 
 
 class MemoryLimitExceeded(ValueError):
@@ -796,6 +796,54 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_performance_samples_time "
             "ON performance_samples(timestamp DESC, id DESC)"
+        )
+        # v29 adds tenant- and guild-scoped durable Discord status-post configuration.
+        # It is separate from customer-opted-in Panel monitoring and uses a five-minute
+        # Discord cadence with its own future publisher/lease integration.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS discord_server_status_subscriptions (
+                subscription_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                guild_id TEXT NOT NULL CHECK (length(guild_id) BETWEEN 17 AND 20),
+                channel_id TEXT NOT NULL CHECK (length(channel_id) BETWEEN 17 AND 20),
+                discord_user_id TEXT NOT NULL
+                    REFERENCES discord_account_links(discord_user_id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                panel_account_id TEXT NOT NULL CHECK (length(panel_account_id) BETWEEN 1 AND 20),
+                server_identifier TEXT NOT NULL CHECK (length(server_identifier) BETWEEN 1 AND 64),
+                server_name TEXT NOT NULL DEFAULT '' CHECK (length(server_name) <= 100),
+                message_id TEXT CHECK (message_id IS NULL OR length(message_id) BETWEEN 17 AND 20),
+                enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+                interval_seconds INTEGER NOT NULL DEFAULT 300 CHECK (interval_seconds = 300),
+                effective_interval_seconds INTEGER NOT NULL DEFAULT 300
+                    CHECK (effective_interval_seconds BETWEEN 300 AND 3600),
+                next_due_at TEXT NOT NULL,
+                last_checked_at TEXT,
+                last_success_at TEXT,
+                last_state TEXT NOT NULL DEFAULT 'unknown'
+                    CHECK (last_state IN ('unknown', 'online', 'offline', 'inconclusive')),
+                failure_count INTEGER NOT NULL DEFAULT 0 CHECK (failure_count BETWEEN 0 AND 1000),
+                stable_successes INTEGER NOT NULL DEFAULT 0 CHECK (stable_successes BETWEEN 0 AND 1000),
+                lease_token TEXT,
+                lease_until TEXT,
+                last_latency_ms INTEGER CHECK (last_latency_ms IS NULL OR last_latency_ms BETWEEN 0 AND 3600000),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(guild_id, channel_id, discord_user_id, panel_account_id, server_identifier)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_server_status_due "
+            "ON discord_server_status_subscriptions(enabled, next_due_at, lease_until)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_server_status_guild "
+            "ON discord_server_status_subscriptions(guild_id, channel_id, enabled)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_server_status_owner "
+            "ON discord_server_status_subscriptions(discord_user_id, user_id, guild_id)"
         )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
@@ -3900,6 +3948,193 @@ def disable_all_hosting_monitoring_subscriptions(
         connection.execute(
             "DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?",
             (user_id,),
+        )
+    return cursor.rowcount
+
+
+
+def enable_discord_server_status_subscription(
+    *,
+    discord_user_id: str,
+    user_id: int,
+    guild_id: str,
+    channel_id: str,
+    panel_account_id: str,
+    server_identifier: str,
+    server_name: str = "",
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object]:
+    """Persist one customer's explicit consent to publish a selected server in one guild."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    guild_id, channel_id = _validate_discord_channel_ids(guild_id, channel_id)
+    panel_account_id = _validate_panel_account_id(panel_account_id)
+    if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id < 1:
+        raise ValueError("A valid linked customer account is required.")
+    if not isinstance(server_identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", server_identifier):
+        raise ValueError("Invalid server identifier.")
+    if not isinstance(server_name, str):
+        server_name = ""
+    server_name = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", server_name).strip()[:100]
+
+    now = datetime.now(UTC)
+    now_text = now.isoformat()
+    stagger = int.from_bytes(
+        hashlib.sha256(
+            f"{guild_id}:{channel_id}:{discord_user_id}:{panel_account_id}:{server_identifier}".encode("utf-8")
+        ).digest()[:4],
+        "big",
+    ) % 300
+    next_due = (now + timedelta(seconds=300 + stagger)).isoformat()
+    with _database(database_path) as connection:
+        account = connection.execute(
+            """
+            SELECT u.active
+            FROM users u
+            JOIN discord_account_links l ON l.user_id = u.id
+            JOIN discord_pterodactyl_accounts p ON p.discord_user_id = l.discord_user_id
+            WHERE u.id = ? AND l.discord_user_id = ?
+              AND p.panel_account_id = ?
+            """,
+            (user_id, discord_user_id, panel_account_id),
+        ).fetchone()
+        if account is None or not bool(account["active"]):
+            raise DiscordPanelAccountError(
+                "The linked customer or Game Panel account is no longer available."
+            )
+        connection.execute(
+            """
+            INSERT INTO discord_server_status_subscriptions (
+                guild_id, channel_id, discord_user_id, user_id, panel_account_id,
+                server_identifier, server_name, enabled, interval_seconds,
+                effective_interval_seconds, next_due_at, last_state,
+                failure_count, stable_successes, created_at, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1, 300, 300, ?, 'unknown', 0, 0, ?, ?)
+            ON CONFLICT(guild_id, channel_id, discord_user_id, panel_account_id, server_identifier)
+            DO UPDATE SET
+                server_name = excluded.server_name,
+                enabled = 1,
+                next_due_at = excluded.next_due_at,
+                lease_token = NULL,
+                lease_until = NULL,
+                failure_count = 0,
+                stable_successes = 0,
+                updated_at = excluded.updated_at
+            """,
+            (
+                guild_id, channel_id, discord_user_id, user_id, panel_account_id,
+                server_identifier, server_name, next_due, now_text, now_text,
+            ),
+        )
+        row = connection.execute(
+            """
+            SELECT subscription_id, guild_id, channel_id, discord_user_id, user_id,
+                   panel_account_id, server_identifier, server_name, message_id,
+                   enabled, interval_seconds, effective_interval_seconds, next_due_at,
+                   last_checked_at, last_success_at, last_state, failure_count,
+                   stable_successes, last_latency_ms
+            FROM discord_server_status_subscriptions
+            WHERE guild_id = ? AND channel_id = ? AND discord_user_id = ?
+              AND panel_account_id = ? AND server_identifier = ?
+            """,
+            (guild_id, channel_id, discord_user_id, panel_account_id, server_identifier),
+        ).fetchone()
+    return dict(row)
+
+
+def list_discord_server_status_subscriptions(
+    *,
+    discord_user_id: str,
+    guild_id: str,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[dict[str, object]]:
+    """List only the caller's own status posts in the specified guild."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    guild_id, _ = _validate_discord_channel_ids(guild_id, "12345678901234567")
+    with _database(database_path) as connection:
+        rows = connection.execute(
+            """
+            SELECT subscription_id, guild_id, channel_id, discord_user_id, user_id,
+                   panel_account_id, server_identifier, server_name, message_id,
+                   enabled, interval_seconds, effective_interval_seconds, next_due_at,
+                   last_checked_at, last_success_at, last_state, failure_count,
+                   stable_successes, last_latency_ms
+            FROM discord_server_status_subscriptions
+            WHERE discord_user_id = ? AND guild_id = ?
+            ORDER BY channel_id, server_name COLLATE NOCASE, server_identifier
+            """,
+            (discord_user_id, guild_id),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def set_discord_server_status_message(
+    *,
+    subscription_id: int,
+    discord_user_id: str,
+    guild_id: str,
+    message_id: str,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Attach the one Discord status message after it has been created by the publisher."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    guild_id, _ = _validate_discord_channel_ids(guild_id, "12345678901234567")
+    message_id = _validate_discord_snowflake(message_id)
+    if isinstance(subscription_id, bool) or not isinstance(subscription_id, int) or subscription_id < 1:
+        raise ValueError("Invalid status subscription.")
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            """
+            UPDATE discord_server_status_subscriptions
+            SET message_id = ?, updated_at = ?
+            WHERE subscription_id = ? AND discord_user_id = ? AND guild_id = ? AND enabled = 1
+            """,
+            (message_id, datetime.now(UTC).isoformat(), subscription_id, discord_user_id, guild_id),
+        )
+    return cursor.rowcount == 1
+
+
+def disable_discord_server_status_subscription(
+    *,
+    subscription_id: int,
+    discord_user_id: str,
+    guild_id: str,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Revoke only the caller's guild-scoped status-post consent and invalidate its lease."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    guild_id, _ = _validate_discord_channel_ids(guild_id, "12345678901234567")
+    if isinstance(subscription_id, bool) or not isinstance(subscription_id, int) or subscription_id < 1:
+        raise ValueError("Invalid status subscription.")
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            """
+            UPDATE discord_server_status_subscriptions
+            SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
+            WHERE subscription_id = ? AND discord_user_id = ? AND guild_id = ? AND enabled = 1
+            """,
+            (datetime.now(UTC).isoformat(), subscription_id, discord_user_id, guild_id),
+        )
+    return cursor.rowcount == 1
+
+
+def disable_discord_server_status_for_panel_account(
+    discord_user_id: str,
+    panel_account_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> int:
+    """Stop guild status posts immediately when a customer unlinks a Panel account."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    panel_account_id = _validate_panel_account_id(panel_account_id)
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            """
+            UPDATE discord_server_status_subscriptions
+            SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
+            WHERE discord_user_id = ? AND panel_account_id = ? AND enabled = 1
+            """,
+            (datetime.now(UTC).isoformat(), discord_user_id, panel_account_id),
         )
     return cursor.rowcount
 
