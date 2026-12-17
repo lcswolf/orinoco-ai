@@ -1083,17 +1083,16 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     if (!target) return;
     const containingPanel = target.closest("[data-settings-panel]");
     const panelId = containingPanel ? containingPanel.dataset.settingsPanel : button.dataset.adminSection;
+    settingsHubTrigger = null;
     settingsDialog.showModal();
     showSettingsPanel(panelId);
-    await loadPreferences();
-    await loadDiscordStatus();
-    await loadHostingStatus();
-    await loadAdminPersona();
-    await loadAdminIdentity();
-    await loadDiscordChannelPolicies();
-    await loadAdminUsers();
-    if (panelId === "admin-app-settings") { await loadApplicationSettings(); await loadOperatorCredentialStatus(); await loadBusinessWebsiteStatus(); await loadWhmcsCatalogueStatus(); }
+    if (panelId === "admin-app-settings") await loadApplicationSettings();
     if (panelId === "admin-tools") { await loadAdminUsers(); await loadGameServerApprovals(); }
+    if (panelId === "admin-credentials") await loadOperatorCredentialStatus();
+    if (panelId === "admin-business-knowledge") { await loadBusinessWebsiteStatus(); await loadWhmcsCatalogueStatus(); }
+    if (panelId === "admin-discord-tools") { await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); }
+    if (panelId === "admin-identity-tools") await loadAdminIdentity();
+    if (panelId === "admin-persona-tools") await loadAdminPersona();
     if (target.id === "admin-diagnostics") target.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 });
@@ -2953,6 +2952,11 @@ function showSettingsHub() {
   document.getElementById("settings-back").hidden = true;
   document.getElementById("settings-title").textContent = "Account settings";
   document.getElementById("settings-hub-admin").hidden = !currentUser || currentUser.role !== "admin";
+  const returnTarget = settingsHubTrigger && settingsHubTrigger.isConnected && !settingsHubTrigger.disabled
+    ? settingsHubTrigger
+    : document.querySelector("#settings-hub [data-settings-open]");
+  settingsHubTrigger = null;
+  returnTarget?.focus();
 }
 
 function showSettingsPanel(panelId) {
@@ -2965,16 +2969,23 @@ function showSettingsPanel(panelId) {
   const heading = panel.querySelector("h3");
   document.getElementById("settings-title").textContent = heading ? heading.textContent : "Account settings";
   panel.scrollIntoView({ block: "start" });
+  if (heading) {
+    heading.setAttribute("tabindex", "-1");
+    heading.focus({ preventScroll: true });
+  }
 }
 
 document.querySelectorAll("[data-settings-open]").forEach(button => {
   button.addEventListener("click", async () => {
     const panelId = button.dataset.settingsOpen;
+    settingsHubTrigger = button;
     showSettingsPanel(panelId);
     if (panelId === "preferences") await loadPreferences();
     if (panelId === "discord-settings") await loadDiscordStatus();
     if (panelId === "hosting-settings") await loadHostingStatus();
-    if (panelId === "admin-tools") { await loadAdminUsers(); await loadAdminModules(); await loadGameServerApprovals(); }
+    if (panelId === "admin-tools") { await loadAdminUsers(); await loadGameServerApprovals(); }
+    if (panelId === "admin-credentials") await loadOperatorCredentialStatus();
+    if (panelId === "admin-business-knowledge") { await loadBusinessWebsiteStatus(); await loadWhmcsCatalogueStatus(); }
     if (panelId === "admin-discord-tools") { await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); }
     if (panelId === "admin-app-settings") await loadApplicationSettings();
     if (panelId === "admin-identity-tools") await loadAdminIdentity();
@@ -2983,7 +2994,7 @@ document.querySelectorAll("[data-settings-open]").forEach(button => {
 });
 document.getElementById("settings-back").addEventListener("click", showSettingsHub);
 
-settingsButton.addEventListener("click", async () => {
+settingsButton.addEventListener("click", () => {
   if (!currentUser) return;
   document.getElementById("password-feedback").hidden = true;
   document.getElementById("user-feedback").hidden = true;
@@ -2991,15 +3002,9 @@ settingsButton.addEventListener("click", async () => {
   document.getElementById("persona-feedback").hidden = true;
   document.getElementById("password-form").reset();
   document.getElementById("create-user-form").reset();
+  settingsHubTrigger = null;
   settingsDialog.showModal();
   showSettingsHub();
-  await loadPreferences();
-  await loadDiscordStatus();
-  await loadHostingStatus();
-  if (currentUser.role === "admin") { await loadAdminPersona(); await loadAdminIdentity(); await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); await loadApplicationSettings(); await loadOperatorCredentialStatus(); }
-  if (currentUser.role === "admin") {
-    await loadAdminUsers();
-  }
 });
 
 document.getElementById("settings-close").addEventListener("click", () => settingsDialog.close());
@@ -3760,7 +3765,8 @@ settingsDialog.addEventListener("close", () => {
   document.getElementById("backup-key-result").hidden = true;
   document.getElementById("backup-key-feedback").textContent = "";
   document.getElementById("backup-key-warning").hidden = true;
-  for (const id of ["credential-backup-key", "credential-s3-access", "credential-s3-secret", "credential-pastebin", "credential-whmcs-identifier", "credential-whmcs-secret"]) {
+  document.getElementById("discord-bot-token").value = "";
+  for (const id of ["credential-backup-key", "credential-s3-access", "credential-s3-secret", "credential-pastebin", "credential-pterodactyl-application", "credential-whmcs-identifier", "credential-whmcs-secret"]) {
     document.getElementById(id).value = "";
   }
 });
