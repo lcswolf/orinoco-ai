@@ -85,3 +85,11 @@ def test_settings_panel_returns_keyboard_focus_to_the_opening_hub_card() -> None
     assert "settingsHubTrigger = null;" in script
     assert "returnTarget?.focus();" in script
 
+
+
+
+def test_settings_dialog_clears_pterodactyl_application_api_key_on_close() -> None:
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    close_handler = script.split('settingsDialog.addEventListener("close", () => {', 1)[1].split('});', 1)[0]
+    assert '"credential-pterodactyl-application"' in close_handler
