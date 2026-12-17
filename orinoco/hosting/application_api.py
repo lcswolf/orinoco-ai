@@ -13,6 +13,8 @@ from orinoco.operator_credentials import get_operator_secret
 from orinoco.hosting.pterodactyl import configured_panel_origin, PterodactylError
 
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+MAX_LIST_PAGES = 20
+MAX_LIST_ITEMS = 2000
 
 
 class ApplicationAPIConfigurationError(RuntimeError):
