@@ -592,3 +592,17 @@ h1 em { color: #8bd9bd; font-style: normal; }
   .application-settings-group-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
   .application-setting { align-content: start; }
 }
+
+/* Clearer administrator settings information architecture */
+.admin-settings-intro { margin-bottom: 18px; }
+.admin-settings-intro h3 { margin: 0 0 7px; color: #d5e5df; font-size: 15px; }
+.admin-settings-intro .settings-description { margin: 0; }
+.admin-settings-category { margin-top: 20px; }
+.admin-settings-category > h4 { margin: 0 0 10px; color: #a9c2bd; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+.admin-settings-category + .admin-settings-category { padding-top: 17px; border-top: 1px solid var(--line); }
+.admin-settings-category .settings-hub-grid { margin: 0; }
+.admin-settings-category .settings-hub-card { min-height: 92px; }
+@media (max-width: 520px) {
+  .admin-settings-category .settings-hub-grid { grid-template-columns: 1fr; }
+  .admin-settings-category .settings-hub-card { min-height: 76px; }
+}
