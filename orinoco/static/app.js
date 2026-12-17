@@ -2126,6 +2126,37 @@ document.getElementById("whmcs-catalogue-test").addEventListener("click", async 
 let applicationSettings = [];
 let applicationSettingsOriginal = new Map();
 
+const APPLICATION_SETTING_PRESENTATION = {
+  "ai.model": {
+    title: "Local AI model",
+    description: "The language model Orinoco runs on this server. Larger models may answer better but need more memory and processing power.",
+  },
+  "ai.auto_download_model": {
+    title: "Download the model when needed",
+    description: "When enabled, Orinoco downloads the selected model after restart if it is not already installed. This uses disk space and network bandwidth.",
+  },
+  "ai.context": {
+    title: "Conversation memory (context length)",
+    description: "How much conversation and reference text the model can consider at once, measured in tokens. Higher values can improve long conversations but use more RAM. 2048 is the lower-memory choice; 4096 is a balanced starting point.",
+  },
+  "ai.threads": {
+    title: "CPU threads for AI replies",
+    description: "How many CPU threads local AI generation can use. Leave at 0 (automatic) unless you have measured spare CPU capacity; higher values can slow game servers sharing this VPS.",
+  },
+  "ai.cpu_mode": {
+    title: "CPU usage mode",
+    description: "Controls how aggressively Orinoco uses the processor. Automatic is the sensible starting point; conservative leaves more room for other services; performance may increase CPU pressure.",
+    choices: {
+      auto: "Automatic (recommended)",
+      conservative: "Conservative (leave more CPU free)",
+      performance: "Performance (uses more CPU)",
+    },
+  },
+  "ai.keep_alive": {
+    title: "Keep the AI model loaded",
+    description: "How long the model stays in RAM after a reply. Longer keeps responses ready but reserves memory; shorter frees memory sooner but the next reply may take longer.",
+  },
+};
 const APPLICATION_SETTING_GROUP_PRESENTATION = {
   "General": {
     title: "General",
@@ -2210,13 +2241,14 @@ function createApplicationSettingControl(setting) {
   const wrapper = document.createElement("div");
   wrapper.className = "application-setting";
   const label = document.createElement("label");
+  const presentation = APPLICATION_SETTING_PRESENTATION[setting.key] || {};
   const id = "application-setting-" + setting.key.replace(/[^a-z0-9-]/gi, "-");
   label.htmlFor = id;
-  label.textContent = setting.title;
+  label.textContent = presentation.title || setting.title;
   const shownValue = setting.has_pending_change ? setting.pending_value : setting.current_value;
   const description = document.createElement("p");
   description.className = "settings-description";
-  description.textContent = setting.description;
+  description.textContent = presentation.description || setting.description;
   const unitHintText = applicationSettingUnitHint(setting, shownValue);
   let control;
   if (setting.type === "boolean") {
@@ -2228,7 +2260,7 @@ function createApplicationSettingControl(setting) {
     for (const choice of setting.choices) {
       const option = document.createElement("option");
       option.value = choice;
-      option.textContent = choice;
+      option.textContent = presentation.choices?.[choice] || choice;
       control.append(option);
     }
     control.value = String(shownValue);
