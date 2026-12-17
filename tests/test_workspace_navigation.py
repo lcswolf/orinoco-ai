@@ -87,3 +87,46 @@ def test_admin_dashboard_exposes_operational_alert_history_and_acknowledgement()
     assert '"/api/admin/alerts?active_only=false"' in script
     assert '"/api/admin/alerts/" + encodeURIComponent(alert.alert_key) + "/acknowledge"' in script
     assert 'admin-alert-acknowledge' in styles
+
+
+def test_admin_integrations_have_separate_lazy_loaded_panels() -> None:
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    for panel in ("admin-credentials", "admin-business-knowledge"):
+        assert f'data-settings-panel="{panel}"' in html
+        assert f'data-settings-open="{panel}"' in html
+    assert 'if (panelId === "admin-credentials") await loadOperatorCredentialStatus();' in script
+    assert 'if (panelId === "admin-business-knowledge") { await loadBusinessWebsiteStatus(); await loadWhmcsCatalogueStatus(); }' in script
+    opener = script.split('settingsButton.addEventListener("click", () => {', 1)[1].split('});', 1)[0]
+    assert "loadOperatorCredentialStatus" not in opener
+    assert "loadBusinessWebsiteStatus" not in opener
+    assert "loadWhmcsCatalogueStatus" not in opener
+
+
+def test_settings_panel_returns_keyboard_focus_to_the_opening_hub_card() -> None:
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert "let settingsHubTrigger = null;" in script
+    assert "settingsHubTrigger = button;" in script
+    assert "const returnTarget = settingsHubTrigger && settingsHubTrigger.isConnected && !settingsHubTrigger.disabled" in script
+    assert "settingsHubTrigger = null;" in script
+    assert "returnTarget?.focus();" in script
+    assert 'heading.focus({ preventScroll: true });' in script
+
+
+def test_settings_dialog_clears_integration_secrets_on_close() -> None:
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+    close_handler = script.split('settingsDialog.addEventListener("close", () => {', 1)[1].split('});', 1)[0]
+
+    for secret_id in ("discord-bot-token", "credential-pterodactyl-application", "credential-whmcs-secret"):
+        assert f'"{secret_id}"' in close_handler or f'getElementById("{secret_id}")' in close_handler
+
+
+def test_admin_credentials_and_business_knowledge_are_separate_settings_panels() -> None:
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+
+    for panel in ("admin-tools", "admin-credentials", "admin-business-knowledge"):
+        assert f'id="{panel}" data-settings-panel="{panel}"' in html
+    assert '</section>\n      <section class="settings-section" id="admin-credentials"' in html
+    assert '</section>\n      <section class="settings-section" id="admin-business-knowledge"' in html

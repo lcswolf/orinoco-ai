@@ -375,7 +375,9 @@
       <h4 id="admin-integrations-heading">Integrations &amp; access</h4>
       <div class="settings-hub-grid">
         <button class="settings-hub-card" type="button" data-settings-open="admin-discord-tools"><span>◈</span><strong>Discord</strong><small>Bot connection, allowed servers, channels and response modes</small></button>
-        <button class="settings-hub-card" type="button" data-settings-open="admin-tools"><span>♙</span><strong>Users &amp; approvals</strong><small>Accounts, integration credentials, business knowledge and customer game-server endpoint approvals</small></button>
+        <button class="settings-hub-card" type="button" data-settings-open="admin-tools"><span>♙</span><strong>Users &amp; approvals</strong><small>Accounts and customer game-server endpoint approvals</small></button>
+        <button class="settings-hub-card" type="button" data-settings-open="admin-credentials"><span>▣</span><strong>Integration credentials</strong><small>Encrypted keys for Game Panel, WHMCS, backups, S3 and Pastebin</small></button>
+        <button class="settings-hub-card" type="button" data-settings-open="admin-business-knowledge"><span>◉</span><strong>Business website &amp; WHMCS</strong><small>Website knowledge indexing and WHMCS catalogue checks</small></button>
       </div>
     </section>
     <section class="admin-settings-category" aria-labelledby="admin-operations-heading">
@@ -528,8 +530,8 @@
       </section>
 
       <section class="settings-section" id="admin-tools" data-settings-panel="admin-tools" hidden aria-labelledby="admin-heading">
-        <h3 id="admin-heading">User management</h3>
-        <p class="settings-description">Create private accounts for people you trust. Share passwords securely.</p>
+        <h3 id="admin-heading">Users &amp; approvals</h3>
+        <p class="settings-description">Create and manage private accounts, then review customer requests for read-only game-server endpoint access. Integration secrets are managed separately.</p>
         <form class="settings-form" id="create-user-form">
           <label for="new-username">New username</label><input id="new-username" type="text" minlength="3" maxlength="32" autocomplete="off" required>
           <label for="new-user-password">Temporary password</label><input id="new-user-password" type="password" minlength="12" autocomplete="new-password" required>
@@ -545,7 +547,8 @@
           <p class="settings-feedback" id="minecraft-approval-feedback" role="status" hidden></p>
         </section>
 
-        <div class="settings-section" aria-labelledby="integration-credentials-heading">
+        </section>
+      <section class="settings-section" id="admin-credentials" data-settings-panel="admin-credentials" hidden aria-labelledby="integration-credentials-heading">
           <h3 id="integration-credentials-heading">Integration credentials</h3>
           <p class="settings-description">Credentials are encrypted before storage, are write-only and are never returned. Orinoco creates and protects its encryption key automatically in persistent server storage. Keep regular encrypted backups of your Orinoco data.</p>
           <p id="integration-credentials-master-status" class="settings-feedback" role="status" aria-live="polite">Checking encryption configuration…</p>
@@ -618,20 +621,6 @@
             <p class="settings-description">Use a dedicated WHMCS API role limited to Products → GetProducts, with API Access permission and no billing, client, ticket, order or provisioning permissions.</p>
           </section>
           <p class="settings-description">Credential changes require an Orinoco restart. Configure both S3 keys before enabling off-site backups. The WHMCS connection test reads the product catalogue only.</p>
-        </div>
-        <div class="settings-section" aria-labelledby="business-knowledge-heading">
-          <h3 id="business-knowledge-heading">Business knowledge</h3>
-          <p class="settings-description">Configure the public business website and WHMCS URL in the Business knowledge settings above. Indexing and catalogue checks are administrator-only; enable Business knowledge to use indexed pages in web chat and approved Discord contexts; enable Sales assistant to use live WHMCS products, prices and order links.</p>
-          <div class="settings-actions">
-            <button class="dialog-cancel" id="business-website-sync" type="button">Index business website now</button>
-            <button class="dialog-cancel" id="whmcs-catalogue-test" type="button">Test WHMCS catalogue connection</button>
-          </div>
-          <p id="business-website-sync-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
-          <p id="whmcs-catalogue-test-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
-          <p id="whmcs-catalogue-status" class="settings-description" role="status" aria-live="polite"></p>
-          <p class="settings-description">Website indexing is manual in this stage. Orinoco follows public same-domain links only, respects robots.txt, skips account, checkout, ticket and admin paths while allowing public support documentation, and caps each run at the configured page limit.</p>
-          <p class="settings-description">The WHMCS test reads the public product catalogue only. Use a dedicated API role limited to Products → GetProducts, with the API Access permission and no billing, client, ticket, order or provisioning permissions.</p>
-        </div>
         <div class="settings-section" aria-labelledby="backup-key-heading">
           <h3 id="backup-key-heading">Backup encryption key</h3>
           <p class="settings-description">Generate a new 256-bit key in this browser, copy it into the Encrypted backup key field under Integration credentials, and save it. Orinoco encrypts it before storing it. Keep an independent copy in a password manager outside the VPS; losing it means encrypted backups cannot be restored. Before replacing an existing backup key, retain the old key until every backup made with it has expired or been deleted.</p>
@@ -646,8 +635,20 @@
             <p class="settings-feedback" id="backup-key-feedback" role="status"></p>
           </div>
           <p class="settings-feedback" id="backup-key-warning" role="status" hidden></p>
-        </div>
-      </section>
+        </div></section>
+      <section class="settings-section" id="admin-business-knowledge" data-settings-panel="admin-business-knowledge" hidden aria-labelledby="business-knowledge-heading">
+          <h3 id="business-knowledge-heading">Business website &amp; WHMCS</h3>
+          <p class="settings-description">Configure the public business website and WHMCS URL in the Business knowledge settings above. Indexing and catalogue checks are administrator-only; enable Business knowledge to use indexed pages in web chat and approved Discord contexts; enable Sales assistant to use live WHMCS products, prices and order links.</p>
+          <div class="settings-actions">
+            <button class="dialog-cancel" id="business-website-sync" type="button">Index business website now</button>
+            <button class="dialog-cancel" id="whmcs-catalogue-test" type="button">Test WHMCS catalogue connection</button>
+          </div>
+          <p id="business-website-sync-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
+          <p id="whmcs-catalogue-test-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
+          <p id="whmcs-catalogue-status" class="settings-description" role="status" aria-live="polite"></p>
+          <p class="settings-description">Website indexing is manual in this stage. Orinoco follows public same-domain links only, respects robots.txt, skips account, checkout, ticket and admin paths while allowing public support documentation, and caps each run at the configured page limit.</p>
+          <p class="settings-description">The WHMCS test reads the public product catalogue only. Use a dedicated API role limited to Products → GetProducts, with the API Access permission and no billing, client, ticket, order or provisioning permissions.</p>
+        </section>
         <section class="settings-section diagnostics-panel" id="admin-diagnostics" data-settings-panel="admin-diagnostics" hidden aria-labelledby="diagnostics-heading">
           <h3 id="diagnostics-heading">System diagnostics</h3>
           <p class="settings-description">Run local, read-only checks on Orinoco, its database, storage and model service. These checks do not change your data or download models.</p>
