@@ -839,6 +839,36 @@ async function loadAdminAlerts() {
       const date = new Date(alert.last_seen_at);
       times.textContent = Number.isFinite(date.getTime()) ? "Last observed " + date.toLocaleString() : "Observation time unavailable";
       item.append(heading, meta, times);
+      if (alert.acknowledged_at) {
+        const acknowledged = document.createElement("small");
+        const dateAcknowledged = new Date(alert.acknowledged_at);
+        acknowledged.textContent = "Acknowledged by administrator #" + alert.acknowledged_by_user_id +
+          (Number.isFinite(dateAcknowledged.getTime()) ? " · " + dateAcknowledged.toLocaleString() : "");
+        item.append(acknowledged);
+      } else if (alert.status === "active") {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "admin-alert-acknowledge";
+        button.textContent = "Acknowledge";
+        button.addEventListener("click", async () => {
+          button.disabled = true;
+          button.textContent = "Saving…";
+          try {
+            const csrf = await getCsrfToken();
+            const response = await fetch("/api/admin/alerts/" + encodeURIComponent(alert.alert_key) + "/acknowledge", {
+              method: "POST",
+              headers: { Accept: "application/json", "X-CSRF-Token": csrf },
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.detail || "Could not acknowledge this alert.");
+            await loadAdminAlerts();
+          } catch (error) {
+            button.disabled = false;
+            button.textContent = error.message || "Try again";
+          }
+        });
+        item.append(button);
+      }
       list.append(item);
     }
     if (!alerts.length) {
