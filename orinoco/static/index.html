@@ -484,21 +484,6 @@
           <p class="settings-feedback" id="minecraft-approval-feedback" role="status" hidden></p>
         </section>
 
-        <div class="settings-section" aria-labelledby="backup-key-heading">
-          <h3 id="backup-key-heading">Backup encryption key</h3>
-          <p class="settings-description">Generate a new 256-bit key in this browser, copy it into the Encrypted backup key field under Integration credentials, and save it. Orinoco encrypts it before storing it. Keep an independent copy in a password manager outside the VPS; losing it means encrypted backups cannot be restored. Before replacing an existing backup key, retain the old key until every backup made with it has expired or been deleted.</p>
-          <button class="login-submit" id="backup-key-generate" type="button">Generate backup key</button>
-          <div class="settings-form" id="backup-key-result" hidden>
-            <label for="backup-key-value">New backup key — copy it now</label>
-            <input id="backup-key-value" type="text" readonly autocomplete="off" spellcheck="false">
-            <div class="settings-actions">
-              <button class="login-submit" id="backup-key-copy" type="button">Copy key</button>
-              <button class="dialog-cancel" id="backup-key-clear" type="button">Clear key</button>
-            </div>
-            <p class="settings-feedback" id="backup-key-feedback" role="status"></p>
-          </div>
-          <p class="settings-feedback" id="backup-key-warning" role="status" hidden></p>
-        </div>
       </section>
       <section class="settings-section" id="admin-credentials" data-settings-panel="admin-credentials" hidden aria-labelledby="integration-credentials-heading">
           <h3 id="integration-credentials-heading">Integration credentials</h3>
