@@ -469,6 +469,47 @@ def register_server_manager(client: discord.Client) -> None:
                     if current_origin != str(current_record["panel_origin"]):
                         raise RuntimeError("Configured Panel origin changed.")
                     current_token = decrypt_client_token(str(current_record["encrypted_token"]))
+                    # Re-check that this exact server is still visible to the linked
+                    # customer before refreshing or sharing any live resource data.
+                    accessible_servers = await list_accessible_servers(
+                        current_origin, current_token
+                    )
+                    authorised_server = next(
+                        (
+                            item for item in accessible_servers
+                            if str(item.get("identifier")) == self.server_identifier
+                        ),
+                        None,
+                    )
+                    if authorised_server is None:
+                        await modal_interaction.followup.send(
+                            "I can no longer verify access to that server. Reopen /server and try again.",
+                            ephemeral=True,
+                        )
+                        return
+
+                    # The menu snapshot can be several minutes old. Fetch a fresh
+                    # read-only Client API resource snapshot at the point of the
+                    # customer's question; this does not invoke any power action.
+                    fresh_status = await get_server_resources(
+                        current_origin, current_token, self.server_identifier
+                    )
+                    fresh_state = str(fresh_status.get("current_state") or "unknown").title()
+                    fresh_resources = fresh_status.get("resources", {})
+                    fresh_status_parts = [f"Status: {fresh_state}"]
+                    fresh_cpu = fresh_resources.get("cpu_absolute")
+                    fresh_memory = fresh_resources.get("memory_bytes")
+                    if isinstance(fresh_cpu, (int, float)) and not isinstance(fresh_cpu, bool):
+                        fresh_status_parts.append(f"CPU: {fresh_cpu:.1f}%")
+                    if isinstance(fresh_memory, (int, float)) and not isinstance(fresh_memory, bool):
+                        fresh_status_parts.append(f"Memory: {fresh_memory / (1024 * 1024):.0f} MiB")
+                    fresh_status_summary = "; ".join(fresh_status_parts)
+                    prompt = prompt.replace(
+                        f"{self.status_summary}. This snapshot may now be stale; do not present it as "
+                        "current without refreshing it.",
+                        f"{fresh_status_summary}. This is a freshly retrieved, read-only Pterodactyl "
+                        "resource snapshot. State its values as checked now; do not infer unavailable fields.",
+                    )
                     server_egg = await get_server_egg(
                         current_origin, current_token, self.server_identifier
                     )
@@ -559,7 +600,7 @@ def register_server_manager(client: discord.Client) -> None:
                     java_release_reference = None
                     bedrock_release_reference = None
                     customer_question = str(self.request.value).strip()
-                    if is_current_information_request(prompt):
+                    if is_current_information_request(customer_question):
                         try:
                             if verified_java_workload:
                                 from orinoco.game_version_intelligence import (
