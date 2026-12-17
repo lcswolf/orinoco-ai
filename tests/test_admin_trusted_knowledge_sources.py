@@ -1,4 +1,6 @@
 """Administrator controls for prioritised public knowledge sources."""
+import pytest
+
 from fastapi.testclient import TestClient
 
 from orinoco.db import create_user, initialise_database
@@ -647,3 +649,23 @@ def test_admin_researches_github_repository_as_read_only_documents(tmp_path, mon
         assert len(pages.json()["pages"]) == 1
         assert pages.json()["pages"][0]["content_sha256"]
     reset_runtime_settings()
+
+
+def test_github_source_registration_requires_repository_root(tmp_path):
+    from orinoco.knowledge_sources import KnowledgeSourceError, add_source
+
+    database = str(tmp_path / "github-source-url.sqlite3")
+    for url in (
+        "https://github.com/example/repository/tree/main",
+        "https://github.com/example/repository/blob/main/README.md",
+        "https://github.com/example/repository?tab=readme",
+        "http://github.com/example/repository",
+    ):
+        with pytest.raises(KnowledgeSourceError, match="repository root"):
+            add_source(
+                url=url,
+                label="Invalid repository",
+                category="general",
+                source_type="github",
+                database_path=database,
+            )
