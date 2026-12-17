@@ -51,7 +51,7 @@ def test_link_command_collects_credentials_only_in_modal_not_slash_arguments():
     link = commands["link"]
     assert [arg.arg for arg in link.args.args + link.args.kwonlyargs] == ["interaction"]
     source = WORKER_PATH.read_text(encoding="utf-8")
-    assert 'title="Link Pterodactyl account"' in source
+    assert 'title="Link Cymru Hosting Game Panel account"' in source
     assert 'label="Pterodactyl username"' in source
     assert 'label="Your Pterodactyl Client API key"' in source
     assert "await modal_interaction.response.defer(ephemeral=True, thinking=True)" in source
@@ -83,7 +83,7 @@ def test_retired_web_linking_controls_and_handlers_are_removed():
         assert marker not in app, marker
         assert marker not in html, marker
     assert "Customer linking is handled privately in Discord" in app
-    assert "Customer Panel accounts are linked privately in Discord" in app
+    assert "Cymru Hosting Game Panel accounts are linked privately in Discord" in app
 
 
 def test_server_share_cancel_callback_receives_interaction_before_button():
