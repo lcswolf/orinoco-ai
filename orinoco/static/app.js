@@ -1206,6 +1206,7 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     if (!target) return;
     const containingPanel = target.closest("[data-settings-panel]");
     const panelId = containingPanel ? containingPanel.dataset.settingsPanel : button.dataset.adminSection;
+    settingsHubTrigger = null;
     settingsDialog.showModal();
     showSettingsPanel(panelId);
     if (panelId === "preferences") await loadPreferences();
@@ -3632,6 +3633,7 @@ settingsDialog.addEventListener("close", () => {
   document.getElementById("backup-key-result").hidden = true;
   document.getElementById("backup-key-feedback").textContent = "";
   document.getElementById("backup-key-warning").hidden = true;
+  document.getElementById("discord-bot-token").value = "";
   for (const id of ["credential-backup-key", "credential-s3-access", "credential-s3-secret", "credential-pastebin", "credential-pterodactyl-application", "credential-whmcs-identifier", "credential-whmcs-secret"]) {
     document.getElementById(id).value = "";
   }
