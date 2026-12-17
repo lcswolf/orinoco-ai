@@ -63,7 +63,7 @@ def robots_allows(url: str, robots_text: str, user_agent: str = "Orinoco") -> bo
 
     matches: list[tuple[int, str]] = []
     for directive, pattern in applicable:
-        expression = "^" + re.escape(pattern).replace(r"\\*", ".*")
+        expression = "^" + re.escape(pattern).replace(r"\*", ".*")
         if pattern.endswith("$"):
             expression = expression[:-2] + "$"
         else:
