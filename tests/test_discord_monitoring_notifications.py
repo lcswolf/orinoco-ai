@@ -176,5 +176,5 @@ def test_discord_worker_sends_claimed_hosting_alert_as_private_dm(monkeypatch):
 
     assert len(sent) == 1
     assert sent[0][0] == "**Hosting incident detected**\nProduction Minecraft is not healthy."
-    assert sent[0][1]["allowed_mentions"] == worker.discord.AllowedMentions.none()
+    assert sent[0][1]["allowed_mentions"].to_dict() == {"parse": []}
     assert completed == [(7, "a" * 43, True)]
