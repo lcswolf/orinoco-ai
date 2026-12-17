@@ -236,7 +236,7 @@ def list_customer_requests(owner_user_id: int, *, database_path=None) -> list[di
                 """
                 SELECT sender_role, body, created_at
                 FROM customer_server_setup_messages
-                WHERE request_id=? AND owner_user_id=? AND sender_role='customer'
+                WHERE request_id=? AND owner_user_id=?
                 ORDER BY id LIMIT 100
                 """,
                 (row["request_id"], owner_user_id),
@@ -327,6 +327,7 @@ def update_admin_request(
     *,
     status: str,
     admin_notes: str = "",
+    customer_message: str = "",
     database_path=None,
 ) -> dict[str, Any]:
     if not re.fullmatch(r"[a-f0-9]{32}", request_id or ""):
@@ -334,6 +335,7 @@ def update_admin_request(
     if status not in ALL_STATUSES:
         raise ServerSetupRequestError("Choose a valid request status.")
     notes = _clean(admin_notes, "details")
+    reply = _clean(customer_message, "details")
     _ensure_schema(database_path)
     now = _now()
     with _database(database_path or get_database_path()) as connection:
@@ -351,6 +353,15 @@ def update_admin_request(
             """,
             (status, notes, now, request_id),
         )
+        if reply:
+            connection.execute(
+                """
+                INSERT INTO customer_server_setup_messages
+                (request_id, owner_user_id, sender_role, body, created_at)
+                VALUES (?, ?, 'admin', ?, ?)
+                """,
+                (request_id, int(row["owner_user_id"]), reply, now),
+            )
         updated = connection.execute(
             "SELECT * FROM customer_server_setup_requests WHERE request_id=?",
             (request_id,),
