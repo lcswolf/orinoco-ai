@@ -24,7 +24,7 @@ def test_github_repository_reads_only_bounded_documentation_files(monkeypatch):
         if url.startswith("https://api.github.com/"):
             return _api_response(url)
         path = urlsplit(url).path
-        if path.endswith("/README.md"):
+        if path == "/example/game-server/README.md":
             return FetchedPage(url, "", "# Example\n\nUseful server setup documentation. " * 4)
         if path.endswith("/docs/CONFIGURATION.md"):
             return FetchedPage(url, "", "Configuration reference with supported settings. " * 4)
@@ -43,7 +43,7 @@ def test_github_repository_reads_only_bounded_documentation_files(monkeypatch):
     assert calls[0][1] == "https://api.github.com/"
     assert calls[1][1] == "https://api.github.com/"
     assert all(origin == "https://raw.githubusercontent.com/" for _, origin in calls[2:])
-    assert all("raw.githubusercontent.com" in url for url, _ in calls[2:])
+    assert all(urlsplit(url).hostname == "raw.githubusercontent.com" for url, _ in calls[2:])
     assert all("/.github/" not in url and "/scripts/" not in url for url, _ in calls[2:])
 
 
