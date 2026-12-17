@@ -506,6 +506,7 @@ h1 em { color: #8bd9bd; font-style: normal; }
 
 /* Searchable administrator application settings */
 .application-settings-groups { display: grid; gap: 1rem; margin: 1rem 0; }
+.settings-search-results { min-height: 1.25em; margin: .35rem 0 .75rem; font-size: .85rem; }
 .application-settings-group { border: 1px solid var(--border, #d7dfe4); border-radius: 12px; padding: 1rem; }
 .application-settings-group h4 { margin: 0 0 .75rem; }
 .application-setting { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; padding: .8rem 0; border-top: 1px solid var(--border, #d7dfe4); }
