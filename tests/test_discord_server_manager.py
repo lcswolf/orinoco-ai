@@ -6,6 +6,7 @@ from pathlib import Path
 from orinoco.discord.server_manager import (
     _find_authorised_server,
     _format_fresh_resource_summary,
+    is_simple_status_request,
 )
 
 SOURCE_PATH = Path("orinoco/discord/server_manager.py")
@@ -285,3 +286,39 @@ def test_ask_orinoco_support_response_uses_real_line_breaks():
     source = _source()
     assert r'"\n\nIf you have a small text log' in source
     assert r'answer + upload_guidance + "\n\nNo server changes were made."' in source
+
+
+def test_simple_status_questions_are_answered_from_fresh_panel_snapshot():
+    for question in (
+        "tell me the server status",
+        "is it running?",
+        "is the server online?",
+        "is the server offline?",
+        "Beth yw statws y gweinydd?",
+        "Ydy'r gweinydd yn rhedeg?",
+        "Ydy'r gweinydd ar-lein?",
+    ):
+        assert is_simple_status_request(question), question
+
+    for question in (
+        "what is the latest Minecraft version?",
+        "how do I install a plugin?",
+        "please restart my server",
+        "hello there",
+    ):
+        assert not is_simple_status_request(question), question
+
+
+def test_ask_orinoco_short_circuits_simple_status_before_model_generation():
+    source = _source()
+    modal = source[source.index("class ServerHelpModal"):]
+    refresh = modal.index("fresh_status = await get_server_resources(")
+    short_circuit = modal.index("if is_simple_status_request(customer_question):")
+    model = modal.index("turn = await run_chat_turn(")
+    assert refresh < short_circuit < model
+    direct = modal[short_circuit:model]
+    assert "fresh_status_summary" in direct
+    assert "I couldn't retrieve a fresh live status" in direct
+    assert "response_delivery_attempted = True" in direct
+    assert "await modal_interaction.followup.send(" in direct
+    assert "return" in direct
