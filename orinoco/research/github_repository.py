@@ -108,7 +108,9 @@ async def research_github_repository(
     pages: list[GitHubRepositoryPage] = []
     failed = 0
     attempted: set[str] = set()
-    for path in _DOCUMENT_PATHS[:max_pages]:
+    for path in _DOCUMENT_PATHS:
+        if len(pages) >= max_pages:
+            break
         if path in attempted:
             continue
         attempted.add(path)
