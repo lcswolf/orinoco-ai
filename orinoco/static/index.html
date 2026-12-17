@@ -243,6 +243,18 @@
           <label for="egg-catalogue-search">Search Eggs</label>
           <input id="egg-catalogue-search" type="search" maxlength="120" placeholder="Search by name, category or description">
           <div class="document-list" id="egg-catalogue-list" aria-live="polite"><p class="conversation-empty">Loading catalogue…</p></div>
+          <section class="egg-review-panel" id="custom-definition-builder" aria-labelledby="custom-definition-heading">
+            <div class="document-section-heading"><h3 id="custom-definition-heading">Create a custom game server definition</h3></div>
+            <p class="settings-description">If the catalogue does not contain a suitable installation definition, prepare one here. Orinoco validates and stores it as an administrator draft. It is never executed or imported automatically.</p>
+            <div class="egg-installed-actions">
+              <button class="document-refresh" id="custom-definition-template" type="button">Insert starter template</button>
+              <button class="login-submit" id="custom-definition-save" type="button">Validate and save draft</button>
+            </div>
+            <label for="custom-definition-json">Definition JSON</label>
+            <textarea id="custom-definition-json" rows="16" maxlength="2097152" spellcheck="false" aria-describedby="custom-definition-help" placeholder="Insert a starter template, then edit the definition JSON."></textarea>
+            <p class="settings-description" id="custom-definition-help">Review installation scripts, startup commands, container images and variables carefully before exporting. Saving a draft does not change the Game Panel or any customer server.</p>
+            <div id="custom-definition-list" class="document-list" aria-live="polite"><p class="conversation-empty">Loading custom definitions…</p></div>
+          </section>
           <section class="egg-review-panel" id="egg-review-panel" aria-labelledby="egg-review-heading" hidden>
             <div class="document-section-heading"><h3 id="egg-review-heading">Egg definition review</h3></div>
             <div id="egg-review-content"></div>
