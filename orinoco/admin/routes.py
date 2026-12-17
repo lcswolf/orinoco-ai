@@ -133,6 +133,11 @@ class TrustedKnowledgeSourceUpdateRequest(BaseModel):
     egg_author: str | None = Field(default=None, max_length=120)
 
 
+class CustomEggDefinitionCreateRequest(BaseModel):
+    """Administrator-supplied JSON for a new, non-executable game server definition draft."""
+    definition: dict[str, object]
+
+
 class AssistantPersonaRequest(BaseModel):
     """Administrator-managed core persona and humour level."""
     core_persona: str = Field(min_length=1, max_length=2000)
@@ -1052,6 +1057,30 @@ async def export_egg_definition_route(
             "X-Orinoco-Source-SHA256": digest,
         },
     )
+
+
+@router.get("/eggs/custom")
+async def list_custom_egg_definitions_route(request: Request) -> dict[str, object]:
+    """List administrator-authored definition drafts without exposing script bodies."""
+    _require_admin(request)
+    from orinoco.egg_catalogue import list_custom_egg_definitions
+    return {"definitions": list_custom_egg_definitions(database_path=get_database_path())}
+
+
+@router.post("/eggs/custom", status_code=status.HTTP_201_CREATED)
+async def create_custom_egg_definition_route(
+    payload: CustomEggDefinitionCreateRequest, request: Request
+) -> dict[str, object]:
+    """Validate and save a new administrator-authored definition draft."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.egg_catalogue import EggCatalogueError, create_custom_egg_definition
+    try:
+        return create_custom_egg_definition(
+            payload.definition, database_path=get_database_path()
+        )
+    except EggCatalogueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
 
 
 @router.get("/knowledge/sources")
