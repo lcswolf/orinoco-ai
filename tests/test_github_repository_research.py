@@ -23,8 +23,8 @@ def test_github_repository_reads_only_bounded_documentation_files(monkeypatch):
         calls.append((url, same_origin_as))
         if url.startswith("https://api.github.com/"):
             return _api_response(url)
-        path = urlsplit(url).path
-        if path == "/example/game-server/README.md":
+        path_parts = urlsplit(url).path.split("/")
+        if len(path_parts) == 5 and path_parts[-1] == "README.md":
             return FetchedPage(url, "", "# Example\n\nUseful server setup documentation. " * 4)
         if path.endswith("/docs/CONFIGURATION.md"):
             return FetchedPage(url, "", "Configuration reference with supported settings. " * 4)
