@@ -99,7 +99,7 @@ def _rust_answer(question: str, *, language: str) -> str | None:
             return (
                 "Mae Rust yn darllen `server.cfg` o ffolder `cfg` hunaniaeth y gweinydd: "
                 "`rust/server/<server.identity>/cfg/server.cfg` yn y gosodiad safonol. "
-                "Gall llwybrau Pterodactyl amrywio; defnyddia wraidd ffeiliau'r gweinydd yn y Panel.\n\n"
+                "Gall llwybrau ffeiliau'r Game Panel amrywio; defnyddia wraidd ffeiliau'r gweinydd yn y Game Panel.\n\n"
                 "Rho un gosodiad ar bob llinell heb arwydd `+`, er enghraifft:\n\n"
                 "`server.hostname \"Fy Ngweinydd\"`\n`server.maxplayers 50`\n\n"
                 "Mae `server.cfg` yn cael ei ddarllen wrth gychwyn ac mae'n cymryd blaenoriaeth dros "
@@ -108,7 +108,7 @@ def _rust_answer(question: str, *, language: str) -> str | None:
             )
         return (
             "Rust reads `server.cfg` from the server identity's `cfg` folder. The standard path is "
-            "`rust/server/<server.identity>/cfg/server.cfg`; Pterodactyl paths can differ, so use "
+            "`rust/server/<server.identity>/cfg/server.cfg`; Game Panel paths can differ, so use "
             "the server's file root in the Panel.\n\n"
             "Put one setting per line without a leading `+`, for example:\n\n"
             "`server.hostname \"My Server\"`\n`server.maxplayers 50`\n\n"
@@ -182,7 +182,7 @@ def _rust_answer(question: str, *, language: str) -> str | None:
         if is_welsh:
             return (
                 "Mae gweinydd Rust swyddogol yn cael ei ddiweddaru drwy SteamCMD (App ID `258550`). "
-                "Ar weinydd Pterodactyl, defnyddia'r dull diweddaru a ddarperir gan yr Egg/Panel yn "
+                "Ar weinydd Cymru Hosting Game Panel, defnyddia'r dull diweddaru a ddarperir ar gyfer y gosodiad gweinydd yn "
                 "hytrach na mewnosod gorchmynion SteamCMD dy hun yn y cychwyniad. Gwna gopi wrth gefn "
                 "o'r byd, ffeiliau a ffurfweddiad yn gyntaf.\n\n"
                 "Os wyt yn defnyddio uMod/Oxide, gwiria fod y fersiwn ategol yn cyd-fynd â'r diweddariad "
@@ -191,7 +191,7 @@ def _rust_answer(question: str, *, language: str) -> str | None:
             )
         return (
             "The official Rust dedicated server is updated through SteamCMD (App ID `258550`). "
-            "On a Pterodactyl server, use the update method supplied by its Egg/Panel rather than "
+            "On a Cymru Hosting Game Panel server, use the update method documented for that game server setup rather than "
             "adding your own SteamCMD commands to the startup line. Back up the world, files and "
             "configuration first.\n\n"
             "If you use uMod/Oxide, check that its build supports the updated Rust version before "
@@ -240,7 +240,7 @@ def _rust_answer(question: str, *, language: str) -> str | None:
         if is_welsh:
             return (
                 "Paid â wipeio'r map nac ailosod y gweinydd eto. Gall cychwyn Rust gymryd sawl munud; "
-                "edrych yn y consol Pterodactyl am `Server startup complete`. Os nad yw'n cyrraedd yno, "
+                "edrych yn y consol y Game Panel am `Server startup complete`. Os nad yw'n cyrraedd yno, "
                 "mae angen gweld y gwall cyntaf, nid dyfalu'r achos.\n\n"
                 "Anfon y darn bach o'r consol o amgylch y `Error` neu `Exception` cyntaf (tua 20–30 llinell "
                 "cyn ac ar ôl), ynghyd â'r llinellau cychwyn perthnasol. Os yw'n weinydd uMod/Oxide, "
@@ -252,7 +252,7 @@ def _rust_answer(question: str, *, language: str) -> str | None:
             )
         return (
             "Don't wipe the map or reinstall the server yet. Rust can take several minutes to start; "
-            "check the Pterodactyl Console for `Server startup complete`. If it never appears, we need "
+            "check the Game Panel console for `Server startup complete`. If it never appears, we need "
             "the first useful error rather than guessing the cause.\n\n"
             "Send the small console excerpt around the first `Error` or `Exception` (about 20–30 lines "
             "before and after), plus the relevant startup lines. If this is a uMod/Oxide server, its "
