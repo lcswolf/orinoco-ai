@@ -8,6 +8,7 @@ import json
 import logging
 import re
 import time
+import uuid
 from datetime import UTC, datetime, timedelta
 from urllib.parse import unquote, urlsplit
 
@@ -577,6 +578,66 @@ def export_egg_definition(catalogue_id: str, version_id: int, *, database_path=N
         raise EggCatalogueError("Requested Egg definition version was not found.")
     definition = validate_egg_definition(json.loads(str(row["definition_json"])))
     return definition, str(row["sha256"])
+
+
+def list_custom_egg_definitions(*, database_path=None) -> list[dict[str, object]]:
+    """List administrator-authored definition drafts without returning script bodies."""
+    _ensure_definition_store(database_path)
+    with _database(database_path or get_database_path()) as connection:
+        rows = connection.execute(
+            """
+            SELECT current.catalogue_id, current.egg_name, current.sha256,
+                   current.fetched_at, current.definition_json
+            FROM egg_definition_versions AS current
+            JOIN (
+                SELECT catalogue_id, MAX(id) AS latest_id
+                FROM egg_definition_versions
+                WHERE catalogue_id LIKE 'custom-%'
+                GROUP BY catalogue_id
+            ) AS latest ON latest.latest_id = current.id
+            ORDER BY current.fetched_at DESC, current.id DESC
+            LIMIT 100
+            """
+        ).fetchall()
+    definitions = []
+    for row in rows:
+        definition = json.loads(str(row["definition_json"]))
+        definitions.append({
+            "id": str(row["catalogue_id"]),
+            "name": str(row["egg_name"]),
+            "author": str(definition.get("author", "")),
+            "sha256": str(row["sha256"]),
+            "created_at": str(row["fetched_at"]),
+        })
+    return definitions
+
+
+def create_custom_egg_definition(payload: object, *, database_path=None) -> dict[str, object]:
+    """Validate and retain an administrator-authored draft; never execute or import it."""
+    definition = validate_egg_definition(payload)
+    encoded = json.dumps(definition, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    if len(encoded.encode("utf-8")) > MAX_EGG_BYTES:
+        raise EggCatalogueError("Custom definition exceeded the response size limit.")
+    digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    catalogue_id = "custom-" + uuid.uuid4().hex
+    created_at = _now()
+    _ensure_definition_store(database_path)
+    with _database(database_path or get_database_path()) as connection:
+        connection.execute(
+            "INSERT INTO egg_definition_versions "
+            "(catalogue_id, egg_name, source_url, upstream_hash, sha256, definition_json, fetched_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (catalogue_id, str(definition["name"]).strip(), "local:administrator-created",
+             "local", digest, encoded, created_at),
+        )
+    return {
+        "id": catalogue_id,
+        "name": str(definition["name"]).strip(),
+        "sha256": digest,
+        "created_at": created_at,
+        "status": "draft",
+        "review": get_egg_definition_review(catalogue_id, database_path=database_path),
+    }
 
 
 def compare_catalogue_with_installed_eggs(
