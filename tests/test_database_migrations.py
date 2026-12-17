@@ -310,6 +310,7 @@ def test_schema_v27_adds_durable_discord_delivery_state(tmp_path):
     database = tmp_path / "schema-v27-discord-delivery.sqlite3"
     initialise_database(database)
     with sqlite3.connect(database) as connection:
+        connection.execute("DROP INDEX IF EXISTS idx_hosting_monitoring_discord_delivery")
         for column in (
             "discord_delivery_token",
             "discord_delivery_lease_until",
