@@ -220,4 +220,4 @@ def test_fresh_resource_summary_ignores_boolean_negative_and_string_metrics():
         },
     })
     assert summary == "Status: Running"
-\n
+
