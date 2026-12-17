@@ -1,8 +1,8 @@
-# Discord-first Pterodactyl account linking
+# Discord account linking for the Cymru Hosting Game Panel
 
-Customer account linking is handled entirely through a private Discord DM. Customers do not need an Orinoco web account and must never enter a customer Client API key in the Orinoco web interface.
+Customers link their Cymru Hosting Game Panel account entirely through a private Discord DM. They do not need an Orinoco web account and must never enter a Game Panel Client API key in the Orinoco web interface.
 
-## Administrator setup
+## Administrator setup (internal integration terminology)
 
 In the Orinoco administrator UI:
 
@@ -14,11 +14,11 @@ In the Orinoco administrator UI:
 
 The Application API key is operator-owned, write-only in the admin UI, encrypted at rest, and never sent to Discord, customers, model context, logs, or customer-facing API responses. The administrator API adapter in this release exposes only the fixed identity-read operation.
 
-## Customer linking
+## Customer linking to the Cymru Hosting Game Panel
 
 The customer opens a direct message with Orinoco and runs:
 
-- `/link` — opens a private Discord modal asking for the Panel username and the customer's own Pterodactyl **Client API key**.
+- `/link` — opens a private Discord modal asking for their Cymru Hosting Game Panel username and their own **Client API key**.
 
 Orinoco:
 
@@ -29,31 +29,31 @@ Orinoco:
 
 The customer key is not accepted as a slash-command argument or through the Orinoco web UI. Failed attempts are rate-limited per Discord identity (five attempts per ten minutes). The key is never included in logs or audit events.
 
-## Multiple Panel accounts
+## Multiple Game Panel accounts
 
-One Discord identity may link multiple Panel accounts. A given Panel account ID can be linked to only one Discord identity.
+One Discord identity may link multiple Cymru Hosting Game Panel accounts. A given Game Panel account can be linked to only one Discord identity.
 
 - `/accounts` — list linked usernames and the active account.
-- `/select_account username` — choose the active account by exact Panel username.
+- `/select_account username` — choose the active account by exact Game Panel username.
 - `/servers` — list servers visible to the active account.
 - `/status` — show linked account count and active account.
 - `/unlink username` — remove one account. If only one account is linked, the username can be omitted. If several are linked, the username is required.
 
-Removing or replacing the active credential invalidates pending server-action approvals. Removing the final Panel account revokes Orinoco's stored active Client API credential.
+Removing or replacing the active credential invalidates pending server-action approvals. Removing the final Game Panel account revokes Orinoco's stored active Client API credential.
 
-## Customer permission boundary
+## Customer Game Panel permissions
 
 All customer server inventory and power actions continue through the selected customer's own Client API credential. The Application API key is never used to list customer servers or execute customer actions. Orinoco refreshes customer-visible inventory and permissions before actions and supports only the separately administrator-enabled start, stop, and restart workflow with explicit confirmation.
 
-General Discord questions remain available without linking. Server-specific customer support requires a linked Panel account. Private account-specific information and actions remain in DMs.
+General Discord questions remain available without linking. Server-specific customer support requires a linked Cymru Hosting Game Panel account. Private account-specific information and actions remain in DMs.
 
 ## Migration from the previous web-link flow
 
-Existing Orinoco web-account Discord links and web-stored Client API credentials are not automatically converted into Discord Panel accounts. Customers must use `/link` to establish a verified Discord-native link. This avoids silently assigning legacy credentials to a Discord identity or treating a previous Orinoco web-account link as proof of Panel account ownership.
+Existing Orinoco web-account Discord links and web-stored Client API credentials are not automatically converted into Game Panel account links. Customers must use `/link` to establish a verified connection. This avoids silently assigning legacy credentials to a Discord identity or treating a previous Orinoco web-account link as proof of Panel account ownership.
 
 The retired web-account Discord `GET /api/discord/status`, `POST /api/discord/link-code`, and `POST /api/discord/unlink` endpoints return HTTP 410; they no longer create or revoke customer links. The web-based customer `POST /api/hosting/connect` endpoint also returns HTTP 410 and directs customers to Discord. The admin Application API credential is configured separately under Admin → Integration credentials.
 
-## Acceptance checks before production
+## Administrator acceptance checks before production
 
 - Verify linking with a disposable Panel account and a disposable Discord identity.
 - Confirm a mismatched username is rejected and no key appears in logs, bot messages, audit records, or the web UI.
@@ -64,7 +64,7 @@ The retired web-account Discord `GET /api/discord/status`, `POST /api/discord/li
 - Confirm general Discord questions work without linking, and server-specific requests require linking.
 - Test in a staging Discord server and disposable Pterodactyl environment before production rollout.
 
-## Troubleshooting API credentials
+## Administrator-only: troubleshooting API credentials
 
 - The operator key entered under Admin → Integration credentials must be a Pterodactyl **Application API key** beginning with `ptla_`. For the current identity cross-check, grant only the Application API permission to read users (commonly shown as `user.read` on Panel 1.x). Do not use a customer Client key in this field or grant broad panel-management permissions.
 - Each customer must submit their own **Client API key** beginning with `ptlc_` in the private Discord `/link` modal. A `ptla_` key is not a substitute.
