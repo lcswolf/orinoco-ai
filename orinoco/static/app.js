@@ -2274,7 +2274,7 @@ async function loadApplicationSettings() {
       save.type = "button";
       save.className = "dialog-cancel application-settings-group-save";
       save.dataset.saveSettingGroup = "true";
-      save.textContent = "Save " + groupName;
+      save.textContent = "Save " + presentation.title;
       save.disabled = true;
       heading.append(title, save);
       section.append(heading, groupDescription);
@@ -2301,9 +2301,15 @@ async function loadApplicationSettings() {
 function filterApplicationSettings() {
   const query = document.getElementById("application-settings-search").value.trim().toLocaleLowerCase();
   document.querySelectorAll(".application-settings-group").forEach(group => {
+    const groupText = [
+      group.querySelector(".application-settings-group-heading")?.textContent || "",
+      group.querySelector(".application-settings-group-description")?.textContent || "",
+      group.dataset.settingGroup || "",
+    ].join(" ").toLocaleLowerCase();
+    const groupMatches = Boolean(query) && groupText.includes(query);
     let visible = 0;
     group.querySelectorAll(".application-setting").forEach(item => {
-      const match = !query || item.textContent.toLocaleLowerCase().includes(query);
+      const match = !query || groupMatches || item.textContent.toLocaleLowerCase().includes(query);
       item.hidden = !match;
       if (match) visible += 1;
     });
