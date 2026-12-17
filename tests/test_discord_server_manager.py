@@ -124,6 +124,22 @@ def test_ask_orinoco_uses_verified_bedrock_release_for_bedrock_workloads():
     assert "Never infer a server package version from the client version." in source
     assert "java_release_reference or bedrock_release_reference" in source
 
+def test_ask_orinoco_refreshes_authorised_live_resources_before_answering():
+    source = _source()
+    modal_start = source.index("class ServerHelpModal")
+    modal_source = source[modal_start:]
+    assert "accessible_servers = await list_accessible_servers(" in modal_source
+    assert 'str(item.get("identifier")) == self.server_identifier' in modal_source
+    assert "if authorised_server is None:" in modal_source
+    assert "fresh_status = await get_server_resources(" in modal_source
+    assert "fresh_status.get(\"current_state\")" in modal_source
+    assert "fresh_resources.get(\"cpu_absolute\")" in modal_source
+    assert "fresh_resources.get(\"memory_bytes\")" in modal_source
+    assert "freshly retrieved, read-only Pterodactyl resource snapshot" in modal_source
+    assert "create_power_action_request(" not in modal_source
+    assert "approve_and_execute_power_action(" not in modal_source
+
+
 def test_ask_orinoco_classifies_research_from_customer_question_not_enriched_prompt():
     source = _source()
     assert "current_info_request = is_current_information_request(customer_question)" in source
