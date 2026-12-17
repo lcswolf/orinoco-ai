@@ -618,7 +618,10 @@ def register_server_manager(client: discord.Client) -> None:
                     if bedrock_release_reference:
                         references.append(bedrock_release_reference)
 
-                    current_info_request = is_current_information_request(prompt)
+                    # Classify only the customer's original question. The enriched prompt
+                    # contains internal words such as 'current' in stale-snapshot guidance;
+                    # scanning it can accidentally force web research for ordinary status help.
+                    current_info_request = is_current_information_request(customer_question)
                     current_info_guidance = ""
                     if current_info_request:
                         if java_release_reference:
