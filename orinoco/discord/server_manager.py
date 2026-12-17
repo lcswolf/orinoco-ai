@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 
 import discord
 from discord import app_commands
@@ -47,6 +48,52 @@ def is_current_information_request(message: str) -> bool:
         message,
         re.IGNORECASE,
     ))
+
+def _find_authorised_server(
+    accessible_servers: object, server_identifier: str
+) -> dict[str, object] | None:
+    """Return the exact server only when it appears in the authenticated inventory."""
+    if not isinstance(accessible_servers, list):
+        return None
+    for item in accessible_servers:
+        if (
+            isinstance(item, dict)
+            and isinstance(item.get("identifier"), str)
+            and item["identifier"] == server_identifier
+        ):
+            return item
+    return None
+
+
+def _format_fresh_resource_summary(status: object) -> str:
+    """Format only well-typed live Panel resource fields; tolerate partial payloads."""
+    if not isinstance(status, dict):
+        return "Status: unknown"
+    state = status.get("current_state")
+    state_text = str(state).strip().title() if isinstance(state, str) and state.strip() else "unknown"
+    resources = status.get("resources")
+    if not isinstance(resources, dict):
+        resources = {}
+
+    parts = [f"Status: {state_text}"]
+    cpu = resources.get("cpu_absolute")
+    if (
+        isinstance(cpu, (int, float))
+        and not isinstance(cpu, bool)
+        and math.isfinite(cpu)
+        and cpu >= 0
+    ):
+        parts.append(f"CPU: {cpu:.1f}%")
+
+    memory = resources.get("memory_bytes")
+    if (
+        isinstance(memory, (int, float))
+        and not isinstance(memory, bool)
+        and math.isfinite(memory)
+        and memory >= 0
+    ):
+        parts.append(f"Memory: {memory / (1024 * 1024):.0f} MiB")
+    return "; ".join(parts)
 
 
 def register_server_manager(client: discord.Client) -> None:
@@ -469,6 +516,53 @@ def register_server_manager(client: discord.Client) -> None:
                     if current_origin != str(current_record["panel_origin"]):
                         raise RuntimeError("Configured Panel origin changed.")
                     current_token = decrypt_client_token(str(current_record["encrypted_token"]))
+                    # Re-check that this exact server is still visible to the linked
+                    # customer before refreshing or sharing any live resource data.
+                    accessible_servers = await list_accessible_servers(
+                        current_origin, current_token
+                    )
+                    authorised_server = _find_authorised_server(
+                        accessible_servers, self.server_identifier
+                    )
+                    if authorised_server is None:
+                        await modal_interaction.followup.send(
+                            "I can no longer verify access to that server. Reopen /server and try again.",
+                            ephemeral=True,
+                        )
+                        return
+
+                    # The menu snapshot can be several minutes old. Fetch a fresh
+                    # read-only Client API resource snapshot at the point of the
+                    # customer's question; this does not invoke any power action.
+                    try:
+                        fresh_status = await get_server_resources(
+                            current_origin, current_token, self.server_identifier
+                        )
+                    except Exception as exc:
+                        # Access to the selected server was just revalidated above.
+                        # A transient resource-endpoint failure should not discard the
+                        # customer's support question; retain the menu snapshot as stale.
+                        logger.info(
+                            "Discord live resource refresh unavailable (%s).",
+                            type(exc).__name__,
+                        )
+                        fresh_status_summary = (
+                            "Live status refresh unavailable. Last verified menu snapshot: "
+                            f"{self.status_summary}. Treat this snapshot as potentially stale; "
+                            "do not present it as current."
+                        )
+                    else:
+                        fresh_status_summary = _format_fresh_resource_summary(fresh_status)
+                    prompt = prompt.replace(
+                        f"{self.status_summary}. This snapshot may now be stale; do not present it as "
+                        "current without refreshing it.",
+                        fresh_status_summary
+                        if fresh_status_summary.startswith("Live status refresh unavailable.")
+                        else (
+                            f"{fresh_status_summary}. This is a freshly retrieved, read-only Pterodactyl "
+                            "resource snapshot. State its values as checked now; do not infer unavailable fields."
+                        ),
+                    )
                     server_egg = await get_server_egg(
                         current_origin, current_token, self.server_identifier
                     )
@@ -562,7 +656,7 @@ def register_server_manager(client: discord.Client) -> None:
                     bedrock_release_reference = None
                     rust_release_reference = None
                     customer_question = str(self.request.value).strip()
-                    if is_current_information_request(prompt):
+                    if is_current_information_request(customer_question):
                         try:
                             if verified_java_workload:
                                 from orinoco.game_version_intelligence import (
@@ -642,7 +736,7 @@ def register_server_manager(client: discord.Client) -> None:
                     if rust_release_reference:
                         references.append(rust_release_reference)
 
-                    current_info_request = is_current_information_request(prompt)
+                    current_info_request = is_current_information_request(customer_question)
                     current_info_guidance = ""
                     if current_info_request:
                         if java_release_reference:
