@@ -101,3 +101,18 @@ def test_admin_credentials_panel_closes_before_business_knowledge_panel() -> Non
 
     assert '</div>\n      </section>\n      <section class="settings-section" id="admin-business-knowledge"' in html
     assert '</div>\n      </section>\n      </section>\n      <section class="settings-section" id="admin-business-knowledge"' not in html
+
+
+def test_admin_dashboard_shortcut_clears_stale_settings_hub_focus_target() -> None:
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+    handler = script.split('document.querySelectorAll("[data-admin-section]")', 1)[1].split('});', 1)[0]
+
+    assert "settingsHubTrigger = null;" in handler
+    assert handler.index("settingsHubTrigger = null;") < handler.index("showSettingsPanel(panelId);")
+
+
+def test_settings_dialog_clears_discord_bot_token_on_close() -> None:
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+    close_handler = script.split('settingsDialog.addEventListener("close", () => {', 1)[1].split('});', 1)[0]
+
+    assert 'document.getElementById("discord-bot-token").value = "";' in close_handler
