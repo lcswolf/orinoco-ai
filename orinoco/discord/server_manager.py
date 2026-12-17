@@ -640,7 +640,7 @@ def register_server_manager(client: discord.Client) -> None:
                         prompt += "\n\n" + egg_label
                     else:
                         prompt += (
-                            "\n\nCymru Hosting Game Panel game server setup identity: not available from the authorised server details. "
+                            "\n\nGame Panel setup identity: not available from the authorised server details. "
                             "Do not infer the game server setup profile from the server name, Docker image or customer wording."
                         )
                     reference = await build_hosting_reference_section(
