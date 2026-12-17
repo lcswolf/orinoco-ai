@@ -157,6 +157,19 @@
           <h1 id="admin-title">Orinoco control room</h1>
           <p class="welcome-copy">Manage accounts, assistant identity and system health. These controls are available only to administrators.</p>
         </div>
+        <section class="admin-alerts-overview" aria-labelledby="admin-alerts-heading">
+          <div class="admin-health-heading">
+            <div>
+              <span class="admin-card-kicker">ATTENTION &amp; RECOVERY</span>
+              <h2 id="admin-alerts-heading">Operational alerts</h2>
+              <p>Active incidents and recently recovered conditions. Repeated events are grouped to avoid alert spam.</p>
+            </div>
+            <button class="document-refresh" id="admin-alerts-refresh" type="button">Refresh alerts</button>
+          </div>
+          <div class="admin-alert-summary" id="admin-alert-summary" role="status" aria-live="polite">Loading operational alerts…</div>
+          <div class="admin-alert-list" id="admin-alert-list" aria-live="polite"></div>
+          <p class="admin-health-footnote">Alert records contain fixed operational codes and timestamps only. Customer content and credentials are not included.</p>
+        </section>
         <section class="admin-health-overview" aria-labelledby="admin-health-heading">
           <div class="admin-health-heading">
             <div>
