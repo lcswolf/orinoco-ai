@@ -534,15 +534,34 @@ def register_server_manager(client: discord.Client) -> None:
                     # The menu snapshot can be several minutes old. Fetch a fresh
                     # read-only Client API resource snapshot at the point of the
                     # customer's question; this does not invoke any power action.
-                    fresh_status = await get_server_resources(
-                        current_origin, current_token, self.server_identifier
-                    )
-                    fresh_status_summary = _format_fresh_resource_summary(fresh_status)
+                    try:
+                        fresh_status = await get_server_resources(
+                            current_origin, current_token, self.server_identifier
+                        )
+                    except Exception as exc:
+                        # Access to the selected server was just revalidated above.
+                        # A transient resource-endpoint failure should not discard the
+                        # customer's support question; retain the menu snapshot as stale.
+                        logger.info(
+                            "Discord live resource refresh unavailable (%s).",
+                            type(exc).__name__,
+                        )
+                        fresh_status_summary = (
+                            "Live status refresh unavailable. Last verified menu snapshot: "
+                            f"{self.status_summary}. Treat this snapshot as potentially stale; "
+                            "do not present it as current."
+                        )
+                    else:
+                        fresh_status_summary = _format_fresh_resource_summary(fresh_status)
                     prompt = prompt.replace(
                         f"{self.status_summary}. This snapshot may now be stale; do not present it as "
                         "current without refreshing it.",
-                        f"{fresh_status_summary}. This is a freshly retrieved, read-only Pterodactyl "
-                        "resource snapshot. State its values as checked now; do not infer unavailable fields.",
+                        fresh_status_summary
+                        if fresh_status_summary.startswith("Live status refresh unavailable.")
+                        else (
+                            f"{fresh_status_summary}. This is a freshly retrieved, read-only Pterodactyl "
+                            "resource snapshot. State its values as checked now; do not infer unavailable fields."
+                        ),
                     )
                     server_egg = await get_server_egg(
                         current_origin, current_token, self.server_identifier
