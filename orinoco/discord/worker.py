@@ -233,7 +233,7 @@ class OrinocoDiscordClient(discord.Client):
                             )
                             continue
                         recipient = await self.fetch_user(int(notification["discord_user_id"]))
-                        message = f"**{str(notification['title'])[:120]}**\\n{str(notification['body'])[:500]}"
+                        message = f"**{str(notification['title'])[:120]}**\n{str(notification['body'])[:500]}"
                         await recipient.send(
                             message,
                             allowed_mentions=discord.AllowedMentions.none(),
