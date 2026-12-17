@@ -2401,6 +2401,7 @@ document.querySelectorAll("[data-settings-open]").forEach(button => {
     if (panelId === "discord-settings") await loadDiscordStatus();
     if (panelId === "hosting-settings") await loadHostingStatus();
     if (panelId === "admin-tools") { await loadAdminUsers(); await loadAdminModules(); await loadGameServerApprovals(); }
+    if (panelId === "admin-credentials") await loadOperatorCredentialStatus();
     if (panelId === "admin-discord-tools") { await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); }
     if (panelId === "admin-app-settings") {
       await loadApplicationSettings();
