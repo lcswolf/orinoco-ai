@@ -4067,9 +4067,13 @@ def record_operational_alert(
                         WHERE alert_key=?
                         """,
                         (alert_code, component, severity, now_text, now_text, now_text, alert_key),
+                    )
 
                     # A reopened incident is a new episode and needs a fresh acknowledgement.
-                    connection.execute("DELETE FROM operational_alert_acknowledgements WHERE alert_key=?", (alert_key,))                    )
+                    connection.execute(
+                        "DELETE FROM operational_alert_acknowledgements WHERE alert_key=?",
+                        (alert_key,),
+                    )
                 else:
                     if due:
                         event_type = "reminded"
