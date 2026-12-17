@@ -103,7 +103,7 @@ async def build_discord_game_version_context(
     )
     guidance = (
         "A provider-verified Minecraft Java release result is supplied. Use its exact "
-        "stable release, Paper stable-build fields and Purpur latest-build fields, keep snapshots separate, and "
+        "stable release, Paper stable-build fields, Purpur latest-build fields and Fabric Loader version, keep snapshots separate, and "
         "state that no server update occurred. Do not contradict it with model memory "
         "or invent Bedrock information."
     )

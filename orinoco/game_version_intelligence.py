@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -19,6 +20,7 @@ MOJANG_MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v
 PAPER_PROJECT_URL = "https://fill.papermc.io/v3/projects/paper"
 PAPER_BUILDS_URL = "https://fill.papermc.io/v3/projects/paper/versions/{version}/builds?channel=STABLE"
 PURPUR_BUILDS_URL = "https://api.purpurmc.org/v2/purpur/{version}"
+FABRIC_LOADER_URL = "https://meta.fabricmc.net/v2/versions/loader/{version}"
 CACHE_KEY = "minecraft_java_release_intelligence"
 CACHE_TTL = timedelta(hours=6)
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -47,6 +49,10 @@ class ReleaseIntelligence:
     purpur_latest_build: int | None
     purpur_api_url: str
     purpur_available: bool
+    fabric_game_version: str | None
+    fabric_loader_version: str | None
+    fabric_api_url: str
+    fabric_available: bool
     checked_at: str
     expires_at: str
     sources: tuple[str, ...]
@@ -97,6 +103,31 @@ def _parse_purpur_build(payload: Any, *, expected_version: str) -> int | None:
         return latest
     if isinstance(latest, str) and latest.isdigit() and int(latest) > 0:
         return int(latest)
+    return None
+
+
+def _parse_fabric_loader(payload: Any) -> str | None:
+    """Return the newest stable loader from Fabric's game-version-scoped response."""
+    if not isinstance(payload, list):
+        raise GameVersionError("Fabric Meta returned an invalid loader list.")
+    if not payload:
+        return None
+    valid_entries = [
+        item for item in payload
+        if isinstance(item, dict)
+        and isinstance(item.get("loader"), dict)
+        and isinstance(item.get("intermediary"), dict)
+        and isinstance(item["intermediary"].get("version"), str)
+    ]
+    if not valid_entries:
+        raise GameVersionError("Fabric Meta returned invalid loader metadata.")
+    for item in valid_entries:
+        loader = item["loader"]
+        if loader.get("stable") is not True:
+            continue
+        version = loader.get("version")
+        if isinstance(version, str) and version and len(version) <= 80:
+            return version
     return None
 
 
@@ -274,6 +305,19 @@ async def refresh_java_release_intelligence(
             # must not erase the independently verified Mojang release.
             pass
 
+        fabric_url = FABRIC_LOADER_URL.format(version=quote(release, safe=""))
+        fabric_loader = None
+        fabric_available = False
+        fabric_sources: tuple[str, ...] = ()
+        try:
+            fabric_payload = await _get_json(http, fabric_url)
+            fabric_loader = _parse_fabric_loader(fabric_payload)
+            fabric_available = True
+            fabric_sources = (fabric_url,)
+        except GameVersionError:
+            # Fabric is supplementary; an outage cannot invalidate Mojang.
+            pass
+
         checked = _now()
         result = ReleaseIntelligence(
             game="Minecraft", edition="Java",
@@ -286,9 +330,13 @@ async def refresh_java_release_intelligence(
             purpur_latest_build=purpur_build,
             purpur_api_url=purpur_url,
             purpur_available=purpur_available,
+            fabric_game_version=release if fabric_available else None,
+            fabric_loader_version=fabric_loader,
+            fabric_api_url=fabric_url,
+            fabric_available=fabric_available,
             checked_at=checked.isoformat(),
             expires_at=(checked + CACHE_TTL).isoformat(),
-            sources=(MOJANG_MANIFEST_URL, *paper_sources, *purpur_sources),
+            sources=(MOJANG_MANIFEST_URL, *paper_sources, *purpur_sources, *fabric_sources),
         ).to_dict()
         _store_cache(result, database_path=database_path)
         return result
@@ -308,6 +356,7 @@ def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -
     snapshot = data.get("latest_snapshot")
     paper_build = data.get("paper_stable_build")
     purpur_build = data.get("purpur_latest_build")
+    fabric_loader = data.get("fabric_loader_version")
     stale = bool(data.get("stale"))
     if language == "cy":
         lines = [f"Fersiwn Minecraft Java sefydlog ddiweddaraf: **{release}**."]
@@ -325,6 +374,12 @@ def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -
             lines.append(f"Purpur ar gyfer {release}: build diweddaraf **{purpur_build}**.")
         else:
             lines.append(f"Nid oes build Purpur wedi'i gadarnhau ar gyfer {release}.")
+        if not data.get("fabric_available", False):
+            lines.append("Nid oedd gwybodaeth Fabric Loader ar gael dros dro; mae fersiwn Minecraft wedi'i gwirio o hyd.")
+        elif fabric_loader:
+            lines.append(f"Fabric Loader sefydlog ar gyfer {release}: **{fabric_loader}**.")
+        else:
+            lines.append(f"Nid oes fersiwn Fabric Loader sefydlog wedi'i chadarnhau ar gyfer {release}.")
         lines.append("Gwybodaeth yn unig — ni chafodd y gweinydd ei ddiweddaru.")
         if stale:
             lines.append("Rhybudd: data wedi'i storio; ni lwyddodd y gwiriad byw.")
@@ -344,6 +399,12 @@ def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -
         lines.append(f"Purpur latest build for {release}: **{purpur_build}**.")
     else:
         lines.append(f"No Purpur build has been confirmed for {release}.")
+    if not data.get("fabric_available", False):
+        lines.append("Fabric Loader information is temporarily unavailable; the Minecraft release above was still verified.")
+    elif fabric_loader:
+        lines.append(f"Latest stable Fabric Loader for {release}: **{fabric_loader}**.")
+    else:
+        lines.append(f"No stable Fabric Loader version has been confirmed for {release}.")
     lines.append("Information only — no server update has been performed.")
     if stale:
         lines.append("Warning: showing cached data because the live check did not succeed.")
