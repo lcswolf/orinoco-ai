@@ -63,3 +63,13 @@ def test_application_settings_save_independently_by_backend_group() -> None:
     assert "async function saveApplicationSettings(group)" in script
     assert 'body: JSON.stringify({ settings: values })' in script
     assert "if (value !== applicationSettingsOriginal.get(control.dataset.settingKey))" in script
+
+
+def test_admin_settings_hub_uses_configuration_access_and_operations_categories() -> None:
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+
+    for category in ("Configuration", "Integrations &amp; access", "Operations"):
+        assert category in html
+    for panel in ("admin-app-settings", "admin-identity-tools", "admin-persona-tools", "admin-discord-tools", "admin-tools", "admin-diagnostics"):
+        assert f'data-settings-open="{panel}"' in html
+        assert f'data-settings-panel="{panel}"' in html
