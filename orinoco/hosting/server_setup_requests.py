@@ -25,6 +25,8 @@ ACTIVE_STATUSES = (
     "blocked",
 )
 TERMINAL_STATUSES = ("available", "declined", "cancelled")
+MAX_OPEN_REQUESTS_PER_CUSTOMER = 20
+MAX_MESSAGES_PER_REQUEST = 100
 ALL_STATUSES = ACTIVE_STATUSES + TERMINAL_STATUSES
 _CUSTOMER_STATUS = {
     "submitted": "submitted",
@@ -188,6 +190,15 @@ def create_customer_request(
         ).fetchone()
         if existing is not None:
             return {"request": _customer_view(existing), "duplicate": True}
+        open_count = connection.execute(
+            """
+            SELECT COUNT(*) FROM customer_server_setup_requests
+            WHERE owner_user_id=? AND status NOT IN ('available','declined','cancelled')
+            """,
+            (owner_user_id,),
+        ).fetchone()[0]
+        if int(open_count) >= MAX_OPEN_REQUESTS_PER_CUSTOMER:
+            raise ServerSetupRequestError("You have reached the limit of 20 open game server setup requests.")
         request_id = secrets.token_hex(16)
         try:
             connection.execute(
@@ -269,6 +280,12 @@ def add_customer_clarification(
             raise ServerSetupRequestError("That request could not be found.")
         if str(row["status"]) in TERMINAL_STATUSES:
             raise ServerSetupRequestError("This request is closed and can no longer be updated.")
+        message_count = connection.execute(
+            "SELECT COUNT(*) FROM customer_server_setup_messages WHERE request_id=?",
+            (request_id,),
+        ).fetchone()[0]
+        if int(message_count) >= MAX_MESSAGES_PER_REQUEST:
+            raise ServerSetupRequestError("This request has reached its message limit.")
         connection.execute(
             """
             INSERT INTO customer_server_setup_messages
@@ -344,6 +361,14 @@ def update_admin_request(
         ).fetchone()
         if row is None:
             raise ServerSetupRequestError("That request could not be found.")
+        if str(row["status"]) in TERMINAL_STATUSES and status not in TERMINAL_STATUSES:
+            raise ServerSetupRequestError("Closed requests cannot be reopened; create a new request instead.")
+        message_count = connection.execute(
+            "SELECT COUNT(*) FROM customer_server_setup_messages WHERE request_id=?",
+            (request_id,),
+        ).fetchone()[0]
+        if reply and int(message_count) >= MAX_MESSAGES_PER_REQUEST:
+            raise ServerSetupRequestError("This request has reached its message limit.")
         notes = str(row["admin_notes"]) if admin_notes is None else _clean(admin_notes, "details")
         connection.execute(
             """
