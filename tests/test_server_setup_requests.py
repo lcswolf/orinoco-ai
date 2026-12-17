@@ -252,3 +252,22 @@ def test_request_cannot_be_marked_available_without_game_panel_verification(requ
     customer_view = list_customer_requests(customer.id, database_path=request_database)[0]
     assert customer_view["status"] == "available"
     assert "verification_note" not in customer_view
+
+
+def test_customer_discord_and_server_support_copy_uses_game_panel_branding():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    worker = (root / "orinoco" / "discord" / "worker.py").read_text(encoding="utf-8")
+    manager = (root / "orinoco" / "discord" / "server_manager.py").read_text(encoding="utf-8")
+    actions = (root / "orinoco" / "hosting" / "power_actions.py").read_text(encoding="utf-8")
+    provider = (root / "orinoco" / "hosting" / "pterodactyl.py").read_text(encoding="utf-8")
+
+    assert "Link your Pterodactyl account" not in worker
+    assert "Link your Cymru Hosting Game Panel account" in worker
+    assert "Pterodactyl-hosted service" not in manager
+    assert "Cymru Hosting Game Panel service" in manager
+    assert "Your Pterodactyl connection" not in actions
+    assert "Your Game Panel connection" in actions
+    assert "The Pterodactyl Client API key was rejected" not in provider
+    assert "The Game Panel Client API key was rejected" in provider
