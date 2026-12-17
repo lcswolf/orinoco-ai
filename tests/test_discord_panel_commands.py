@@ -52,8 +52,8 @@ def test_link_command_collects_credentials_only_in_modal_not_slash_arguments():
     assert [arg.arg for arg in link.args.args + link.args.kwonlyargs] == ["interaction"]
     source = WORKER_PATH.read_text(encoding="utf-8")
     assert 'title="Link Cymru Hosting Game Panel account"' in source
-    assert 'label="Pterodactyl username"' in source
-    assert 'label="Your Pterodactyl Client API key"' in source
+    assert 'label="Game Panel username"' in source
+    assert 'label="Your Cymru Hosting Game Panel Client API key"' in source
     assert "await modal_interaction.response.defer(ephemeral=True, thinking=True)" in source
     assert "await modal_interaction.followup.send(" in source
     assert 'finally:\n                        token = ""' in source
