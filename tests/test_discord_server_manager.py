@@ -3,7 +3,10 @@
 import ast
 from pathlib import Path
 
-from orinoco.discord.server_manager import _format_fresh_resource_summary
+from orinoco.discord.server_manager import (
+    _find_authorised_server,
+    _format_fresh_resource_summary,
+)
 
 SOURCE_PATH = Path("orinoco/discord/server_manager.py")
 
@@ -188,3 +191,22 @@ def test_fresh_resource_summary_formats_valid_live_metrics():
         },
     })
     assert summary == "Status: Running; CPU: 42.2%; Memory: 512 MiB"
+
+
+def test_server_authorisation_requires_exact_identifier_in_listed_inventory():
+    inventory = [
+        {"identifier": "alpha", "name": "Alpha"},
+        {"identifier": "beta", "name": "Beta"},
+    ]
+    assert _find_authorised_server(inventory, "beta") == inventory[1]
+    assert _find_authorised_server(inventory, "gamma") is None
+    assert _find_authorised_server(inventory, "Beta") is None
+
+
+def test_server_authorisation_rejects_malformed_inventory_and_entries():
+    assert _find_authorised_server(None, "alpha") is None
+    assert _find_authorised_server({"identifier": "alpha"}, "alpha") is None
+    assert _find_authorised_server(
+        [None, "alpha", {"identifier": 123}, {"name": "missing identifier"}],
+        "alpha",
+    ) is None
