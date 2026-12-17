@@ -36,7 +36,7 @@ Minecraft Java release questions use Mojang's official version manifest. The res
 
 - Paper stable builds are read from the official PaperMC v3 API.
 - Purpur's latest build is read from its official version-specific downloads API. Orinoco checks the API response's project and Minecraft version before accepting the build number.
-- Fabric Loader versions are read from Fabric Meta's version-specific compatibility endpoint. Orinoco selects a stable loader only when the returned intermediary metadata matches the exact Mojang-verified game version.
+- Fabric Loader versions are read from Fabric Meta's version-specific compatibility endpoint. Orinoco queries the endpoint scoped to the exact Mojang-verified game version and accepts only structurally valid stable-loader metadata.
 - A PaperMC, Purpur or Fabric Meta outage does not invalidate a successfully verified Mojang release; the affected software is clearly marked unavailable instead of guessed.
 - Minecraft Bedrock uses its separate official changelog and download-link sources. Bedrock client releases and dedicated-server packages remain distinct.
 
