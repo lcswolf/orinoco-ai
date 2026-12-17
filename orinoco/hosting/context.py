@@ -14,7 +14,7 @@ from typing import Any
 from orinoco.db import get_hosting_client_credential
 from orinoco.hosting.credentials import decrypt_client_token
 from orinoco.hosting.pterodactyl import (
-    Cymru Hosting Game PanelError,
+    PterodactylError,
     configured_panel_origin,
     get_server_resources,
     list_accessible_servers,
@@ -373,7 +373,7 @@ async def build_hosting_reference_section(
         # The identifier is selected only from the fresh server list returned by
         # this account's own Client API key, never accepted directly from the model.
         snapshot = await get_server_resources(origin, token, selected["identifier"])
-    except Cymru Hosting Game PanelError as exc:
+    except PterodactylError as exc:
         resource_error = (
             f"Live resource data for {_safe_server_name(selected['name'])} is unavailable: {exc}"
         )
