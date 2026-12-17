@@ -2523,6 +2523,9 @@ async function loadApplicationSettings() {
 
 function filterApplicationSettings() {
   const query = document.getElementById("application-settings-search").value.trim().toLocaleLowerCase();
+  const resultSummary = document.getElementById("application-settings-search-results");
+  let matchedSettings = 0;
+  let totalSettings = 0;
   document.querySelectorAll(".application-settings-group").forEach(group => {
     const groupText = [
       group.querySelector(".application-settings-group-heading")?.textContent || "",
@@ -2535,10 +2538,18 @@ function filterApplicationSettings() {
       const searchableText = [item.textContent, item.dataset.searchTerms || ""].join(" ").toLocaleLowerCase();
       const match = !query || groupMatches || searchableText.includes(query);
       item.hidden = !match;
-      if (match) visible += 1;
+      totalSettings += 1;
+      if (match) { visible += 1; matchedSettings += 1; }
     });
     group.hidden = visible === 0;
   });
+  if (resultSummary) {
+    resultSummary.textContent = !query
+      ? `Showing all ${totalSettings} settings across their categories.`
+      : matchedSettings
+        ? `Found ${matchedSettings} of ${totalSettings} settings matching “${document.getElementById("application-settings-search").value.trim()}”.`
+        : `No settings found for “${document.getElementById("application-settings-search").value.trim()}”. Try a simpler term such as “Discord”, “CPU”, “backup” or “waiting”.`;
+  }
 }
 
 async function saveApplicationSettings(group) {
