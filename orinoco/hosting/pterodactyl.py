@@ -96,7 +96,7 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
         ) as client:
             async with client.stream("GET", origin + endpoint, headers=headers) as response:
                 if response.is_redirect:
-                    raise PterodactylError("The Game Panel redirected the API request; check the configured Game Game Panel URL.")
+                    raise PterodactylError("The Game Panel redirected the API request; check the configured Game Panel URL.")
                 if response.status_code in {401, 403}:
                     raise PterodactylAuthenticationError(
                         "The Game Panel Client API key was rejected or lacks permission."
@@ -465,7 +465,7 @@ async def send_server_power_signal(
             ) as response:
                 if response.is_redirect:
                     raise PterodactylError(
-                        "The Game Panel redirected the power request; check the configured Game Game Panel URL."
+                        "The Game Panel redirected the power request; check the configured Game Panel URL."
                     )
                 if response.status_code in {401, 403}:
                     raise PterodactylError(
