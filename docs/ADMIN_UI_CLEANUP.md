@@ -121,3 +121,16 @@ The admin hub separates account/access workflows from integration configuration:
 - **Business website & WHMCS** contains manual public-website indexing and the read-only WHMCS product-catalogue connection test. Its readiness checks are loaded only when this panel is opened.
 
 These moves are presentation-only. Existing API routes, credential storage, access checks, and action handlers remain unchanged.
+
+### Plain-language AI resource controls
+
+The AI settings now use administrator-facing labels and explanations in the browser without changing the persisted setting keys or API payloads:
+
+- **Local AI model** explains the quality/resource trade-off.
+- **Download the model when needed** explains disk and bandwidth use.
+- **Conversation memory (context length)** explains tokens and RAM impact.
+- **CPU threads for AI replies** explains automatic mode and the risk of competing with game servers.
+- **CPU usage mode** presents friendly option labels while preserving the stored values (`auto`, `conservative`, `performance`).
+- **Keep the AI model loaded** explains the RAM-versus-response-speed trade-off.
+
+The catalogue's original technical titles and descriptions remain the backend source of truth. These are presentation-only overrides; validation, stored values, environment fallbacks and restart behaviour are unchanged.
