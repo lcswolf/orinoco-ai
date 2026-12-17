@@ -64,7 +64,7 @@ def _clean(value: object, field: str, *, required: bool = False) -> str:
         raise ServerSetupRequestError(f"{field.replace('_', ' ').capitalize()} is too long.")
     if required and not value:
         raise ServerSetupRequestError(f"Please provide the {field.replace('_', ' ')}.")
-    if any(unicodedata.category(char) in {"Cc", "Cs"} and char not in "\\n\\t" for char in value):
+    if any(unicodedata.category(char) in {"Cc", "Cs"} and char not in "\n\t" for char in value):
         raise ServerSetupRequestError(f"{field.replace('_', ' ').capitalize()} contains unsupported characters.")
     return value
 
@@ -75,7 +75,7 @@ def _normalise(value: str) -> str:
 
 
 def _request_key(game: str, edition: str, version: str) -> str:
-    raw = "\\x1f".join((_normalise(game), _normalise(edition), _normalise(version)))
+    raw = "\x1f".join((_normalise(game), _normalise(edition), _normalise(version)))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
