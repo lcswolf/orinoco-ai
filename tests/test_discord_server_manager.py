@@ -283,5 +283,5 @@ def test_ask_orinoco_keeps_attachment_registration_failure_non_blocking():
 
 def test_ask_orinoco_support_response_uses_real_line_breaks():
     source = _source()
-    assert r'"\\n\\nIf you have a small text log' in source
-    assert r'answer + upload_guidance + "\\n\\nNo server changes were made."' in source
+    assert r'"\n\nIf you have a small text log' in source
+    assert r'answer + upload_guidance + "\n\nNo server changes were made."' in source
