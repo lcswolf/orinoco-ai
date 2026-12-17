@@ -80,3 +80,8 @@ def test_invalid_scheduler_counters_are_rejected():
 def test_boolean_is_not_accepted_as_interval():
     with pytest.raises(ValueError):
         compute_status_poll_decision(current_interval_seconds=True)
+
+
+def test_fractional_interval_is_rejected():
+    with pytest.raises(ValueError):
+        compute_status_poll_decision(current_interval_seconds=300.5)
