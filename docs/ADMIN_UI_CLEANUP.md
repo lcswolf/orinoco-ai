@@ -81,7 +81,7 @@ The current `SETTINGS` catalogue contains the following backend groups and keys.
 
 ### Inventory findings and safeguards
 
-- The catalogue has 52 settings across 12 existing groups. Several groups are technical implementation labels rather than clear administrator destinations; the destination mapping above should be implemented in the UI without renaming backend groups or keys.
+- The catalogue has 57 settings across 12 existing groups. Several groups are technical implementation labels rather than clear administrator destinations; the destination mapping above should be implemented in the UI without renaming backend groups or keys.
 - The current admin application-settings entry point still loads the operator credential status, business website status and WHMCS catalogue status together. These should move to their own integration panels and load only when opened.
 - Discord bot credentials and channel policies already have dedicated flows; keep them separate from the non-secret Discord tuning values listed above.
 - Pterodactyl credentials, WHMCS API credentials, S3 credentials and the root encryption key are not part of this non-secret catalogue. Keep their existing dedicated secret-handling paths.
