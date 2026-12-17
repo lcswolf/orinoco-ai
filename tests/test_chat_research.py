@@ -55,11 +55,19 @@ def test_freshness_question_automatically_researches_and_reuses_cache(tmp_path, 
             nonlocal model_calls
             model_calls += 1
             assert any("Web search results" in item["content"] for item in messages)
+            assert any("Verified Minecraft release metadata" in item["content"] for item in messages)
             return "I checked the available release information."
 
         async def aclose(self) -> None:
             return None
 
+    async def no_live_game_release_lookup(message: str, *, database_path=None):
+        # Public release evidence must coexist with automatic web research.
+        return "Verified Minecraft release metadata for Bedrock 1.26.63.1.", "Use the official result; do not guess."
+
+    from orinoco.chat import context as chat_context
+    monkeypatch.setattr(chat_context, "lookup_game_answer", lambda message: "Generic FAQ text is not current release evidence.")
+    monkeypatch.setattr(chat_routes, "build_minecraft_release_context", no_live_game_release_lookup)
     monkeypatch.setattr(chat_routes, "SearXNGClient", FakeSearchClient)
     monkeypatch.setattr(chat_routes, "OllamaClient", FakeOllamaClient)
     reset_runtime_settings()
@@ -195,5 +203,73 @@ def test_empty_research_results_do_not_claim_current_verification(tmp_path, monk
         ))
         assert context.web_sources == []
         assert "CURRENT INFORMATION LIMITATION" in context.messages[0]["content"]
+    finally:
+        reset_runtime_settings()
+
+
+def test_rust_latest_version_bypasses_faq_and_uses_official_release_context(tmp_path, monkeypatch):
+    database = tmp_path / "rust-release-research.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ENABLE_WEB_SEARCH", "true")
+    monkeypatch.setenv("ORINOCO_RESEARCH_AUTO_SEARCH", "true")
+    monkeypatch.setenv("AUTO_SAVE_MEMORIES", "false")
+    initialise_database(database)
+    create_user("rustresearch", "a-long-test-password-rust", database_path=database)
+
+    search_calls = 0
+    model_calls = 0
+
+    class FakeSearchClient:
+        async def search(self, query: str, *, limit: int = 5):
+            nonlocal search_calls
+            search_calls += 1
+            assert "Rust" in query
+            return [{
+                "title": "Facepunch Rust official update",
+                "url": "https://rust.facepunch.com/news/skin-deep/",
+                "content": "Official update announcement with dated changelog.",
+                "engine": "SearXNG",
+            }]
+
+        async def aclose(self):
+            return None
+
+    class FakeOllamaClient:
+        async def chat(self, messages: list[dict[str, str]]) -> str:
+            nonlocal model_calls
+            model_calls += 1
+            assert any("Web search results" in item["content"] for item in messages)
+            assert any("Verified official Rust release/news metadata" in item["content"] for item in messages)
+            return "The latest verified Rust announcement is Skin Deep. I cannot verify a dotted game version from this feed."
+
+        async def aclose(self):
+            return None
+
+    async def fake_rust_context(message: str, *, database_path=None):
+        return (
+            "Verified official Rust release/news metadata: Skin Deep, 3 December 2026.",
+            "Use official evidence only. Do not invent a dotted Rust version.",
+        )
+
+    from orinoco.chat import context as chat_context
+    from orinoco.chat import turn as chat_turn
+    monkeypatch.setattr(chat_context, "lookup_game_answer", lambda message: "Canned FAQ is not current release evidence.")
+    monkeypatch.setattr(chat_turn, "lookup_game_answer", lambda message, language="en": "Canned FAQ is not current release evidence.")
+    monkeypatch.setattr(chat_routes, "build_rust_release_context", fake_rust_context)
+    monkeypatch.setattr(chat_routes, "SearXNGClient", FakeSearchClient)
+    monkeypatch.setattr(chat_routes, "OllamaClient", FakeOllamaClient)
+    reset_runtime_settings()
+    try:
+        with TestClient(app, base_url="https://testserver") as client:
+            _sign_in(client, "rustresearch", "a-long-test-password-rust")
+            response = client.post(
+                "/api/chat",
+                headers={"X-CSRF-Token": _csrf(client)},
+                json={"message": "What is the latest version of Rust?"},
+            )
+        assert response.status_code == 200
+        assert "Skin Deep" in response.json()["assistant_message"]
+        assert search_calls == 1
+        assert model_calls == 1
     finally:
         reset_runtime_settings()

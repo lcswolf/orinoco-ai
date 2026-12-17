@@ -475,6 +475,7 @@ def register_server_manager(client: discord.Client) -> None:
                     workload_reference = None
                     verified_java_workload = False
                     verified_bedrock_workload = False
+                    verified_rust_workload = False
                     egg_name = (
                         server_egg.get("name", "").casefold()
                         if server_egg and isinstance(server_egg.get("name"), str)
@@ -516,6 +517,7 @@ def register_server_manager(client: discord.Client) -> None:
                                 verified_bedrock_workload = (
                                     assessment.workload == "minecraft_bedrock"
                                 )
+                                verified_rust_workload = assessment.workload == "rust"
                                 workload_reference = (
                                     "Verified workload assessment: "
                                     + assessment.workload
@@ -558,6 +560,7 @@ def register_server_manager(client: discord.Client) -> None:
                     references = [item for item in (reference, knowledge_reference) if item]
                     java_release_reference = None
                     bedrock_release_reference = None
+                    rust_release_reference = None
                     customer_question = str(self.request.value).strip()
                     if is_current_information_request(prompt):
                         try:
@@ -608,15 +611,36 @@ def register_server_manager(client: discord.Client) -> None:
                                         "Never infer a server package version from the client version. "
                                         "Never infer one from the other or claim an update."
                                     )
+                            elif verified_rust_workload:
+                                from orinoco.rust_release_context import (
+                                    format_rust_release_summary,
+                                    is_rust_release_request,
+                                    refresh_rust_release_intelligence,
+                                )
+
+                                if is_rust_release_request(customer_question):
+                                    release_data = await refresh_rust_release_intelligence(
+                                        database_path=get_database_path()
+                                    )
+                                    rust_release_reference = (
+                                        "Verified official Rust release/news metadata "
+                                        f"(checked at {release_data['checked_at']}):\n"
+                                        + format_rust_release_summary(release_data)
+                                        + "\nSource: " + release_data["source"]
+                                        + ". Do not invent a dotted game version or claim an update."
+                                    )
                         except Exception as exc:
                             logger.warning(
-                                "Discord Minecraft release lookup was unavailable (%s)",
+                                "Discord game release lookup was unavailable (%s)",
                                 type(exc).__name__,
+                                extra={"event_code": "discord.game_release_lookup_failed"},
                             )
                     if java_release_reference:
                         references.append(java_release_reference)
                     if bedrock_release_reference:
                         references.append(bedrock_release_reference)
+                    if rust_release_reference:
+                        references.append(rust_release_reference)
 
                     current_info_request = is_current_information_request(prompt)
                     current_info_guidance = ""
@@ -627,6 +651,14 @@ def register_server_manager(client: discord.Client) -> None:
                                 "Use its exact release and Paper stable-build fields, preserve the distinction "
                                 "between stable release and snapshot, and state that no server update occurred. "
                                 "Do not contradict it with model memory or invent Bedrock information."
+                            )
+                        elif rust_release_reference:
+                            current_info_guidance = (
+                                "A verified official Rust/Facepunch announcement is supplied. Use its exact title, "
+                                "date, URL and published summary. Do not invent a dotted Rust version number or "
+                                "present a future scheduled update as already released. If the customer asks for "
+                                "the installed server build, say this announcement feed cannot verify it. "
+                                "State that no server update occurred."
                             )
                         elif bedrock_release_reference:
                             current_info_guidance = (
@@ -650,7 +682,7 @@ def register_server_manager(client: discord.Client) -> None:
                         message=prompt,
                         conversation_id=None,
                         web_search=current_info_request and not (
-                            java_release_reference or bedrock_release_reference
+                            java_release_reference or bedrock_release_reference or rust_release_reference
                         ),
                         database_path=get_database_path(),
                         additional_reference_sections=references or None,

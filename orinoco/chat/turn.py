@@ -21,6 +21,7 @@ from orinoco.business.context import is_business_question
 from orinoco.chat.memory import save_automatic_memories
 from orinoco.chat.service import generate_chat_answer
 from orinoco.game_knowledge.faq import lookup_game_answer
+from orinoco.rust_release_context import is_rust_release_request
 from orinoco.db import create_conversation, save_exchange
 from orinoco.identity import get_active_identity
 from orinoco.llm.ollama import OllamaClient
@@ -137,7 +138,9 @@ async def run_chat_turn(
     client_factory: Callable[[], Any] = OllamaClient,
     lock: Any = generation_lock,
     additional_reference_sections: list[str] | None = None,
+    additional_public_reference_sections: list[str] | None = None,
     additional_system_guidance: str | None = None,
+    additional_public_system_guidance: str | None = None,
     allow_auto_save_memories: bool = True,
     persist_exchange: bool = True,
 ) -> ChatTurnResult:
@@ -155,7 +158,9 @@ async def run_chat_turn(
         database_path=database_path,
         search_client_factory=search_client_factory,
         additional_reference_sections=additional_reference_sections,
+        additional_public_reference_sections=additional_public_reference_sections,
         additional_system_guidance=additional_system_guidance,
+        additional_public_system_guidance=additional_public_system_guidance,
     )
 
     # Simple group greetings are deterministic: a small local model must not
@@ -163,7 +168,7 @@ async def run_chat_turn(
     language_preference = str(context.preferences.get("language", "auto"))
     language = language_preference if language_preference in {"en", "cy"} else detect_message_language(message)
     answer = _format_simple_group_greeting(message, language_preference)
-    if answer is None:
+    if answer is None and not is_rust_release_request(message):
         answer = lookup_game_answer(message, language=language)
     saved_memories: list[str] = []
     if answer is None:

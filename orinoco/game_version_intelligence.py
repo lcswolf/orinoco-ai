@@ -181,7 +181,9 @@ def is_java_release_request(message: str) -> bool:
     release_intent = any(term in text for term in (
         "latest version", "current version", "newest version", "latest release",
         "current release", "newest release", "what version is", "which version is",
-        "latest minecraft", "current java edition", "latest java edition",
+        "latest minecraft", "newest minecraft", "current minecraft",
+        "latest java version", "newest java version", "current java version",
+        "current java edition", "latest java edition", "newest java edition",
         "java edition release", "fersiwn ddiweddaraf", "fersiwn presennol",
         "fersiwn newydd", "rhyddhad diweddaraf", "pa fersiwn", "diweddaraf",
     ))
