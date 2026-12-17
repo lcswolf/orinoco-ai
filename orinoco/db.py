@@ -3559,6 +3559,18 @@ def set_hosting_monitoring_notifications(
             """,
             (1 if enabled else 0, now, user_id, server_identifier),
         )
+        if not enabled:
+            connection.execute(
+                """
+                UPDATE hosting_monitoring_notifications
+                SET discord_delivered_at = COALESCE(discord_delivered_at, ?),
+                    discord_delivery_token = NULL,
+                    discord_delivery_lease_until = NULL
+                WHERE user_id = ? AND server_identifier = ?
+                  AND discord_delivered_at IS NULL
+                """,
+                (now, user_id, server_identifier),
+            )
         if enabled and bool(row["incident_active"]) and row["incident_id"]:
             incident_id = str(row["incident_id"])
             event_key = f"{server_identifier}:incident:{incident_id}"
@@ -3687,6 +3699,8 @@ def complete_discord_hosting_notification_delivery(
                   AND EXISTS (
                       SELECT 1 FROM hosting_monitoring_subscriptions s
                       JOIN users u ON u.id = s.user_id AND u.active = 1
+                      JOIN discord_guest_accounts g ON g.user_id = s.user_id
+                      JOIN discord_pterodactyl_accounts p ON p.discord_user_id = g.discord_user_id
                       WHERE s.user_id = hosting_monitoring_notifications.user_id
                         AND s.server_identifier = hosting_monitoring_notifications.server_identifier
                         AND s.enabled = 1 AND s.notifications_enabled = 1
