@@ -126,7 +126,7 @@ async def connect_pterodactyl(payload: ConnectRequest, request: Request) -> dict
     """Retired: customer Panel credentials are collected only through private Discord linking."""
     _require_csrf(request)
     get_session_user(request)
-    raise HTTPException(status_code=410, detail="Customer Pterodactyl accounts are linked in a private Discord DM with /link.")
+    raise HTTPException(status_code=410, detail="Cymru Hosting Game Panel accounts are linked in a private Discord DM with /link.")
 
 
 @router.get("/servers")
@@ -136,12 +136,12 @@ async def hosting_servers(request: Request) -> dict[str, object]:
         raise HTTPException(status_code=503, detail="Hosting Support is not enabled by the operator.")
     record = get_hosting_client_credential(user.id, database_path=get_database_path())
     if record is None:
-        raise HTTPException(status_code=409, detail="Connect your Pterodactyl account first.")
+        raise HTTPException(status_code=409, detail="Connect your Cymru Hosting Game Panel account first.")
     try:
         token = decrypt_client_token(record["encrypted_token"])
         origin = configured_panel_origin()
         if origin != record["panel_origin"]:
-            raise RuntimeError("The configured Panel URL has changed. Reconnect your Pterodactyl account.")
+            raise RuntimeError("The Game Panel connection details have changed. Please reconnect your account.")
         servers = await list_accessible_servers(origin, token)
     except (PterodactylError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
@@ -233,12 +233,12 @@ async def opt_in_hosting_monitoring(
         raise HTTPException(status_code=422, detail="Choose a 10, 15, 20 or 30 minute interval.")
     record = get_hosting_client_credential(user.id, database_path=get_database_path())
     if record is None:
-        raise HTTPException(status_code=409, detail="Connect your Pterodactyl account first.")
+        raise HTTPException(status_code=409, detail="Connect your Cymru Hosting Game Panel account first.")
     try:
         token = decrypt_client_token(record["encrypted_token"])
         origin = configured_panel_origin()
         if origin != record["panel_origin"]:
-            raise RuntimeError("The configured Panel URL has changed. Reconnect your Pterodactyl account.")
+            raise RuntimeError("The Game Panel connection details have changed. Please reconnect your account.")
         servers = await list_accessible_servers(origin, token)
     except (PterodactylError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
@@ -286,12 +286,12 @@ async def hosting_server_allocations(identifier: str, request: Request) -> dict[
         raise HTTPException(status_code=503, detail="Hosting Support is not enabled by the operator.")
     record = get_hosting_client_credential(user.id, database_path=get_database_path())
     if record is None:
-        raise HTTPException(status_code=409, detail="Connect your Pterodactyl account first.")
+        raise HTTPException(status_code=409, detail="Connect your Cymru Hosting Game Panel account first.")
     try:
         token = decrypt_client_token(record["encrypted_token"])
         origin = configured_panel_origin()
         if origin != record["panel_origin"]:
-            raise RuntimeError("The configured Panel URL has changed. Reconnect your Pterodactyl account.")
+            raise RuntimeError("The Game Panel connection details have changed. Please reconnect your account.")
         servers = await list_accessible_servers(origin, token)
         if sum(1 for server in servers if server.get("identifier") == identifier) != 1:
             raise HTTPException(status_code=404, detail="That server is not available to this account.")
@@ -313,7 +313,7 @@ async def hosting_server_allocations(identifier: str, request: Request) -> dict[
         or latest["encrypted_token"] != record["encrypted_token"]
         or current_origin != origin
     ):
-        raise HTTPException(status_code=409, detail="The Pterodactyl connection changed. Please retry.")
+        raise HTTPException(status_code=409, detail="The Game Panel connection changed. Please retry.")
     import ipaddress
     public_allocations = []
     for item in allocations:
@@ -334,7 +334,7 @@ async def hosting_server_resources(identifier: str, request: Request) -> dict[st
         raise HTTPException(status_code=503, detail="Hosting Support is not enabled by the hosting operator.")
     record = get_hosting_client_credential(user.id, database_path=get_database_path())
     if record is None:
-        raise HTTPException(status_code=409, detail="Connect your Pterodactyl account first.")
+        raise HTTPException(status_code=409, detail="Connect your Cymru Hosting Game Panel account first.")
     if not identifier.isascii() or not identifier.isalnum() or not 1 <= len(identifier) <= 64:
         raise HTTPException(status_code=422, detail="That server identifier is invalid.")
 
@@ -358,7 +358,7 @@ async def hosting_server_resources(identifier: str, request: Request) -> dict[st
         token = decrypt_client_token(record["encrypted_token"])
         origin = configured_panel_origin()
         if origin != record["panel_origin"]:
-            raise RuntimeError("The configured Panel URL has changed. Reconnect your Pterodactyl account.")
+            raise RuntimeError("The Game Panel connection details have changed. Please reconnect your account.")
         # Never trust an identifier supplied by a user or model: resolve the
         # accessible server list again immediately before requesting telemetry.
         servers = await list_accessible_servers(origin, token)
@@ -370,7 +370,7 @@ async def hosting_server_resources(identifier: str, request: Request) -> dict[st
             or latest["panel_origin"] != record["panel_origin"]
             or latest["encrypted_token"] != record["encrypted_token"]
         ):
-            raise HTTPException(status_code=409, detail="The Pterodactyl connection changed. Please retry.")
+            raise HTTPException(status_code=409, detail="The Game Panel connection changed. Please retry.")
         snapshot = await get_server_resources(origin, token, identifier)
         latest = get_hosting_client_credential(user.id, database_path=get_database_path())
         if (
@@ -378,7 +378,7 @@ async def hosting_server_resources(identifier: str, request: Request) -> dict[st
             or latest["panel_origin"] != record["panel_origin"]
             or latest["encrypted_token"] != record["encrypted_token"]
         ):
-            raise HTTPException(status_code=409, detail="The Pterodactyl connection changed. Please retry.")
+            raise HTTPException(status_code=409, detail="The Game Panel connection changed. Please retry.")
         return {"server": {"identifier": identifier, **snapshot}}
     except HTTPException:
         raise
