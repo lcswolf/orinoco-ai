@@ -1612,8 +1612,9 @@ async function loadAdminPersona() {
 async function loadHostingStatus() {
   const status = document.getElementById("hosting-support-status");
   if (status) {
-    status.textContent = "Customer Panel accounts are linked privately in Discord. Open a DM with Orinoco and use /link. No customer API key is entered in this web interface.";
+    status.textContent = "Cymru Hosting Game Panel accounts are linked privately in Discord. Open a DM with Orinoco and use /link. No customer API key is entered in this web interface.";
   }
+  await loadCustomerServerSetupRequests();
 }
 async function loadHostingActionHistory() {
   const status = document.getElementById("hosting-action-history-status");
@@ -3627,3 +3628,260 @@ if (pastebinCopyButton) {
     }
   });
 }
+
+
+// Customer-facing requests for additional game server setups.
+const setupRequestStatuses = {
+  submitted: "Request received",
+  more_information_needed: "We need a little more information",
+  under_review: "Under review",
+  being_prepared: "Being prepared",
+  available: "Available",
+  closed: "Closed",
+  cancelled: "Cancelled",
+};
+
+async function loadCustomerServerSetupRequests() {
+  const list = document.getElementById("customer-server-setup-list");
+  if (!list) return;
+  list.replaceChildren();
+  try {
+    const response = await fetch("/api/hosting/server-setup-requests", {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.detail || "Could not load your game server setup requests.");
+    const requests = result.requests || [];
+    if (!requests.length) {
+      const empty = document.createElement("p");
+      empty.className = "conversation-empty";
+      empty.textContent = "You have not requested any additional game server setups yet.";
+      list.append(empty);
+      return;
+    }
+    for (const item of requests) {
+      const card = document.createElement("article");
+      card.className = "egg-version-item";
+      const title = document.createElement("strong");
+      title.textContent = [item.game, item.edition, item.version].filter(Boolean).join(" · ");
+      const status = document.createElement("p");
+      status.className = "settings-description";
+      status.textContent = setupRequestStatuses[item.status] || "Under review";
+      card.append(title, status);
+      const details = [item.runtime && "Runtime: " + item.runtime, item.mod_loader && "Mod/plugin loader: " + item.mod_loader, item.details].filter(Boolean);
+      if (details.length) {
+        const description = document.createElement("p");
+        description.textContent = details.join(" · ");
+        card.append(description);
+      }
+      for (const message of item.messages || []) {
+        const line = document.createElement("p");
+        line.className = "settings-description";
+        line.textContent = (message.sender_role === "admin" ? "Cymru Hosting: " : "You: ") + message.body;
+        card.append(line);
+      }
+      if (!["available", "closed", "cancelled"].includes(item.status)) {
+        const form = document.createElement("form");
+        form.className = "settings-actions";
+        const input = document.createElement("input");
+        input.type = "text";
+        input.maxLength = 2000;
+        input.placeholder = "Add a clarification";
+        input.setAttribute("aria-label", "Add a clarification to this request");
+        const send = document.createElement("button");
+        send.type = "submit";
+        send.className = "document-refresh";
+        send.textContent = "Send";
+        form.append(input, send);
+        form.addEventListener("submit", async event => {
+          event.preventDefault();
+          const body = input.value.trim();
+          if (!body) return;
+          send.disabled = true;
+          try {
+            const csrf = await getCsrfToken();
+            const reply = await fetch("/api/hosting/server-setup-requests/" + encodeURIComponent(item.request_id) + "/messages", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
+              body: JSON.stringify({ body }),
+            });
+            const payload = await reply.json().catch(() => ({}));
+            if (!reply.ok) throw new Error(payload.detail || "Could not send your clarification.");
+            await loadCustomerServerSetupRequests();
+          } catch (error) {
+            input.setCustomValidity(error.message || "Could not send your clarification.");
+            input.reportValidity();
+            input.setCustomValidity("");
+          } finally {
+            send.disabled = false;
+          }
+        });
+        card.append(form);
+      }
+      list.append(card);
+    }
+  } catch (error) {
+    const failure = document.createElement("p");
+    failure.className = "settings-feedback error";
+    failure.textContent = error.message || "Could not load your requests.";
+    list.append(failure);
+  }
+}
+
+const customerSetupRequestForm = document.getElementById("customer-server-setup-form");
+if (customerSetupRequestForm) {
+  customerSetupRequestForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const submit = document.getElementById("setup-request-submit");
+    const feedback = document.getElementById("customer-server-setup-feedback");
+    const formData = new FormData(customerSetupRequestForm);
+    const payload = Object.fromEntries(formData.entries());
+    submit.disabled = true;
+    feedback.hidden = true;
+    try {
+      const csrf = await getCsrfToken();
+      const response = await fetch("/api/hosting/server-setup-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || "Could not submit your request.");
+      customerSetupRequestForm.reset();
+      feedback.textContent = result.duplicate
+        ? "You already have an open request for this game and version. You can add a clarification below."
+        : "Your request has been sent to the Cymru Hosting team.";
+      feedback.className = "settings-feedback";
+      feedback.hidden = false;
+      await loadCustomerServerSetupRequests();
+    } catch (error) {
+      feedback.textContent = error.message || "Could not submit your request.";
+      feedback.className = "settings-feedback error";
+      feedback.hidden = false;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+}
+
+// Administrator-only request queue. Private notes are submitted separately from customer replies.
+const adminSetupRequestStatuses = [
+  ["submitted", "Submitted"],
+  ["needs_information", "Needs information"],
+  ["candidate_review", "Candidate review"],
+  ["awaiting_admin_approval", "Awaiting administrator approval"],
+  ["ready_for_game_panel", "Ready for Game Panel"],
+  ["pending_verification", "Pending verification"],
+  ["blocked", "Blocked"],
+  ["available", "Available"],
+  ["declined", "Declined"],
+  ["cancelled", "Cancelled"],
+];
+
+async function loadServerSetupAdminQueue() {
+  const list = document.getElementById("server-setup-queue-list");
+  const feedback = document.getElementById("server-setup-queue-feedback");
+  if (!list || !currentUser || currentUser.role !== "admin") return;
+  list.replaceChildren();
+  feedback.hidden = true;
+  try {
+    const response = await fetch("/api/admin/server-setup-requests", {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.detail || "Could not load the request queue.");
+    const requests = result.requests || [];
+    if (!requests.length) {
+      const empty = document.createElement("p");
+      empty.className = "conversation-empty";
+      empty.textContent = "There are no game server setup requests yet.";
+      list.append(empty);
+      return;
+    }
+    for (const item of requests) {
+      const card = document.createElement("article");
+      card.className = "egg-version-item";
+      const title = document.createElement("strong");
+      title.textContent = [item.game, item.edition, item.version].filter(Boolean).join(" · ") + " — account #" + item.owner_user_id;
+      const details = document.createElement("p");
+      details.textContent = [item.runtime && "Runtime: " + item.runtime, item.mod_loader && "Loader: " + item.mod_loader, item.details].filter(Boolean).join(" · ");
+      card.append(title, details);
+      for (const message of item.messages || []) {
+        const line = document.createElement("p");
+        line.className = "settings-description";
+        line.textContent = (message.sender_role === "admin" ? "Sent to customer: " : "Customer: ") + message.body;
+        card.append(line);
+      }
+      const statusLabel = document.createElement("label");
+      statusLabel.textContent = "Request status";
+      const status = document.createElement("select");
+      statusLabel.append(status);
+      for (const [value, label] of adminSetupRequestStatuses) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        status.append(option);
+      }
+      status.value = item.internal_status;
+      const notesLabel = document.createElement("label");
+      notesLabel.textContent = "Private administrator notes";
+      const notes = document.createElement("textarea");
+      notes.maxLength = 2000;
+      notes.rows = 2;
+      notes.value = item.admin_notes || "";
+      notesLabel.append(notes);
+      const replyLabel = document.createElement("label");
+      replyLabel.textContent = "Reply to customer (optional)";
+      const reply = document.createElement("textarea");
+      reply.maxLength = 2000;
+      reply.rows = 2;
+      reply.placeholder = "This message will be visible to the customer.";
+      replyLabel.append(reply);
+      const save = document.createElement("button");
+      save.type = "button";
+      save.className = "document-refresh";
+      save.textContent = "Save request";
+      save.addEventListener("click", async () => {
+        save.disabled = true;
+        try {
+          const csrf = await getCsrfToken();
+          const update = await fetch("/api/admin/server-setup-requests/" + encodeURIComponent(item.request_id), {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
+            body: JSON.stringify({ status: status.value, admin_notes: notes.value, customer_message: reply.value }),
+          });
+          const payload = await update.json().catch(() => ({}));
+          if (!update.ok) throw new Error(payload.detail || "Could not update this request.");
+          await loadServerSetupAdminQueue();
+        } catch (error) {
+          feedback.textContent = error.message || "Could not update this request.";
+          feedback.className = "settings-feedback error";
+          feedback.hidden = false;
+        } finally {
+          save.disabled = false;
+        }
+      });
+      card.append(statusLabel, notesLabel, replyLabel, save);
+      list.append(card);
+    }
+  } catch (error) {
+    feedback.textContent = error.message || "Could not load the request queue.";
+    feedback.className = "settings-feedback error";
+    feedback.hidden = false;
+  }
+}
+
+const openSetupQueueButton = document.getElementById("open-server-setup-queue");
+if (openSetupQueueButton) {
+  openSetupQueueButton.addEventListener("click", async () => {
+    if (!currentUser || currentUser.role !== "admin") return;
+    const panel = document.getElementById("server-setup-queue-panel");
+    panel.hidden = false;
+    panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    await loadServerSetupAdminQueue();
+  });
+}
+const setupQueueRefresh = document.getElementById("server-setup-queue-refresh");
+if (setupQueueRefresh) setupQueueRefresh.addEventListener("click", loadServerSetupAdminQueue);
