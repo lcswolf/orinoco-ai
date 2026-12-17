@@ -44,6 +44,7 @@ def compute_status_poll_decision(
     """
     if current_interval_seconds is not None and (
         isinstance(current_interval_seconds, bool)
+        or not isinstance(current_interval_seconds, int)
         or not BASE_INTERVAL_SECONDS <= current_interval_seconds <= MAX_RETRY_INTERVAL_SECONDS
     ):
         raise ValueError("Current status interval is outside the supported range.")
