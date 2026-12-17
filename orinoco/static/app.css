@@ -759,3 +759,96 @@ h1 em { color: #8bd9bd; font-style: normal; }
     align-items: flex-start;
   }
 }
+
+
+/* Live operational health summary: distinct from module configuration readiness. */
+.admin-health-overview {
+  margin: 0 0 1.4rem;
+  padding: 1.25rem;
+  border: 1px solid rgba(139, 164, 177, .22);
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(21, 38, 51, .94), rgba(12, 23, 33, .92));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .14);
+}
+.admin-health-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.admin-health-heading h2 {
+  margin: .35rem 0;
+  font-size: 1.1rem;
+}
+.admin-health-heading p,
+.admin-health-footnote {
+  margin: 0;
+  color: var(--muted, #aab4bb);
+  font-size: .86rem;
+  line-height: 1.55;
+}
+.admin-health-overall {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .65rem;
+  margin: 1rem 0;
+  padding: .8rem .9rem;
+  border: 1px solid rgba(139, 164, 177, .18);
+  border-radius: 10px;
+  background: rgba(5, 13, 20, .28);
+}
+.admin-health-overall > span:last-child {
+  color: var(--muted, #aab4bb);
+  font-size: .82rem;
+}
+.admin-health-indicator {
+  width: .65rem;
+  height: .65rem;
+  border-radius: 50%;
+  background: var(--muted, #aab4bb);
+}
+.admin-health-indicator.state-healthy { background: var(--success, #8bd9bd); }
+.admin-health-indicator.state-degraded { background: var(--warning, #e5c27b); }
+.admin-health-indicator.state-unhealthy { background: var(--danger, #e58b8b); }
+.admin-health-components {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: .6rem;
+  margin-bottom: 1rem;
+}
+.admin-health-component {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .4rem .65rem;
+  min-width: 0;
+  padding: .75rem .8rem;
+  border: 1px solid rgba(139, 164, 177, .16);
+  border-radius: 9px;
+  background: rgba(5, 13, 20, .2);
+}
+.admin-health-component strong {
+  min-width: 0;
+  font-size: .88rem;
+  overflow-wrap: anywhere;
+}
+.admin-health-component small {
+  grid-column: 1 / -1;
+  color: var(--muted, #aab4bb);
+  line-height: 1.45;
+}
+.admin-health-state {
+  font-size: .72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.admin-health-state.state-healthy { color: var(--success, #8bd9bd); }
+.admin-health-state.state-degraded { color: var(--warning, #e5c27b); }
+.admin-health-state.state-unhealthy { color: var(--danger, #e58b8b); }
+.admin-health-state.state-unknown { color: var(--muted, #aab4bb); }
+.admin-health-empty { grid-column: 1 / -1; margin: 0; color: var(--muted, #aab4bb); }
+@media (max-width: 560px) {
+  .admin-health-heading { flex-direction: column; }
+  .admin-health-heading .document-refresh { width: 100%; }
+}
