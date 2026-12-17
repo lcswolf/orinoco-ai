@@ -30,7 +30,7 @@ class PterodactylRateLimitError(PterodactylError):
     """A safe rate-limit error retaining a bounded Retry-After delay for schedulers."""
 
     def __init__(self, retry_after_seconds: int | None = None) -> None:
-        super().__init__("The Pterodactyl API is rate-limiting requests. Please try again shortly.")
+        super().__init__("The Game Panel API is rate-limiting requests. Please try again shortly.")
         self.retry_after_seconds = retry_after_seconds
 
 
@@ -67,7 +67,7 @@ def configured_panel_origin() -> str:
         or parsed.query
         or parsed.fragment
     ):
-        raise RuntimeError("The Pterodactyl Panel URL must be an administrator-configured HTTPS URL.")
+        raise RuntimeError("The Game Panel URL must be an administrator-configured HTTPS URL.")
     return raw
 
 
@@ -82,7 +82,7 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
         endpoint,
     )
     if endpoint != "/api/client/account" and not server_list_endpoint and not server_endpoint:
-        raise PterodactylError("That Pterodactyl operation is not available.")
+        raise PterodactylError("That Game Panel operation is not available.")
     headers = {
         "Authorization": f"Bearer {token}",
         "Accept": "Application/vnd.pterodactyl.v1+json",
@@ -99,27 +99,27 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
                     raise PterodactylError("The Panel redirected the API request; check the configured Panel URL.")
                 if response.status_code in {401, 403}:
                     raise PterodactylAuthenticationError(
-                        "The Pterodactyl Client API key was rejected or lacks permission."
+                        "The Game Panel Client API key was rejected or lacks permission."
                     )
                 if response.status_code == 429:
                     raise PterodactylRateLimitError(_retry_after_seconds(response.headers.get("Retry-After")))
                 if response.status_code < 200 or response.status_code >= 300:
-                    raise PterodactylError("The Pterodactyl API request failed. Check Panel availability and configuration.")
+                    raise PterodactylError("The Game Panel API request failed. Check Panel availability and configuration.")
                 body = bytearray()
                 async for chunk in response.aiter_bytes():
                     if len(body) + len(chunk) > MAX_API_RESPONSE_BYTES:
-                        raise PterodactylError("The Pterodactyl API response was too large to process safely.")
+                        raise PterodactylError("The Game Panel API response was too large to process safely.")
                     body.extend(chunk)
     except PterodactylError:
         raise
     except (httpx.HTTPError, OSError):
-        raise PterodactylError("Orinoco could not reach the configured Pterodactyl Panel.") from None
+        raise PterodactylError("Orinoco could not reach the configured Game Panel.") from None
     try:
         payload = httpx.Response(200, content=bytes(body)).json()
     except ValueError:
-        raise PterodactylError("The Pterodactyl Panel returned an invalid response.") from None
+        raise PterodactylError("The Game Panel returned an invalid response.") from None
     if not isinstance(payload, dict):
-        raise PterodactylError("The Pterodactyl Panel returned an invalid response.")
+        raise PterodactylError("The Game Panel returned an invalid response.")
     return payload
 
 
@@ -127,7 +127,7 @@ async def get_client_account(origin: str, token: str) -> dict[str, str]:
     """Return the authenticated Panel account identity for a customer Client API key."""
     if not isinstance(token, str) or not token.startswith("ptlc_") or len(token) > 512:
         raise PterodactylAuthenticationError(
-            "Enter a Pterodactyl Client API key beginning with ptlc_."
+            "Enter a Game Panel Client API key beginning with ptlc_."
         )
     payload = await _request_json(origin, token, "/api/client/account")
     attributes = payload.get("attributes")
@@ -490,5 +490,5 @@ async def send_server_power_signal(
         raise
     except (httpx.HTTPError, OSError):
         raise PterodactylError(
-            "Orinoco could not reach the configured Pterodactyl Panel."
+            "Orinoco could not reach the configured Game Panel."
         ) from None
