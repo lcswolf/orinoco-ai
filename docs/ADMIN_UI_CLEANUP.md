@@ -138,3 +138,7 @@ The catalogue's original technical titles and descriptions remain the backend so
 ### Plain-language module, hosting and storage settings
 
 Administrator-facing labels and descriptions now clarify module purpose, setup expectations, permission boundaries and resource impact across web research, business knowledge, sales assistance, Discord, Pterodactyl support, monitoring, game status, backups, document quotas and capacity limits. Monitoring interval and S3 region choices also have human-readable labels. These are browser presentation overrides only: canonical setting keys, API payloads, validation, saved values and activation behaviour are unchanged.
+
+### Plain-language research, Discord and regional settings
+
+Research settings now explain the SearXNG service dependency, automatic current-information lookups, safe public-evidence caching and cache freshness. Discord settings explain queue capacity, per-user and per-channel rate limits, acknowledgement timing, queued/error copy and the single long-request reassurance in both English and Welsh. Timezone choices now use regional labels while preserving the IANA timezone values. Search also recognises administrator-friendly terms such as slow replies, backlog, waiting, latest release, cache freshness, Welsh reassurance, local time and daylight saving. These remain presentation/search-only changes; the backend setting keys, values, validation and runtime behaviour are unchanged.
