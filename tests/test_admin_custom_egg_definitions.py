@@ -128,3 +128,17 @@ def test_admin_ui_exposes_safe_custom_definition_authoring():
     assert "never executed or imported automatically" in markup
     assert 'fetch("/api/admin/eggs/custom"' in script
     assert "Review and export" in script
+
+
+def test_admin_ui_uses_branded_game_panel_language():
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    markup = (root / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    visible_text = re.sub(r"<[^>]*>", " ", markup)
+
+    assert "Cymru Hosting Game Panel" in visible_text
+    assert "Pterodactyl" not in visible_text
+    assert "Egg Manager" not in visible_text
+    assert "Nests" not in visible_text
