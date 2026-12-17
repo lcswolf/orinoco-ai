@@ -3699,6 +3699,7 @@ def complete_discord_hosting_notification_delivery(
                     discord_delivery_discord_user_id = NULL, discord_delivery_lease_until = NULL
                 WHERE notification_id = ? AND discord_delivery_token = ?
                   AND discord_delivered_at IS NULL
+                  AND discord_delivery_lease_until > ?
                   AND EXISTS (
                       SELECT 1 FROM hosting_monitoring_subscriptions s
                       JOIN users u ON u.id = s.user_id AND u.active = 1
@@ -3710,7 +3711,7 @@ def complete_discord_hosting_notification_delivery(
                         AND s.enabled = 1 AND s.notifications_enabled = 1
                   )
                 """,
-                (now_text, notification_id, lease_token),
+                (now_text, notification_id, lease_token, now_text),
             )
         else:
             cursor = connection.execute(
@@ -3788,10 +3789,11 @@ def discord_hosting_notification_lease_is_current(
             JOIN discord_guest_accounts g ON g.user_id = n.user_id
             JOIN discord_pterodactyl_accounts p ON p.discord_user_id = g.discord_user_id
             WHERE n.notification_id = ? AND n.discord_delivery_token = ?
+              AND n.discord_delivery_lease_until > ?
               AND g.discord_user_id = n.discord_delivery_discord_user_id
               AND n.discord_delivered_at IS NULL
             """,
-            (notification_id, lease_token),
+            (notification_id, lease_token, datetime.now(UTC).isoformat()),
         ).fetchone()
     return row is not None
 
