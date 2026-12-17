@@ -616,7 +616,6 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         for column, definition in (
             ("discord_delivery_token", "TEXT"),
             ("discord_delivery_discord_user_id", "TEXT"),
-            ("discord_delivery_discord_user_id", "TEXT"),
             ("discord_delivery_lease_until", "TEXT"),
             ("discord_delivered_at", "TEXT"),
             ("discord_delivery_attempts", "INTEGER NOT NULL DEFAULT 0 CHECK (discord_delivery_attempts >= 0)"),
