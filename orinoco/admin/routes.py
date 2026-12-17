@@ -1100,7 +1100,10 @@ async def research_trusted_knowledge_source(
         from orinoco.research.mediawiki import research_mediawiki
         wiki_query = str(source.get("product") or source["label"]).strip()
         wiki_pages, wiki_failed = await research_mediawiki(root_url, wiki_query, max_pages=max_pages)
-    except SafeFetchError:
+    except (SafeFetchError, ImportError):
+        # MediaWiki support is optional; if the adapter is not packaged or the
+        # endpoint is unavailable, continue through the bounded same-origin
+        # sitemap/link crawler below rather than failing the whole admin request.
         wiki_pages = None
         wiki_failed = 0
     if wiki_pages is not None:
