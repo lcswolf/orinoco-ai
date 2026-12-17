@@ -93,3 +93,30 @@ def test_rust_non_release_question_does_not_call_provider(monkeypatch):
     assert asyncio.run(
         rust.build_rust_release_context("How do I change my Rust server hostname?")
     ) == (None, None)
+
+
+def test_official_announcement_urls_reject_host_substrings_and_authority_tricks():
+    invalid_urls = (
+        "https://rust.facepunch.com.evil.example/news/fake/",
+        "https://evil.example/rust.facepunch.com/news/fake/",
+        "https://user@rust.facepunch.com/news/skin-deep/",
+        "https://rust.facepunch.com:444/news/skin-deep/",
+        "https://rust.facepunch.com/news/skin-deep/#fragment",
+        "https://rust.facepunch.com/news/../admin/",
+        "https://steamcommunity.com.evil.example/games/252490/announcements/detail/123",
+        "https://[malformed/news/skin-deep/",
+    )
+    for url in invalid_urls:
+        assert not rust._is_official_announcement_url(url), url
+
+
+def test_official_announcement_url_accepts_only_expected_https_paths():
+    assert rust._is_official_announcement_url(
+        "https://rust.facepunch.com/news/skin-deep/"
+    )
+    assert rust._is_official_announcement_url(
+        "https://steamcommunity.com/games/252490/announcements/detail/123456"
+    )
+    assert not rust._is_official_announcement_url(
+        "http://rust.facepunch.com/news/skin-deep/"
+    )
