@@ -11,6 +11,7 @@ from orinoco.game_version_intelligence import (
     GameVersionError,
     _parse_manifest,
     _parse_paper_builds,
+    _parse_purpur_build,
     format_java_release_summary,
     get_cached_java_release_intelligence,
     is_java_release_request,
@@ -45,6 +46,16 @@ def test_paper_build_parser_ignores_non_stable_and_invalid_ids():
 
 def test_paper_build_parser_does_not_fall_back_to_prerelease():
     assert _parse_paper_builds([{"id": 99, "channel": "BETA"}]) == (None, None)
+
+
+def test_purpur_parser_requires_matching_project_and_game_version():
+    payload = {"project": "purpur", "version": "26.3", "builds": {"latest": "2450", "all": [2450]}}
+    assert _parse_purpur_build(payload, expected_version="26.3") == 2450
+    with pytest.raises(GameVersionError, match="unexpected project"):
+        _parse_purpur_build(payload | {"project": "paper"}, expected_version="26.3")
+    with pytest.raises(GameVersionError, match="unexpected Minecraft version"):
+        _parse_purpur_build(payload | {"version": "26.2"}, expected_version="26.3")
+    assert _parse_purpur_build(payload | {"builds": {"latest": "unknown"}}, expected_version="26.3") is None
 
 
 class FakeResponse:
@@ -82,12 +93,16 @@ def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
          "versions": [{"id": "26.3", "type": "release", "releaseTime": "2026-11-01T00:00:00Z"}]},
         {"project": {"id": "paper", "name": "Paper"}, "versions": {"26.3": ["26.3"]}},
         [{"id": 18, "channel": "STABLE", "time": "2026-12-01T00:00:00Z"}],
+        {"project": "purpur", "version": "26.3", "builds": {"latest": "2450", "all": [2450]}},
     ])
     result = asyncio.run(refresh_java_release_intelligence(database_path=db, client=fake))
     assert result["latest_release"] == "26.3"
     assert result["latest_snapshot"] == "26.4-pre-3"
     assert result["paper_stable_build"] == 18
-    assert len(fake.urls) == 3
+    assert result["purpur_version"] == "26.3"
+    assert result["purpur_latest_build"] == 2450
+    assert result["purpur_available"] is True
+    assert len(fake.urls) == 4
     cached = get_cached_java_release_intelligence(database_path=db)
     assert cached["latest_release"] == "26.3"
     assert cached["stale"] is False
@@ -113,6 +128,7 @@ def test_refresh_preserves_verified_mojang_release_when_paper_is_unavailable(tmp
     }
     project = {"project": {"id": "paper", "name": "Paper"}}
     builds = [{"id": 18, "channel": "STABLE", "time": "2026-12-01T00:00:00Z"}]
+    purpur = {"project": "purpur", "version": "26.3", "builds": {"latest": "2450"}}
 
     class PartiallyUnavailableClient:
         def stream(self, method, url):
@@ -122,7 +138,9 @@ def test_refresh_preserves_verified_mojang_release_when_paper_is_unavailable(tmp
                 return FakeResponse(manifest)
             if url == "https://fill.papermc.io/v3/projects/paper":
                 return FakeResponse(project)
-            return FakeResponse(builds)
+            if url == "https://fill.papermc.io/v3/projects/paper/versions/26.3/builds?channel=STABLE":
+                return FakeResponse(builds)
+            return FakeResponse(purpur)
 
     result = asyncio.run(refresh_java_release_intelligence(
         database_path=db, client=PartiallyUnavailableClient()
@@ -131,6 +149,8 @@ def test_refresh_preserves_verified_mojang_release_when_paper_is_unavailable(tmp
     assert result["latest_snapshot"] == "26.4-pre-3"
     assert result["paper_available"] is False
     assert result["paper_stable_build"] is None
+    assert result["purpur_latest_build"] == 2450
+    assert result["purpur_available"] is True
     assert result["stale"] is False
     summary = format_java_release_summary(result)
     assert "Latest stable Minecraft Java release: **26.3**." in summary
@@ -148,6 +168,7 @@ def test_refresh_keeps_last_known_good_when_upstream_fails(tmp_path):
          "versions": [{"id": "26.3", "type": "release"}]},
         {"project": {"id": "paper"}},
         [{"id": 18, "channel": "STABLE"}],
+        {"project": "purpur", "version": "26.3", "builds": {"latest": "2450"}},
     ])
     original = asyncio.run(refresh_java_release_intelligence(database_path=db, client=fake))
     # The cache reader derives freshness from the expiry stored in its JSON
@@ -178,11 +199,12 @@ def test_refresh_keeps_last_known_good_when_upstream_fails(tmp_path):
 def test_summary_discloses_stale_data_and_no_automatic_update():
     answer = format_java_release_summary({
         "latest_release": "26.3", "latest_snapshot": "26.4-pre-3",
-        "paper_stable_build": None, "stale": True,
+        "paper_stable_build": None, "purpur_latest_build": 2450, "purpur_available": True, "stale": True,
     })
     assert "cached data" in answer
     assert "no server update" in answer
     assert "No stable Paper build" in answer
+    assert "Purpur latest build for 26.3: **2450**." in answer
 
 
 def test_java_release_request_detection_excludes_bedrock_and_general_questions():
