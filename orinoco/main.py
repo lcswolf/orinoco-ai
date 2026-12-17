@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import time
 import logging
@@ -34,6 +35,7 @@ from orinoco.db import get_database_path, initialise_database
 
 configure_logging()
 logger = logging.getLogger("orinoco.http")
+_egg_catalogue_task: asyncio.Task | None = None
 BUILD_ID = os.environ.get("ORINOCO_BUILD", "dev")
 APP_VERSION = os.environ.get("ORINOCO_VERSION", __version__)
 emit_event(logger, "app.startup", app_version=APP_VERSION, build_id=BUILD_ID)
@@ -150,6 +152,13 @@ async def activate_identity_profile() -> None:
         if hasattr(time, "tzset"):
             time.tzset()
         emit_event(logger, "settings.loaded", settings_count=len(active_settings))
+        if bool(get_runtime_setting("eggs.catalogue_monitor_enabled")):
+            from orinoco.egg_catalogue import run_catalogue_scheduler
+            interval_days = int(get_runtime_setting("eggs.catalogue_interval_days"))
+            _egg_catalogue_task = asyncio.create_task(
+                run_catalogue_scheduler(interval_seconds=interval_days * 86400),
+                name="egg-catalogue-monitor",
+            )
     except Exception:
         emit_event(logger, "settings.load_failed", error_code="settings_load_failed")
         raise
@@ -163,7 +172,15 @@ async def activate_identity_profile() -> None:
 
 @app.on_event("shutdown")
 async def reset_runtime_settings_on_shutdown() -> None:
-    """Clear the process settings snapshot when an application test or worker shuts down."""
+    """Stop the optional Egg catalogue task and clear process settings."""
+    global _egg_catalogue_task
+    if _egg_catalogue_task is not None:
+        _egg_catalogue_task.cancel()
+        try:
+            await _egg_catalogue_task
+        except asyncio.CancelledError:
+            pass
+        _egg_catalogue_task = None
     reset_runtime_settings()
 
 
