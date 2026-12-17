@@ -279,3 +279,9 @@ def test_ask_orinoco_keeps_attachment_registration_failure_non_blocking():
     assert "discord.server_support_upload_registration_failed" in registration
     assert "upload_guidance =" in registration
     assert "send it in this DM within 10 minutes" in registration
+
+
+def test_ask_orinoco_support_response_uses_real_line_breaks():
+    source = _source()
+    assert r'"\\n\\nIf you have a small text log' in source
+    assert r'answer + upload_guidance + "\\n\\nNo server changes were made."' in source
