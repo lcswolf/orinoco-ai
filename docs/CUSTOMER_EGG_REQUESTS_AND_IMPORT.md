@@ -127,3 +127,24 @@ If the official catalogue and approved upstream sources contain no suitable Egg,
 5. Only then consider optional administrator-approved automation for supported Panel versions.
 
 The feature remains disabled until the request queue, tenant isolation, approval binding and Panel-version-specific tests pass.
+
+## Customer-facing language and branding
+
+The underlying hosting software is an implementation detail. Customer-facing Orinoco conversations, Discord replies, website chat, customer notifications, help articles and customer-visible status pages must call the product **Cymru Hosting Game Panel** (or **Game Panel** where the brand is already clear). Never refer to it to customers as “Pterodactyl”.
+
+Do not expose upstream implementation terms such as “Nest” or “Egg” to customers. Use plain-language equivalents:
+
+| Internal/operator term | Customer-facing wording |
+| --- | --- |
+| Pterodactyl / Panel | Cymru Hosting Game Panel / Game Panel |
+| Nest / category | Game type / game category |
+| Egg / Egg definition | Game server setup / server software profile |
+| Egg install script | Game server install script |
+| Egg import | Add or prepare a game server setup |
+| Egg unavailable | This game server setup is not currently available |
+| Egg request | Request a new game server setup |
+| Egg update | Game server setup update |
+
+Use **game server install script** when referring specifically to the script that installs server software. Explain what it does in customer language; do not expose raw scripts, internal identifiers, source paths, hashes, privileged target categories or administrator notes. These details remain restricted to the administrator workflow.
+
+Keep technical terminology in code, API fields, logs and administrator-only documentation where it is necessary for accurate operation. This naming rule does not require renaming upstream APIs, internal database tables or the technical integration. Add tests for customer-facing response templates and UI strings so implementation terminology cannot leak into customer messages.
