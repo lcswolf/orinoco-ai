@@ -104,6 +104,20 @@ async def research_github_repository(
     ):
         raise SafeFetchError("GitHub returned an unsupported default branch name.")
 
+    commit_url = (
+        f"{api_origin}repos/{quote(owner, safe='')}/{quote(repository, safe='')}"
+        f"/commits/{quote(branch, safe='')}"
+    )
+    commit_page = await fetch_public_page(
+        commit_url,
+        same_origin_as=api_origin,
+        minimum_text_chars=2,
+    )
+    commit_payload = _metadata_json(commit_page.text)
+    commit_sha = commit_payload.get("sha")
+    if not isinstance(commit_sha, str) or not re.fullmatch(r"[0-9a-fA-F]{40,64}", commit_sha):
+        raise SafeFetchError("GitHub did not return a valid commit identity for the default branch.")
+
     raw_origin = "https://raw.githubusercontent.com/"
     pages: list[GitHubRepositoryPage] = []
     failed = 0
@@ -117,7 +131,7 @@ async def research_github_repository(
         encoded_path = "/".join(quote(part, safe="") for part in path.split("/"))
         raw_url = (
             f"{raw_origin}{quote(owner, safe='')}/{quote(repository, safe='')}/"
-            f"{quote(branch, safe='/')}/{encoded_path}"
+            f"{commit_sha}/{encoded_path}"
         )
         try:
             fetched = await fetch_public_page(
@@ -134,7 +148,7 @@ async def research_github_repository(
             GitHubRepositoryPage(
                 url=(
                     f"https://github.com/{quote(owner, safe='')}/{quote(repository, safe='')}"
-                    f"/blob/{quote(branch, safe='/')}/{encoded_path}"
+                    f"/blob/{commit_sha}/{encoded_path}"
                 ),
                 title=path,
                 text=fetched.text[:16000],
