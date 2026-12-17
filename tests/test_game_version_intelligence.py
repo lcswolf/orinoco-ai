@@ -112,6 +112,9 @@ def test_refresh_fetches_mojang_then_paper_stable_and_caches(tmp_path):
     assert result["forge_game_version"] == "26.3"
     assert result["forge_latest_version"] == "66.1.12"
     assert result["forge_recommended_version"] == "66.1.12"
+    summary = format_java_release_summary(result)
+    assert "Forge recommended build for 26.3: **66.1.12**." in summary
+    assert "Forge latest build for 26.3: **66.1.12**." in summary
     assert fake.urls[-2] == "https://meta.fabricmc.net/v2/versions/loader/26.3"
     assert fake.urls[-1] == "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"
     assert len(fake.urls) == 6
@@ -182,6 +185,7 @@ def test_refresh_keeps_last_known_good_when_upstream_fails(tmp_path):
         [{"id": 18, "channel": "STABLE"}],
         {"project": "purpur", "version": "26.3", "builds": {"latest": "2450"}},
         [{"loader": {"version": "0.20.1", "stable": True}, "intermediary": {"version": "26.3"}}],
+        {"promos": {"26.3-latest": "66.1.12", "26.3-recommended": "66.1.10"}},
     ])
     original = asyncio.run(refresh_java_release_intelligence(database_path=db, client=fake))
     # The cache reader derives freshness from the expiry stored in its JSON
