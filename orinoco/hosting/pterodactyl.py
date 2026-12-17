@@ -433,7 +433,7 @@ async def send_server_power_signal(
     if not isinstance(token, str) or not token or len(token) > 512:
         raise PterodactylError("The Game Panel Client API key is invalid.")
     if not isinstance(origin, str):
-        raise PterodactylError("The configured Pterodactyl Game Panel URL is invalid.")
+        raise PterodactylError("The configured Game Panel URL is invalid.")
     parsed_origin = urlsplit(origin)
     if (
         parsed_origin.scheme != "https"
@@ -443,7 +443,7 @@ async def send_server_power_signal(
         or parsed_origin.query
         or parsed_origin.fragment
     ):
-        raise PterodactylError("The configured Pterodactyl Game Panel URL must use HTTPS.")
+        raise PterodactylError("The configured Game Panel URL must use HTTPS.")
 
     endpoint = f"/api/client/servers/{identifier}/power"
     headers = {
