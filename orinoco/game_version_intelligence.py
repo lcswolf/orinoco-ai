@@ -319,7 +319,7 @@ def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -
             lines.append(f"Paper stable ar gyfer {release}: build **{paper_build}**.")
         else:
             lines.append(f"Nid oes build Paper stable wedi'i gadarnhau ar gyfer {release}.")
-        if not data.get("purpur_available", True):
+        if not data.get("purpur_available", False):
             lines.append("Nid oedd gwybodaeth adeiladu Purpur ar gael dros dro; mae fersiwn Minecraft wedi'i gwirio o hyd.")
         elif purpur_build is not None:
             lines.append(f"Purpur ar gyfer {release}: build diweddaraf **{purpur_build}**.")
@@ -338,7 +338,7 @@ def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -
         lines.append(f"Paper stable build for {release}: **{paper_build}**.")
     else:
         lines.append(f"No stable Paper build has been confirmed for {release}.")
-    if not data.get("purpur_available", True):
+    if not data.get("purpur_available", False):
         lines.append("Purpur build information is temporarily unavailable; the Minecraft release above was still verified.")
     elif purpur_build is not None:
         lines.append(f"Purpur latest build for {release}: **{purpur_build}**.")
