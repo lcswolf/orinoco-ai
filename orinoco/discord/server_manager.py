@@ -841,7 +841,7 @@ def register_server_manager(client: discord.Client) -> None:
                         )
                     else:
                         upload_guidance = (
-                            "\\n\\nIf you have a small text log or configuration file, "
+                            "\n\nIf you have a small text log or configuration file, "
                             "send it in this DM within 10 minutes and I can inspect it."
                         )
                     stage = "discord_delivery"
@@ -849,7 +849,7 @@ def register_server_manager(client: discord.Client) -> None:
                     # potentially contradictory response after attempting the answer.
                     response_delivery_attempted = True
                     await modal_interaction.followup.send(
-                        answer + upload_guidance + "\\n\\nNo server changes were made.",
+                        answer + upload_guidance + "\n\nNo server changes were made.",
                         ephemeral=True,
                     )
                 except Exception as exc:
