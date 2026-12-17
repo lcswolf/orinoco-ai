@@ -1252,3 +1252,54 @@ async def list_trusted_knowledge_pages(source_id: int, request: Request) -> dict
     if get_source(source_id, database_path=get_database_path()) is None:
         raise HTTPException(status_code=404, detail="Knowledge source not found.")
     return {"pages": list_researched_pages(source_id, database_path=get_database_path())}
+
+
+class ServerSetupRequestAdminUpdate(BaseModel):
+    """Administrator triage update; private notes and customer reply are separate."""
+    status: str = Field(min_length=1, max_length=40)
+    admin_notes: str = Field(default="", max_length=2000)
+    customer_message: str = Field(default="", max_length=2000)
+
+
+@router.get("/server-setup-requests")
+async def list_server_setup_requests(
+    request: Request,
+    status_filter: str | None = Query(default=None, alias="status"),
+) -> dict[str, object]:
+    """Return the customer request queue and private administrator notes."""
+    _require_admin(request)
+    from orinoco.hosting.server_setup_requests import (
+        ServerSetupRequestError,
+        list_admin_requests,
+    )
+    try:
+        return {"requests": list_admin_requests(
+            status=status_filter, database_path=get_database_path()
+        )}
+    except ServerSetupRequestError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@router.patch("/server-setup-requests/{request_id}")
+async def update_server_setup_request(
+    request_id: str,
+    payload: ServerSetupRequestAdminUpdate,
+    request: Request,
+) -> dict[str, object]:
+    """Update one request status; optionally send a separate customer-visible reply."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.hosting.server_setup_requests import (
+        ServerSetupRequestError,
+        update_admin_request,
+    )
+    try:
+        return {"request": update_admin_request(
+            request_id,
+            status=payload.status,
+            admin_notes=payload.admin_notes,
+            customer_message=payload.customer_message,
+            database_path=get_database_path(),
+        )}
+    except ServerSetupRequestError as exc:
+        raise HTTPException(status_code=404 if "not be found" in str(exc) else 422, detail=str(exc)) from None
