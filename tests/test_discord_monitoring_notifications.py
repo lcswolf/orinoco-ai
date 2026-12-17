@@ -178,3 +178,29 @@ def test_discord_worker_sends_claimed_hosting_alert_as_private_dm(monkeypatch):
     assert sent[0][0] == "**Hosting incident detected**\nProduction Minecraft is not healthy."
     assert sent[0][1]["allowed_mentions"].to_dict() == {"parse": []}
     assert completed == [(7, "a" * 43, True)]
+
+
+def test_discord_delivery_lease_is_invalidated_when_customer_relinks_identity(tmp_path):
+    database, _user_id = _notification_database(tmp_path)
+    notification = claim_discord_hosting_notification(database_path=database)
+    assert notification is not None
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE discord_guest_accounts SET discord_user_id = ? WHERE user_id = ?",
+            ("223456789012345678", notification["user_id"]),
+        )
+        connection.execute(
+            "UPDATE discord_pterodactyl_accounts SET discord_user_id = ? WHERE discord_user_id = ?",
+            ("223456789012345678", "123456789012345678"),
+        )
+    assert not discord_hosting_notification_lease_is_current(
+        int(notification["notification_id"]),
+        str(notification["discord_delivery_token"]),
+        database_path=database,
+    )
+    assert not complete_discord_hosting_notification_delivery(
+        int(notification["notification_id"]),
+        str(notification["discord_delivery_token"]),
+        delivered=True,
+        database_path=database,
+    )
