@@ -46,6 +46,7 @@ const researchLink = document.getElementById("research-link");
 const researchView = document.getElementById("research-view");
 const sharedDocumentTools = document.getElementById("shared-document-tools");
 let currentUser = null;
+let settingsHubTrigger = null;
 let currentConversationId = null;
 let sendingMessage = false;
 
@@ -2813,7 +2814,11 @@ function showSettingsHub() {
   document.getElementById("settings-back").hidden = true;
   document.getElementById("settings-title").textContent = "Account settings";
   document.getElementById("settings-hub-admin").hidden = !currentUser || currentUser.role !== "admin";
-  document.querySelector("#settings-hub [data-settings-open]")?.focus();
+  const returnTarget = settingsHubTrigger && settingsHubTrigger.isConnected && !settingsHubTrigger.disabled
+    ? settingsHubTrigger
+    : document.querySelector("#settings-hub [data-settings-open]");
+  settingsHubTrigger = null;
+  returnTarget?.focus();
 }
 
 function showSettingsPanel(panelId) {
@@ -2835,6 +2840,7 @@ function showSettingsPanel(panelId) {
 document.querySelectorAll("[data-settings-open]").forEach(button => {
   button.addEventListener("click", async () => {
     const panelId = button.dataset.settingsOpen;
+    settingsHubTrigger = button;
     showSettingsPanel(panelId);
     if (panelId === "preferences") await loadPreferences();
     if (panelId === "discord-settings") await loadDiscordStatus();
@@ -2858,6 +2864,7 @@ settingsButton.addEventListener("click", async () => {
   document.getElementById("persona-feedback").hidden = true;
   document.getElementById("password-form").reset();
   document.getElementById("create-user-form").reset();
+  settingsHubTrigger = null;
   settingsDialog.showModal();
   showSettingsHub();
   await loadPreferences();
