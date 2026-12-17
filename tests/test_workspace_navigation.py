@@ -75,3 +75,13 @@ def test_application_settings_save_independently_by_backend_group() -> None:
     assert "async function saveApplicationSettings(group)" in script
     assert 'body: JSON.stringify({ settings: values })' in script
     assert "if (value !== applicationSettingsOriginal.get(control.dataset.settingKey))" in script
+
+def test_settings_panel_returns_keyboard_focus_to_the_opening_hub_card() -> None:
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert "let settingsHubTrigger = null;" in script
+    assert "settingsHubTrigger = button;" in script
+    assert "const returnTarget = settingsHubTrigger && settingsHubTrigger.isConnected && !settingsHubTrigger.disabled" in script
+    assert "settingsHubTrigger = null;" in script
+    assert "returnTarget?.focus();" in script
+
