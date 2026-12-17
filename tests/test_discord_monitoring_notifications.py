@@ -383,6 +383,13 @@ def test_expired_discord_delivery_lease_cannot_be_revalidated_or_completed(tmp_p
     assert not discord_hosting_notification_lease_is_current(
         notification_id, token, database_path=database,
     )
+    assert not suppress_discord_hosting_notification_delivery(
+        notification_id, token, database_path=database,
+    )
+    retry = claim_discord_hosting_notification(database_path=database)
+    assert retry is not None
+    assert retry["notification_id"] == notification_id
+    assert retry["discord_delivery_token"] != token
     assert not complete_discord_hosting_notification_delivery(
         notification_id, token, delivered=True, database_path=database,
     )
