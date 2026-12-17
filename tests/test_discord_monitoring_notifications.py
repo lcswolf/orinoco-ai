@@ -211,3 +211,98 @@ def test_discord_delivery_lease_is_invalidated_when_customer_relinks_identity(tm
         database_path=database,
     )
     assert claim_discord_hosting_notification(database_path=database) is None
+
+
+def test_discord_notification_worker_survives_transient_claim_store_failure(monkeypatch):
+    import asyncio
+    from orinoco.discord import worker
+
+    calls = 0
+
+    def claim(**_kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise sqlite3.OperationalError("temporary database busy")
+        return None
+
+    class Harness:
+        pass
+
+    monkeypatch.setattr(worker, "discord_integration_enabled", lambda: True)
+    monkeypatch.setattr(
+        worker, "get_runtime_setting",
+        lambda key: key in {"modules.hosting_support", "modules.hosting_monitoring"},
+    )
+    monkeypatch.setattr(worker, "claim_discord_hosting_notification", claim)
+
+    sleeps = 0
+
+    async def stop_after_retry(_seconds):
+        nonlocal sleeps
+        sleeps += 1
+        if sleeps == 2:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(worker.asyncio, "sleep", stop_after_retry)
+
+    try:
+        asyncio.run(worker.OrinocoDiscordClient._hosting_notification_loop(Harness()))
+    except asyncio.CancelledError:
+        pass
+
+    assert calls == 2
+
+
+def test_discord_notification_worker_does_not_mark_sent_dm_as_failed(monkeypatch):
+    import asyncio
+    from orinoco.discord import worker
+
+    sent = []
+    completion_attempts = []
+    claims = [{
+        "notification_id": 8,
+        "discord_user_id": "123456789012345678",
+        "discord_delivery_token": "b" * 43,
+        "title": "Hosting incident detected",
+        "body": "Production Minecraft is not healthy.",
+    }]
+
+    def claim(**_kwargs):
+        return claims.pop(0) if claims else None
+
+    def complete(_notification_id, _token, *, delivered, **_kwargs):
+        completion_attempts.append(delivered)
+        if delivered:
+            raise sqlite3.OperationalError("temporary database busy")
+        return True
+
+    class Recipient:
+        async def send(self, content, **_kwargs):
+            sent.append(content)
+
+    class Harness:
+        async def fetch_user(self, _user_id):
+            return Recipient()
+
+    monkeypatch.setattr(worker, "discord_integration_enabled", lambda: True)
+    monkeypatch.setattr(
+        worker, "get_runtime_setting",
+        lambda key: key in {"modules.hosting_support", "modules.hosting_monitoring"},
+    )
+    monkeypatch.setattr(worker, "claim_discord_hosting_notification", claim)
+    monkeypatch.setattr(worker, "discord_hosting_notification_lease_is_current", lambda *a, **k: True)
+    monkeypatch.setattr(worker, "complete_discord_hosting_notification_delivery", complete)
+
+    async def stop_after_one_poll(_seconds):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(worker.asyncio, "sleep", stop_after_one_poll)
+
+    try:
+        asyncio.run(worker.OrinocoDiscordClient._hosting_notification_loop(Harness()))
+    except asyncio.CancelledError:
+        pass
+
+    assert len(sent) == 1
+    assert completion_attempts == [True]
