@@ -819,21 +819,38 @@ def register_server_manager(client: discord.Client) -> None:
                         persist_exchange=False,
                     )
                     answer = str(turn.answer).strip()[:1900] or "I couldn't produce a useful answer. Please try again."
+                    upload_guidance = ""
+                    stage = "support_upload_registration"
+                    try:
+                        register_pending_support_upload(
+                            discord_user_id=str(self.owner_id),
+                            linked_user_id=self.linked_user_id,
+                            server_name=self.server_name,
+                            server_identifier=self.server_identifier,
+                            original_request=str(self.request.value).strip(),
+                        )
+                    except Exception as upload_exc:
+                        logger.warning(
+                            "Ask Orinoco support attachment registration failed (%s).",
+                            type(upload_exc).__name__,
+                            extra={
+                                "event_code": "discord.server_support_upload_registration_failed",
+                                "stage": stage,
+                                "correlation_id": correlation_id,
+                            },
+                        )
+                    else:
+                        upload_guidance = (
+                            "\\n\\nIf you have a small text log or configuration file, "
+                            "send it in this DM within 10 minutes and I can inspect it."
+                        )
                     stage = "discord_delivery"
                     # A delivery timeout can be ambiguous; never send a second,
                     # potentially contradictory response after attempting the answer.
                     response_delivery_attempted = True
                     await modal_interaction.followup.send(
-                        answer + "\n\nIf you have a small text log or configuration file, send it in this DM within 10 minutes and I can inspect it. No changes will be made.",
+                        answer + upload_guidance + "\\n\\nNo server changes were made.",
                         ephemeral=True,
-                    )
-                    stage = "support_upload_registration"
-                    register_pending_support_upload(
-                        discord_user_id=str(self.owner_id),
-                        linked_user_id=self.linked_user_id,
-                        server_name=self.server_name,
-                        server_identifier=self.server_identifier,
-                        original_request=str(self.request.value).strip(),
                     )
                 except Exception as exc:
                     logger.warning(
