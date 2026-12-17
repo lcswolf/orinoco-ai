@@ -2182,6 +2182,98 @@ const APPLICATION_SETTING_PRESENTATION = {
   "limits.chat_requests_per_minute": { title: "Chat requests allowed per customer", description: "Maximum web chat submissions from one account in a rolling minute. This is a rate limit, not a response-speed setting." },
   "limits.max_pending_generations": { title: "How many chat requests may wait", description: "Additional requests that can wait while the local model is busy. This does not make the model generate more replies at once; larger queues can mean longer waits." },
   "limits.request_body_bytes": { title: "Maximum upload/request size", description: "Maximum size of one incoming HTTP request. Keep this aligned with the reverse-proxy limit in front of Orinoco." },
+
+  "system.timezone": {
+    title: "Server time zone",
+    description: "Controls the local time used for scheduled backups and other scheduled tasks. Choose the zone where the Orinoco server operates, not necessarily the administrator's current location.",
+    choices: { "Europe/London": "United Kingdom (London)", "Europe/Dublin": "Ireland (Dublin)", "Europe/Paris": "Central Europe (Paris)", "Europe/Berlin": "Central Europe (Berlin)", UTC: "UTC (no daylight-saving change)", "America/New_York": "US Eastern", "America/Los_Angeles": "US Pacific", "Asia/Tokyo": "Japan (Tokyo)", "Australia/Sydney": "Australia (Sydney)" },
+    searchTerms: "clock local time daylight saving timezone scheduled task backup time",
+  },
+  "research.searxng_url": {
+    title: "Search service address",
+    description: "Enter your own SearXNG service URL. You can add fallback URLs separated by commas or new lines. Orinoco needs a reachable search service before web research can work.",
+    searchTerms: "web search internet research searxng provider search engine url endpoint",
+  },
+  "research.auto_search": {
+    title: "Automatically look up current information",
+    description: "Lets Orinoco search for up-to-date facts when a question involves releases, compatibility, security or troubleshooting. Requires the Web research module and a working search service.",
+    searchTerms: "latest current version release look up internet search automatically research",
+  },
+  "research.cache_enabled": {
+    title: "Reuse recent search results",
+    description: "Caches public search evidence so repeated questions can reuse fresh results instead of making another search. Original user queries are not stored by this cache.",
+    searchTerms: "cache speed faster reuse search results web research",
+  },
+  "research.answer_cache_enabled": {
+    title: "Reuse eligible research answers",
+    description: "Caches completed answers only when they use public research and contain no private conversation, memory, document or customer context.",
+    searchTerms: "answer cache repeated question faster reuse public information",
+  },
+  "research.cache_ttl_minutes": {
+    title: "How long search results stay fresh",
+    description: "The number of minutes cached public search evidence may be reused before Orinoco must search again. Shorter periods refresh information more often; longer periods reduce repeat searches.",
+    searchTerms: "cache expiry freshness lifetime minutes refresh old results",
+  },
+  "discord.dm_support_enabled": {
+    title: "Allow private Discord support messages",
+    description: "Allows customers to ask general questions in a private message to Orinoco. Customer-specific server information still requires a linked Orinoco account.",
+    searchTerms: "discord direct message dm private support",
+  },
+  "discord.queue_size": {
+    title: "How many Discord messages can wait",
+    description: "Maximum incoming messages held for processing at once. A larger queue can absorb bursts but may create longer waits; keep it modest on smaller VPS plans.",
+    searchTerms: "discord backlog queue waiting messages slow replies capacity",
+  },
+  "discord.user_rate_limit": {
+    title: "Message limit per Discord user",
+    description: "Maximum accepted messages from one linked Discord user in a rolling minute. This helps prevent one user from filling the queue.",
+    searchTerms: "discord spam rate limit throttle per person user messages",
+  },
+  "discord.channel_rate_limit": {
+    title: "Message limit per Discord channel",
+    description: "Maximum accepted messages across one Discord channel in a rolling minute. This helps busy channels avoid overwhelming the queue.",
+    searchTerms: "discord spam rate limit throttle busy channel messages",
+  },
+  "discord.ack_delay_seconds": {
+    title: "Wait before showing a processing message",
+    description: "How long Orinoco waits before posting an acknowledgement. Quick replies stay uncluttered, while longer requests still get a visible response.",
+    searchTerms: "discord acknowledgement processing notice delay response reassurance",
+  },
+  "discord.ack_processing_message": {
+    title: "Message shown while Orinoco is working",
+    description: "Text posted when a request takes longer than the acknowledgement delay. Keep it short and reassuring.",
+    searchTerms: "discord acknowledgement processing working reply message copy",
+  },
+  "discord.ack_queued_message": {
+    title: "Message shown when a request is queued",
+    description: "Text posted when Orinoco accepts a request but must wait for the current model task to finish.",
+    searchTerms: "discord queued waiting backlog acknowledgement message",
+  },
+  "discord.ack_error_message": {
+    title: "Message shown when a request fails",
+    description: "Friendly text posted when a queued Discord request cannot be completed.",
+    searchTerms: "discord error failed request message failure notice",
+  },
+  "discord.reassurance_enabled": {
+    title: "Send one reassurance for long requests",
+    description: "If a request is still running after the configured delay, Orinoco can send one follow-up reassurance. It is cancelled if the request completes or fails.",
+    searchTerms: "discord long slow request still working reassurance follow up",
+  },
+  "discord.reassurance_delay_seconds": {
+    title: "When to send the reassurance",
+    description: "How long to wait after the first processing or queued notice before sending one follow-up. The allowed range is 5–600 seconds.",
+    searchTerms: "discord slow reply waiting reassurance follow up delay seconds",
+  },
+  "discord.reassurance_message_en": {
+    title: "Reassurance message (English)",
+    description: "The English follow-up Orinoco sends at most once while a request is still processing.",
+    searchTerms: "discord english reassurance message still working waiting",
+  },
+  "discord.reassurance_message_cy": {
+    title: "Reassurance message (Welsh)",
+    description: "The Welsh follow-up Orinoco sends at most once while a request is still processing.",
+    searchTerms: "discord welsh cymraeg reassurance message dal yn gweithio aros",
+  },
 };
 const APPLICATION_SETTING_GROUP_PRESENTATION = {
   "General": {
@@ -2266,8 +2358,9 @@ function applicationSettingUnitHint(setting, value) {
 function createApplicationSettingControl(setting) {
   const wrapper = document.createElement("div");
   wrapper.className = "application-setting";
-  const label = document.createElement("label");
   const presentation = APPLICATION_SETTING_PRESENTATION[setting.key] || {};
+  wrapper.dataset.searchTerms = presentation.searchTerms || "";
+  const label = document.createElement("label");
   const id = "application-setting-" + setting.key.replace(/[^a-z0-9-]/gi, "-");
   label.htmlFor = id;
   label.textContent = presentation.title || setting.title;
@@ -2439,7 +2532,8 @@ function filterApplicationSettings() {
     const groupMatches = Boolean(query) && groupText.includes(query);
     let visible = 0;
     group.querySelectorAll(".application-setting").forEach(item => {
-      const match = !query || groupMatches || item.textContent.toLocaleLowerCase().includes(query);
+      const searchableText = [item.textContent, item.dataset.searchTerms || ""].join(" ").toLocaleLowerCase();
+      const match = !query || groupMatches || searchableText.includes(query);
       item.hidden = !match;
       if (match) visible += 1;
     });
