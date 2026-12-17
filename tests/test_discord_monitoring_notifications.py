@@ -362,3 +362,27 @@ def test_discord_worker_revalidates_identity_after_fetch_before_sending(monkeypa
 
     assert sent == []
     assert suppressed == [(9, "c" * 43)]
+
+
+
+def test_expired_discord_delivery_lease_cannot_be_revalidated_or_completed(tmp_path):
+    database, _user_id = _notification_database(tmp_path)
+    notification = claim_discord_hosting_notification(database_path=database)
+    assert notification is not None
+    notification_id = int(notification["notification_id"])
+    token = str(notification["discord_delivery_token"])
+
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE hosting_monitoring_notifications "
+            "SET discord_delivery_lease_until = '2000-01-01T00:00:00+00:00' "
+            "WHERE notification_id = ?",
+            (notification_id,),
+        )
+
+    assert not discord_hosting_notification_lease_is_current(
+        notification_id, token, database_path=database,
+    )
+    assert not complete_discord_hosting_notification_delivery(
+        notification_id, token, delivered=True, database_path=database,
+    )
