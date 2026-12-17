@@ -46,6 +46,7 @@ const researchLink = document.getElementById("research-link");
 const researchView = document.getElementById("research-view");
 const sharedDocumentTools = document.getElementById("shared-document-tools");
 let currentUser = null;
+let settingsHubTrigger = null;
 let currentConversationId = null;
 let sendingMessage = false;
 
@@ -784,6 +785,201 @@ function showResearchView() {
   setActiveNavigation(researchLink);
 }
 
+async function loadAdminAlerts() {
+  const summary = document.getElementById("admin-alert-summary");
+  const list = document.getElementById("admin-alert-list");
+  if (!summary || !list) return;
+  summary.textContent = "Checking recent incidents…";
+  list.replaceChildren();
+  try {
+    const response = await fetch("/api/admin/alerts?active_only=false", {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Operational alerts are unavailable.");
+    const alerts = Array.isArray(result.alerts) ? result.alerts : [];
+    const active = alerts.filter(alert => alert.status === "active");
+    const recovered = alerts.filter(alert => alert.status === "recovered");
+    summary.textContent = active.length
+      ? active.length + " active incident" + (active.length === 1 ? "" : "s") + " · " + recovered.length + " recovered"
+      : "No active incidents · " + recovered.length + " recently recovered";
+    const labels = {
+      high_cpu: "Sustained high CPU pressure",
+      model_unavailable: "Local AI model unavailable",
+      queue_stuck: "Request queue appears stuck",
+      request_failed: "Repeated request failures",
+      startup_failed: "Service startup failure",
+      timeout: "Service timeout",
+      unavailable: "Component unavailable",
+      degraded: "Component degraded",
+    };
+    const componentLabels = {
+      app: "Application", database: "Database", discord: "Discord",
+      llm: "Local AI", model: "Model", performance: "Performance",
+      scheduler: "Scheduler", service: "Service", storage: "Storage", web: "Web application",
+    };
+    for (const alert of alerts) {
+      const item = document.createElement("article");
+      item.className = "admin-alert-item severity-" + (["info", "warning", "critical"].includes(alert.severity) ? alert.severity : "warning");
+      const heading = document.createElement("div");
+      heading.className = "admin-alert-title";
+      const title = document.createElement("strong");
+      title.textContent = labels[alert.alert_code] || "Operational event";
+      const status = document.createElement("span");
+      status.className = "admin-alert-status " + (alert.status === "active" ? "active" : "recovered");
+      status.textContent = alert.status === "active" ? "Active" : "Recovered";
+      heading.append(title, status);
+      const meta = document.createElement("p");
+      const component = componentLabels[alert.component] || "Orinoco component";
+      const count = Number.isInteger(alert.occurrence_count) ? alert.occurrence_count : 1;
+      meta.textContent = component + " · " + String(alert.severity || "warning").toUpperCase() +
+        " · " + count + " occurrence" + (count === 1 ? "" : "s");
+      const times = document.createElement("small");
+      const date = new Date(alert.last_seen_at);
+      times.textContent = Number.isFinite(date.getTime()) ? "Last observed " + date.toLocaleString() : "Observation time unavailable";
+      item.append(heading, meta, times);
+      if (alert.acknowledged_at) {
+        const acknowledged = document.createElement("small");
+        const dateAcknowledged = new Date(alert.acknowledged_at);
+        acknowledged.textContent = "Acknowledged by administrator #" + alert.acknowledged_by_user_id +
+          (Number.isFinite(dateAcknowledged.getTime()) ? " · " + dateAcknowledged.toLocaleString() : "");
+        item.append(acknowledged);
+      } else if (alert.status === "active") {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "admin-alert-acknowledge";
+        button.textContent = "Acknowledge";
+        button.addEventListener("click", async () => {
+          button.disabled = true;
+          button.textContent = "Saving…";
+          try {
+            const csrf = await getCsrfToken();
+            const response = await fetch("/api/admin/alerts/" + encodeURIComponent(alert.alert_key) + "/acknowledge", {
+              method: "POST",
+              headers: { Accept: "application/json", "X-CSRF-Token": csrf },
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.detail || "Could not acknowledge this alert.");
+            await loadAdminAlerts();
+          } catch (error) {
+            button.disabled = false;
+            button.textContent = error.message || "Try again";
+          }
+        });
+        item.append(button);
+      }
+      list.append(item);
+    }
+    if (!alerts.length) {
+      const empty = document.createElement("p");
+      empty.className = "admin-health-empty";
+      empty.textContent = "No operational alerts have been recorded.";
+      list.append(empty);
+    }
+  } catch (error) {
+    summary.textContent = error.message || "Could not retrieve operational alerts.";
+    const retry = document.createElement("p");
+    retry.className = "admin-health-empty";
+    retry.textContent = "Use Refresh alerts to try again.";
+    list.append(retry);
+  }
+}
+
+async function loadAdminHealth() {
+  const overall = document.getElementById("admin-health-overall");
+  const components = document.getElementById("admin-health-components");
+  const updated = document.getElementById("admin-health-updated");
+  if (!overall || !components || !updated) return;
+  overall.replaceChildren();
+  components.replaceChildren();
+  const indicator = document.createElement("span");
+  indicator.className = "admin-health-indicator state-unknown";
+  const label = document.createElement("strong");
+  label.textContent = "Checking system health…";
+  overall.append(indicator, label);
+  try {
+    const response = await fetch("/api/admin/health", {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Health status is unavailable.");
+    const states = {
+      healthy: "Healthy",
+      degraded: "Degraded",
+      unhealthy: "Unhealthy",
+      unknown: "Unknown",
+    };
+    const overallState = states[result.status] ? result.status : "unknown";
+    indicator.className = "admin-health-indicator state-" + overallState;
+    label.textContent = states[overallState];
+    const observed = document.createElement("span");
+    observed.textContent = result.status === "unknown"
+      ? "No recent health observations."
+      : (Array.isArray(result.components) ? result.components.length : 0) + " component checks";
+    overall.append(indicator, label, observed);
+
+    const componentNames = {
+      web: "Web application",
+      model_readiness: "Local AI model",
+      database: "Database",
+      disk_space: "Disk space",
+      "worker.discord": "Discord gateway",
+      "worker.discord_queue": "Discord request queue",
+      "worker.backup_scheduler": "Backup scheduler",
+      "worker.hosting_monitoring": "Hosting monitor",
+    };
+    const componentStates = {
+      healthy: "Healthy",
+      degraded: "Degraded",
+      unhealthy: "Unhealthy",
+      unknown: "Unknown",
+    };
+    for (const component of (Array.isArray(result.components) ? result.components : [])) {
+      const row = document.createElement("article");
+      row.className = "admin-health-component";
+      const name = document.createElement("strong");
+      name.textContent = componentNames[component.name] || "Other monitored component";
+      const state = document.createElement("span");
+      const stateKey = componentStates[component.status] ? component.status : "unknown";
+      state.className = "admin-health-state state-" + stateKey;
+      state.textContent = componentStates[stateKey];
+      row.append(name, state);
+      if (component.name === "worker.discord_queue") {
+        const metrics = [];
+        if (Number.isFinite(component.queue_depth)) metrics.push("Queue: " + component.queue_depth);
+        if (Number.isFinite(component.oldest_wait_seconds)) metrics.push("Oldest wait: " + Math.round(component.oldest_wait_seconds) + "s");
+        if (Number.isFinite(component.processing_seconds)) metrics.push("Active request: " + Math.round(component.processing_seconds) + "s");
+        if (metrics.length) {
+          const detail = document.createElement("small");
+          detail.textContent = metrics.join(" · ");
+          row.append(detail);
+        }
+      }
+      components.append(row);
+    }
+    if (!components.childElementCount) {
+      const empty = document.createElement("p");
+      empty.className = "admin-health-empty";
+      empty.textContent = "No component observations have been recorded yet.";
+      components.append(empty);
+    }
+    const timestamp = typeof result.observed_at === "string" ? new Date(result.observed_at) : null;
+    updated.textContent = timestamp && Number.isFinite(timestamp.getTime())
+      ? "Last watchdog aggregation: " + timestamp.toLocaleString() + ". Checks older than 90 seconds are marked unknown."
+      : "Watchdog timestamp unavailable. Checks older than 90 seconds are marked unknown.";
+  } catch (error) {
+    indicator.className = "admin-health-indicator state-unknown";
+    label.textContent = "Health unavailable";
+    const detail = document.createElement("span");
+    detail.textContent = error.message || "Could not retrieve health status.";
+    overall.append(indicator, label, detail);
+    updated.textContent = "The administrator health endpoint could not be read.";
+  }
+}
+
 async function loadAdminModules() {
   const list = document.getElementById("admin-module-list");
   const feedback = document.getElementById("admin-module-feedback");
@@ -794,27 +990,55 @@ async function loadAdminModules() {
     const response = await fetch("/api/admin/modules", { headers: { Accept: "application/json" } });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not load module status.");
-    for (const moduleInfo of result.modules || []) {
+    const modules = Array.isArray(result.modules) ? result.modules : [];
+    const counts = modules.reduce((summary, moduleInfo) => {
+      const state = ["enabled", "disabled", "needs_configuration", "not_implemented"].includes(moduleInfo.state)
+        ? moduleInfo.state : "unknown";
+      summary[state] = (summary[state] || 0) + 1;
+      return summary;
+    }, {});
+    const summary = document.createElement("p");
+    summary.className = "admin-module-summary";
+    summary.textContent = `${counts.enabled || 0} ready · ${counts.needs_configuration || 0} need setup · ${counts.disabled || 0} disabled · ${counts.not_implemented || 0} not implemented`;
+    list.append(summary);
+    for (const moduleInfo of modules) {
       const item = document.createElement("article");
       item.className = "admin-module-item";
       const copy = document.createElement("div");
       const name = document.createElement("strong");
-      name.textContent = moduleInfo.name;
+      name.textContent = moduleInfo.name || "Unnamed feature";
       const description = document.createElement("p");
-      description.textContent = moduleInfo.description;
+      description.textContent = moduleInfo.description || "No description is available.";
+      const control = document.createElement("p");
+      control.className = "admin-module-control";
+      control.textContent = `Managed in: ${moduleInfo.control_plane || "Orinoco administrator settings"}`;
       const state = document.createElement("span");
-      state.className = "admin-module-state state-" + moduleInfo.state;
-      state.textContent = ({
-        enabled: "Enabled in config",
-        disabled: "Disabled",
-        needs_configuration: "Needs configuration",
+      const knownStates = {
+        enabled: "Configured · enabled",
+        disabled: "Disabled in configuration",
+        needs_configuration: "Enabled · setup required",
         not_implemented: "Not implemented",
-      })[moduleInfo.state] || "Unknown";
-      copy.append(name, description);
+      };
+      const stateKey = knownStates[moduleInfo.state] ? moduleInfo.state : "unknown";
+      state.className = "admin-module-state state-" + stateKey;
+      state.textContent = knownStates[stateKey] || "Status unavailable";
+      copy.append(name, description, control);
+      if (moduleInfo.requires_restart) {
+        const restart = document.createElement("p");
+        restart.className = "admin-module-restart";
+        restart.textContent = "Configuration changes require an Orinoco restart.";
+        copy.append(restart);
+      }
       item.append(copy, state);
       list.append(item);
     }
-    feedback.textContent = "Module switches are managed in the Pterodactyl Egg. Changes require a reviewed configuration update and a separate restart.";
+    if (!modules.length) {
+      const empty = document.createElement("p");
+      empty.className = "admin-module-summary";
+      empty.textContent = "No optional feature status is currently available.";
+      list.append(empty);
+    }
+    feedback.textContent = "This is configuration readiness only, not a live worker-health check. Use the control location shown on each feature; deployment-level values remain in the Pterodactyl Egg.";
     feedback.hidden = false;
   } catch (error) {
     feedback.textContent = error.message || "Could not load module status.";
@@ -834,6 +1058,8 @@ function showAdminView() {
   adminView.hidden = false;
   setActiveNavigation(adminLink);
   loadAdminModules();
+  loadAdminHealth();
+  loadAdminAlerts();
 }
 
 function setDocumentFeedback(id, message, isError = false) {
@@ -982,19 +1208,22 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     const panelId = containingPanel ? containingPanel.dataset.settingsPanel : button.dataset.adminSection;
     settingsDialog.showModal();
     showSettingsPanel(panelId);
-    await loadPreferences();
-    await loadDiscordStatus();
-    await loadHostingStatus();
-    await loadAdminPersona();
-    await loadAdminIdentity();
-    await loadDiscordChannelPolicies();
-    await loadAdminUsers();
-    if (panelId === "admin-app-settings") { await loadApplicationSettings(); await loadOperatorCredentialStatus(); await loadBusinessWebsiteStatus(); await loadWhmcsCatalogueStatus(); }
+    if (panelId === "preferences") await loadPreferences();
+    if (panelId === "discord-settings") await loadDiscordStatus();
+    if (panelId === "hosting-settings") await loadHostingStatus();
+    if (panelId === "admin-app-settings") await loadApplicationSettings();
     if (panelId === "admin-tools") { await loadAdminUsers(); await loadGameServerApprovals(); }
+    if (panelId === "admin-credentials") await loadOperatorCredentialStatus();
+    if (panelId === "admin-business-knowledge") { await loadBusinessWebsiteStatus(); await loadWhmcsCatalogueStatus(); }
+    if (panelId === "admin-discord-tools") { await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); }
+    if (panelId === "admin-identity-tools") await loadAdminIdentity();
+    if (panelId === "admin-persona-tools") await loadAdminPersona();
     if (target.id === "admin-diagnostics") target.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 });
 document.getElementById("admin-module-refresh").addEventListener("click", loadAdminModules);
+document.getElementById("admin-health-refresh").addEventListener("click", loadAdminHealth);
+document.getElementById("admin-alerts-refresh").addEventListener("click", loadAdminAlerts);
 
 // Administrator-managed trusted public knowledge sources.
 async function loadTrustedKnowledgeSources() {
@@ -2097,17 +2326,249 @@ document.getElementById("whmcs-catalogue-test").addEventListener("click", async 
 let applicationSettings = [];
 let applicationSettingsOriginal = new Map();
 
+const APPLICATION_SETTING_PRESENTATION = {
+  "ai.model": {
+    title: "Local AI model",
+    description: "The language model Orinoco runs on this server. Larger models may answer better but need more memory and processing power.",
+  },
+  "ai.auto_download_model": {
+    title: "Download the model when needed",
+    description: "When enabled, Orinoco downloads the selected model after restart if it is not already installed. This uses disk space and network bandwidth.",
+  },
+  "ai.context": {
+    title: "Conversation memory (context length)",
+    description: "How much conversation and reference text the model can consider at once, measured in tokens. Higher values can improve long conversations but use more RAM. 2048 is the lower-memory choice; 4096 is a balanced starting point.",
+  },
+  "ai.threads": {
+    title: "CPU threads for AI replies",
+    description: "How many CPU threads local AI generation can use. Leave at 0 (automatic) unless you have measured spare CPU capacity; higher values can slow game servers sharing this VPS.",
+  },
+  "ai.cpu_mode": {
+    title: "CPU usage mode",
+    description: "Controls how aggressively Orinoco uses the processor. Automatic is the sensible starting point; conservative leaves more room for other services; performance may increase CPU pressure.",
+    choices: {
+      auto: "Automatic (recommended)",
+      conservative: "Conservative (leave more CPU free)",
+      performance: "Performance (uses more CPU)",
+    },
+  },
+  "ai.keep_alive": {
+    title: "Keep the AI model loaded",
+    description: "How long the model stays in RAM after a reply. Longer keeps responses ready but reserves memory; shorter frees memory sooner but the next reply may take longer.",
+  },
+  "modules.web_research": { title: "Let Orinoco research the web", description: "Allows Orinoco to use the configured SearXNG search service. Requires a working search service and its URL in Research & knowledge." },
+  "modules.business_knowledge": { title: "Use Cymru Hosting website knowledge", description: "Allows Orinoco to use information indexed from the public business website. Configure the website and run an index from Business website & WHMCS." },
+  "modules.sales_assistant": { title: "Enable hosting sales assistance", description: "Allows Orinoco to recommend active products from the WHMCS catalogue. It does not place orders or create support tickets." },
+  "modules.discord": { title: "Enable Discord text assistant", description: "Turns on Orinoco's Discord text responses. Bot credentials and channel permissions are configured separately." },
+  "modules.hosting_support": { title: "Enable Pterodactyl customer support", description: "Allows customer-authorised hosting support using the configured Pterodactyl connection. Panel address and integration credentials are managed separately." },
+  "modules.hosting_monitoring": { title: "Enable customer server monitoring", description: "Allows read-only health checks for servers belonging to customers who explicitly opt in. This does not grant power-control permission." },
+  "modules.game_server_status": { title: "Enable game server status checks", description: "Allows approved Minecraft Java and Bedrock status checks. It does not grant server administration access." },
+  "hosting.panel_url": { title: "Pterodactyl Panel address", description: "The HTTPS address of the hosting control panel. This is not the API key; add the API credential in Integration credentials." },
+  "hosting.customer_power_actions_enabled": { title: "Allow customer start, stop and restart requests", description: "A high-impact permission. Customers must be linked to the server, confirm the exact action, and pass Pterodactyl permission checks. Keep disabled unless you intentionally offer this feature." },
+  "hosting.monitoring_interval_seconds": { title: "How often to check customer servers", description: "The normal interval between read-only checks for opted-in customers. Longer intervals reduce API and network load. The scheduler may delay checks further when busy or rate-limited.", choices: { "600": "Every 10 minutes", "900": "Every 15 minutes", "1200": "Every 20 minutes", "1800": "Every 30 minutes" } },
+  "hosting.monitoring_max_concurrency": { title: "How many server checks can run together", description: "Maximum simultaneous monitoring checks across all customers. Higher values increase CPU, network and Panel API load; keep this low on a small VPS." },
+  "backups.enabled": { title: "Run Orinoco's automatic encrypted backups", description: "Enables Orinoco's own daily backup scheduler. This is separate from Pterodactyl backups; check the destination and encryption credentials before enabling." },
+  "backups.time": { title: "Daily backup time", description: "Local server time (24-hour clock). Confirm the server timezone under General." },
+  "backups.retention_days": { title: "How long to keep local backups", description: "Completed local backups older than this number of days may be removed. Longer retention uses more disk space." },
+  "backups.s3_endpoint": { title: "Off-site backup storage address", description: "Optional HTTPS endpoint for S3-compatible storage. Access keys are stored separately in Integration credentials." },
+  "backups.s3_bucket": { title: "Off-site backup bucket", description: "Private S3-compatible bucket used for encrypted backup files. Create it with suitable access restrictions before configuring." },
+  "backups.s3_region": { title: "Off-site storage region", description: "Region configured by your S3-compatible storage provider.", choices: { "us-east-1": "US East", "us-west-2": "US West", "eu-west-1": "Europe West (Ireland)", "eu-west-2": "Europe West (London)", "eu-central-1": "Europe Central (Frankfurt)", "ap-southeast-1": "Asia Pacific (Singapore)", "ap-northeast-1": "Asia Pacific (Tokyo)", auto: "Automatic / provider-specific" } },
+  "backups.s3_prefix": { title: "Off-site backup folder prefix", description: "Optional folder-like prefix inside the bucket to keep Orinoco backups organised." },
+  "documents.user_quota_bytes": { title: "Private document storage per customer", description: "Total space each customer can use for their own uploaded documents. Increasing this can grow disk usage quickly." },
+  "documents.user_quota_files": { title: "Private documents per customer", description: "Maximum number of files each customer may keep in their private document area." },
+  "documents.shared_quota_bytes": { title: "Shared document library storage", description: "Total space available to documents uploaded by administrators for shared use." },
+  "documents.shared_quota_files": { title: "Files in the shared document library", description: "Maximum number of files in the administrator-managed shared library." },
+  "limits.memories_per_user": { title: "Saved memories per customer", description: "Maximum personal memories retained for each account. Higher limits increase database storage." },
+  "limits.chat_requests_per_minute": { title: "Chat requests allowed per customer", description: "Maximum web chat submissions from one account in a rolling minute. This is a rate limit, not a response-speed setting." },
+  "limits.max_pending_generations": { title: "How many chat requests may wait", description: "Additional requests that can wait while the local model is busy. This does not make the model generate more replies at once; larger queues can mean longer waits." },
+  "limits.request_body_bytes": { title: "Maximum upload/request size", description: "Maximum size of one incoming HTTP request. Keep this aligned with the reverse-proxy limit in front of Orinoco." },
+
+  "system.timezone": {
+    title: "Server time zone",
+    description: "Controls the local time used for scheduled backups and other scheduled tasks. Choose the zone where the Orinoco server operates, not necessarily the administrator's current location.",
+    choices: { "Europe/London": "United Kingdom (London)", "Europe/Dublin": "Ireland (Dublin)", "Europe/Paris": "Central Europe (Paris)", "Europe/Berlin": "Central Europe (Berlin)", UTC: "UTC (no daylight-saving change)", "America/New_York": "US Eastern", "America/Los_Angeles": "US Pacific", "Asia/Tokyo": "Japan (Tokyo)", "Australia/Sydney": "Australia (Sydney)" },
+    searchTerms: "clock local time daylight saving timezone scheduled task backup time",
+  },
+  "research.searxng_url": {
+    title: "Search service address",
+    description: "Enter your own SearXNG service URL. You can add fallback URLs separated by commas or new lines. Orinoco needs a reachable search service before web research can work.",
+    searchTerms: "web search internet research searxng provider search engine url endpoint",
+  },
+  "research.auto_search": {
+    title: "Automatically look up current information",
+    description: "Lets Orinoco search for up-to-date facts when a question involves releases, compatibility, security or troubleshooting. Requires the Web research module and a working search service.",
+    searchTerms: "latest current version release look up internet search automatically research",
+  },
+  "research.cache_enabled": {
+    title: "Reuse recent search results",
+    description: "Caches public search evidence so repeated questions can reuse fresh results instead of making another search. Original user queries are not stored by this cache.",
+    searchTerms: "cache speed faster reuse search results web research",
+  },
+  "research.answer_cache_enabled": {
+    title: "Reuse eligible research answers",
+    description: "Caches completed answers only when they use public research and contain no private conversation, memory, document or customer context.",
+    searchTerms: "answer cache repeated question faster reuse public information",
+  },
+  "research.cache_ttl_minutes": {
+    title: "How long search results stay fresh",
+    description: "The number of minutes cached public search evidence may be reused before Orinoco must search again. Shorter periods refresh information more often; longer periods reduce repeat searches.",
+    searchTerms: "cache expiry freshness lifetime minutes refresh old results",
+  },
+  "discord.dm_support_enabled": {
+    title: "Allow private Discord support messages",
+    description: "Allows customers to ask general questions in a private message to Orinoco. Customer-specific server information still requires a linked Orinoco account.",
+    searchTerms: "discord direct message dm private support",
+  },
+  "discord.queue_size": {
+    title: "How many Discord messages can wait",
+    description: "Maximum incoming messages held for processing at once. A larger queue can absorb bursts but may create longer waits; keep it modest on smaller VPS plans.",
+    searchTerms: "discord backlog queue waiting messages slow replies capacity",
+  },
+  "discord.user_rate_limit": {
+    title: "Message limit per Discord user",
+    description: "Maximum accepted messages from one linked Discord user in a rolling minute. This helps prevent one user from filling the queue.",
+    searchTerms: "discord spam rate limit throttle per person user messages",
+  },
+  "discord.channel_rate_limit": {
+    title: "Message limit per Discord channel",
+    description: "Maximum accepted messages across one Discord channel in a rolling minute. This helps busy channels avoid overwhelming the queue.",
+    searchTerms: "discord spam rate limit throttle busy channel messages",
+  },
+  "discord.ack_delay_seconds": {
+    title: "Wait before showing a processing message",
+    description: "How long Orinoco waits before posting an acknowledgement. Quick replies stay uncluttered, while longer requests still get a visible response.",
+    searchTerms: "discord acknowledgement processing notice delay response reassurance",
+  },
+  "discord.ack_processing_message": {
+    title: "Message shown while Orinoco is working",
+    description: "Text posted when a request takes longer than the acknowledgement delay. Keep it short and reassuring.",
+    searchTerms: "discord acknowledgement processing working reply message copy",
+  },
+  "discord.ack_queued_message": {
+    title: "Message shown when a request is queued",
+    description: "Text posted when Orinoco accepts a request but must wait for the current model task to finish.",
+    searchTerms: "discord queued waiting backlog acknowledgement message",
+  },
+  "discord.ack_error_message": {
+    title: "Message shown when a request fails",
+    description: "Friendly text posted when a queued Discord request cannot be completed.",
+    searchTerms: "discord error failed request message failure notice",
+  },
+  "discord.reassurance_enabled": {
+    title: "Send one reassurance for long requests",
+    description: "If a request is still running after the configured delay, Orinoco can send one follow-up reassurance. It is cancelled if the request completes or fails.",
+    searchTerms: "discord long slow request still working reassurance follow up",
+  },
+  "discord.reassurance_delay_seconds": {
+    title: "When to send the reassurance",
+    description: "How long to wait after the first processing or queued notice before sending one follow-up. The allowed range is 5–600 seconds.",
+    searchTerms: "discord slow reply waiting reassurance follow up delay seconds",
+  },
+  "discord.reassurance_message_en": {
+    title: "Reassurance message (English)",
+    description: "The English follow-up Orinoco sends at most once while a request is still processing.",
+    searchTerms: "discord english reassurance message still working waiting",
+  },
+  "discord.reassurance_message_cy": {
+    title: "Reassurance message (Welsh)",
+    description: "The Welsh follow-up Orinoco sends at most once while a request is still processing.",
+    searchTerms: "discord welsh cymraeg reassurance message dal yn gweithio aros",
+  },
+};
+const APPLICATION_SETTING_GROUP_PRESENTATION = {
+  "General": {
+    title: "General",
+    description: "Regional and core Orinoco behaviour.",
+  },
+  "AI & performance": {
+    title: "AI & performance",
+    description: "Model selection and local inference resource controls.",
+  },
+  "Modules": {
+    title: "Modules",
+    description: "Enable or disable supported Orinoco capabilities. A switch does not replace integration credentials or health checks.",
+  },
+  "Web research": {
+    title: "Research & knowledge",
+    description: "Search provider, automatic research and cache behaviour.",
+  },
+  "Hosting support": {
+    title: "Pterodactyl hosting",
+    description: "Panel connection settings, customer power-action policy and monitoring capacity.",
+  },
+  "Business knowledge": {
+    title: "Business website & WHMCS",
+    description: "Public website indexing and WHMCS catalogue configuration.",
+  },
+  "Discord": {
+    title: "Discord behaviour",
+    description: "Queue limits, rate limits, acknowledgements and long-request reassurance. Bot credentials and channel permissions are managed separately.",
+  },
+  "Backups": {
+    title: "Storage & backups",
+    description: "Backup schedule, retention and off-site destination. Keep encryption keys in the dedicated credentials area.",
+  },
+  "Documents": {
+    title: "Document storage",
+    description: "Per-user and shared-library storage quotas.",
+  },
+  "Privacy & memory": {
+    title: "Privacy & memory",
+    description: "Memory-saving policy and related privacy controls.",
+  },
+  "Privacy & security": {
+    title: "Privacy & security",
+    description: "Secure session-cookie and trusted reverse-proxy settings.",
+  },
+  "Capacity & storage": {
+    title: "Advanced capacity limits",
+    description: "Less frequently changed request, memory and queue limits. Change these only when you understand the resource impact.",
+  },
+};
+
+function applicationSettingUnitHint(setting, value) {
+  const bytes = {
+    "limits.request_body_bytes": "Maximum size of one incoming HTTP request.",
+    "documents.user_quota_bytes": "Combined private document allowance per user.",
+    "documents.shared_quota_bytes": "Combined allowance for the shared document library.",
+  };
+  if (Object.prototype.hasOwnProperty.call(bytes, setting.key)) {
+    const amount = Number(value);
+    if (Number.isFinite(amount) && amount >= 0) {
+      const mib = amount / (1024 * 1024);
+      const gib = amount / (1024 * 1024 * 1024);
+      const readable = gib >= 1 ? `${gib.toLocaleString(undefined, { maximumFractionDigits: 2 })} GiB` : `${mib.toLocaleString(undefined, { maximumFractionDigits: 2 })} MiB`;
+      return `${bytes[setting.key]} Enter the value in bytes. Current value: ${readable} (${amount.toLocaleString()} bytes).`;
+    }
+    return `${bytes[setting.key]} Enter the value in bytes (1024 bytes = 1 KiB; 1,048,576 bytes = 1 MiB).`;
+  }
+  const hints = {
+    "ai.threads": "0 = automatic resource-aware thread selection. Higher values can increase CPU pressure; change cautiously.",
+    "ai.context": "Measured in tokens. Larger context windows use more memory; 2048 is the lower-memory option.",
+    "ai.keep_alive": "Ollama duration format, for example 15m or 30s. Longer values keep model memory occupied between requests.",
+    "limits.max_pending_generations": "Waiting requests only; this does not increase the number of simultaneous model generations.",
+    "discord.queue_size": "Maximum messages waiting for processing, not the number processed simultaneously.",
+    "hosting.monitoring_max_concurrency": "Maximum simultaneous checks across all opted-in customers. Higher values increase API and network load.",
+    "hosting.monitoring_interval_seconds": "Seconds between normal checks. The scheduler may extend this under load or provider rate limits.",
+    "limits.request_body_bytes": "Enter the maximum HTTP body size in bytes.",
+  };
+  return hints[setting.key] || "";
+}
+
 function createApplicationSettingControl(setting) {
   const wrapper = document.createElement("div");
   wrapper.className = "application-setting";
+  const presentation = APPLICATION_SETTING_PRESENTATION[setting.key] || {};
+  wrapper.dataset.searchTerms = presentation.searchTerms || "";
   const label = document.createElement("label");
   const id = "application-setting-" + setting.key.replace(/[^a-z0-9-]/gi, "-");
   label.htmlFor = id;
-  label.textContent = setting.title;
+  label.textContent = presentation.title || setting.title;
   const shownValue = setting.has_pending_change ? setting.pending_value : setting.current_value;
   const description = document.createElement("p");
   description.className = "settings-description";
-  description.textContent = setting.description;
+  description.textContent = presentation.description || setting.description;
+  const unitHintText = applicationSettingUnitHint(setting, shownValue);
   let control;
   if (setting.type === "boolean") {
     control = document.createElement("input");
@@ -2118,33 +2579,44 @@ function createApplicationSettingControl(setting) {
     for (const choice of setting.choices) {
       const option = document.createElement("option");
       option.value = choice;
-      option.textContent = choice;
+      option.textContent = presentation.choices?.[choice] || choice;
       control.append(option);
     }
     control.value = String(shownValue);
   } else {
-    control = document.createElement("input");
-    control.type = setting.key === "backups.time" ? "time" : (setting.type === "integer" ? "number" : "text");
-    if (setting.type === "integer") {
-      if (Number.isInteger(setting.minimum)) control.min = String(setting.minimum);
-      if (Number.isInteger(setting.maximum)) control.max = String(setting.maximum);
-      control.step = "1";
+    const longTextSetting = setting.type === "string" && Number.isInteger(setting.max_length) && setting.max_length >= 500;
+    control = document.createElement(longTextSetting ? "textarea" : "input");
+    if (longTextSetting) {
+      control.rows = 3;
+      control.maxLength = setting.max_length;
+      control.spellcheck = true;
+    } else {
+      control.type = setting.key === "backups.time" ? "time" : (setting.type === "integer" ? "number" : "text");
+      if (setting.type === "integer") {
+        if (Number.isInteger(setting.minimum)) control.min = String(setting.minimum);
+        if (Number.isInteger(setting.maximum)) control.max = String(setting.maximum);
+        control.step = "1";
+      }
+      if (setting.type === "string" && Number.isInteger(setting.max_length)) control.maxLength = setting.max_length;
     }
-    if (setting.type === "string" && Number.isInteger(setting.max_length)) control.maxLength = setting.max_length;
     control.value = String(shownValue ?? "");
   }
   const isEmpty = shownValue === "" || shownValue === null || shownValue === undefined;
-  if (isEmpty && typeof setting.example === "string" && setting.example.trim()) {
-    control.placeholder = setting.example;
-  }
+  if (isEmpty && typeof setting.example === "string" && setting.example.trim()) control.placeholder = setting.example;
   control.id = id;
   control.dataset.settingKey = setting.key;
   control.dataset.settingType = setting.type;
   control.classList.add("application-setting-control");
   const status = document.createElement("small");
   status.className = "application-setting-status";
-  status.textContent = setting.has_pending_change ? "Saved value selected · restart required to apply" : "Active";
+  status.textContent = setting.has_pending_change ? "Saved · restart required to apply" : "Active";
   wrapper.append(label, control, description);
+  if (unitHintText) {
+    const unitHint = document.createElement("small");
+    unitHint.className = "application-setting-example";
+    unitHint.textContent = unitHintText;
+    wrapper.append(unitHint);
+  }
   if (isEmpty && typeof setting.example === "string" && setting.example.trim()) {
     const example = document.createElement("small");
     example.className = "application-setting-example";
@@ -2155,10 +2627,44 @@ function createApplicationSettingControl(setting) {
   return wrapper;
 }
 
+function readApplicationSettingValue(control) {
+  if (control.dataset.settingType === "boolean") return control.checked;
+  if (control.dataset.settingType === "integer") {
+    if (control.value.trim() === "") throw new Error("Enter a whole number for " + (control.labels[0]?.textContent || "this setting") + ".");
+    const value = Number(control.value);
+    if (!Number.isSafeInteger(value)) throw new Error("Enter a valid whole number.");
+    if (control.min !== "" && value < Number(control.min)) throw new Error("Value must be at least " + control.min + ".");
+    if (control.max !== "" && value > Number(control.max)) throw new Error("Value must be no more than " + control.max + ".");
+    return value;
+  }
+  return control.value;
+}
+
+function applicationSettingGroupHasChanges(group) {
+  return Array.from(group.querySelectorAll(".application-setting-control")).some(control => {
+    try { return readApplicationSettingValue(control) !== applicationSettingsOriginal.get(control.dataset.settingKey); }
+    catch { return true; }
+  });
+}
+
+function updateApplicationSettingGroupState(group) {
+  const button = group.querySelector("[data-save-setting-group]");
+  if (button) button.disabled = !applicationSettingGroupHasChanges(group);
+  group.querySelectorAll(".application-setting-control").forEach(control => {
+    const original = applicationSettingsOriginal.get(control.dataset.settingKey);
+    const changed = (() => { try { return readApplicationSettingValue(control) !== original; } catch { return true; } })();
+    const status = control.closest(".application-setting")?.querySelector(".application-setting-status");
+    if (status && changed) status.textContent = "Unsaved changes";
+    else if (status) {
+      const setting = applicationSettings.find(item => item.key === control.dataset.settingKey);
+      status.textContent = setting?.has_pending_change ? "Saved · restart required to apply" : "Active";
+    }
+  });
+}
+
 async function loadApplicationSettings() {
   const status = document.getElementById("application-settings-status");
   const groups = document.getElementById("application-settings-groups");
-  const feedback = document.getElementById("application-settings-feedback");
   status.textContent = "Loading settings…";
   groups.replaceChildren();
   try {
@@ -2175,14 +2681,40 @@ async function loadApplicationSettings() {
     for (const [groupName, settings] of grouped) {
       const section = document.createElement("section");
       section.className = "application-settings-group";
-      const heading = document.createElement("h4");
-      heading.textContent = groupName;
-      section.append(heading);
+      section.dataset.settingGroup = groupName;
+      const heading = document.createElement("div");
+      heading.className = "application-settings-group-heading";
+      const presentation = APPLICATION_SETTING_GROUP_PRESENTATION[groupName] || {
+        title: groupName,
+        description: "Application settings in this category.",
+      };
+      const title = document.createElement("h4");
+      title.textContent = presentation.title;
+      const groupDescription = document.createElement("p");
+      groupDescription.className = "settings-description application-settings-group-description";
+      groupDescription.textContent = presentation.description;
+      const save = document.createElement("button");
+      save.type = "button";
+      save.className = "dialog-cancel application-settings-group-save";
+      save.dataset.saveSettingGroup = "true";
+      save.textContent = "Save " + presentation.title;
+      save.disabled = true;
+      heading.append(title, save);
+      section.append(heading, groupDescription);
       for (const setting of settings) section.append(createApplicationSettingControl(setting));
+      const feedback = document.createElement("p");
+      feedback.className = "settings-feedback application-settings-group-feedback";
+      feedback.setAttribute("role", "status");
+      feedback.setAttribute("aria-live", "polite");
+      feedback.hidden = true;
+      section.append(feedback);
       groups.append(section);
+      section.addEventListener("input", () => updateApplicationSettingGroupState(section));
+      section.addEventListener("change", () => updateApplicationSettingGroupState(section));
     }
-    status.textContent = result.restart_required ? "Some saved settings are waiting for a restart." : "Settings loaded. Changes apply after an Orinoco restart.";
-    feedback.hidden = true;
+    status.textContent = result.restart_required
+      ? "Saved settings are waiting for an Orinoco restart. Unsaved edits are marked separately."
+      : "Settings loaded. Each category can be saved independently; restart only when a saved setting requires it.";
     filterApplicationSettings();
   } catch (error) {
     status.textContent = error.message || "Could not load application settings.";
@@ -2191,32 +2723,53 @@ async function loadApplicationSettings() {
 
 function filterApplicationSettings() {
   const query = document.getElementById("application-settings-search").value.trim().toLocaleLowerCase();
+  const resultSummary = document.getElementById("application-settings-search-results");
+  let matchedSettings = 0;
+  let totalSettings = 0;
   document.querySelectorAll(".application-settings-group").forEach(group => {
+    const groupText = [
+      group.querySelector(".application-settings-group-heading")?.textContent || "",
+      group.querySelector(".application-settings-group-description")?.textContent || "",
+      group.dataset.settingGroup || "",
+    ].join(" ").toLocaleLowerCase();
+    const groupMatches = Boolean(query) && groupText.includes(query);
     let visible = 0;
     group.querySelectorAll(".application-setting").forEach(item => {
-      const match = !query || item.textContent.toLocaleLowerCase().includes(query);
+      const searchableText = [item.textContent, item.dataset.searchTerms || ""].join(" ").toLocaleLowerCase();
+      const match = !query || groupMatches || searchableText.includes(query);
       item.hidden = !match;
-      if (match) visible += 1;
+      totalSettings += 1;
+      if (match) { visible += 1; matchedSettings += 1; }
     });
     group.hidden = visible === 0;
   });
+  if (resultSummary) {
+    resultSummary.textContent = !query
+      ? `Showing all ${totalSettings} settings across their categories.`
+      : matchedSettings
+        ? `Found ${matchedSettings} of ${totalSettings} settings matching “${document.getElementById("application-settings-search").value.trim()}”.`
+        : `No settings found for “${document.getElementById("application-settings-search").value.trim()}”. Try a simpler term such as “Discord”, “CPU”, “backup” or “waiting”.`;
+  }
 }
 
-async function saveApplicationSettings() {
-  const button = document.getElementById("application-settings-save");
-  const feedback = document.getElementById("application-settings-feedback");
+async function saveApplicationSettings(group) {
+  const button = group.querySelector("[data-save-setting-group]");
+  const feedback = group.querySelector(".application-settings-group-feedback");
   const values = {};
-  for (const control of document.querySelectorAll(".application-setting-control")) {
-    let value;
-    if (control.dataset.settingType === "boolean") value = control.checked;
-    else if (control.dataset.settingType === "integer") {
-      if (control.value.trim() === "") { showFeedback(feedback, "Enter a whole number for " + control.labels[0].textContent + ".", true); return; }
-      value = Number(control.value);
-      if (!Number.isSafeInteger(value)) { showFeedback(feedback, "Enter a valid whole number.", true); return; }
-    } else value = control.value;
-    if (value !== applicationSettingsOriginal.get(control.dataset.settingKey)) values[control.dataset.settingKey] = value;
+  try {
+    for (const control of group.querySelectorAll(".application-setting-control")) {
+      const value = readApplicationSettingValue(control);
+      if (value !== applicationSettingsOriginal.get(control.dataset.settingKey)) values[control.dataset.settingKey] = value;
+    }
+  } catch (error) {
+    showFeedback(feedback, error.message, true);
+    return;
   }
-  if (!Object.keys(values).length) { showFeedback(feedback, "There are no changes to save."); return; }
+  if (!Object.keys(values).length) {
+    showFeedback(feedback, "There are no changes in this category.");
+    updateApplicationSettingGroupState(group);
+    return;
+  }
   button.disabled = true;
   try {
     const csrf = await getCsrfToken();
@@ -2227,17 +2780,32 @@ async function saveApplicationSettings() {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not save settings.");
-    await loadApplicationSettings();
-    showFeedback(feedback, result.message || "Settings saved. Restart Orinoco from Pterodactyl to apply them.");
+    for (const [key, value] of Object.entries(values)) applicationSettingsOriginal.set(key, value);
+    applicationSettings = applicationSettings.map(item => {
+      if (!Object.prototype.hasOwnProperty.call(values, item.key)) return item;
+      const hasPending = values[item.key] !== item.current_value;
+      return { ...item, pending_value: values[item.key], has_pending_change: hasPending, activation: hasPending ? "restart_required" : "active" };
+    });
+    group.querySelectorAll(".application-setting-control").forEach(control => {
+      const setting = applicationSettings.find(item => item.key === control.dataset.settingKey);
+      const status = control.closest(".application-setting")?.querySelector(".application-setting-status");
+      if (status && Object.prototype.hasOwnProperty.call(values, control.dataset.settingKey)) {
+        status.textContent = setting?.has_pending_change ? "Saved · restart required to apply" : "Saved · active";
+      }
+    });
+    showFeedback(feedback, result.message || "This category has been saved. Check the status above for restart requirements.");
   } catch (error) {
     showFeedback(feedback, error.message || "Could not save settings.", true);
   } finally {
-    button.disabled = false;
+    updateApplicationSettingGroupState(group);
   }
 }
 
 document.getElementById("application-settings-search").addEventListener("input", filterApplicationSettings);
-document.getElementById("application-settings-save").addEventListener("click", saveApplicationSettings);
+document.getElementById("application-settings-groups").addEventListener("click", event => {
+  const button = event.target.closest("[data-save-setting-group]");
+  if (button) saveApplicationSettings(button.closest(".application-settings-group"));
+});
 document.getElementById("application-settings-refresh").addEventListener("click", loadApplicationSettings);
 
 function showSettingsHub() {
@@ -2246,6 +2814,11 @@ function showSettingsHub() {
   document.getElementById("settings-back").hidden = true;
   document.getElementById("settings-title").textContent = "Account settings";
   document.getElementById("settings-hub-admin").hidden = !currentUser || currentUser.role !== "admin";
+  const returnTarget = settingsHubTrigger && settingsHubTrigger.isConnected && !settingsHubTrigger.disabled
+    ? settingsHubTrigger
+    : document.querySelector("#settings-hub [data-settings-open]");
+  settingsHubTrigger = null;
+  returnTarget?.focus();
 }
 
 function showSettingsPanel(panelId) {
@@ -2258,16 +2831,23 @@ function showSettingsPanel(panelId) {
   const heading = panel.querySelector("h3");
   document.getElementById("settings-title").textContent = heading ? heading.textContent : "Account settings";
   panel.scrollIntoView({ block: "start" });
+  if (heading) {
+    heading.setAttribute("tabindex", "-1");
+    heading.focus({ preventScroll: true });
+  }
 }
 
 document.querySelectorAll("[data-settings-open]").forEach(button => {
   button.addEventListener("click", async () => {
     const panelId = button.dataset.settingsOpen;
+    settingsHubTrigger = button;
     showSettingsPanel(panelId);
     if (panelId === "preferences") await loadPreferences();
     if (panelId === "discord-settings") await loadDiscordStatus();
     if (panelId === "hosting-settings") await loadHostingStatus();
-    if (panelId === "admin-tools") { await loadAdminUsers(); await loadAdminModules(); await loadGameServerApprovals(); }
+    if (panelId === "admin-tools") { await loadAdminUsers(); await loadGameServerApprovals(); }
+    if (panelId === "admin-credentials") await loadOperatorCredentialStatus();
+    if (panelId === "admin-business-knowledge") { await loadBusinessWebsiteStatus(); await loadWhmcsCatalogueStatus(); }
     if (panelId === "admin-discord-tools") { await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); }
     if (panelId === "admin-app-settings") await loadApplicationSettings();
     if (panelId === "admin-identity-tools") await loadAdminIdentity();
@@ -2284,15 +2864,14 @@ settingsButton.addEventListener("click", async () => {
   document.getElementById("persona-feedback").hidden = true;
   document.getElementById("password-form").reset();
   document.getElementById("create-user-form").reset();
+  settingsHubTrigger = null;
   settingsDialog.showModal();
   showSettingsHub();
   await loadPreferences();
   await loadDiscordStatus();
   await loadHostingStatus();
-  if (currentUser.role === "admin") { await loadAdminPersona(); await loadAdminIdentity(); await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); await loadApplicationSettings(); await loadOperatorCredentialStatus(); }
-  if (currentUser.role === "admin") {
-    await loadAdminUsers();
-  }
+  // Administrator data is loaded only when its panel is opened. This keeps
+  // the account-settings hub quick and avoids unnecessary credential/status calls.
 });
 
 document.getElementById("settings-close").addEventListener("click", () => settingsDialog.close());
@@ -3053,7 +3632,7 @@ settingsDialog.addEventListener("close", () => {
   document.getElementById("backup-key-result").hidden = true;
   document.getElementById("backup-key-feedback").textContent = "";
   document.getElementById("backup-key-warning").hidden = true;
-  for (const id of ["credential-backup-key", "credential-s3-access", "credential-s3-secret", "credential-pastebin", "credential-whmcs-identifier", "credential-whmcs-secret"]) {
+  for (const id of ["credential-backup-key", "credential-s3-access", "credential-s3-secret", "credential-pastebin", "credential-pterodactyl-application", "credential-whmcs-identifier", "credential-whmcs-secret"]) {
     document.getElementById(id).value = "";
   }
 });
