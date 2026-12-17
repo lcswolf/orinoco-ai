@@ -784,6 +784,108 @@ function showResearchView() {
   setActiveNavigation(researchLink);
 }
 
+async function loadAdminAlerts() {
+  const summary = document.getElementById("admin-alert-summary");
+  const list = document.getElementById("admin-alert-list");
+  if (!summary || !list) return;
+  summary.textContent = "Checking recent incidents…";
+  list.replaceChildren();
+  try {
+    const response = await fetch("/api/admin/alerts?active_only=false", {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Operational alerts are unavailable.");
+    const alerts = Array.isArray(result.alerts) ? result.alerts : [];
+    const active = alerts.filter(alert => alert.status === "active");
+    const recovered = alerts.filter(alert => alert.status === "recovered");
+    summary.textContent = active.length
+      ? active.length + " active incident" + (active.length === 1 ? "" : "s") + " · " + recovered.length + " recovered"
+      : "No active incidents · " + recovered.length + " recently recovered";
+    const labels = {
+      high_cpu: "Sustained high CPU pressure",
+      model_unavailable: "Local AI model unavailable",
+      queue_stuck: "Request queue appears stuck",
+      request_failed: "Repeated request failures",
+      startup_failed: "Service startup failure",
+      timeout: "Service timeout",
+      unavailable: "Component unavailable",
+      degraded: "Component degraded",
+    };
+    const componentLabels = {
+      app: "Application", database: "Database", discord: "Discord",
+      llm: "Local AI", model: "Model", performance: "Performance",
+      scheduler: "Scheduler", service: "Service", storage: "Storage", web: "Web application",
+    };
+    for (const alert of alerts) {
+      const item = document.createElement("article");
+      item.className = "admin-alert-item severity-" + (["info", "warning", "critical"].includes(alert.severity) ? alert.severity : "warning");
+      const heading = document.createElement("div");
+      heading.className = "admin-alert-title";
+      const title = document.createElement("strong");
+      title.textContent = labels[alert.alert_code] || "Operational event";
+      const status = document.createElement("span");
+      status.className = "admin-alert-status " + (alert.status === "active" ? "active" : "recovered");
+      status.textContent = alert.status === "active" ? "Active" : "Recovered";
+      heading.append(title, status);
+      const meta = document.createElement("p");
+      const component = componentLabels[alert.component] || "Orinoco component";
+      const count = Number.isInteger(alert.occurrence_count) ? alert.occurrence_count : 1;
+      meta.textContent = component + " · " + String(alert.severity || "warning").toUpperCase() +
+        " · " + count + " occurrence" + (count === 1 ? "" : "s");
+      const times = document.createElement("small");
+      const date = new Date(alert.last_seen_at);
+      times.textContent = Number.isFinite(date.getTime()) ? "Last observed " + date.toLocaleString() : "Observation time unavailable";
+      item.append(heading, meta, times);
+      if (alert.acknowledged_at) {
+        const acknowledged = document.createElement("small");
+        const dateAcknowledged = new Date(alert.acknowledged_at);
+        acknowledged.textContent = "Acknowledged by administrator #" + alert.acknowledged_by_user_id +
+          (Number.isFinite(dateAcknowledged.getTime()) ? " · " + dateAcknowledged.toLocaleString() : "");
+        item.append(acknowledged);
+      } else if (alert.status === "active") {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "admin-alert-acknowledge";
+        button.textContent = "Acknowledge";
+        button.addEventListener("click", async () => {
+          button.disabled = true;
+          button.textContent = "Saving…";
+          try {
+            const csrf = await getCsrfToken();
+            const response = await fetch("/api/admin/alerts/" + encodeURIComponent(alert.alert_key) + "/acknowledge", {
+              method: "POST",
+              headers: { Accept: "application/json", "X-CSRF-Token": csrf },
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.detail || "Could not acknowledge this alert.");
+            await loadAdminAlerts();
+          } catch (error) {
+            button.disabled = false;
+            button.textContent = error.message || "Try again";
+          }
+        });
+        item.append(button);
+      }
+      list.append(item);
+    }
+    if (!alerts.length) {
+      const empty = document.createElement("p");
+      empty.className = "admin-health-empty";
+      empty.textContent = "No operational alerts have been recorded.";
+      list.append(empty);
+    }
+  } catch (error) {
+    summary.textContent = error.message || "Could not retrieve operational alerts.";
+    const retry = document.createElement("p");
+    retry.className = "admin-health-empty";
+    retry.textContent = "Use Refresh alerts to try again.";
+    list.append(retry);
+  }
+}
+
 async function loadAdminModules() {
   const list = document.getElementById("admin-module-list");
   const feedback = document.getElementById("admin-module-feedback");
@@ -834,6 +936,7 @@ function showAdminView() {
   adminView.hidden = false;
   setActiveNavigation(adminLink);
   loadAdminModules();
+  loadAdminAlerts();
 }
 
 function setDocumentFeedback(id, message, isError = false) {
@@ -995,6 +1098,7 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
   });
 });
 document.getElementById("admin-module-refresh").addEventListener("click", loadAdminModules);
+document.getElementById("admin-alerts-refresh").addEventListener("click", loadAdminAlerts);
 
 // Administrator-managed trusted public knowledge sources.
 // Administrator Egg Manager: browse the cached official catalogue and review snapshots.

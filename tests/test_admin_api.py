@@ -269,3 +269,80 @@ def test_pastebin_publish_rejects_tampered_or_invalid_preview_token(tmp_path, mo
         )
 
     assert response.status_code == 409
+
+
+def test_operational_alert_routes_are_admin_only_and_acknowledgement_requires_csrf(tmp_path, monkeypatch):
+    from orinoco.db import record_operational_alert
+
+    database = tmp_path / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    admin = create_user("alertadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    create_user("alertuser", "a-long-user-password-456", database_path=database)
+    record_operational_alert(
+        "discord.queue_stuck", "queue_stuck", "discord", "warning", True,
+        database_path=database,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        anonymous_list = client.get("/api/admin/alerts")
+        sign_in(client, "alertuser", "a-long-user-password-456")
+        ordinary_list = client.get("/api/admin/alerts")
+        ordinary_ack = client.post(
+            "/api/admin/alerts/discord.queue_stuck/acknowledge",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        sign_in(client, "alertadmin", "a-long-admin-password-123")
+        missing_csrf = client.post("/api/admin/alerts/discord.queue_stuck/acknowledge")
+        listing = client.get("/api/admin/alerts?active_only=true")
+        acknowledged = client.post(
+            "/api/admin/alerts/discord.queue_stuck/acknowledge",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        repeated = client.post(
+            "/api/admin/alerts/discord.queue_stuck/acknowledge",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+
+    assert anonymous_list.status_code in {401, 403}
+    assert ordinary_list.status_code == 403
+    assert ordinary_ack.status_code == 403
+    assert missing_csrf.status_code == 403
+    assert listing.status_code == 200
+    assert len(listing.json()["alerts"]) == 1
+    assert listing.json()["alerts"][0]["status"] == "active"
+    assert acknowledged.status_code == 200
+    assert acknowledged.json()["alert_key"] == "discord.queue_stuck"
+    assert acknowledged.json()["acknowledged_by_user_id"] == admin.id
+    assert repeated.json() == acknowledged.json()
+
+
+def test_operational_alert_acknowledgement_reports_missing_and_recovered_alerts(tmp_path, monkeypatch):
+    from orinoco.db import record_operational_alert
+
+    database = tmp_path / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("alertadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "alertadmin", "a-long-admin-password-123")
+        headers = {"X-CSRF-Token": csrf(client)}
+        missing = client.post(
+            "/api/admin/alerts/discord.queue_stuck/acknowledge", headers=headers,
+        )
+        record_operational_alert(
+            "discord.queue_stuck", "queue_stuck", "discord", "warning", True,
+            database_path=database,
+        )
+        record_operational_alert(
+            "discord.queue_stuck", "queue_stuck", "discord", "warning", False,
+            database_path=database,
+        )
+        recovered = client.post(
+            "/api/admin/alerts/discord.queue_stuck/acknowledge",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+
+    assert missing.status_code == 404
+    assert recovered.status_code == 409

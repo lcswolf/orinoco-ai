@@ -49,3 +49,17 @@ def test_memory_navigation_and_settings_are_separate_from_admin_tools() -> None:
     assert 'id="settings-dialog"' in html
     assert 'id="personal-memories"' in html
     assert 'id="personal-memories" data-settings-panel' not in html
+
+
+def test_admin_dashboard_exposes_operational_alert_history_and_acknowledgement():
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+    styles = (ROOT / "orinoco" / "static" / "app.css").read_text(encoding="utf-8")
+
+    assert 'id="admin-alert-summary"' in html
+    assert 'id="admin-alert-list"' in html
+    assert 'id="admin-alerts-refresh"' in html
+    assert 'async function loadAdminAlerts()' in script
+    assert '"/api/admin/alerts?active_only=false"' in script
+    assert '"/api/admin/alerts/" + encodeURIComponent(alert.alert_key) + "/acknowledge"' in script
+    assert 'admin-alert-acknowledge' in styles

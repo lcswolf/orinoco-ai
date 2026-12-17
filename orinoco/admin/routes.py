@@ -412,6 +412,35 @@ async def read_hosting_monitoring_status(request: Request) -> dict[str, object]:
     }
 
 
+@router.post("/alerts/{alert_key}/acknowledge")
+async def acknowledge_alert(alert_key: str, request: Request) -> dict[str, object]:
+    """Record which administrator acknowledged an active operational alert."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    from orinoco.db import acknowledge_operational_alert
+
+    try:
+        return acknowledge_operational_alert(alert_key, admin.id, database_path=get_database_path())
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Operational alert not found.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.get("/alerts")
+async def read_operational_alerts(request: Request, active_only: bool = False) -> dict[str, object]:
+    """Return bounded, privacy-safe operational alert history to administrators."""
+    _require_admin(request)
+    from orinoco.db import list_operational_alerts
+
+    alerts = list_operational_alerts(
+        active_only=active_only,
+        limit=100,
+        database_path=get_database_path(),
+    )
+    return {"alerts": alerts}
+
+
 @router.get("/health")
 async def read_self_health(request: Request) -> dict[str, object]:
     """Return the latest bounded watchdog observations to administrators only."""
