@@ -106,18 +106,24 @@ def _parse_purpur_build(payload: Any, *, expected_version: str) -> int | None:
     return None
 
 
-def _parse_fabric_loader(payload: Any, *, expected_version: str) -> str | None:
-    """Return the newest stable Fabric Loader compatible with the exact game version."""
+def _parse_fabric_loader(payload: Any) -> str | None:
+    """Return the newest stable loader from Fabric's game-version-scoped response."""
     if not isinstance(payload, list):
         raise GameVersionError("Fabric Meta returned an invalid loader list.")
-    for item in payload:
-        if not isinstance(item, dict):
-            continue
-        loader = item.get("loader")
-        intermediary = item.get("intermediary")
-        if not isinstance(loader, dict) or loader.get("stable") is not True:
-            continue
-        if not isinstance(intermediary, dict) or intermediary.get("version") != expected_version:
+    if not payload:
+        return None
+    valid_entries = [
+        item for item in payload
+        if isinstance(item, dict)
+        and isinstance(item.get("loader"), dict)
+        and isinstance(item.get("intermediary"), dict)
+        and isinstance(item["intermediary"].get("version"), str)
+    ]
+    if not valid_entries:
+        raise GameVersionError("Fabric Meta returned invalid loader metadata.")
+    for item in valid_entries:
+        loader = item["loader"]
+        if loader.get("stable") is not True:
             continue
         version = loader.get("version")
         if isinstance(version, str) and version and len(version) <= 80:
@@ -305,7 +311,7 @@ async def refresh_java_release_intelligence(
         fabric_sources: tuple[str, ...] = ()
         try:
             fabric_payload = await _get_json(http, fabric_url)
-            fabric_loader = _parse_fabric_loader(fabric_payload, expected_version=release)
+            fabric_loader = _parse_fabric_loader(fabric_payload)
             fabric_available = True
             fabric_sources = (fabric_url,)
         except GameVersionError:
