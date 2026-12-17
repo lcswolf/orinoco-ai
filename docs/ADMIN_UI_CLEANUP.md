@@ -90,3 +90,23 @@ The current `SETTINGS` catalogue contains the following backend groups and keys.
 - Do not present Egg catalogue import/update actions as available until the separate read-only catalogue work has passed its tests and any future write capability has a separately reviewed safety design.
 - Do not infer module readiness from a boolean toggle alone. Show dependency/credential status separately, and avoid implying a feature works when its backing integration is not configured.
 
+
+
+### First-pass UI presentation labels
+
+The current application-settings renderer now gives each backend group a clearer administrator-facing heading and a short explanation, while preserving the original group name and every setting key for API writes:
+
+- **General** — regional and core Orinoco behaviour.
+- **AI & performance** — model selection and local inference resource controls.
+- **Modules** — supported capabilities; a switch is not a substitute for integration credentials or health checks.
+- **Research & knowledge** — search provider, automatic research and cache behaviour.
+- **Pterodactyl hosting** — Panel connection, customer power-action policy and monitoring capacity.
+- **Business website & WHMCS** — public website indexing and catalogue configuration.
+- **Discord behaviour** — queue/rate limits, acknowledgements and long-request reassurance; credentials and channel permissions remain separate.
+- **Storage & backups** — backup schedule, retention and off-site destination; encryption keys remain in the dedicated credentials area.
+- **Document storage** — per-user and shared-library quotas.
+- **Privacy & memory** — memory-saving policy.
+- **Privacy & security** — secure session-cookie and trusted reverse-proxy settings.
+- **Advanced capacity limits** — request, memory and queue limits with resource-impact guidance.
+
+This is deliberately a presentation-only change. The groups still save independently, and the server continues to validate the canonical keys and values.
