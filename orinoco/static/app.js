@@ -2269,7 +2269,12 @@ document.querySelectorAll("[data-settings-open]").forEach(button => {
     if (panelId === "hosting-settings") await loadHostingStatus();
     if (panelId === "admin-tools") { await loadAdminUsers(); await loadAdminModules(); await loadGameServerApprovals(); }
     if (panelId === "admin-discord-tools") { await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); }
-    if (panelId === "admin-app-settings") await loadApplicationSettings();
+    if (panelId === "admin-app-settings") {
+      await loadApplicationSettings();
+      await loadOperatorCredentialStatus();
+      await loadBusinessWebsiteStatus();
+      await loadWhmcsCatalogueStatus();
+    }
     if (panelId === "admin-identity-tools") await loadAdminIdentity();
     if (panelId === "admin-persona-tools") await loadAdminPersona();
   });
@@ -2289,10 +2294,8 @@ settingsButton.addEventListener("click", async () => {
   await loadPreferences();
   await loadDiscordStatus();
   await loadHostingStatus();
-  if (currentUser.role === "admin") { await loadAdminPersona(); await loadAdminIdentity(); await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); await loadApplicationSettings(); await loadOperatorCredentialStatus(); }
-  if (currentUser.role === "admin") {
-    await loadAdminUsers();
-  }
+  // Administrator data is loaded only when its panel is opened. This keeps
+  // the account-settings hub quick and avoids unnecessary credential/status calls.
 });
 
 document.getElementById("settings-close").addEventListener("click", () => settingsDialog.close());
