@@ -311,21 +311,21 @@ class OrinocoDiscordClient(discord.Client):
             await asyncio.sleep(30)
 
     def _register_commands(self) -> None:
-        @self.tree.command(name="link", description="Link a Pterodactyl account to your Discord identity")
+        @self.tree.command(name="link", description="Link a Cymru Hosting Game Panel account to your Discord identity")
         @app_commands.dm_only()
         async def link(interaction: discord.Interaction) -> None:
             """Collect the customer's Panel username and Client API key in a private modal."""
             if not discord_integration_enabled() or not self.dm_support_enabled or not bool(get_runtime_setting("modules.hosting_support")):
-                await interaction.response.send_message("Pterodactyl linking is currently disabled by the administrator.", ephemeral=True)
+                await interaction.response.send_message("Cymru Hosting Game Panel linking is currently disabled by the administrator.", ephemeral=True)
                 return
 
-            class PanelLinkModal(discord.ui.Modal, title="Link Pterodactyl account"):
+            class PanelLinkModal(discord.ui.Modal, title="Link Cymru Hosting Game Panel account"):
                 panel_username = discord.ui.TextInput(
-                    label="Pterodactyl username", placeholder="Your Panel username",
+                    label="Game Panel username", placeholder="Your Game Panel username",
                     min_length=3, max_length=32, required=True,
                 )
                 client_api_key = discord.ui.TextInput(
-                    label="Your Pterodactyl Client API key", placeholder="ptlc_…",
+                    label="Your Cymru Hosting Game Panel Client API key", placeholder="ptlc_…",
                     style=discord.TextStyle.short, min_length=20, max_length=512, required=True,
                 )
 
@@ -366,7 +366,7 @@ class OrinocoDiscordClient(discord.Client):
                             database_path=get_database_path(),
                         )
                         await modal_interaction.followup.send(
-                            f"Pterodactyl account {identity['username']} verified and linked. "
+                            f"Cymru Hosting Game Panel account {identity['username']} verified and linked. "
                             f"You now have {len(accounts)} linked Panel account(s). "
                             "Use /accounts to view them and /select_account to change the active account.",
                             ephemeral=True,
@@ -384,7 +384,7 @@ class OrinocoDiscordClient(discord.Client):
                     except PterodactylAuthenticationError:
                         await modal_interaction.followup.send(
                             "The Client API key was rejected or does not have permission to verify your Panel account. "
-                            "Check the key in Pterodactyl and try again; it has not been saved.",
+                            "Check the key in Cymru Hosting Game Panel and try again; it has not been saved.",
                             ephemeral=True,
                         )
                     except PterodactylError:
@@ -409,7 +409,7 @@ class OrinocoDiscordClient(discord.Client):
 
             await interaction.response.send_modal(PanelLinkModal())
 
-        @self.tree.command(name="accounts", description="List your linked Pterodactyl accounts")
+        @self.tree.command(name="accounts", description="List your linked Cymru Hosting Game Panel accounts")
         @app_commands.dm_only()
         async def accounts(interaction: discord.Interaction) -> None:
             if not self.dm_support_enabled:
@@ -419,15 +419,15 @@ class OrinocoDiscordClient(discord.Client):
                 list_discord_panel_accounts, str(interaction.user.id), database_path=get_database_path()
             )
             if not records:
-                reply = "No Pterodactyl accounts are linked yet. Use /link in this DM to connect one."
+                reply = "No Cymru Hosting Game Panel accounts are linked yet. Use /link in this DM to connect one."
             else:
-                reply = "**Your linked Pterodactyl accounts**\n" + "\n".join(
+                reply = "**Your linked Cymru Hosting Game Panel accounts**\n" + "\n".join(
                     f"{'DEFAULT · ' if item['is_default'] else ''}{item['panel_username']}" for item in records
                 )
                 reply += "\nUse /select_account to choose which account Orinoco uses."
             await interaction.response.send_message(reply, ephemeral=True)
 
-        @self.tree.command(name="select_account", description="Choose your active Pterodactyl account")
+        @self.tree.command(name="select_account", description="Choose your active Cymru Hosting Game Panel account")
         @app_commands.dm_only()
         @app_commands.describe(username="The exact Panel username shown by /accounts")
         async def select_account(interaction: discord.Interaction, username: str) -> None:
@@ -453,19 +453,19 @@ class OrinocoDiscordClient(discord.Client):
                 ephemeral=True,
             )
 
-        @self.tree.command(name="servers", description="List servers visible to your active Pterodactyl account")
+        @self.tree.command(name="servers", description="List servers visible to your active Cymru Hosting Game Panel account")
         @app_commands.dm_only()
         async def servers(interaction: discord.Interaction) -> None:
             if not self.dm_support_enabled:
                 await interaction.response.send_message("Discord DM support is currently disabled.", ephemeral=True)
                 return
             if not bool(get_runtime_setting("modules.hosting_support")):
-                await interaction.response.send_message("Pterodactyl Hosting Support is currently disabled by the administrator.", ephemeral=True)
+                await interaction.response.send_message("Cymru Hosting Game Panel support is currently disabled by the administrator.", ephemeral=True)
                 return
             discord_id = str(interaction.user.id)
             user_id = await asyncio.to_thread(get_discord_panel_customer_user_id, discord_id, database_path=get_database_path())
             if user_id is None:
-                await interaction.response.send_message("Link a Pterodactyl account first with /link.", ephemeral=True)
+                await interaction.response.send_message("Link a Cymru Hosting Game Panel account first with /link.", ephemeral=True)
                 return
             record = await asyncio.to_thread(get_discord_panel_account, discord_id, None, database_path=get_database_path())
             if record is None:
@@ -497,7 +497,7 @@ class OrinocoDiscordClient(discord.Client):
             """Let a linked owner explicitly publish a minimal server-name list to this channel."""
             if not discord_integration_enabled() or not bool(get_runtime_setting("modules.hosting_support")):
                 await interaction.response.send_message(
-                    "Pterodactyl Hosting Support is currently disabled by the administrator.",
+                    "Cymru Hosting Game Panel support is currently disabled by the administrator.",
                     ephemeral=True,
                 )
                 return
@@ -507,7 +507,7 @@ class OrinocoDiscordClient(discord.Client):
             )
             if linked_user_id is None:
                 await interaction.response.send_message(
-                    "Link your Pterodactyl account privately with /link in a DM before sharing server information.",
+                    "Link your Cymru Hosting Game Panel account privately with /link in a DM before sharing server information.",
                     ephemeral=True,
                 )
                 return
@@ -645,7 +645,7 @@ class OrinocoDiscordClient(discord.Client):
 
             await interaction.followup.send(preview[:1800], ephemeral=True, view=ServerShareView())
 
-        @self.tree.command(name="unlink", description="Unlink one of your Pterodactyl accounts")
+        @self.tree.command(name="unlink", description="Unlink one of your Cymru Hosting Game Panel accounts")
         @app_commands.dm_only()
         @app_commands.describe(username="Panel username to unlink; omit only when you have one account")
         async def unlink(interaction: discord.Interaction, username: str | None = None) -> None:
@@ -655,7 +655,7 @@ class OrinocoDiscordClient(discord.Client):
             discord_id = str(interaction.user.id)
             records = await asyncio.to_thread(list_discord_panel_accounts, discord_id, database_path=get_database_path())
             if not records:
-                await interaction.response.send_message("You have no linked Pterodactyl accounts.", ephemeral=True)
+                await interaction.response.send_message("You have no linked Cymru Hosting Game Panel accounts.", ephemeral=True)
                 return
             if username is None and len(records) > 1:
                 await interaction.response.send_message("You have multiple accounts. Use /unlink and specify the exact Panel username.", ephemeral=True)
@@ -690,7 +690,7 @@ class OrinocoDiscordClient(discord.Client):
                 return
             linked_user_id = await asyncio.to_thread(get_discord_panel_customer_user_id, str(interaction.user.id), database_path=get_database_path())
             if linked_user_id is None:
-                await interaction.response.send_message("Link your Pterodactyl account with /link before confirming a server action.", ephemeral=True)
+                await interaction.response.send_message("Link your Cymru Hosting Game Panel account with /link before confirming a server action.", ephemeral=True)
                 return
             await interaction.response.defer(ephemeral=True, thinking=True)
             try:
@@ -712,7 +712,7 @@ class OrinocoDiscordClient(discord.Client):
         async def reject_action(interaction: discord.Interaction, approval_id: str) -> None:
             linked_user_id = await asyncio.to_thread(get_discord_panel_customer_user_id, str(interaction.user.id), database_path=get_database_path())
             if linked_user_id is None:
-                await interaction.response.send_message("Link your Pterodactyl account with /link before managing a server action.", ephemeral=True)
+                await interaction.response.send_message("Link your Cymru Hosting Game Panel account with /link before managing a server action.", ephemeral=True)
                 return
             try:
                 result = await asyncio.to_thread(
@@ -728,7 +728,7 @@ class OrinocoDiscordClient(discord.Client):
                 reply = "I couldn't confirm the cancellation. Please check your server action history."
             await interaction.response.send_message(reply, ephemeral=True)
 
-        @self.tree.command(name="status", description="Check your Pterodactyl account links")
+        @self.tree.command(name="status", description="Check your Cymru Hosting Game Panel account links")
         @app_commands.dm_only()
         async def status(interaction: discord.Interaction) -> None:
             if not self.dm_support_enabled:
@@ -737,9 +737,9 @@ class OrinocoDiscordClient(discord.Client):
             records = await asyncio.to_thread(list_discord_panel_accounts, str(interaction.user.id), database_path=get_database_path())
             if records:
                 active_name = next((str(item["panel_username"]) for item in records if item["is_default"]), str(records[0]["panel_username"]))
-                reply = f"You have {len(records)} Pterodactyl account(s) linked. Active account: {active_name}."
+                reply = f"You have {len(records)} Game Panel account(s) linked. Active account: {active_name}."
             else:
-                reply = "No Pterodactyl account is linked. Use /link in this DM to connect one."
+                reply = "No Cymru Hosting Game Panel account is linked. Use /link in this DM to connect one."
             await interaction.response.send_message(reply, ephemeral=True)
 
     async def _heartbeat_loop(self) -> None:
@@ -945,7 +945,7 @@ class OrinocoDiscordClient(discord.Client):
         if linked_user_id is None and private_hosting_request:
             if self._should_notify_unlinked(str(message.author.id)):
                 await message.reply(
-                    "I can answer general questions without linking. To check or help with a server hosted by us, first link your Pterodactyl account using /link in a direct message with me.",
+                    "I can answer general questions without linking. To check or help with a server hosted by us, first link your Cymru Hosting Game Panel account using /link in a direct message with me.",
                     mention_author=False,
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
@@ -1102,7 +1102,7 @@ class OrinocoDiscordClient(discord.Client):
             if self._should_notify_unlinked(str(message.author.id)):
                 await self._send_ack(
                     message,
-                    "I can answer general questions without linking. To check or help with a server hosted by us, first link your Pterodactyl account using /link in a direct message with me.",
+                    "I can answer general questions without linking. To check or help with a server hosted by us, first link your Cymru Hosting Game Panel account using /link in a direct message with me.",
                 )
             return
 
@@ -1117,7 +1117,7 @@ class OrinocoDiscordClient(discord.Client):
             if linked_user_id is None:
                 await self._send_ack(
                     message,
-                    "Link your Pterodactyl account first with /link in this DM. I need your linked Panel connection before I can help with a server action.",
+                    "Link your Cymru Hosting Game Panel account first with /link in this DM. I need your linked Game Panel connection before I can help with a server action.",
                 )
                 return
             await self._send_ack(
@@ -1136,7 +1136,7 @@ class OrinocoDiscordClient(discord.Client):
             if linked_user_id is None:
                 await self._send_ack(
                     message,
-                    "Link your Pterodactyl account first with /link in this DM. I need your linked Panel connection before I can request a server action.",
+                    "Link your Cymru Hosting Game Panel account first with /link in this DM. I need your linked Game Panel connection before I can request a server action.",
                 )
                 return
             try:
@@ -1192,7 +1192,7 @@ class OrinocoDiscordClient(discord.Client):
                                 database_path=get_database_path(),
                             )
                             if linked_id is None:
-                                raise PowerActionError("Your linked Pterodactyl account is no longer available.")
+                                raise PowerActionError("Your linked Cymru Hosting Game Panel account is no longer available.")
                             outcome = await approve_and_execute_power_action(
                                 approval_id=approval_id,
                                 user_id=linked_id,
@@ -1228,7 +1228,7 @@ class OrinocoDiscordClient(discord.Client):
                                 database_path=get_database_path(),
                             )
                             if linked_id is None:
-                                raise PowerActionError("Your linked Pterodactyl account is no longer available.")
+                                raise PowerActionError("Your linked Cymru Hosting Game Panel account is no longer available.")
                             outcome = await asyncio.to_thread(
                                 reject_power_action_request,
                                 approval_id=approval_id,

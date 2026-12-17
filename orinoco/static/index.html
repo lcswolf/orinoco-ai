@@ -189,6 +189,8 @@
             <button class="login-submit" type="button" data-admin-action="shared-documents">Manage shared library</button>
           </article>
           <article class="admin-dashboard-card"><span class="admin-card-kicker">PTERODACTYL</span><h2>Egg Manager</h2><p>Browse the official Egg catalogue, review definition changes and prepare safe imports for your Panel.</p><button class="login-submit" type="button" id="open-egg-manager">Open Egg Manager</button></article>
+
+          <article class="admin-dashboard-card"><span class="admin-card-kicker">CUSTOMER SUPPORT</span><h2>Game server setup requests</h2><p>Review customer requests for games and server software, update progress and send replies.</p><button class="login-submit" type="button" id="open-server-setup-queue">Open request queue</button></article>
           <article class="admin-dashboard-card"><span class="admin-card-kicker">KNOWLEDGE</span><h2>Trusted knowledge sources</h2><p>Prioritise official documentation and trusted websites when Orinoco researches technical questions.</p><button class="login-submit" type="button" id="open-trusted-sources">Manage trusted sources</button></article>
           <article class="admin-dashboard-card admin-module-card">
             <span class="admin-card-kicker">MODULES &amp; INTEGRATIONS</span><h2>Optional features</h2>
@@ -217,6 +219,12 @@
           </section>
           <p class="admin-card-footnote">For Panel 1.x, use the exported JSON in Admin → Nests → Import Egg. Review the target Nest and changes in Pterodactyl before importing. Egg updates do not update or reinstall existing customer servers.</p>
           <p class="settings-feedback" id="egg-manager-feedback" role="status" hidden></p>
+        </section>
+        <section class="settings-section trusted-sources-panel" id="server-setup-queue-panel" aria-labelledby="server-setup-queue-heading" hidden>
+          <div class="document-section-heading"><h2 id="server-setup-queue-heading">Game server setup requests</h2><button class="document-refresh" id="server-setup-queue-refresh" type="button">Refresh queue</button></div>
+          <p class="settings-description">Customer requests and clarification history. Private administrator notes are never shown to customers.</p>
+          <p class="settings-feedback" id="server-setup-queue-feedback" role="status" hidden></p>
+          <div id="server-setup-queue-list" aria-live="polite"></div>
         </section>
         <section class="settings-section trusted-sources-panel" id="trusted-sources-panel" aria-labelledby="trusted-sources-heading" hidden>
           <div class="document-section-heading"><h2 id="trusted-sources-heading">Trusted knowledge sources</h2><button class="document-refresh" id="trusted-sources-refresh" type="button">Refresh</button></div>
@@ -334,7 +342,7 @@
   <div class="settings-hub-grid">
     <button class="settings-hub-card" type="button" data-settings-open="preferences"><span>◉</span><strong>Response preferences</strong><small>Language, tone, voice and answer detail</small></button>
     <button class="settings-hub-card" type="button" data-settings-open="discord-settings"><span>◈</span><strong>Discord account</strong><small>Link or unlink your Discord account</small></button>
-    <button class="settings-hub-card" type="button" data-settings-open="hosting-settings"><span>▤</span><strong>Hosting support</strong><small>Manage Panel accounts in Discord</small></button>
+    <button class="settings-hub-card" type="button" data-settings-open="hosting-settings"><span>▤</span><strong>Hosting support</strong><small>Manage Cymru Hosting Game Panel accounts in Discord</small></button>
     <button class="settings-hub-card" type="button" data-settings-open="password-settings"><span>⌑</span><strong>Change password</strong><small>Update your sign-in credentials</small></button>
   </div>
   <div class="settings-hub-admin" id="settings-hub-admin" hidden>
@@ -387,13 +395,34 @@
       </section>
       <section class="settings-section" id="discord-settings" data-settings-panel="discord-settings" hidden aria-labelledby="discord-link-heading">
         <h3 id="discord-link-heading">Discord account</h3>
-        <p class="settings-description">Customer linking is now handled entirely in Discord. Open a private DM with Orinoco and use <code>/link</code> to securely connect your Pterodactyl account. You do not need an Orinoco web account.</p>
+        <p class="settings-description">Customer linking is now handled entirely in Discord. Open a private DM with Orinoco and use <code>/link</code> to securely connect your Cymru Hosting Game Panel account. You do not need an Orinoco web account.</p>
         <p class="settings-feedback" id="discord-link-status" role="status">Checking Discord integration…</p>
       </section>
       <section class="settings-section" id="hosting-settings" data-settings-panel="hosting-settings" hidden aria-labelledby="hosting-support-heading">
         <h3 id="hosting-support-heading">Hosting support</h3>
-        <p class="settings-description">Customer Panel accounts are linked privately in Discord. Open a direct message with Orinoco and use /link; no customer API key is entered in this web interface.</p>
+        <p class="settings-description">Cymru Hosting Game Panel accounts are linked privately in Discord. Open a direct message with Orinoco and use /link; no customer API key is entered in this web interface.</p>
         <p class="settings-feedback" id="hosting-support-status" role="status">Checking hosting support…</p>
+        <section class="settings-section" id="customer-server-setup-requests" aria-labelledby="customer-server-setup-heading">
+          <h4 id="customer-server-setup-heading">Request a new game server setup</h4>
+          <p class="settings-description">Can’t find the game or server software you need? Send us a request. Our team will review it and let you know when it is available.</p>
+          <form id="customer-server-setup-form">
+            <label for="setup-request-game">Game or server software</label>
+            <input id="setup-request-game" name="game" maxlength="120" required placeholder="e.g. Valheim">
+            <label for="setup-request-edition">Edition (optional)</label>
+            <input id="setup-request-edition" name="edition" maxlength="80" placeholder="e.g. Java, Bedrock, dedicated server">
+            <label for="setup-request-version">Version (optional)</label>
+            <input id="setup-request-version" name="version" maxlength="80" placeholder="e.g. latest stable, 1.21">
+            <label for="setup-request-runtime">Runtime (optional)</label>
+            <input id="setup-request-runtime" name="runtime" maxlength="80" placeholder="e.g. Java 21">
+            <label for="setup-request-loader">Mod or plugin loader (optional)</label>
+            <input id="setup-request-loader" name="mod_loader" maxlength="100" placeholder="e.g. Paper, Fabric, BepInEx">
+            <label for="setup-request-details">Anything else we should know? (optional)</label>
+            <textarea id="setup-request-details" name="details" maxlength="2000" rows="3" placeholder="Tell us which features or setup you need."></textarea>
+            <div class="settings-actions"><button class="login-submit" id="setup-request-submit" type="submit">Send request</button></div>
+          </form>
+          <p class="settings-feedback" id="customer-server-setup-feedback" role="status" hidden></p>
+          <div id="customer-server-setup-list" aria-live="polite"></div>
+        </section>
         <div id="hosting-monitoring-optouts" aria-live="polite" hidden></div>
         <section id="hosting-monitoring-notifications" aria-live="polite" hidden>
           <h3>Private hosting alerts</h3>

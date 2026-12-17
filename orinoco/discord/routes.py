@@ -93,7 +93,7 @@ async def retired_discord_unlink(request: Request) -> None:
     """Retire the old web-account unlink endpoint."""
     raise HTTPException(
         status_code=410,
-        detail="Manage Pterodactyl account links in a private Discord DM with /unlink.",
+        detail="Manage Cymru Hosting Game Panel account links in a private Discord DM with /unlink.",
     )
 
 

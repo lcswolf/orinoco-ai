@@ -592,7 +592,7 @@ def test_permission_denial_is_reported_without_creating_action_reference(
     assert result["status"] == "unavailable"
     assert "does not have permission" in result["message"]
     assert "UnboundLocalError" not in caplog.text
-    assert "Pterodactyl power action denied by server permission check" in caplog.text
+    assert "Game Panel power action denied by server permission check" in caplog.text
     events = list_action_events(actor_user_id=user.id, database_path=database)
     assert events[0]["status"] == "unavailable"
     assert events[0]["server_identifier"] == "server001"
@@ -657,7 +657,7 @@ def test_restart_verification_timeout_records_diagnostics_without_resending(
     assert calls == 47  # initial request, pre-action snapshot, plus 45 verification polls
     warning = next(
         record for record in caplog.records
-        if record.message == "Pterodactyl power action state verification timed out"
+        if record.message == "Game Panel power action state verification timed out"
     )
     assert warning.observed_states == ["running"]
     assert warning.poll_errors == 0

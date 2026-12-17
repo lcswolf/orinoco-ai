@@ -96,7 +96,7 @@ def test_hosting_question_without_link_explains_connection_needed(
         )
     )
     assert result is not None
-    assert "no linked Pterodactyl" in result
+    assert "no linked Cymru Hosting Game Panel" in result
     assert "No Panel data was queried" in result
 
 

@@ -1,4 +1,4 @@
-"""Fail-closed Pterodactyl to approved game-server endpoint resolver.
+"""Fail-closed Game Panel to approved game-server endpoint resolver.
 
 This service deliberately accepts only an opaque ServerReference. It fetches
 credentials from the authenticated Orinoco account, rechecks that account's
@@ -65,7 +65,7 @@ class PterodactylGameServerEndpointResolver:
     """Resolve only a fresh, customer-owned, operator-approved game-server target.
 
     `approval_lookup` must read the durable operator approval store. It is
-    deliberately mandatory: Pterodactyl visibility or a default allocation
+    deliberately mandatory: Game Panel visibility or a default allocation
     never grants network permission. The approval must bind the tenant,
     resource, protocol, transport, exact IP and port, and expiry.
     """
@@ -89,7 +89,7 @@ class PterodactylGameServerEndpointResolver:
             approval_lookup,
         )
         if any(not callable(item) for item in dependencies):
-            raise TypeError("All trusted Pterodactyl and approval dependencies are required.")
+            raise TypeError("All trusted Game Panel and approval dependencies are required.")
         self._credential_loader = credential_loader
         self._token_decryptor = token_decryptor
         self._origin_provider = origin_provider
@@ -117,7 +117,7 @@ class PterodactylGameServerEndpointResolver:
         database_path: Any,
         expires_in_seconds: int = 3600,
     ):
-        """Create a pending admin approval for one exact current Pterodactyl allocation.
+        """Create a pending admin approval for one exact current Game Panel allocation.
 
         This performs provider metadata reads only. It never contacts the game
         endpoint. The caller must be an authenticated Orinoco account and must
@@ -146,27 +146,27 @@ class PterodactylGameServerEndpointResolver:
 
         original = self._credential_loader(server.customer_id)
         if not isinstance(original, Mapping):
-            raise PermissionError("This Orinoco account has no linked Pterodactyl credential.")
+            raise PermissionError("This Orinoco account has no linked Game Panel credential.")
         origin = self._origin_provider()
         if origin != original.get("panel_origin"):
             raise PermissionError("The configured Panel origin changed; reconnect the account.")
         encrypted_token = original.get("encrypted_token")
         if not isinstance(encrypted_token, str) or not encrypted_token:
-            raise PermissionError("The Pterodactyl credential is unavailable.")
+            raise PermissionError("The Game Panel credential is unavailable.")
         token = self._token_decryptor(encrypted_token)
         if not isinstance(token, str) or not token:
-            raise PermissionError("The Pterodactyl credential could not be decrypted.")
+            raise PermissionError("The Game Panel credential could not be decrypted.")
 
         servers = await self._server_lister(origin, token)
         if sum(
             1 for item in servers
             if isinstance(item, dict) and item.get("identifier") == server.server_id
         ) != 1:
-            raise PermissionError("This server is not uniquely visible to the linked Pterodactyl account.")
+            raise PermissionError("This server is not uniquely visible to the linked Game Panel account.")
         if not self._same_credential(
             self._credential_loader(server.customer_id), original
         ) or self._origin_provider() != origin:
-            raise PermissionError("The Pterodactyl account changed during endpoint approval setup.")
+            raise PermissionError("The Game Panel account changed during endpoint approval setup.")
 
         allocations = await self._allocation_lister(origin, token, server.server_id)
         if not any(
@@ -180,7 +180,7 @@ class PterodactylGameServerEndpointResolver:
         if not self._same_credential(
             self._credential_loader(server.customer_id), original
         ) or self._origin_provider() != origin:
-            raise PermissionError("The Pterodactyl account changed during endpoint approval setup.")
+            raise PermissionError("The Game Panel account changed during endpoint approval setup.")
 
         intent = OperationIntent(
             requester_id=str(server.customer_id),
@@ -214,7 +214,7 @@ class PterodactylGameServerEndpointResolver:
         # never by chat or model-generated endpoint fields.
         original = self._credential_loader(server.customer_id)
         if not isinstance(original, Mapping):
-            raise PermissionError("This Orinoco account has no linked Pterodactyl credential.")
+            raise PermissionError("This Orinoco account has no linked Game Panel credential.")
 
         origin = self._origin_provider()
         if origin != original.get("panel_origin"):
@@ -222,10 +222,10 @@ class PterodactylGameServerEndpointResolver:
 
         encrypted_token = original.get("encrypted_token")
         if not isinstance(encrypted_token, str) or not encrypted_token:
-            raise PermissionError("The Pterodactyl credential is unavailable.")
+            raise PermissionError("The Game Panel credential is unavailable.")
         token = self._token_decryptor(encrypted_token)
         if not isinstance(token, str) or not token:
-            raise PermissionError("The Pterodactyl credential could not be decrypted.")
+            raise PermissionError("The Game Panel credential could not be decrypted.")
 
         servers = await self._server_lister(origin, token)
         matching_servers = [
@@ -233,13 +233,13 @@ class PterodactylGameServerEndpointResolver:
             if isinstance(item, dict) and item.get("identifier") == server.server_id
         ]
         if len(matching_servers) != 1:
-            raise PermissionError("This server is not uniquely visible to the linked Pterodactyl account.")
+            raise PermissionError("This server is not uniquely visible to the linked Game Panel account.")
 
         # A disconnect, key replacement or origin change revokes the in-flight read.
         if not self._same_credential(
             self._credential_loader(server.customer_id), original
         ) or self._origin_provider() != origin:
-            raise PermissionError("The Pterodactyl account changed during endpoint resolution.")
+            raise PermissionError("The Game Panel account changed during endpoint resolution.")
 
         allocations = await self._allocation_lister(origin, token, server.server_id)
 
@@ -247,7 +247,7 @@ class PterodactylGameServerEndpointResolver:
         if not self._same_credential(
             self._credential_loader(server.customer_id), original
         ) or self._origin_provider() != origin:
-            raise PermissionError("The Pterodactyl account changed during endpoint resolution.")
+            raise PermissionError("The Game Panel account changed during endpoint resolution.")
 
         approved: list[EndpointApproval] = []
         seen: set[tuple[str, int]] = set()
@@ -311,7 +311,7 @@ class PterodactylGameServerEndpointResolver:
         if not self._same_credential(
             self._credential_loader(server.customer_id), original
         ) or self._origin_provider() != origin:
-            raise PermissionError("The Pterodactyl account changed during endpoint resolution.")
+            raise PermissionError("The Game Panel account changed during endpoint resolution.")
 
         return ApprovedGameEndpoint(
             tenant_id=record.tenant_id,

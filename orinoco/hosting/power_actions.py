@@ -1,4 +1,4 @@
-"""Customer-scoped, confirmation-gated Pterodactyl power operations.
+"""Customer-scoped, confirmation-gated Game Panel power operations.
 
 This module is the only application path that may request start/stop/restart.
 It deliberately accepts a Discord message and an authenticated Orinoco owner ID,
@@ -210,10 +210,10 @@ def _select_action_server(
 def _fresh_credential(user_id: int, database_path: Path) -> dict[str, str]:
     record = get_hosting_client_credential(user_id, database_path=database_path)
     if record is None:
-        raise PowerActionError("Your Pterodactyl connection is no longer available. Reconnect it in Orinoco.")
+        raise PowerActionError("Your Game Panel connection is no longer available. Reconnect it in Orinoco.")
     origin = configured_panel_origin()
     if origin != record["panel_origin"]:
-        raise PowerActionError("The configured Panel URL has changed. Reconnect your Pterodactyl account.")
+        raise PowerActionError("The configured Panel URL has changed. Reconnect your Game Panel account.")
     return record
 
 
@@ -341,10 +341,10 @@ async def create_power_action_request(
         token = decrypt_client_token(record["encrypted_token"])
         servers = await list_accessible_servers(record["panel_origin"], token)
     except (PterodactylError, RuntimeError, ValueError):
-        return unavailable("I couldn't verify your current Pterodactyl connection. Please check it in Orinoco and try again.")
+        return unavailable("I couldn't verify your current Game Panel connection. Please check it in Orinoco and try again.")
 
     if not _credential_unchanged(user_id, record, database_path):
-        return unavailable("Your Pterodactyl connection changed during the request. Please try again.")
+        return unavailable("Your Game Panel connection changed during the request. Please try again.")
 
     selected = _select_action_server(message, servers)
     if selected is None:
@@ -369,7 +369,7 @@ async def create_power_action_request(
             else []
         )
         logger.warning(
-            "Pterodactyl power action denied by server permission check",
+            "Game Panel power action denied by server permission check",
             extra={
                 "event_code": "hosting.power_permission_denied",
                 "server_identifier": server_identifier,
@@ -385,7 +385,7 @@ async def create_power_action_request(
             },
         )
         return unavailable(
-            "Your Pterodactyl account does not have permission to perform that action on this server.",
+            "Your Game Panel account does not have permission to perform that action on this server.",
             server_identifier=server_identifier,
         )
 
@@ -398,7 +398,7 @@ async def create_power_action_request(
         )
     if not _credential_unchanged(user_id, record, database_path):
         return unavailable(
-            "Your Pterodactyl connection changed during the request. Please try again.",
+            "Your Game Panel connection changed during the request. Please try again.",
             server_identifier=server_identifier,
         )
     state = snapshot.get("current_state")
@@ -617,11 +617,11 @@ async def approve_and_execute_power_action(
         token = decrypt_client_token(record["encrypted_token"])
         servers = await list_accessible_servers(record["panel_origin"], token)
     except (PterodactylError, RuntimeError, ValueError):
-        return fail("I couldn't re-verify your Pterodactyl connection. No change was made.", "provider_unavailable")
+        return fail("I couldn't re-verify your Game Panel connection. No change was made.", "provider_unavailable")
 
     matches = [item for item in servers if item.get("identifier") == server_identifier]
     if len(matches) != 1:
-        return fail("That server is no longer available to your linked Pterodactyl account. No change was made.", "ownership_changed")
+        return fail("That server is no longer available to your linked Game Panel account. No change was made.", "ownership_changed")
     server = matches[0]
     server_name = str(server.get("name") or "your server")
     permissions = server.get("permissions")
@@ -630,7 +630,7 @@ async def approve_and_execute_power_action(
         and _REQUIRED_PERMISSION[str(signal)] in permissions
     )
     if not permission_available:
-        return fail("Your Pterodactyl permission for this action is no longer available. No change was made.", "provider_permission_lost")
+        return fail("Your Game Panel permission for this action is no longer available. No change was made.", "provider_permission_lost")
 
     capabilities = ProviderCapabilities(
         "pterodactyl", server_identifier,
@@ -657,7 +657,7 @@ async def approve_and_execute_power_action(
     except PterodactylError:
         return fail("I couldn't verify the server's current state. No change was made.", "state_unavailable")
     if not _credential_unchanged(user_id, record, database_path):
-        return fail("Your Pterodactyl connection changed during confirmation. No change was made.", "credential_changed")
+        return fail("Your Game Panel connection changed during confirmation. No change was made.", "credential_changed")
 
     state = snapshot.get("current_state")
     if state not in {"running", "offline"}:
@@ -697,7 +697,7 @@ async def approve_and_execute_power_action(
     # Close the credential-replacement window as tightly as possible after the
     # single-use approval is consumed and immediately before the provider call.
     if not _credential_unchanged(user_id, record, database_path):
-        return fail("Your Pterodactyl connection changed before execution. No change was sent.", "credential_changed")
+        return fail("Your Game Panel connection changed before execution. No change was sent.", "credential_changed")
 
     if not already_target:
         try:
@@ -757,7 +757,7 @@ async def approve_and_execute_power_action(
                 break
         if not verified:
             logger.warning(
-                "Pterodactyl power action state verification timed out",
+                "Game Panel power action state verification timed out",
                 extra={
                     "event_code": "hosting.power_verification_timeout",
                     "action_ref": action_ref,

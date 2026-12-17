@@ -547,3 +547,74 @@ async def request_rust_a2s_endpoint_approval(
         "message": "Request submitted for administrator review. No game-server connection was made.",
     }
 
+
+
+class CustomerServerSetupRequest(BaseModel):
+    """Customer request for a new game server setup; all fields are untrusted text."""
+    game: str = Field(min_length=1, max_length=120)
+    edition: str = Field(default="", max_length=80)
+    version: str = Field(default="", max_length=80)
+    runtime: str = Field(default="", max_length=80)
+    mod_loader: str = Field(default="", max_length=100)
+    details: str = Field(default="", max_length=2000)
+
+
+class CustomerServerSetupMessage(BaseModel):
+    """One clarification attached to the signed-in customer's own request."""
+    body: str = Field(min_length=1, max_length=2000)
+
+
+@router.get("/server-setup-requests")
+async def list_customer_server_setup_requests(request: Request) -> dict[str, object]:
+    """List only the signed-in customer's game server setup requests."""
+    user = get_session_user(request)
+    from orinoco.hosting.server_setup_requests import list_customer_requests
+    return {"requests": list_customer_requests(user.id, database_path=get_database_path())}
+
+
+@router.post("/server-setup-requests", status_code=201)
+async def create_customer_server_setup_request(
+    payload: CustomerServerSetupRequest,
+    request: Request,
+) -> dict[str, object]:
+    """Create or deduplicate a request without changing the Game Panel."""
+    _require_csrf(request)
+    user = get_session_user(request)
+    from orinoco.hosting.server_setup_requests import (
+        ServerSetupRequestError,
+        create_customer_request,
+    )
+    try:
+        return create_customer_request(
+            user.id,
+            game=payload.game,
+            edition=payload.edition,
+            version=payload.version,
+            runtime=payload.runtime,
+            mod_loader=payload.mod_loader,
+            details=payload.details,
+            database_path=get_database_path(),
+        )
+    except ServerSetupRequestError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@router.post("/server-setup-requests/{request_id}/messages", status_code=201)
+async def add_customer_server_setup_message(
+    request_id: str,
+    payload: CustomerServerSetupMessage,
+    request: Request,
+) -> dict[str, object]:
+    """Add a clarification only to a request owned by the signed-in customer."""
+    _require_csrf(request)
+    user = get_session_user(request)
+    from orinoco.hosting.server_setup_requests import (
+        ServerSetupRequestError,
+        add_customer_clarification,
+    )
+    try:
+        return {"request": add_customer_clarification(
+            user.id, request_id, payload.body, database_path=get_database_path()
+        )}
+    except ServerSetupRequestError as exc:
+        raise HTTPException(status_code=404 if "not be found" in str(exc) else 409, detail=str(exc)) from None

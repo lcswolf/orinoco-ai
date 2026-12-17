@@ -4,7 +4,7 @@
 
 Orinoco is designed for individuals, communities and hosting teams who want an assistant they can run and manage themselves. It uses Ollama for local language-model inference and a custom web interface built for Orinoco.
 
-> **Project status: active development / staging preview.** Main includes Discord-native Pterodactyl account linking, customer-scoped server support, confirmation-gated server actions, action audit history, persistent credential encryption setup, the batched integration-credential status fix and the Discord runtime-status/promotion fix. Automated checks are green; live Discord gateway and disposable Panel/Wings acceptance remain outstanding. Orinoco is not production-ready.
+> **Project status: active development / staging preview.** Main includes Discord-native Cymru Hosting Game Panel account linking, customer-scoped server support, confirmation-gated server actions, action audit history, persistent credential encryption setup, the batched integration-credential status fix and the Discord runtime-status/promotion fix. Automated checks are green; live Discord gateway and disposable Panel/Wings acceptance remain outstanding. Orinoco is not production-ready.
 
 ## What Orinoco provides
 
@@ -21,7 +21,7 @@ Orinoco is designed for individuals, communities and hosting teams who want an a
 - **Flexible deployment:** standalone Docker Compose or Pterodactyl Panel using the same Orinoco image.
 - **Encrypted backups and recovery tooling**, with optional S3-compatible off-site uploads.
 
-Discord text and Discord-native Pterodactyl linking are implemented, but live gateway and disposable Panel/Wings acceptance remain outstanding. General questions do not require linking; customer-specific hosting support does. Customer power actions remain disabled by default. Voice is not implemented. See [Discord Integration](docs/DISCORD_INTEGRATION.md), [Discord Pterodactyl Linking](docs/DISCORD_PTERODACTYL_LINKING.md), [Discord Staging Runbook](docs/DISCORD_STAGING.md) and [Project Status](docs/PROJECT_STATUS.md).
+Discord text and Discord-native Game Panel linking are implemented, but live gateway and disposable Panel/Wings acceptance remain outstanding. General questions do not require linking; customer-specific hosting support does. Customer power actions remain disabled by default. Voice is not implemented. See [Discord Integration](docs/DISCORD_INTEGRATION.md), [Discord Pterodactyl Linking](docs/DISCORD_PTERODACTYL_LINKING.md), [Discord Staging Runbook](docs/DISCORD_STAGING.md) and [Project Status](docs/PROJECT_STATUS.md).
 
 ## Design principles
 
@@ -51,7 +51,7 @@ Start with the [Documentation Index](docs/README.md).
 
 The current merged source on `main` is commit `c508363332dcf41b0830d523940ac79bff5f6cfe` (PR #225).
 
-- PR #211 added Discord-native Pterodactyl account linking. Customers use `/link` in a private DM and submit their Panel username and their own Client API key in a Discord modal. The operator Application API key is used only for a fixed identity cross-check.
+- PR #211 added Discord-native Cymru Hosting Game Panel account linking. Customers use `/link` in a private DM and submit their Panel username and their own Client API key in a Discord modal. The operator Application API key is used only for a fixed identity cross-check.
 - PR #217 added Admin UI setup for persistent credential encryption, including safe migration of an existing key without rotating it.
 - PR #218 fixed integration credential status loading with one batched database read and a bounded browser timeout.
 - PR #221 added owner-confirmed sharing of a minimal server-name list to a Discord guild channel. Sharing is private-preview-first and requires an explicit owner confirmation.

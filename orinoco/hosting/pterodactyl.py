@@ -30,7 +30,7 @@ class PterodactylRateLimitError(PterodactylError):
     """A safe rate-limit error retaining a bounded Retry-After delay for schedulers."""
 
     def __init__(self, retry_after_seconds: int | None = None) -> None:
-        super().__init__("The Pterodactyl API is rate-limiting requests. Please try again shortly.")
+        super().__init__("The Game Panel API is rate-limiting requests. Please try again shortly.")
         self.retry_after_seconds = retry_after_seconds
 
 
@@ -67,7 +67,7 @@ def configured_panel_origin() -> str:
         or parsed.query
         or parsed.fragment
     ):
-        raise RuntimeError("The Pterodactyl Panel URL must be an administrator-configured HTTPS URL.")
+        raise RuntimeError("The Game Game Panel URL must be an administrator-configured HTTPS URL.")
     return raw
 
 
@@ -82,7 +82,7 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
         endpoint,
     )
     if endpoint != "/api/client/account" and not server_list_endpoint and not server_endpoint:
-        raise PterodactylError("That Pterodactyl operation is not available.")
+        raise PterodactylError("That Game Panel operation is not available.")
     headers = {
         "Authorization": f"Bearer {token}",
         "Accept": "Application/vnd.pterodactyl.v1+json",
@@ -96,30 +96,30 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
         ) as client:
             async with client.stream("GET", origin + endpoint, headers=headers) as response:
                 if response.is_redirect:
-                    raise PterodactylError("The Panel redirected the API request; check the configured Panel URL.")
+                    raise PterodactylError("The Game Panel redirected the API request; check the configured Game Panel URL.")
                 if response.status_code in {401, 403}:
                     raise PterodactylAuthenticationError(
-                        "The Pterodactyl Client API key was rejected or lacks permission."
+                        "The Game Panel Client API key was rejected or lacks permission."
                     )
                 if response.status_code == 429:
                     raise PterodactylRateLimitError(_retry_after_seconds(response.headers.get("Retry-After")))
                 if response.status_code < 200 or response.status_code >= 300:
-                    raise PterodactylError("The Pterodactyl API request failed. Check Panel availability and configuration.")
+                    raise PterodactylError("The Game Panel API request failed. Check Game Panel availability and configuration.")
                 body = bytearray()
                 async for chunk in response.aiter_bytes():
                     if len(body) + len(chunk) > MAX_API_RESPONSE_BYTES:
-                        raise PterodactylError("The Pterodactyl API response was too large to process safely.")
+                        raise PterodactylError("The Game Panel API response was too large to process safely.")
                     body.extend(chunk)
     except PterodactylError:
         raise
     except (httpx.HTTPError, OSError):
-        raise PterodactylError("Orinoco could not reach the configured Pterodactyl Panel.") from None
+        raise PterodactylError("Orinoco could not reach the configured Game Panel.") from None
     try:
         payload = httpx.Response(200, content=bytes(body)).json()
     except ValueError:
-        raise PterodactylError("The Pterodactyl Panel returned an invalid response.") from None
+        raise PterodactylError("The Game Panel returned an invalid response.") from None
     if not isinstance(payload, dict):
-        raise PterodactylError("The Pterodactyl Panel returned an invalid response.")
+        raise PterodactylError("The Game Panel returned an invalid response.")
     return payload
 
 
@@ -127,12 +127,12 @@ async def get_client_account(origin: str, token: str) -> dict[str, str]:
     """Return the authenticated Panel account identity for a customer Client API key."""
     if not isinstance(token, str) or not token.startswith("ptlc_") or len(token) > 512:
         raise PterodactylAuthenticationError(
-            "Enter a Pterodactyl Client API key beginning with ptlc_."
+            "Enter a Game Panel Client API key beginning with ptlc_."
         )
     payload = await _request_json(origin, token, "/api/client/account")
     attributes = payload.get("attributes")
     if not isinstance(attributes, dict):
-        raise PterodactylError("The Panel did not return a valid account response.")
+        raise PterodactylError("The Game Panel did not return a valid account response.")
     account_id = attributes.get("id")
     username = attributes.get("username")
     if (
@@ -142,7 +142,7 @@ async def get_client_account(origin: str, token: str) -> dict[str, str]:
         or not isinstance(username, str)
         or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{2,31}", username)
     ):
-        raise PterodactylError("The Panel did not return a valid account identity.")
+        raise PterodactylError("The Game Panel did not return a valid account identity.")
     return {"id": str(account_id), "username": username.strip().lower()}
 
 
@@ -157,28 +157,28 @@ def _server_list_total_pages(payload: dict, *, expected_page: int | None = None)
     if meta is None:
         data = payload.get("data")
         if isinstance(data, list) and len(data) >= MAX_SERVERS_PER_PAGE:
-            raise PterodactylError("The Panel omitted pagination details for a full server page.")
+            raise PterodactylError("The Game Panel omitted pagination details for a full server page.")
         return 1
     if not isinstance(meta, dict):
-        raise PterodactylError("The Panel returned invalid server pagination details.")
+        raise PterodactylError("The Game Panel returned invalid server pagination details.")
     pagination = meta.get("pagination")
     if pagination is None:
         data = payload.get("data")
         if isinstance(data, list) and len(data) >= MAX_SERVERS_PER_PAGE:
-            raise PterodactylError("The Panel omitted pagination details for a full server page.")
+            raise PterodactylError("The Game Panel omitted pagination details for a full server page.")
         return 1
     if not isinstance(pagination, dict):
-        raise PterodactylError("The Panel returned invalid server pagination details.")
+        raise PterodactylError("The Game Panel returned invalid server pagination details.")
     current_page = pagination.get("current_page")
     if (
         expected_page is not None
         and current_page is not None
         and (isinstance(current_page, bool) or current_page != expected_page)
     ):
-        raise PterodactylError("The Panel returned an inconsistent server page. Please retry.")
+        raise PterodactylError("The Game Panel returned an inconsistent server page. Please retry.")
     total_pages = pagination.get("total_pages", 1)
     if isinstance(total_pages, bool) or not isinstance(total_pages, int) or total_pages < 1:
-        raise PterodactylError("The Panel returned invalid server pagination details.")
+        raise PterodactylError("The Game Panel returned invalid server pagination details.")
     if total_pages > MAX_SERVER_LIST_PAGES:
         raise PterodactylError(
             "This Panel account has more servers than Orinoco can safely list in one refresh."
@@ -269,10 +269,10 @@ async def list_accessible_servers(origin: str, token: str) -> list[dict[str, obj
             origin, token, f"/api/client?per_page=100&page={page_number}"
         )
         if page_number > 1 and _server_list_total_pages(payload, expected_page=page_number) != total_pages:
-            raise PterodactylError("The Panel server list changed during pagination. Please retry.")
+            raise PterodactylError("The Game Panel server list changed during pagination. Please retry.")
         data = payload.get("data")
         if not isinstance(data, list) or len(data) > MAX_SERVERS_PER_PAGE:
-            raise PterodactylError("The Panel did not return a valid server page.")
+            raise PterodactylError("The Game Panel did not return a valid server page.")
         for item in data:
             server = _sanitise_server(item)
             if server is None:
@@ -300,7 +300,7 @@ async def get_server_egg(origin: str, token: str, identifier: str) -> dict[str, 
     )
     attributes = payload.get("attributes")
     if not isinstance(attributes, dict):
-        raise PterodactylError("The Panel did not return valid server details.")
+        raise PterodactylError("The Game Panel did not return valid server details.")
     relationships = attributes.get("relationships")
     relationship = relationships.get("egg") if isinstance(relationships, dict) else None
     if not isinstance(relationship, dict):
@@ -339,10 +339,10 @@ async def get_server_resources(origin: str, token: str, identifier: str) -> dict
     )
     attributes = payload.get("attributes")
     if not isinstance(attributes, dict):
-        raise PterodactylError("The Panel did not return valid server resource data.")
+        raise PterodactylError("The Game Panel did not return valid server resource data.")
     raw_resources = attributes.get("resources")
     if not isinstance(raw_resources, dict):
-        raise PterodactylError("The Panel did not return valid server resource data.")
+        raise PterodactylError("The Game Panel did not return valid server resource data.")
 
     resources: dict[str, int | float] = {}
     for key in (
@@ -387,7 +387,7 @@ async def get_server_allocations(
     allocations = relationships.get("allocations") if isinstance(relationships, dict) else None
     data = allocations.get("data") if isinstance(allocations, dict) else None
     if not isinstance(data, list):
-        raise PterodactylError("The Panel did not return server allocation data.")
+        raise PterodactylError("The Game Panel did not return server allocation data.")
 
     result: list[dict[str, object]] = []
     for item in data[:32]:
@@ -429,11 +429,11 @@ async def send_server_power_signal(
     if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
         raise PterodactylError("That server identifier is invalid.")
     if not isinstance(signal, str) or signal not in {"start", "stop", "restart"}:
-        raise PterodactylError("That Pterodactyl power operation is not available.")
+        raise PterodactylError("That Game Panel power operation is not available.")
     if not isinstance(token, str) or not token or len(token) > 512:
-        raise PterodactylError("The Pterodactyl Client API key is invalid.")
+        raise PterodactylError("The Game Panel Client API key is invalid.")
     if not isinstance(origin, str):
-        raise PterodactylError("The configured Pterodactyl Panel URL is invalid.")
+        raise PterodactylError("The configured Game Panel URL is invalid.")
     parsed_origin = urlsplit(origin)
     if (
         parsed_origin.scheme != "https"
@@ -443,7 +443,7 @@ async def send_server_power_signal(
         or parsed_origin.query
         or parsed_origin.fragment
     ):
-        raise PterodactylError("The configured Pterodactyl Panel URL must use HTTPS.")
+        raise PterodactylError("The configured Game Panel URL must use HTTPS.")
 
     endpoint = f"/api/client/servers/{identifier}/power"
     headers = {
@@ -465,11 +465,11 @@ async def send_server_power_signal(
             ) as response:
                 if response.is_redirect:
                     raise PterodactylError(
-                        "The Panel redirected the power request; check the configured Panel URL."
+                        "The Game Panel redirected the power request; check the configured Game Panel URL."
                     )
                 if response.status_code in {401, 403}:
                     raise PterodactylError(
-                        "The Pterodactyl Client API key lacks permission for this server action."
+                        "The Game Panel Client API key lacks permission for this server action."
                     )
                 if response.status_code == 429:
                     raise PterodactylRateLimitError(
@@ -477,18 +477,18 @@ async def send_server_power_signal(
                     )
                 if response.status_code not in {200, 202, 204}:
                     raise PterodactylError(
-                        "The Panel rejected the server action. Check the server state and Client API permissions."
+                        "The Game Panel rejected the server action. Check the server state and Client API permissions."
                     )
                 body_size = 0
                 async for chunk in response.aiter_bytes():
                     body_size += len(chunk)
                     if body_size > MAX_API_RESPONSE_BYTES:
                         raise PterodactylError(
-                            "The Panel returned an oversized power-action response."
+                            "The Game Panel returned an oversized power-action response."
                         )
     except PterodactylError:
         raise
     except (httpx.HTTPError, OSError):
         raise PterodactylError(
-            "Orinoco could not reach the configured Pterodactyl Panel."
+            "Orinoco could not reach the configured Game Panel."
         ) from None

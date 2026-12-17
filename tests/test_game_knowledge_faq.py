@@ -84,11 +84,14 @@ def test_rust_ports_answer_distinguishes_query_and_rcon_transport():
     assert "RCON uses TCP" in answer
 
 
-def test_rust_update_answer_is_pterodactyl_cautious():
+def test_rust_update_answer_uses_game_panel_customer_language():
     answer = lookup_game_answer("How do I update my Rust server?")
     assert answer is not None
     assert "SteamCMD (App ID `258550`)" in answer
-    assert "Egg/Panel" in answer
+    assert "Cymru Hosting Game Panel" in answer
+    assert "Egg" not in answer
+    assert "Nest" not in answer
+    assert "Pterodactyl" not in answer
     assert "Back up" in answer
     assert "umod.org/games/rust/guide" in answer
 
@@ -177,3 +180,16 @@ def test_rust_custom_map_download_error_checks_direct_url():
     assert "direct-download link" in answer
     assert "private tokens removed" in answer
     assert "Don't reset the world" in answer
+
+
+def test_rust_customer_faqs_do_not_expose_internal_panel_terms():
+    answers = [
+        lookup_game_answer("Where is the Rust server.cfg file?"),
+        lookup_game_answer("My Rust server won't start"),
+        lookup_game_answer("Nid yw fy ngweinydd Rust yn cychwyn", language="cy"),
+    ]
+    for answer in answers:
+        assert answer is not None
+        assert "Pterodactyl" not in answer
+        assert "Egg" not in answer
+        assert "Nest" not in answer
