@@ -120,3 +120,61 @@ def test_disabling_alerts_suppresses_queued_discord_delivery(tmp_path):
         user_id, "serveralert01", False, database_path=database,
     )
     assert claim_discord_hosting_notification(database_path=database) is None
+
+
+def test_discord_worker_sends_claimed_hosting_alert_as_private_dm(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    pytest = __import__("pytest")
+    pytest.importorskip("discord")
+    from orinoco.discord import worker
+
+    sent = []
+    completed = []
+    claims = [{
+        "notification_id": 7,
+        "discord_user_id": "123456789012345678",
+        "discord_delivery_token": "a" * 43,
+        "title": "Hosting incident detected",
+        "body": "Production Minecraft is not healthy.",
+    }]
+
+    def claim(**_kwargs):
+        return claims.pop(0) if claims else None
+
+    def complete(notification_id, token, *, delivered, **_kwargs):
+        completed.append((notification_id, token, delivered))
+        return True
+
+    class Recipient:
+        async def send(self, content, **kwargs):
+            sent.append((content, kwargs))
+
+    class Harness:
+        async def fetch_user(self, _user_id):
+            return Recipient()
+
+    monkeypatch.setattr(worker, "discord_integration_enabled", lambda: True)
+    monkeypatch.setattr(
+        worker, "get_runtime_setting",
+        lambda key: key in {"modules.hosting_support", "modules.hosting_monitoring"},
+    )
+    monkeypatch.setattr(worker, "claim_discord_hosting_notification", claim)
+    monkeypatch.setattr(worker, "discord_hosting_notification_lease_is_current", lambda *a, **k: True)
+    monkeypatch.setattr(worker, "complete_discord_hosting_notification_delivery", complete)
+
+    async def stop_after_one_poll(_seconds):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(worker.asyncio, "sleep", stop_after_one_poll)
+
+    try:
+        asyncio.run(worker.OrinocoDiscordClient._hosting_notification_loop(Harness()))
+    except asyncio.CancelledError:
+        pass
+
+    assert len(sent) == 1
+    assert sent[0][0] == "**Hosting incident detected**\\nProduction Minecraft is not healthy."
+    assert sent[0][1]["allowed_mentions"] == worker.discord.AllowedMentions.none()
+    assert completed == [(7, "a" * 43, True)]
