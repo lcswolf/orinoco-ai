@@ -268,3 +268,14 @@ def test_ask_orinoco_catches_account_revalidation_failures():
     assert "try:" in revalidation
     assert "discord.server_support_failed" in revalidation
     assert "Please reopen /server and try again." in revalidation
+
+
+def test_ask_orinoco_keeps_attachment_registration_failure_non_blocking():
+    source = _source()
+    modal = source[source.index("class ServerHelpModal"):]
+    registration = modal[modal.index('stage = "support_upload_registration"'):modal.index('stage = "discord_delivery"')]
+    assert "try:" in registration
+    assert "except Exception as upload_exc:" in registration
+    assert "discord.server_support_upload_registration_failed" in registration
+    assert "upload_guidance =" in registration
+    assert "send it in this DM within 10 minutes" in registration
