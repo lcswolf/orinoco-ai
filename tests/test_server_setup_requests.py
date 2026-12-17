@@ -168,3 +168,33 @@ def test_customer_and_admin_request_routes_enforce_roles_and_csrf(request_databa
         visible = client.get("/api/hosting/server-setup-requests").json()["requests"][0]
         assert visible["messages"][0]["body"] == "We are reviewing the game server setup."
         assert "admin_notes" not in visible
+
+
+def test_open_request_limit_is_bounded_per_customer(request_database):
+    from orinoco.hosting.server_setup_requests import (
+        ServerSetupRequestError,
+        create_customer_request,
+    )
+
+    customer = create_user("setupcapuser", "a-long-test-password-123", database_path=request_database)
+    for index in range(20):
+        create_customer_request(
+            customer.id, game=f"Game {index}", database_path=request_database,
+        )
+    with pytest.raises(ServerSetupRequestError, match="limit of 20"):
+        create_customer_request(customer.id, game="Twenty First Game", database_path=request_database)
+
+
+def test_terminal_request_cannot_be_reopened_by_admin(request_database):
+    from orinoco.hosting.server_setup_requests import (
+        ServerSetupRequestError,
+        create_customer_request,
+        update_admin_request,
+    )
+
+    customer = create_user("setupcloseduser", "a-long-test-password-123", database_path=request_database)
+    created = create_customer_request(customer.id, game="Factorio", database_path=request_database)
+    request_id = created["request"]["request_id"]
+    update_admin_request(request_id, status="declined", database_path=request_database)
+    with pytest.raises(ServerSetupRequestError, match="cannot be reopened"):
+        update_admin_request(request_id, status="candidate_review", database_path=request_database)
