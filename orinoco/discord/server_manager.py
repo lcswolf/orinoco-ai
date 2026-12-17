@@ -110,7 +110,7 @@ def register_server_manager(client: discord.Client) -> None:
             return
         if not bool(get_runtime_setting("modules.hosting_support")):
             await interaction.response.send_message(
-                "Pterodactyl Hosting Support is currently disabled by the administrator.",
+                "Game Panel hosting support is currently disabled by the administrator.",
                 ephemeral=True,
             )
             return
@@ -123,7 +123,7 @@ def register_server_manager(client: discord.Client) -> None:
         )
         if linked_user_id is None:
             await interaction.response.send_message(
-                "Link your Pterodactyl account first with /link in this DM.",
+                "Link your Cymru Hosting Game Panel account first with /link in this DM.",
                 ephemeral=True,
             )
             return
@@ -155,7 +155,7 @@ def register_server_manager(client: discord.Client) -> None:
 
         if not inventory:
             await interaction.followup.send(
-                "No servers are visible to your linked Pterodactyl account.",
+                "No servers are visible to your linked Cymru Hosting Game Panel account.",
                 ephemeral=True,
             )
             return
@@ -352,7 +352,7 @@ def register_server_manager(client: discord.Client) -> None:
                         try:
                             latest_link = await asyncio.to_thread(get_discord_panel_customer_user_id, requester_id, database_path=get_database_path())
                             if latest_link != linked_user_id:
-                                raise PowerActionError("Your linked Pterodactyl account is no longer available.")
+                                raise PowerActionError("Your linked Cymru Hosting Game Panel account is no longer available.")
                             outcome = await approve_and_execute_power_action(
                                 approval_id=approval_id, user_id=latest_link,
                                 discord_user_id=requester_id, database_path=get_database_path(),
@@ -372,7 +372,7 @@ def register_server_manager(client: discord.Client) -> None:
                         try:
                             latest_link = await asyncio.to_thread(get_discord_panel_customer_user_id, requester_id, database_path=get_database_path())
                             if latest_link != linked_user_id:
-                                raise PowerActionError("Your linked Pterodactyl account is no longer available.")
+                                raise PowerActionError("Your linked Cymru Hosting Game Panel account is no longer available.")
                             outcome = await asyncio.to_thread(
                                 reject_power_action_request, approval_id=approval_id,
                                 user_id=latest_link, discord_user_id=requester_id,
@@ -494,16 +494,16 @@ def register_server_manager(client: discord.Client) -> None:
                     )
                     return
                 prompt = (
-                    f"The customer asks for help with their Pterodactyl-hosted service '{self.server_name}' "
+                    f"The customer asks for help with their Cymru Hosting Game Panel service '{self.server_name}' "
                     f"(identifier {self.server_identifier}). The verified Panel snapshot when they opened this "
                     f"menu was: {self.status_summary}. This snapshot may now be stale; do not present it as "
                     f"current without refreshing it. The customer asks: {str(self.request.value).strip()}\n\n"
-                    "Pterodactyl can host many kinds of workloads, including game servers, bots, applications "
+                    "The Game Panel can host many kinds of workloads, including game servers, bots, applications "
                     "and other services. Do not assume this is a game server or Minecraft. The workload type "
                     "is unknown unless the customer or supplied evidence identifies it. Ask what software or "
                     "service they are running when that matters. Treat this as a support request, not permission "
                     "to execute changes. "
-                    "The selected server is linked to this customer's Pterodactyl account. Orinoco can "
+                    "The selected server is linked to this customer's Cymru Hosting Game Panel account. Orinoco can "
                     "retrieve live status and request Start, Stop or Restart through dedicated controls, "
                     "each requiring separate customer confirmation and fresh permission checks. This "
                     "support chat cannot execute power actions itself. Do not claim direct console, file, "
@@ -559,7 +559,7 @@ def register_server_manager(client: discord.Client) -> None:
                         fresh_status_summary
                         if fresh_status_summary.startswith("Live status refresh unavailable.")
                         else (
-                            f"{fresh_status_summary}. This is a freshly retrieved, read-only Pterodactyl "
+                            f"{fresh_status_summary}. This is a freshly retrieved, read-only Cymru Hosting Game Panel "
                             "resource snapshot. State its values as checked now; do not infer unavailable fields."
                         ),
                     )
@@ -620,12 +620,12 @@ def register_server_manager(client: discord.Client) -> None:
                                         if assessment.software else ""
                                     )
                                     + ". This classification requires matching "
-                                    "authenticated Egg and approved live-protocol evidence. "
+                                    "authenticated game server setup profile and approved live-protocol evidence. "
                                     "No game or software version has been verified."
                                 )
                             else:
                                 workload_reference = (
-                                    "Workload assessment: unknown. The Egg metadata and "
+                                    "Workload assessment: unknown. The game server setup metadata and "
                                     "approved live protocol did not provide sufficient "
                                     "independent matching evidence. Do not guess the "
                                     "workload or server software."
@@ -634,14 +634,14 @@ def register_server_manager(client: discord.Client) -> None:
                         prompt += "\n\n" + workload_reference
                     if server_egg:
                         egg_label = (
-                            f"Verified Pterodactyl Egg: {server_egg['name']} "
-                            f"(Egg UUID {server_egg['uuid']}). This identity came from the selected server's authorised Client API details."
+                            f"Verified Game Panel server setup profile: {server_egg['name']} "
+                            f"(setup profile identifier {server_egg['uuid']}). This identity came from the selected server's authorised Client API details."
                         )
                         prompt += "\n\n" + egg_label
                     else:
                         prompt += (
-                            "\n\nPterodactyl Egg identity: not available from the authorised server details. "
-                            "Do not infer the Egg from the server name, Docker image or customer wording."
+                            "\n\nCymru Hosting Game Panel game server setup identity: not available from the authorised server details. "
+                            "Do not infer the game server setup profile from the server name, Docker image or customer wording."
                         )
                     reference = await build_hosting_reference_section(
                         user_id=self.linked_user_id,
@@ -781,8 +781,8 @@ def register_server_manager(client: discord.Client) -> None:
                         database_path=get_database_path(),
                         additional_reference_sections=references or None,
                         additional_system_guidance=(
-                            "You are helping a customer with a Pterodactyl-hosted service. Pterodactyl can host many workloads, including game servers, bots, applications and other services. Never assume the selected service is a game server or Minecraft; its workload type is unknown unless supplied by the customer or verified evidence. Ask a clarifying question when the workload matters. "
-                            "The customer is linked to Pterodactyl. The selected server's verified Panel snapshot at menu-open time is supplied in the user request and may be stale. A supplied verified workload assessment is a bounded read-only classification only; if it says unknown, do not infer the workload, and never infer a game or software version from Egg labels or live status text. The application can fetch live status "
+                            "You are helping a customer with a Cymru Hosting Game Panel service. Cymru Hosting Game Panel can host many workloads, including game servers, bots, applications and other services. Never assume the selected service is a game server or Minecraft; its workload type is unknown unless supplied by the customer or verified evidence. Ask a clarifying question when the workload matters. "
+                            "The customer is linked to Cymru Hosting Game Panel. The selected server's verified Panel snapshot at menu-open time is supplied in the user request and may be stale. A supplied verified workload assessment is a bounded read-only classification only; if it says unknown, do not infer the workload, and never infer a game or software version from setup labels or live status text. The application can fetch live status "
                             "and offers dedicated Start, Stop and Restart controls with separate "
                             "confirmation and fresh permission checks. This chat modal cannot execute "
                             "those actions itself; direct the customer to the controls when appropriate. "
