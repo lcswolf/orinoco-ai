@@ -3733,6 +3733,34 @@ def complete_discord_hosting_notification_delivery(
     return cursor.rowcount == 1
 
 
+
+def suppress_discord_hosting_notification_delivery(
+    notification_id: int,
+    lease_token: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Discard a leased DM when its customer or Discord identity is no longer eligible."""
+    if isinstance(notification_id, bool) or not isinstance(notification_id, int) or notification_id <= 0:
+        raise ValueError("Invalid notification identifier.")
+    if not isinstance(lease_token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", lease_token):
+        raise ValueError("Invalid Discord delivery lease token.")
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            """
+            UPDATE hosting_monitoring_notifications
+            SET discord_delivered_at = ?, discord_delivery_token = NULL,
+                discord_delivery_discord_user_id = NULL,
+                discord_delivery_lease_until = NULL
+            WHERE notification_id = ? AND discord_delivery_token = ?
+              AND discord_delivered_at IS NULL
+            """,
+            (now, notification_id, lease_token),
+        )
+    return cursor.rowcount == 1
+
+
 def _notification_attempts(connection: sqlite3.Connection, notification_id: int) -> int:
     row = connection.execute(
         "SELECT discord_delivery_attempts FROM hosting_monitoring_notifications WHERE notification_id = ?",
