@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 
 import discord
 from discord import app_commands
@@ -47,6 +48,37 @@ def is_current_information_request(message: str) -> bool:
         message,
         re.IGNORECASE,
     ))
+
+
+def _format_fresh_resource_summary(status: object) -> str:
+    """Format only well-typed live Panel resource fields; tolerate partial payloads."""
+    if not isinstance(status, dict):
+        return "Status: unknown"
+    state = status.get("current_state")
+    state_text = str(state).strip().title() if isinstance(state, str) and state.strip() else "unknown"
+    resources = status.get("resources")
+    if not isinstance(resources, dict):
+        resources = {}
+
+    parts = [f"Status: {state_text}"]
+    cpu = resources.get("cpu_absolute")
+    if (
+        isinstance(cpu, (int, float))
+        and not isinstance(cpu, bool)
+        and math.isfinite(cpu)
+        and cpu >= 0
+    ):
+        parts.append(f"CPU: {cpu:.1f}%")
+
+    memory = resources.get("memory_bytes")
+    if (
+        isinstance(memory, (int, float))
+        and not isinstance(memory, bool)
+        and math.isfinite(memory)
+        and memory >= 0
+    ):
+        parts.append(f"Memory: {memory / (1024 * 1024):.0f} MiB")
+    return "; ".join(parts)
 
 
 def register_server_manager(client: discord.Client) -> None:
@@ -494,16 +526,7 @@ def register_server_manager(client: discord.Client) -> None:
                     fresh_status = await get_server_resources(
                         current_origin, current_token, self.server_identifier
                     )
-                    fresh_state = str(fresh_status.get("current_state") or "unknown").title()
-                    fresh_resources = fresh_status.get("resources", {})
-                    fresh_status_parts = [f"Status: {fresh_state}"]
-                    fresh_cpu = fresh_resources.get("cpu_absolute")
-                    fresh_memory = fresh_resources.get("memory_bytes")
-                    if isinstance(fresh_cpu, (int, float)) and not isinstance(fresh_cpu, bool):
-                        fresh_status_parts.append(f"CPU: {fresh_cpu:.1f}%")
-                    if isinstance(fresh_memory, (int, float)) and not isinstance(fresh_memory, bool):
-                        fresh_status_parts.append(f"Memory: {fresh_memory / (1024 * 1024):.0f} MiB")
-                    fresh_status_summary = "; ".join(fresh_status_parts)
+                    fresh_status_summary = _format_fresh_resource_summary(fresh_status)
                     prompt = prompt.replace(
                         f"{self.status_summary}. This snapshot may now be stale; do not present it as "
                         "current without refreshing it.",
