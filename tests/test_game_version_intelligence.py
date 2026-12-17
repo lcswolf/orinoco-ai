@@ -206,6 +206,34 @@ def test_summary_discloses_stale_data_and_no_automatic_update():
     assert "No stable Paper build" in answer
     assert "Purpur latest build for 26.3: **2450**." in answer
 
+def test_refresh_keeps_verified_release_when_purpur_is_unavailable(tmp_path):
+    db = tmp_path / "orinoco.sqlite3"
+    manifest = {
+        "latest": {"release": "26.3", "snapshot": None},
+        "versions": [{"id": "26.3", "type": "release"}],
+    }
+    project = {"project": {"id": "paper"}}
+    builds = [{"id": 18, "channel": "STABLE"}]
+
+    class PurpurUnavailableClient:
+        def stream(self, method, url):
+            if url == "https://api.purpurmc.org/v2/purpur/26.3":
+                raise httpx.ConnectError("Purpur temporarily unavailable")
+            if url == "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json":
+                return FakeResponse(manifest)
+            if url == "https://fill.papermc.io/v3/projects/paper":
+                return FakeResponse(project)
+            return FakeResponse(builds)
+
+    result = asyncio.run(refresh_java_release_intelligence(
+        database_path=db, client=PurpurUnavailableClient()
+    ))
+    assert result["latest_release"] == "26.3"
+    assert result["paper_stable_build"] == 18
+    assert result["purpur_available"] is False
+    assert result["purpur_latest_build"] is None
+    assert "Purpur build information is temporarily unavailable" in format_java_release_summary(result)
+
 
 def test_java_release_request_detection_excludes_bedrock_and_general_questions():
     assert is_java_release_request("What is the latest Minecraft version?")
