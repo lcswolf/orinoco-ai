@@ -663,6 +663,7 @@ def test_github_source_registration_requires_repository_root(tmp_path):
         "https://github.com/example/repository/blob/main/README.md",
         "https://github.com/example/repository?tab=readme",
         "http://github.com/example/repository",
+        "https://github.com:80/example/repository",
     ):
         with pytest.raises(KnowledgeSourceError, match="repository root"):
             add_source(
