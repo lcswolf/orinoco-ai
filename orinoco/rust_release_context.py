@@ -87,6 +87,35 @@ def _clean_text(value: Any, limit: int = 1200) -> str:
     return " ".join(" ".join(parser.parts).split())[:limit]
 
 
+def _is_official_announcement_url(value: object) -> bool:
+    """Accept only canonical HTTPS links on the two expected announcement hosts."""
+    if not isinstance(value, str) or not value or len(value) > 2048:
+        return False
+    if any(ord(character) < 32 or character.isspace() for character in value):
+        return False
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError:
+        return False
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname not in {"rust.facepunch.com", "steamcommunity.com"}
+        or parsed.username is not None
+        or parsed.password is not None
+        or port not in (None, 443)
+        or parsed.fragment
+        or len(parsed.query) > 512
+    ):
+        return False
+    if parsed.hostname == "rust.facepunch.com":
+        return bool(re.fullmatch(r"/news/[A-Za-z0-9][A-Za-z0-9-]{0,119}/?", parsed.path))
+    return bool(re.fullmatch(
+        r"/games/252490/announcements/detail/[A-Za-z0-9_-]{1,160}/?",
+        parsed.path,
+    ))
+
+
 def _parse_news(payload: Any) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise RustReleaseError("Steam returned an invalid Rust news response.")
@@ -102,22 +131,7 @@ def _parse_news(payload: Any) -> dict[str, Any]:
         title = _clean_text(item.get("title"), 180)
         url = item.get("url")
         published = item.get("date")
-        parsed_url = urlsplit(url) if isinstance(url, str) else None
-        official_announcement_url = bool(
-            parsed_url
-            and parsed_url.scheme == "https"
-            and parsed_url.hostname in {"rust.facepunch.com", "steamcommunity.com"}
-            and (
-                (
-                    parsed_url.hostname == "rust.facepunch.com"
-                    and parsed_url.path.startswith("/news/")
-                )
-                or (
-                    parsed_url.hostname == "steamcommunity.com"
-                    and parsed_url.path.startswith("/games/252490/announcements/detail/")
-                )
-            )
-        )
+        official_announcement_url = _is_official_announcement_url(url)
         if (
             not title
             or not official_announcement_url
