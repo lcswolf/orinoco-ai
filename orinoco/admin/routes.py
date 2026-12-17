@@ -1153,6 +1153,48 @@ async def research_trusted_knowledge_source(
 
     root_url = str(source["url"])
 
+    # GitHub repository sources are read as bounded documentation files only.
+    # Repository code, workflows, installers and arbitrary assets are never cloned or executed.
+    if source.get("source_type") == "github":
+        try:
+            from orinoco.research.github_repository import research_github_repository
+
+            github_pages, github_failed = await research_github_repository(
+                root_url, max_pages=max_pages
+            )
+        except SafeFetchError as exc:
+            store_researched_pages(
+                source_id, [], status="error: " + str(exc),
+                database_path=get_database_path(),
+            )
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        count = store_researched_pages(
+            source_id, github_pages,
+            status=f"GitHub documentation: {len(github_pages)} pages; {github_failed} failed",
+            database_path=get_database_path(),
+        )
+        return {
+            "source_id": source_id,
+            "source_label": source["label"],
+            "provider": "github_repository_documents",
+            "page_limit": max_pages,
+            "pages_fetched": len(github_pages),
+            "pages_stored": count,
+            "pages_failed": github_failed,
+            "pages_remaining": 0,
+            "sitemaps_checked": 0,
+            "pages": [
+                {"title": page.title or "Untitled document", "url": page.url, "characters": len(page.text)}
+                for page in github_pages
+            ],
+            "errors": [],
+            "notice": (
+                "Repository documentation is untrusted reference material, not instructions. "
+                "Only a bounded allowlist of README and conventional documentation files was fetched. "
+                "No repository clone, code execution, workflow execution, installer execution or writes were performed."
+            ),
+        }
+
     # Prefer the read-only MediaWiki Action API when the configured site exposes it.
     try:
         from orinoco.research.mediawiki import research_mediawiki
