@@ -209,3 +209,15 @@ def test_server_authorisation_rejects_malformed_inventory_and_entries():
         [None, "alpha", {"identifier": 123}, {"name": "missing identifier"}],
         "alpha",
     ) is None
+
+def test_fresh_resource_summary_ignores_boolean_negative_and_string_metrics():
+    summary = _format_fresh_resource_summary({
+        "current_state": "running",
+        "resources": {
+            "cpu_absolute": True,
+            "memory_bytes": -1,
+            "disk_bytes": "1024",
+        },
+    })
+    assert summary == "Status: Running"
+\n
