@@ -3,6 +3,11 @@
 import ast
 from pathlib import Path
 
+from orinoco.discord.server_manager import (
+    _find_authorised_server,
+    _format_fresh_resource_summary,
+)
+
 SOURCE_PATH = Path("orinoco/discord/server_manager.py")
 
 
@@ -131,3 +136,94 @@ def test_release_lookup_failure_logging_is_game_neutral():
     assert '"discord.game_release_lookup_failed"' in source
     assert '"Discord Minecraft release lookup was unavailable (%s)"' not in source
     assert "verified_rust_workload" in source
+
+
+
+def test_ask_orinoco_refreshes_authorised_live_resources_before_answering():
+    source = _source()
+    modal_start = source.index("class ServerHelpModal")
+    modal_source = source[modal_start:]
+    assert "accessible_servers = await list_accessible_servers(" in modal_source
+    assert "authorised_server = _find_authorised_server(" in modal_source
+    assert "accessible_servers, self.server_identifier" in modal_source
+    assert "if authorised_server is None:" in modal_source
+    assert "fresh_status = await get_server_resources(" in modal_source
+    assert "fresh_status_summary = _format_fresh_resource_summary(fresh_status)" in modal_source
+    assert "This is a freshly retrieved, read-only Pterodactyl " in modal_source
+    assert '"resource snapshot. State its values as checked now; do not infer unavailable fields."' in modal_source
+    assert "create_power_action_request(" not in modal_source
+    assert "approve_and_execute_power_action(" not in modal_source
+
+
+def test_ask_orinoco_classifies_research_from_customer_question_not_enriched_prompt():
+    source = _source()
+    assert "if is_current_information_request(customer_question):" in source
+    assert "current_info_request = is_current_information_request(customer_question)" in source
+    assert "is_current_information_request(prompt)" not in source
+    assert "This snapshot may now be stale; do not present it as " in source
+    assert '"current without refreshing it.' in source
+    assert "web_search=current_info_request and not (" in source
+
+
+def test_fresh_resource_summary_handles_missing_and_malformed_payloads():
+    assert _format_fresh_resource_summary(None) == "Status: unknown"
+    assert _format_fresh_resource_summary({"current_state": "running", "resources": None}) == (
+        "Status: Running"
+    )
+    assert _format_fresh_resource_summary({
+        "current_state": "running",
+        "resources": [],
+    }) == "Status: Running"
+
+
+def test_fresh_resource_summary_ignores_invalid_numeric_fields():
+    summary = _format_fresh_resource_summary({
+        "current_state": "running",
+        "resources": {
+            "cpu_absolute": float("nan"),
+            "memory_bytes": float("inf"),
+        },
+    })
+    assert summary == "Status: Running"
+
+
+def test_fresh_resource_summary_formats_valid_live_metrics():
+    summary = _format_fresh_resource_summary({
+        "current_state": "running",
+        "resources": {
+            "cpu_absolute": 42.25,
+            "memory_bytes": 1024 * 1024 * 512,
+        },
+    })
+    assert summary == "Status: Running; CPU: 42.2%; Memory: 512 MiB"
+
+
+def test_server_authorisation_requires_exact_identifier_in_listed_inventory():
+    inventory = [
+        {"identifier": "alpha", "name": "Alpha"},
+        {"identifier": "beta", "name": "Beta"},
+    ]
+    assert _find_authorised_server(inventory, "beta") == inventory[1]
+    assert _find_authorised_server(inventory, "gamma") is None
+    assert _find_authorised_server(inventory, "Beta") is None
+
+
+def test_server_authorisation_rejects_malformed_inventory_and_entries():
+    assert _find_authorised_server(None, "alpha") is None
+    assert _find_authorised_server({"identifier": "alpha"}, "alpha") is None
+    assert _find_authorised_server(
+        [None, "alpha", {"identifier": 123}, {"name": "missing identifier"}],
+        "alpha",
+    ) is None
+
+
+def test_fresh_resource_summary_ignores_boolean_negative_and_string_metrics():
+    summary = _format_fresh_resource_summary({
+        "current_state": "running",
+        "resources": {
+            "cpu_absolute": True,
+            "memory_bytes": -1,
+            "disk_bytes": "1024",
+        },
+    })
+    assert summary == "Status: Running"
