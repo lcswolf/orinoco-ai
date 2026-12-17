@@ -556,3 +556,16 @@ h1 em { color: #8bd9bd; font-style: normal; }
   .admin-settings-category .settings-hub-grid { grid-template-columns: 1fr; }
   .admin-settings-category .settings-hub-card { min-height: 76px; }
 }
+
+/* Application settings: independent save scopes per category */
+.application-settings-group-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.application-settings-group-heading h4 { margin:0; }
+.application-settings-group-save { flex:0 0 auto; min-height:34px; padding:7px 12px; }
+.application-settings-group-save:disabled { opacity:.48; cursor:not-allowed; }
+.application-settings-group-feedback { margin:10px 0 0; }
+.application-setting-status { display:block; margin-top:6px; color:var(--muted); }
+.application-setting-control:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+@media (max-width:520px) {
+  .application-settings-group-heading { align-items:flex-start; flex-direction:column; }
+  .application-settings-group-save { width:100%; }
+}
