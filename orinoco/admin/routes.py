@@ -926,6 +926,105 @@ async def save_application_settings(
     }
 
 
+@router.get("/eggs/catalogue")
+async def egg_catalogue_status(request: Request) -> dict[str, object]:
+    """Return cached official Egg catalogue metadata to administrators."""
+    _require_admin(request)
+    from orinoco.egg_catalogue import get_catalogue_status
+    return get_catalogue_status(database_path=get_database_path())
+
+
+@router.post("/eggs/catalogue/refresh")
+async def refresh_egg_catalogue(request: Request) -> dict[str, object]:
+    """Refresh the official Egg catalogue after administrator and CSRF checks."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.egg_catalogue import refresh_catalogue
+    return await refresh_catalogue(database_path=get_database_path())
+
+
+@router.get("/eggs/installed")
+async def compare_installed_eggs(request: Request) -> dict[str, object]:
+    """Compare cached catalogue names with installed Panel 1.x Eggs using read-only API access."""
+    _require_admin(request)
+    from orinoco.egg_catalogue import compare_catalogue_with_installed_eggs, get_catalogue_status
+    from orinoco.hosting.application_api import (
+        ApplicationAPIConfigurationError,
+        list_installed_eggs,
+    )
+    from orinoco.hosting.pterodactyl import PterodactylError
+
+    catalogue = get_catalogue_status(database_path=get_database_path())
+    if not catalogue.get("entries"):
+        raise HTTPException(
+            status_code=409,
+            detail="The official Egg catalogue has not been cached yet. Refresh it before comparing.",
+        )
+    try:
+        installed = await list_installed_eggs()
+    except ApplicationAPIConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    except PterodactylError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    comparison = compare_catalogue_with_installed_eggs(
+        catalogue["entries"], installed["eggs"]
+    )
+    return {
+        **comparison,
+        "panel_version_family": installed["panel_version_family"],
+        "nest_count": installed["nest_count"],
+        "catalogue_status": catalogue["status"],
+        "catalogue_fetched_at": catalogue["fetched_at"],
+        "checked_at": __import__("datetime").datetime.now(
+            __import__("datetime").timezone.utc
+        ).isoformat(),
+    }
+
+
+@router.get("/eggs/catalogue/{catalogue_id}/review")
+async def egg_definition_review(catalogue_id: str, request: Request) -> dict[str, object]:
+    """Show cached definition versions and a high-level change summary."""
+    _require_admin(request)
+    from orinoco.egg_catalogue import get_egg_definition_review
+    return get_egg_definition_review(catalogue_id, database_path=get_database_path())
+
+
+@router.post("/eggs/catalogue/{catalogue_id}/download")
+async def download_egg_definition_route(catalogue_id: str, request: Request) -> dict[str, object]:
+    """Fetch and validate one definition from the cached official catalogue."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.egg_catalogue import EggCatalogueError, download_egg_definition
+    try:
+        return await download_egg_definition(catalogue_id, database_path=get_database_path())
+    except EggCatalogueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/eggs/catalogue/{catalogue_id}/export/{version_id}")
+async def export_egg_definition_route(
+    catalogue_id: str, version_id: int, request: Request
+) -> Response:
+    """Export one exact validated snapshot for manual Panel import."""
+    _require_admin(request)
+    from orinoco.egg_catalogue import EggCatalogueError, export_egg_definition
+    try:
+        definition, digest = export_egg_definition(
+            catalogue_id, version_id, database_path=get_database_path()
+        )
+    except EggCatalogueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    body = __import__("json").dumps(definition, ensure_ascii=False, indent=2)
+    return Response(
+        content=body,
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="egg-{catalogue_id}-{digest[:12]}.json"',
+            "X-Orinoco-Source-SHA256": digest,
+        },
+    )
+
+
 @router.get("/knowledge/sources")
 async def list_trusted_knowledge_sources(request: Request) -> dict[str, object]:
     """List approved public research source preferences for administrators."""
