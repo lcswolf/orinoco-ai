@@ -1407,6 +1407,7 @@ document.getElementById("open-egg-manager").addEventListener("click", async () =
   panel.hidden = false;
   panel.scrollIntoView({ behavior: "smooth", block: "start" });
   await loadEggCatalogue();
+  await loadCustomDefinitions();
 });
 document.getElementById("egg-catalogue-refresh").addEventListener("click", refreshEggCatalogue);
 eggCatalogueSearch.addEventListener("input", renderEggCatalogue);
@@ -1483,6 +1484,103 @@ async function compareInstalledEggs() {
 }
 
 document.getElementById("egg-compare-installed").addEventListener("click", compareInstalledEggs);
+
+function customDefinitionTemplate() {
+  return {
+    name: "My Custom Game Server",
+    author: "admin@example.invalid",
+    description: "Replace this starter text with a reviewed description.",
+    startup: "java -jar server.jar",
+    config: { files: {}, startup: {}, logs: {}, stop: "stop" },
+    scripts: {
+      installation: {
+        script: "echo \\"Add reviewed installation steps here\\"",
+        container: "ghcr.io/example/installers:java",
+        entrypoint: "bash"
+      }
+    },
+    docker_images: { "Java 21": "ghcr.io/example/yolks:java_21" },
+    variables: []
+  };
+}
+
+async function loadCustomDefinitions() {
+  const list = document.getElementById("custom-definition-list");
+  list.replaceChildren();
+  try {
+    const response = await fetch("/api/admin/eggs/custom", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load custom definitions.");
+    if (!result.definitions || !result.definitions.length) {
+      const empty = document.createElement("p");
+      empty.className = "conversation-empty";
+      empty.textContent = "No custom definitions have been created yet.";
+      list.append(empty);
+      return;
+    }
+    for (const definition of result.definitions) {
+      const item = document.createElement("article");
+      item.className = "egg-version-item";
+      const title = document.createElement("strong");
+      title.textContent = definition.name + " · Draft";
+      const metadata = document.createElement("p");
+      metadata.textContent = "Created " + new Date(definition.created_at).toLocaleString() + " · SHA-256 " + definition.sha256;
+      const review = document.createElement("button");
+      review.type = "button";
+      review.className = "document-refresh";
+      review.textContent = "Review and export";
+      review.addEventListener("click", () => loadEggReview(definition.id));
+      item.append(title, metadata, review);
+      list.append(item);
+    }
+  } catch (error) {
+    const failure = document.createElement("p");
+    failure.className = "settings-feedback error";
+    failure.textContent = error.message || "Could not load custom definitions.";
+    list.append(failure);
+  }
+}
+
+document.getElementById("custom-definition-template").addEventListener("click", () => {
+  document.getElementById("custom-definition-json").value = JSON.stringify(customDefinitionTemplate(), null, 2);
+  eggManagerMessage("Starter template inserted. Replace the example values and review every installation command before saving.");
+});
+
+document.getElementById("custom-definition-save").addEventListener("click", async () => {
+  const button = document.getElementById("custom-definition-save");
+  const editor = document.getElementById("custom-definition-json");
+  let definition;
+  try {
+    definition = JSON.parse(editor.value);
+    if (!definition || typeof definition !== "object" || Array.isArray(definition)) {
+      throw new Error("The definition must be a JSON object.");
+    }
+  } catch (error) {
+    eggManagerMessage(error.message || "Definition JSON is invalid.", true);
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "Validating…";
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/admin/eggs/custom", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
+      body: JSON.stringify({ definition })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Custom definition could not be saved.");
+    eggManagerMessage("Validated custom definition saved as a draft. SHA-256: " + result.sha256);
+    await loadCustomDefinitions();
+    await loadEggReview(result.id);
+  } catch (error) {
+    eggManagerMessage(error.message || "Custom definition could not be saved.", true);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Validate and save draft";
+  }
+});
+
 
 // Administrator-managed trusted public knowledge sources.
 async function loadTrustedKnowledgeSources() {
