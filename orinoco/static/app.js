@@ -2134,16 +2134,14 @@ function createApplicationSettingControl(setting) {
     control.value = String(shownValue ?? "");
   }
   const isEmpty = shownValue === "" || shownValue === null || shownValue === undefined;
-  if (isEmpty && typeof setting.example === "string" && setting.example.trim()) {
-    control.placeholder = setting.example;
-  }
+  if (isEmpty && typeof setting.example === "string" && setting.example.trim()) control.placeholder = setting.example;
   control.id = id;
   control.dataset.settingKey = setting.key;
   control.dataset.settingType = setting.type;
   control.classList.add("application-setting-control");
   const status = document.createElement("small");
   status.className = "application-setting-status";
-  status.textContent = setting.has_pending_change ? "Saved value selected · restart required to apply" : "Active";
+  status.textContent = setting.has_pending_change ? "Saved · restart required to apply" : "Active";
   wrapper.append(label, control, description);
   if (isEmpty && typeof setting.example === "string" && setting.example.trim()) {
     const example = document.createElement("small");
@@ -2155,10 +2153,44 @@ function createApplicationSettingControl(setting) {
   return wrapper;
 }
 
+function readApplicationSettingValue(control) {
+  if (control.dataset.settingType === "boolean") return control.checked;
+  if (control.dataset.settingType === "integer") {
+    if (control.value.trim() === "") throw new Error("Enter a whole number for " + (control.labels[0]?.textContent || "this setting") + ".");
+    const value = Number(control.value);
+    if (!Number.isSafeInteger(value)) throw new Error("Enter a valid whole number.");
+    if (control.min !== "" && value < Number(control.min)) throw new Error("Value must be at least " + control.min + ".");
+    if (control.max !== "" && value > Number(control.max)) throw new Error("Value must be no more than " + control.max + ".");
+    return value;
+  }
+  return control.value;
+}
+
+function applicationSettingGroupHasChanges(group) {
+  return Array.from(group.querySelectorAll(".application-setting-control")).some(control => {
+    try { return readApplicationSettingValue(control) !== applicationSettingsOriginal.get(control.dataset.settingKey); }
+    catch { return true; }
+  });
+}
+
+function updateApplicationSettingGroupState(group) {
+  const button = group.querySelector("[data-save-setting-group]");
+  if (button) button.disabled = !applicationSettingGroupHasChanges(group);
+  group.querySelectorAll(".application-setting-control").forEach(control => {
+    const original = applicationSettingsOriginal.get(control.dataset.settingKey);
+    const changed = (() => { try { return readApplicationSettingValue(control) !== original; } catch { return true; } })();
+    const status = control.closest(".application-setting")?.querySelector(".application-setting-status");
+    if (status && changed) status.textContent = "Unsaved changes";
+    else if (status) {
+      const setting = applicationSettings.find(item => item.key === control.dataset.settingKey);
+      status.textContent = setting?.has_pending_change ? "Saved · restart required to apply" : "Active";
+    }
+  });
+}
+
 async function loadApplicationSettings() {
   const status = document.getElementById("application-settings-status");
   const groups = document.getElementById("application-settings-groups");
-  const feedback = document.getElementById("application-settings-feedback");
   status.textContent = "Loading settings…";
   groups.replaceChildren();
   try {
@@ -2175,14 +2207,33 @@ async function loadApplicationSettings() {
     for (const [groupName, settings] of grouped) {
       const section = document.createElement("section");
       section.className = "application-settings-group";
-      const heading = document.createElement("h4");
-      heading.textContent = groupName;
+      section.dataset.settingGroup = groupName;
+      const heading = document.createElement("div");
+      heading.className = "application-settings-group-heading";
+      const title = document.createElement("h4");
+      title.textContent = groupName;
+      const save = document.createElement("button");
+      save.type = "button";
+      save.className = "dialog-cancel application-settings-group-save";
+      save.dataset.saveSettingGroup = "true";
+      save.textContent = "Save " + groupName;
+      save.disabled = true;
+      heading.append(title, save);
       section.append(heading);
       for (const setting of settings) section.append(createApplicationSettingControl(setting));
+      const feedback = document.createElement("p");
+      feedback.className = "settings-feedback application-settings-group-feedback";
+      feedback.setAttribute("role", "status");
+      feedback.setAttribute("aria-live", "polite");
+      feedback.hidden = true;
+      section.append(feedback);
       groups.append(section);
+      section.addEventListener("input", () => updateApplicationSettingGroupState(section));
+      section.addEventListener("change", () => updateApplicationSettingGroupState(section));
     }
-    status.textContent = result.restart_required ? "Some saved settings are waiting for a restart." : "Settings loaded. Changes apply after an Orinoco restart.";
-    feedback.hidden = true;
+    status.textContent = result.restart_required
+      ? "Saved settings are waiting for an Orinoco restart. Unsaved edits are marked separately."
+      : "Settings loaded. Each category can be saved independently; restart only when a saved setting requires it.";
     filterApplicationSettings();
   } catch (error) {
     status.textContent = error.message || "Could not load application settings.";
@@ -2202,21 +2253,24 @@ function filterApplicationSettings() {
   });
 }
 
-async function saveApplicationSettings() {
-  const button = document.getElementById("application-settings-save");
-  const feedback = document.getElementById("application-settings-feedback");
+async function saveApplicationSettings(group) {
+  const button = group.querySelector("[data-save-setting-group]");
+  const feedback = group.querySelector(".application-settings-group-feedback");
   const values = {};
-  for (const control of document.querySelectorAll(".application-setting-control")) {
-    let value;
-    if (control.dataset.settingType === "boolean") value = control.checked;
-    else if (control.dataset.settingType === "integer") {
-      if (control.value.trim() === "") { showFeedback(feedback, "Enter a whole number for " + control.labels[0].textContent + ".", true); return; }
-      value = Number(control.value);
-      if (!Number.isSafeInteger(value)) { showFeedback(feedback, "Enter a valid whole number.", true); return; }
-    } else value = control.value;
-    if (value !== applicationSettingsOriginal.get(control.dataset.settingKey)) values[control.dataset.settingKey] = value;
+  try {
+    for (const control of group.querySelectorAll(".application-setting-control")) {
+      const value = readApplicationSettingValue(control);
+      if (value !== applicationSettingsOriginal.get(control.dataset.settingKey)) values[control.dataset.settingKey] = value;
+    }
+  } catch (error) {
+    showFeedback(feedback, error.message, true);
+    return;
   }
-  if (!Object.keys(values).length) { showFeedback(feedback, "There are no changes to save."); return; }
+  if (!Object.keys(values).length) {
+    showFeedback(feedback, "There are no changes in this category.");
+    updateApplicationSettingGroupState(group);
+    return;
+  }
   button.disabled = true;
   try {
     const csrf = await getCsrfToken();
@@ -2227,17 +2281,30 @@ async function saveApplicationSettings() {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not save settings.");
-    await loadApplicationSettings();
-    showFeedback(feedback, result.message || "Settings saved. Restart Orinoco from Pterodactyl to apply them.");
+    for (const [key, value] of Object.entries(values)) applicationSettingsOriginal.set(key, value);
+    applicationSettings = applicationSettings.map(item => Object.prototype.hasOwnProperty.call(values, item.key)
+      ? { ...item, current_value: values[item.key], pending_value: values[item.key], has_pending_change: true }
+      : item);
+    group.querySelectorAll(".application-setting-control").forEach(control => {
+      const setting = applicationSettings.find(item => item.key === control.dataset.settingKey);
+      const status = control.closest(".application-setting")?.querySelector(".application-setting-status");
+      if (status && Object.prototype.hasOwnProperty.call(values, control.dataset.settingKey)) {
+        status.textContent = setting?.restart_required === false ? "Saved" : "Saved · restart required to apply";
+      }
+    });
+    showFeedback(feedback, result.message || "This category has been saved. Check the status above for restart requirements.");
   } catch (error) {
     showFeedback(feedback, error.message || "Could not save settings.", true);
   } finally {
-    button.disabled = false;
+    updateApplicationSettingGroupState(group);
   }
 }
 
 document.getElementById("application-settings-search").addEventListener("input", filterApplicationSettings);
-document.getElementById("application-settings-save").addEventListener("click", saveApplicationSettings);
+document.getElementById("application-settings-groups").addEventListener("click", event => {
+  const button = event.target.closest("[data-save-setting-group]");
+  if (button) saveApplicationSettings(button.closest(".application-settings-group"));
+});
 document.getElementById("application-settings-refresh").addEventListener("click", loadApplicationSettings);
 
 function showSettingsHub() {
