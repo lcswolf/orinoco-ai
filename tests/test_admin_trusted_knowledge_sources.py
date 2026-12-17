@@ -607,6 +607,8 @@ def test_admin_researches_github_repository_as_read_only_documents(tmp_path, mon
     async def fake_fetch(url, *, same_origin_as=None, minimum_text_chars=40):
         calls.append((url, same_origin_as))
         if url.startswith("https://api.github.com/"):
+            if "/commits/" in url:
+                return FetchedPage(url, "Commit metadata", json.dumps({"sha": "e" * 40}))
             return FetchedPage(url, "Repository metadata", json.dumps({"default_branch": "main"}))
         if url.endswith("/README.md"):
             return FetchedPage(url, "README", "Official server documentation and supported setup instructions. " * 3)
@@ -640,10 +642,11 @@ def test_admin_researches_github_repository_as_read_only_documents(tmp_path, mon
         assert result["provider"] == "github_repository_documents"
         assert result["pages_fetched"] == 1
         assert result["pages_stored"] == 1
-        assert result["pages"][0]["url"] == "https://github.com/example/server/blob/main/README.md"
+        assert result["pages"][0]["url"] == "https://github.com/example/server/blob/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee/README.md"
         assert "no repository clone" in result["notice"].lower()
         assert calls[0][1] == "https://api.github.com/"
-        assert all(origin == "https://raw.githubusercontent.com/" for _, origin in calls[1:])
+        assert calls[1][1] == "https://api.github.com/"
+        assert all(origin == "https://raw.githubusercontent.com/" for _, origin in calls[2:])
         pages = client.get(f"/api/admin/knowledge/sources/{source_id}/pages")
         assert pages.status_code == 200
         assert len(pages.json()["pages"]) == 1
