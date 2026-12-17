@@ -393,3 +393,63 @@ def test_expired_discord_delivery_lease_cannot_be_revalidated_or_completed(tmp_p
     assert not complete_discord_hosting_notification_delivery(
         notification_id, token, delivered=True, database_path=database,
     )
+
+
+
+def test_discord_notification_publisher_starts_and_stops_with_client(monkeypatch):
+    import asyncio
+    import pytest
+
+    pytest.importorskip("discord")
+    from orinoco.discord import worker
+
+    async def scenario():
+        monkeypatch.setattr(worker, "list_discord_channel_policies", lambda **_kwargs: [])
+        settings = {
+            "discord.dm_support_enabled": False,
+            "discord.user_rate_limit": 5,
+            "discord.channel_rate_limit": 5,
+            "discord.ack_delay_seconds": 0.0,
+            "discord.ack_processing_message": "processing",
+            "discord.ack_queued_message": "queued",
+            "discord.ack_error_message": "error",
+            "discord.reassurance_enabled": False,
+            "discord.reassurance_delay_seconds": 30.0,
+            "discord.reassurance_message_en": "still working",
+            "discord.reassurance_message_cy": "dal yn gweithio",
+        }
+        monkeypatch.setattr(worker, "get_runtime_setting", lambda key: settings[key])
+        monkeypatch.setattr(worker, "register_server_manager", lambda _client: None)
+
+        async def idle():
+            await asyncio.Event().wait()
+
+        monkeypatch.setattr(worker.OrinocoDiscordClient, "_queue_worker", lambda _self: idle())
+        monkeypatch.setattr(worker.OrinocoDiscordClient, "_heartbeat_loop", lambda _self: idle())
+        monkeypatch.setattr(worker.OrinocoDiscordClient, "_hosting_notification_loop", lambda _self: idle())
+        monkeypatch.setattr(worker.OrinocoDiscordClient, "_register_commands", lambda _self: None)
+
+        async def sync():
+            return None
+
+        monkeypatch.setattr(worker.discord.Client, "close", lambda _self: asyncio.sleep(0))
+        client = worker.OrinocoDiscordClient()
+        monkeypatch.setattr(client.tree, "sync", sync)
+
+        await client.setup_hook()
+        assert client.notification_task is not None
+        assert not client.notification_task.done()
+
+        notification_task = client.notification_task
+        heartbeat_task = client.heartbeat_task
+        queue_task = client.worker_task
+        await client.close()
+
+        assert notification_task.cancelled()
+        assert heartbeat_task.cancelled()
+        assert queue_task.cancelled()
+        assert client.notification_task is None
+        assert client.heartbeat_task is None
+        assert client.worker_task is None
+
+    asyncio.run(scenario())
