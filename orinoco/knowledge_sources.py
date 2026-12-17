@@ -132,7 +132,7 @@ def _validate_github_repository_url(value: str) -> None:
         or parsed.query
         or parsed.fragment
         or len(parts) != 2
-        or any(not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", part) for part in parts)
+        or any(part in {".", ".."} or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", part) for part in parts)
     ):
         raise KnowledgeSourceError(
             "GitHub sources must point to a repository root: https://github.com/owner/repository."
