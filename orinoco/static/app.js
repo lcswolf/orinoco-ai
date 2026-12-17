@@ -823,9 +823,10 @@ async function loadAdminHealth() {
       model_readiness: "Local AI model",
       database: "Database",
       disk_space: "Disk space",
-      "worker.discord": "Discord worker",
+      "worker.discord": "Discord gateway",
       "worker.discord_queue": "Discord request queue",
       "worker.backup_scheduler": "Backup scheduler",
+      "worker.hosting_monitoring": "Hosting monitor",
     };
     const componentStates = {
       healthy: "Healthy",
