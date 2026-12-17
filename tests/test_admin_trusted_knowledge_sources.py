@@ -128,7 +128,7 @@ def test_admin_researches_and_lists_same_origin_pages(tmp_path, monkeypatch):
     create_user("sourceadmin", "a-long-admin-password-123", role="admin", database_path=database)
     calls = []
 
-    async def fake_fetch(url, *, same_origin_as=None):
+    async def fake_fetch(url, *, same_origin_as=None, minimum_text_chars=40):
         calls.append((url, same_origin_as))
         if url.endswith("/"):
             return FetchedPage(
