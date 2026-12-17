@@ -2097,6 +2097,57 @@ document.getElementById("whmcs-catalogue-test").addEventListener("click", async 
 let applicationSettings = [];
 let applicationSettingsOriginal = new Map();
 
+const APPLICATION_SETTING_GROUP_PRESENTATION = {
+  "General": {
+    title: "General",
+    description: "Regional and core Orinoco behaviour.",
+  },
+  "AI & performance": {
+    title: "AI & performance",
+    description: "Model selection and local inference resource controls.",
+  },
+  "Modules": {
+    title: "Modules",
+    description: "Enable or disable supported Orinoco capabilities. A switch does not replace integration credentials or health checks.",
+  },
+  "Web research": {
+    title: "Research & knowledge",
+    description: "Search provider, automatic research and cache behaviour.",
+  },
+  "Hosting support": {
+    title: "Pterodactyl hosting",
+    description: "Panel connection settings, customer power-action policy and monitoring capacity.",
+  },
+  "Business knowledge": {
+    title: "Business website & WHMCS",
+    description: "Public website indexing and WHMCS catalogue configuration.",
+  },
+  "Discord": {
+    title: "Discord behaviour",
+    description: "Queue limits, rate limits, acknowledgements and long-request reassurance. Bot credentials and channel permissions are managed separately.",
+  },
+  "Backups": {
+    title: "Storage & backups",
+    description: "Backup schedule, retention and off-site destination. Keep encryption keys in the dedicated credentials area.",
+  },
+  "Documents": {
+    title: "Document storage",
+    description: "Per-user and shared-library storage quotas.",
+  },
+  "Privacy & memory": {
+    title: "Privacy & memory",
+    description: "Memory-saving policy and related privacy controls.",
+  },
+  "Privacy & security": {
+    title: "Privacy & security",
+    description: "Secure session-cookie and trusted reverse-proxy settings.",
+  },
+  "Capacity & storage": {
+    title: "Advanced capacity limits",
+    description: "Less frequently changed request, memory and queue limits. Change these only when you understand the resource impact.",
+  },
+};
+
 function createApplicationSettingControl(setting) {
   const wrapper = document.createElement("div");
   wrapper.className = "application-setting";
@@ -2210,8 +2261,15 @@ async function loadApplicationSettings() {
       section.dataset.settingGroup = groupName;
       const heading = document.createElement("div");
       heading.className = "application-settings-group-heading";
+      const presentation = APPLICATION_SETTING_GROUP_PRESENTATION[groupName] || {
+        title: groupName,
+        description: "Application settings in this category.",
+      };
       const title = document.createElement("h4");
-      title.textContent = groupName;
+      title.textContent = presentation.title;
+      const groupDescription = document.createElement("p");
+      groupDescription.className = "settings-description application-settings-group-description";
+      groupDescription.textContent = presentation.description;
       const save = document.createElement("button");
       save.type = "button";
       save.className = "dialog-cancel application-settings-group-save";
@@ -2219,7 +2277,7 @@ async function loadApplicationSettings() {
       save.textContent = "Save " + groupName;
       save.disabled = true;
       heading.append(title, save);
-      section.append(heading);
+      section.append(heading, groupDescription);
       for (const setting of settings) section.append(createApplicationSettingControl(setting));
       const feedback = document.createElement("p");
       feedback.className = "settings-feedback application-settings-group-feedback";
