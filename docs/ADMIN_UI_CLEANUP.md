@@ -110,3 +110,14 @@ The current application-settings renderer now gives each backend group a clearer
 - **Advanced capacity limits** — request, memory and queue limits with resource-impact guidance.
 
 This is deliberately a presentation-only change. The groups still save independently, and the server continues to validate the canonical keys and values.
+
+
+## Dedicated administrator destinations
+
+The admin hub separates account/access workflows from integration configuration:
+
+- **Users & approvals** contains account creation, user management, and read-only game-server endpoint approvals.
+- **Integration credentials** contains encrypted write-only credentials, encryption readiness, and backup-key generation. Credential status is loaded only when this panel is opened.
+- **Business website & WHMCS** contains manual public-website indexing and the read-only WHMCS product-catalogue connection test. Its readiness checks are loaded only when this panel is opened.
+
+These moves are presentation-only. Existing API routes, credential storage, access checks, and action handlers remain unchanged.
