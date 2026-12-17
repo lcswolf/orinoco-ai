@@ -114,3 +114,17 @@ def test_custom_definition_api_rejects_invalid_definition(tmp_path, monkeypatch)
         )
         assert response.status_code == 422
         assert client.get("/api/admin/eggs/custom").json()["definitions"] == []
+
+
+def test_admin_ui_exposes_safe_custom_definition_authoring():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    markup = (root / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    script = (root / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="custom-definition-json"' in markup
+    assert 'id="custom-definition-template"' in markup
+    assert "never executed or imported automatically" in markup
+    assert 'fetch("/api/admin/eggs/custom"' in script
+    assert "Review and export" in script
