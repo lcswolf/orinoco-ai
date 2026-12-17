@@ -50,6 +50,22 @@ def is_current_information_request(message: str) -> bool:
     ))
 
 
+def _find_authorised_server(
+    accessible_servers: object, server_identifier: str
+) -> dict[str, object] | None:
+    """Return the exact server only when it appears in the authenticated inventory."""
+    if not isinstance(accessible_servers, list):
+        return None
+    for item in accessible_servers:
+        if (
+            isinstance(item, dict)
+            and isinstance(item.get("identifier"), str)
+            and item["identifier"] == server_identifier
+        ):
+            return item
+    return None
+
+
 def _format_fresh_resource_summary(status: object) -> str:
     """Format only well-typed live Panel resource fields; tolerate partial payloads."""
     if not isinstance(status, dict):
@@ -506,12 +522,8 @@ def register_server_manager(client: discord.Client) -> None:
                     accessible_servers = await list_accessible_servers(
                         current_origin, current_token
                     )
-                    authorised_server = next(
-                        (
-                            item for item in accessible_servers
-                            if str(item.get("identifier")) == self.server_identifier
-                        ),
-                        None,
+                    authorised_server = _find_authorised_server(
+                        accessible_servers, self.server_identifier
                     )
                     if authorised_server is None:
                         await modal_interaction.followup.send(
