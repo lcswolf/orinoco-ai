@@ -39,6 +39,7 @@ from orinoco.db import (
     claim_discord_hosting_notification,
     complete_discord_hosting_notification_delivery,
     discord_hosting_notification_lease_is_current,
+    suppress_discord_hosting_notification_delivery,
     delete_discord_channel_policy,
     activate_discord_panel_account,
     get_database_path,
@@ -225,10 +226,9 @@ class OrinocoDiscordClient(discord.Client):
                         )
                         if not current:
                             await asyncio.to_thread(
-                                complete_discord_hosting_notification_delivery,
+                                suppress_discord_hosting_notification_delivery,
                                 notification_id,
                                 lease_token,
-                                delivered=False,
                                 database_path=get_database_path(),
                             )
                             continue
@@ -240,6 +240,12 @@ class OrinocoDiscordClient(discord.Client):
                             database_path=get_database_path(),
                         )
                         if not current:
+                            await asyncio.to_thread(
+                                suppress_discord_hosting_notification_delivery,
+                                notification_id,
+                                lease_token,
+                                database_path=get_database_path(),
+                            )
                             continue
                         message = f"**{str(notification['title'])[:120]}**\n{str(notification['body'])[:500]}"
                         await recipient.send(
