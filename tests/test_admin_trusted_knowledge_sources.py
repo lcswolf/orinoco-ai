@@ -1,4 +1,6 @@
 """Administrator controls for prioritised public knowledge sources."""
+import pytest
+
 from fastapi.testclient import TestClient
 
 from orinoco.db import create_user, initialise_database
@@ -588,3 +590,86 @@ def test_exact_egg_uuid_does_not_bypass_unverified_maintainer_scope(tmp_path):
     )
 
     assert reference is None
+
+
+def test_admin_researches_github_repository_as_read_only_documents(tmp_path, monkeypatch):
+    import json
+    from orinoco.research import github_repository
+    from orinoco.research.webpage import FetchedPage
+
+    database = tmp_path / "trusted-github-research.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    reset_runtime_settings()
+    initialise_database(database)
+    create_user("sourceadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    calls = []
+
+    async def fake_fetch(url, *, same_origin_as=None, minimum_text_chars=40):
+        calls.append((url, same_origin_as))
+        if url.startswith("https://api.github.com/"):
+            if "/commits/" in url:
+                return FetchedPage(url, "Commit metadata", json.dumps({"sha": "e" * 40}))
+            return FetchedPage(url, "Repository metadata", json.dumps({"default_branch": "main"}))
+        if url.endswith("/README.md"):
+            return FetchedPage(url, "README", "Official server documentation and supported setup instructions. " * 3)
+        from orinoco.research.webpage import SafeFetchError
+        raise SafeFetchError("The website returned HTTP 404.")
+
+    monkeypatch.setattr(github_repository, "fetch_public_page", fake_fetch)
+    with TestClient(app, base_url="https://testserver") as client:
+        _login(client, "sourceadmin", "a-long-admin-password-123")
+        csrf = _csrf(client)
+        created = client.post(
+            "/api/admin/knowledge/sources",
+            headers={"X-CSRF-Token": csrf},
+            json={
+                "url": "https://github.com/example/server",
+                "label": "Official server repository",
+                "category": "games",
+                "priority": "high",
+                "source_type": "github",
+                "product": "Example Server",
+            },
+        )
+        assert created.status_code == 201
+        source_id = created.json()["source"]["id"]
+        research = client.post(
+            f"/api/admin/knowledge/sources/{source_id}/research?max_pages=1",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+        assert research.status_code == 200
+        result = research.json()
+        assert result["provider"] == "github_repository_documents"
+        assert result["pages_fetched"] == 1
+        assert result["pages_stored"] == 1
+        assert result["pages"][0]["url"] == "https://github.com/example/server/blob/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee/README.md"
+        assert "no repository clone" in result["notice"].lower()
+        assert calls[0][1] == "https://api.github.com/"
+        assert calls[1][1] == "https://api.github.com/"
+        assert all(origin == "https://raw.githubusercontent.com/" for _, origin in calls[2:])
+        pages = client.get(f"/api/admin/knowledge/sources/{source_id}/pages")
+        assert pages.status_code == 200
+        assert len(pages.json()["pages"]) == 1
+        assert pages.json()["pages"][0]["content_sha256"]
+    reset_runtime_settings()
+
+
+def test_github_source_registration_requires_repository_root(tmp_path):
+    from orinoco.knowledge_sources import KnowledgeSourceError, add_source
+
+    database = str(tmp_path / "github-source-url.sqlite3")
+    for url in (
+        "https://github.com/example/repository/tree/main",
+        "https://github.com/example/repository/blob/main/README.md",
+        "https://github.com/example/repository?tab=readme",
+        "http://github.com/example/repository",
+        "https://github.com:80/example/repository",
+    ):
+        with pytest.raises(KnowledgeSourceError, match="repository root"):
+            add_source(
+                url=url,
+                label="Invalid repository",
+                category="general",
+                source_type="github",
+                database_path=database,
+            )

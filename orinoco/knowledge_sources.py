@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
+import re
 import sqlite3
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -121,12 +122,36 @@ def list_sources(*, database_path: str | None = None) -> list[dict[str, object]]
     return [dict(row) | {"enabled": bool(row["enabled"])} for row in rows]
 
 
+def _validate_github_repository_url(value: str) -> None:
+    """Require a public repository root, not a branch, file or arbitrary GitHub page."""
+    parsed = urlsplit(value)
+    try:
+        port = parsed.port
+    except ValueError:
+        raise KnowledgeSourceError("GitHub sources must use the standard HTTPS port.") from None
+    parts = [part for part in parsed.path.strip("/").split("/") if part]
+    if (
+        parsed.scheme != "https"
+        or port not in {None, 443}
+        or parsed.username
+        or parsed.password
+        or parsed.hostname not in {"github.com", "www.github.com"}
+        or parsed.query
+        or parsed.fragment
+        or len(parts) != 2
+        or any(part in {".", ".."} or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", part) for part in parts)
+    ):
+        raise KnowledgeSourceError(
+            "GitHub sources must point to a repository root: https://github.com/owner/repository."
+        )
+
+
 def add_source(*, url: str, label: str, category: str, priority: str = "normal", product: str | None = None, version: str | None = None, source_type: str = "website", egg_id: str | None = None, egg_name: str | None = None, egg_author: str | None = None, database_path: str | None = None) -> dict[str, object]:
     clean_url = normalise_public_url(url)
     if source_type not in SOURCE_TYPES:
         raise KnowledgeSourceError("Choose website or GitHub repository as the source type.")
-    if source_type == "github" and (urlsplit(clean_url).hostname or "").lower() not in {"github.com", "www.github.com"}:
-        raise KnowledgeSourceError("GitHub repository sources must use github.com URLs.")
+    if source_type == "github":
+        _validate_github_repository_url(clean_url)
     clean_egg_id = (egg_id or "").strip()
     clean_egg_name = (egg_name or "").strip()
     clean_egg_author = (egg_author or "").strip()
@@ -166,8 +191,8 @@ def update_source(source_id: int, *, label: str, category: str, priority: str, e
         existing = connection.execute("SELECT url FROM trusted_knowledge_sources WHERE id=?", (source_id,)).fetchone()
         if existing is None:
             raise KnowledgeSourceError("Knowledge source not found.")
-        if source_type == "github" and (urlsplit(str(existing["url"])).hostname or "").lower() not in {"github.com", "www.github.com"}:
-            raise KnowledgeSourceError("GitHub repository sources must use github.com URLs.")
+        if source_type == "github":
+            _validate_github_repository_url(str(existing["url"]))
         cursor = connection.execute(
             "UPDATE trusted_knowledge_sources SET label=?,category=?,priority=?,enabled=?,product=?,version=?,source_type=?,egg_id=?,egg_name=?,egg_author=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
             (clean_label, category, priority, int(enabled), (product or "").strip() or None, (version or "").strip() or None, source_type, clean_egg_id or None, clean_egg_name or None, clean_egg_author or None, source_id),
