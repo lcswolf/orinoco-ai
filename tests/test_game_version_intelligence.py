@@ -235,6 +235,16 @@ def test_refresh_keeps_verified_release_when_purpur_is_unavailable(tmp_path):
     assert "Purpur build information is temporarily unavailable" in format_java_release_summary(result)
 
 
+def test_legacy_cached_java_record_does_not_claim_purpur_was_checked():
+    answer = format_java_release_summary({
+        "latest_release": "26.3",
+        "latest_snapshot": None,
+        "paper_stable_build": 18,
+        "paper_available": True,
+    })
+    assert "Purpur build information is temporarily unavailable" in answer
+
+
 def test_java_release_request_detection_excludes_bedrock_and_general_questions():
     assert is_java_release_request("What is the latest Minecraft version?")
     assert is_java_release_request("What is the current Java Edition release?")
