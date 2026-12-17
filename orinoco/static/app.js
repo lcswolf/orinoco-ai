@@ -936,6 +936,7 @@ function showAdminView() {
   adminView.hidden = false;
   setActiveNavigation(adminLink);
   loadAdminModules();
+  loadAdminAlerts();
 }
 
 function setDocumentFeedback(id, message, isError = false) {
