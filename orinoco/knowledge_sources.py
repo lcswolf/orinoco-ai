@@ -125,9 +125,16 @@ def list_sources(*, database_path: str | None = None) -> list[dict[str, object]]
 def _validate_github_repository_url(value: str) -> None:
     """Require a public repository root, not a branch, file or arbitrary GitHub page."""
     parsed = urlsplit(value)
+    try:
+        port = parsed.port
+    except ValueError:
+        raise KnowledgeSourceError("GitHub sources must use the standard HTTPS port.") from None
     parts = [part for part in parsed.path.strip("/").split("/") if part]
     if (
         parsed.scheme != "https"
+        or port not in {None, 443}
+        or parsed.username
+        or parsed.password
         or parsed.hostname not in {"github.com", "www.github.com"}
         or parsed.query
         or parsed.fragment
