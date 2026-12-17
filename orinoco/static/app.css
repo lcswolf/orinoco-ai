@@ -568,3 +568,77 @@ h1 em { color: #8bd9bd; font-style: normal; }
 .egg-installed-actions .settings-description { flex: 1 1 260px; }
 #egg-installed-results h4 { margin: 14px 0 6px; color: var(--text); font-size: 13px; }
 #egg-installed-results .egg-version-item { overflow-wrap: anywhere; }
+
+/* Operational alert centre. */
+.admin-alerts-overview {
+  margin: 0 0 1.4rem;
+  padding: 1.25rem;
+  border: 1px solid rgba(139, 164, 177, .22);
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(20, 34, 46, .92), rgba(12, 22, 31, .9));
+}
+.admin-alert-summary {
+  margin: 1rem 0 .75rem;
+  padding: .75rem .9rem;
+  border-radius: 9px;
+  background: rgba(5, 13, 20, .28);
+  font-size: .88rem;
+  font-weight: 650;
+}
+.admin-alert-list {
+  display: grid;
+  gap: .6rem;
+}
+.admin-alert-item {
+  min-width: 0;
+  padding: .85rem .9rem;
+  border: 1px solid rgba(139, 164, 177, .18);
+  border-left-width: 3px;
+  border-radius: 9px;
+  background: rgba(5, 13, 20, .2);
+}
+.admin-alert-item.severity-critical { border-left-color: var(--danger, #e58b8b); }
+.admin-alert-item.severity-warning { border-left-color: var(--warning, #e5c27b); }
+.admin-alert-item.severity-info { border-left-color: var(--accent, #b79b62); }
+.admin-alert-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: .75rem;
+}
+.admin-alert-title strong { min-width: 0; overflow-wrap: anywhere; }
+.admin-alert-status {
+  flex: 0 0 auto;
+  font-size: .72rem;
+  font-weight: 750;
+}
+.admin-alert-status.active { color: var(--warning, #e5c27b); }
+.admin-alert-status.recovered { color: var(--success, #8bd9bd); }
+.admin-alert-item p {
+  margin: .35rem 0;
+  color: var(--muted, #aab4bb);
+  font-size: .82rem;
+}
+.admin-alert-item small {
+  color: var(--muted, #aab4bb);
+  font-size: .75rem;
+}
+@media (max-width: 560px) {
+  .admin-alerts-overview { padding: 1rem; }
+}
+
+.admin-alert-acknowledge {
+  justify-self: start;
+  margin-top: .65rem;
+  padding: .45rem .75rem;
+  border: 1px solid rgba(183, 155, 98, .48);
+  border-radius: 7px;
+  color: var(--text, #e8eef1);
+  background: rgba(183, 155, 98, .1);
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.admin-alert-acknowledge:hover:not(:disabled) { background: rgba(183, 155, 98, .2); }
+.admin-alert-acknowledge:disabled { cursor: wait; opacity: .65; }
