@@ -800,3 +800,22 @@ h1 em { color: #8bd9bd; font-style: normal; }
   resize: vertical;
   line-height: 1.45;
 }
+
+
+#custom-definition-json {
+  width: 100%;
+  min-height: 320px;
+  resize: vertical;
+  padding: 12px;
+  border: 1px solid rgba(175,206,197,.2);
+  border-radius: 8px;
+  background: #0e1b24;
+  color: var(--text);
+  font: 12px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+  tab-size: 2;
+}
+#custom-definition-json:focus {
+  border-color: rgba(160,199,139,.65);
+  outline: 2px solid rgba(160,199,139,.2);
+  outline-offset: 2px;
+}

@@ -218,7 +218,7 @@
             <p>Manage documents that standard users can read without exposing private libraries.</p>
             <button class="login-submit" type="button" data-admin-action="shared-documents">Manage shared library</button>
           </article>
-          <article class="admin-dashboard-card"><span class="admin-card-kicker">PTERODACTYL</span><h2>Egg Manager</h2><p>Browse the official Egg catalogue, review definition changes and prepare safe imports for your Panel.</p><button class="login-submit" type="button" id="open-egg-manager">Open Egg Manager</button></article>
+          <article class="admin-dashboard-card"><span class="admin-card-kicker">GAME SERVER TOOLS</span><h2>Game Server Definitions</h2><p>Browse available installation definitions, review changes and prepare safe imports for the Cymru Hosting Game Panel.</p><button class="login-submit" type="button" id="open-egg-manager">Open definition manager</button></article>
 
           <article class="admin-dashboard-card"><span class="admin-card-kicker">CUSTOMER SUPPORT</span><h2>Game server setup requests</h2><p>Review customer requests for games and server software, update progress and send replies.</p><button class="login-submit" type="button" id="open-server-setup-queue">Open request queue</button></article>
           <article class="admin-dashboard-card"><span class="admin-card-kicker">KNOWLEDGE</span><h2>Trusted knowledge sources</h2><p>Prioritise official documentation and trusted websites when Orinoco researches technical questions.</p><button class="login-submit" type="button" id="open-trusted-sources">Manage trusted sources</button></article>
@@ -228,26 +228,38 @@
             <div class="admin-module-list" id="admin-module-list" aria-live="polite"></div>
             <p class="settings-feedback" id="admin-module-feedback" role="status" hidden></p>
             <button class="login-submit" id="admin-module-refresh" type="button">Refresh module status</button>
-            <p class="admin-card-footnote">Enable or disable server-level modules in the Pterodactyl Egg. Configuration changes require a backup, validation and a separate restart. No credentials are shown here.</p>
+            <p class="admin-card-footnote">Enable or disable server-level modules in the selected game server installation definition. Configuration changes require a backup, validation and a separate restart. No credentials are shown here.</p>
           </article>
         </div>
         <section class="settings-section trusted-sources-panel" id="egg-manager-panel" aria-labelledby="egg-manager-heading" hidden>
-          <div class="document-section-heading"><h2 id="egg-manager-heading">Pterodactyl Egg Manager</h2><button class="document-refresh" id="egg-catalogue-refresh" type="button">Refresh catalogue</button></div>
-          <p class="settings-description">Read-only catalogue monitoring with administrator-reviewed Egg snapshots. Nothing is imported into Pterodactyl automatically.</p>
+          <div class="document-section-heading"><h2 id="egg-manager-heading">Game Server Definition Manager</h2><button class="document-refresh" id="egg-catalogue-refresh" type="button">Refresh catalogue</button></div>
+          <p class="settings-description">Read-only catalogue monitoring with administrator-reviewed installation definitions. Nothing is imported into the Cymru Hosting Game Panel automatically.</p>
           <div class="egg-catalogue-status" id="egg-catalogue-status" role="status" aria-live="polite">Checking catalogue status…</div>
-          <div class="egg-installed-actions"><button class="document-refresh" id="egg-compare-installed" type="button">Compare with installed Panel Eggs</button><span class="settings-description">Read-only. Requires the administrator Application API key with Nest/Egg read permission.</span></div>
+          <div class="egg-installed-actions"><button class="document-refresh" id="egg-compare-installed" type="button">Compare with installed Game Panel definitions</button><span class="settings-description">Read-only. Requires an administrator Game Panel API key with permission to view installed definitions.</span></div>
           <section class="egg-review-panel" id="egg-installed-panel" aria-labelledby="egg-installed-heading" hidden>
-            <div class="document-section-heading"><h3 id="egg-installed-heading">Installed Egg comparison</h3><span id="egg-installed-summary" class="settings-description"></span></div>
+            <div class="document-section-heading"><h3 id="egg-installed-heading">Installed definition comparison</h3><span id="egg-installed-summary" class="settings-description"></span></div>
             <div id="egg-installed-results" aria-live="polite"></div>
           </section>
-          <label for="egg-catalogue-search">Search Eggs</label>
+          <label for="egg-catalogue-search">Search installation definitions</label>
           <input id="egg-catalogue-search" type="search" maxlength="120" placeholder="Search by name, category or description">
           <div class="document-list" id="egg-catalogue-list" aria-live="polite"><p class="conversation-empty">Loading catalogue…</p></div>
+          <section class="egg-review-panel" id="custom-definition-builder" aria-labelledby="custom-definition-heading">
+            <div class="document-section-heading"><h3 id="custom-definition-heading">Create a custom game server definition</h3></div>
+            <p class="settings-description">If the catalogue does not contain a suitable installation definition, prepare one here. Orinoco validates and stores it as an administrator draft. It is never executed or imported automatically.</p>
+            <div class="egg-installed-actions">
+              <button class="document-refresh" id="custom-definition-template" type="button">Insert starter template</button>
+              <button class="login-submit" id="custom-definition-save" type="button">Validate and save draft</button>
+            </div>
+            <label for="custom-definition-json">Definition JSON</label>
+            <textarea id="custom-definition-json" rows="16" maxlength="2097152" spellcheck="false" aria-describedby="custom-definition-help" placeholder="Insert a starter template, then edit the definition JSON."></textarea>
+            <p class="settings-description" id="custom-definition-help">Review installation scripts, startup commands, container images and variables carefully before exporting. Saving a draft does not change the Game Panel or any customer server.</p>
+            <div id="custom-definition-list" class="document-list" aria-live="polite"><p class="conversation-empty">Loading custom definitions…</p></div>
+          </section>
           <section class="egg-review-panel" id="egg-review-panel" aria-labelledby="egg-review-heading" hidden>
-            <div class="document-section-heading"><h3 id="egg-review-heading">Egg definition review</h3></div>
+            <div class="document-section-heading"><h3 id="egg-review-heading">Installation definition review</h3></div>
             <div id="egg-review-content"></div>
           </section>
-          <p class="admin-card-footnote">For Panel 1.x, use the exported JSON in Admin → Nests → Import Egg. Review the target Nest and changes in Pterodactyl before importing. Egg updates do not update or reinstall existing customer servers.</p>
+          <p class="admin-card-footnote">For the Cymru Hosting Game Panel, import the exported JSON manually using its supported installation-definition import workflow. Review the target category and all changes before importing. Existing customer servers are not updated or reinstalled.</p>
           <p class="settings-feedback" id="egg-manager-feedback" role="status" hidden></p>
         </section>
         <section class="settings-section trusted-sources-panel" id="server-setup-queue-panel" aria-labelledby="server-setup-queue-heading" hidden>
@@ -264,11 +276,11 @@
             <label for="trusted-source-url">Website or repository URL</label><input id="trusted-source-url" type="url" maxlength="2048" placeholder="https://docs.example.com/ or https://github.com/owner/repo" required>
             <label for="trusted-source-label">Display name</label><input id="trusted-source-label" maxlength="120" placeholder="Official documentation" required>
             <label for="trusted-source-category">Category</label><select id="trusted-source-category"><option value="games">Games</option><option value="hosting">Hosting</option><option value="bots">Bots</option><option value="applications">Applications</option><option value="plugins">Plugins</option><option value="troubleshooting">Troubleshooting</option><option value="general">General</option></select>
-            <label for="trusted-source-product">Product / workload (optional)</label><input id="trusted-source-product" maxlength="80" placeholder="Minecraft, Rust, Paper, Pterodactyl"><label for="trusted-source-version">Version (optional)</label><input id="trusted-source-version" maxlength="40" placeholder="1.21.4, 1.20.x, latest">
-            <h4>Optional Pterodactyl Egg matching</h4><p class="settings-description">Use these fields to restrict this source to a specific Egg. Leave them blank for general documentation. Exact Egg UUID matching takes precedence over names.</p>
-            <label for="trusted-source-egg-id">Egg UUID / identifier</label><input id="trusted-source-egg-id" maxlength="128" placeholder="Exact Egg UUID or identifier">
-            <label for="trusted-source-egg-name">Egg name</label><input id="trusted-source-egg-name" maxlength="120" placeholder="e.g. Paper Minecraft">
-            <label for="trusted-source-egg-author">Egg author / maintainer</label><input id="trusted-source-egg-author" maxlength="120" placeholder="Egg author or maintainer"><label for="trusted-source-priority">Priority</label><select id="trusted-source-priority"><option value="high">High — official / preferred</option><option value="normal" selected>Normal</option><option value="supporting">Supporting — community / secondary</option></select>
+            <label for="trusted-source-product">Product / workload (optional)</label><input id="trusted-source-product" maxlength="80" placeholder="Minecraft, Rust, Paper"><label for="trusted-source-version">Version (optional)</label><input id="trusted-source-version" maxlength="40" placeholder="1.21.4, 1.20.x, latest">
+            <h4>Optional game server definition matching</h4><p class="settings-description">Use these fields to restrict this source to one installation definition. Leave them blank for general documentation. An exact definition identifier takes precedence over name matching.</p>
+            <label for="trusted-source-egg-id">Definition identifier</label><input id="trusted-source-egg-id" maxlength="128" placeholder="Exact definition identifier">
+            <label for="trusted-source-egg-name">Definition name</label><input id="trusted-source-egg-name" maxlength="120" placeholder="e.g. Paper Minecraft">
+            <label for="trusted-source-egg-author">Definition author / maintainer</label><input id="trusted-source-egg-author" maxlength="120" placeholder="Definition author or maintainer"><label for="trusted-source-priority">Priority</label><select id="trusted-source-priority"><option value="high">High — official / preferred</option><option value="normal" selected>Normal</option><option value="supporting">Supporting — community / secondary</option></select>
             <button class="login-submit" id="trusted-source-submit" type="submit">Add trusted source</button><p class="settings-feedback" id="trusted-source-feedback" role="status" hidden></p>
           </form>
           <div class="document-list" id="trusted-source-list" aria-live="polite"><p class="conversation-empty">Loading trusted sources…</p></div>
@@ -327,7 +339,7 @@
     <form id="setup-form">
       <div class="dialog-brand"><span class="brand-mark" aria-hidden="true">o</span><span>orinoco</span></div>
       <h2 id="setup-title">Make yourself at home</h2>
-      <p class="dialog-copy">Create the first Orinoco administrator. The one-time setup token is available in your Pterodactyl server variables.</p>
+      <p class="dialog-copy">Create the first Orinoco administrator. The one-time setup token is available in your Game Panel server variables.</p>
       <label for="setup-token">One-time setup token</label>
       <input id="setup-token" name="token" type="password" autocomplete="off" required minlength="32" maxlength="256">
       <label for="setup-username">Administrator username</label>
@@ -346,7 +358,7 @@
     <form id="admin-recovery-form">
       <div class="dialog-brand"><span class="brand-mark" aria-hidden="true">o</span><span>orinoco</span></div>
       <h2 id="admin-recovery-title">Recover administrator access</h2>
-      <p class="dialog-copy">Arm recovery in the hidden Pterodactyl server variable first. The recovery token expires 30 minutes after Orinoco starts and can only be used once.</p>
+      <p class="dialog-copy">Arm recovery in the hidden Game Panel server variable first. The recovery token expires 30 minutes after Orinoco starts and can only be used once.</p>
       <label for="admin-recovery-token">One-time recovery token</label>
       <input id="admin-recovery-token" name="token" type="password" autocomplete="off" required minlength="32" maxlength="256">
       <label for="admin-recovery-username">Administrator username</label>
@@ -501,7 +513,7 @@
       </section>
       <section class="settings-section" id="admin-app-settings" data-settings-panel="admin-app-settings" hidden aria-labelledby="application-settings-heading">
         <h3 id="application-settings-heading">Application settings</h3>
-        <p class="settings-description">Configure Orinoco here. Settings are validated and saved securely; changes marked restart required become active after restarting Orinoco from Pterodactyl.</p>
+        <p class="settings-description">Configure Orinoco here. Settings are validated and saved securely; changes marked restart required become active after restarting Orinoco from the Game Panel.</p>
         <label for="application-settings-search">Find a setting</label>
         <input id="application-settings-search" type="search" maxlength="120" placeholder="Search settings by name or description…" autocomplete="off">
         <p id="application-settings-search-results" class="settings-description settings-search-results" role="status" aria-live="polite">Search across all application settings.</p>
@@ -558,7 +570,7 @@
         <div class="user-list" id="admin-user-list" aria-live="polite"></div>
         <section class="settings-section" aria-labelledby="minecraft-approval-heading">
           <h3 id="minecraft-approval-heading">Game-server endpoint approvals</h3>
-          <p class="settings-description">Review customer requests to allow read-only status checks against one exact public Pterodactyl allocation. Each approval is restricted to a specific server, protocol, IP and port; it does not grant console or management access.</p>
+          <p class="settings-description">Review customer requests to allow read-only status checks against one exact public Game Panel server allocation. Each approval is restricted to a specific server, protocol, IP and port; it does not grant console or management access.</p>
           <button class="dialog-cancel" id="minecraft-approvals-refresh" type="button">Refresh pending requests</button>
           <div class="user-list" id="minecraft-approval-list" aria-live="polite"></div>
           <p class="settings-feedback" id="minecraft-approval-feedback" role="status" hidden></p>
@@ -598,16 +610,16 @@
             </div>
           </section>
           <section class="settings-section" aria-labelledby="pterodactyl-application-credential-heading">
-            <h4 id="pterodactyl-application-credential-heading">Pterodactyl administrator integration</h4>
-            <p class="settings-description">Enter the operator-owned Pterodactyl Application API key (ptla_…). Orinoco uses it only to cross-check a customer's Panel user ID and username during private Discord /link verification. Grant only the user-read permission required for that check. Customer server inventory and actions always use the customer's own Client API key (ptlc_…).</p>
+            <h4 id="pterodactyl-application-credential-heading">Cymru Hosting Game Panel administrator integration</h4>
+            <p class="settings-description">Enter the operator-owned Game Panel administrator API key (ptla_…). Orinoco uses it only to verify a customer's Game Panel account during private Discord linking. Grant only the user-read permission required for that check. Customer server inventory and actions always use the customer's own client API key (ptlc_…).</p>
             <form class="settings-form" id="credential-pterodactyl-application-form">
-              <label for="credential-pterodactyl-application">Pterodactyl Application API key</label>
+              <label for="credential-pterodactyl-application">Game Panel administrator API key</label>
               <input id="credential-pterodactyl-application" type="password" autocomplete="new-password" maxlength="512" placeholder="ptla_… Application API key">
-              <button class="login-submit" id="credential-pterodactyl-application-save" data-credential-save type="submit">Save Pterodactyl Application API key</button>
+              <button class="login-submit" id="credential-pterodactyl-application-save" data-credential-save type="submit">Save Game Panel administrator API key</button>
             </form>
             <p class="settings-description" id="credential-pterodactyl-application-status" role="status">Checking credential status…</p>
             <p class="settings-feedback" id="credential-pterodactyl-application-feedback" role="status" aria-live="polite" hidden></p>
-            <button class="dialog-cancel" type="button" data-remove-credential="pterodactyl_application_api_key">Remove Pterodactyl Application API key</button>
+            <button class="dialog-cancel" type="button" data-remove-credential="pterodactyl_application_api_key">Remove Game Panel administrator API key</button>
           </section>
           <section class="settings-section" aria-labelledby="pastebin-credential-heading">
             <h4 id="pastebin-credential-heading">Pastebin integration</h4>

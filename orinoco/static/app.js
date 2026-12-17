@@ -522,7 +522,7 @@ async function checkFirstRunSetup() {
     if (!status.setup_required) return;
     setupDialog.showModal();
     if (!status.bootstrap_enabled) {
-      setupError.textContent = "First-run setup is not armed yet. In Pterodactyl, set the hidden First Administrator Setup Token variable to a random value of at least 32 characters, then restart Orinoco.";
+      setupError.textContent = "First-run setup is not armed yet. In the Game Panel, set the hidden First Administrator Setup Token variable to a random value of at least 32 characters, then restart Orinoco.";
       setupError.hidden = false;
       setupSubmit.disabled = true;
     }
@@ -1037,7 +1037,7 @@ async function loadAdminModules() {
       empty.textContent = "No optional feature status is currently available.";
       list.append(empty);
     }
-    feedback.textContent = "This is configuration readiness only, not a live worker-health check. Use the control location shown on each feature; deployment-level values remain in the Pterodactyl Egg.";
+    feedback.textContent = "This is configuration readiness only, not a live worker-health check. Use the control location shown on each feature; deployment-level values remain in the selected game server installation definition.";
     feedback.hidden = false;
   } catch (error) {
     feedback.textContent = error.message || "Could not load module status.";
@@ -1248,7 +1248,7 @@ function renderEggCatalogue() {
   if (!matches.length) {
     const empty = document.createElement("p");
     empty.className = "conversation-empty";
-    empty.textContent = query ? "No Eggs match that search." : "The catalogue is empty. Refresh to check the official feed.";
+    empty.textContent = query ? "No installation definitions match that search." : "The catalogue is empty. Refresh to check the official source.";
     eggCatalogueList.append(empty);
     return;
   }
@@ -1288,16 +1288,16 @@ async function loadEggCatalogue() {
   try {
     const response = await fetch("/api/admin/eggs/catalogue", { headers: { Accept: "application/json" } });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || "Could not load Egg catalogue.");
+    if (!response.ok) throw new Error(result.detail || "Could not load the installation catalogue.");
     eggCatalogueState.entries = Array.isArray(result.entries) ? result.entries : [];
     const checked = result.last_checked_at ? new Date(result.last_checked_at).toLocaleString() : "never";
     const fetched = result.fetched_at ? new Date(result.fetched_at).toLocaleString() : "not yet";
     const status = result.status === "current" ? "Current" : result.status === "stale" ? "Stale — showing last known-good data" : "Not checked";
-    eggCatalogueStatus.textContent = status + " · " + result.entry_count + " Eggs · Last checked " + checked + " · Last successful fetch " + fetched;
+    eggCatalogueStatus.textContent = status + " · " + result.entry_count + " installation definitions · Last checked " + checked + " · Last successful fetch " + fetched;
     if (result.last_error_code) eggCatalogueStatus.textContent += " · Last error: " + result.last_error_code;
     renderEggCatalogue();
   } catch (error) {
-    eggCatalogueStatus.textContent = error.message || "Could not load Egg catalogue.";
+    eggCatalogueStatus.textContent = error.message || "Could not load the installation catalogue.";
     eggCatalogueState.entries = [];
     renderEggCatalogue();
   }
@@ -1316,7 +1316,7 @@ async function refreshEggCatalogue() {
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Catalogue refresh failed.");
     await loadEggCatalogue();
-    if (result.status === "current") eggManagerMessage("Catalogue refreshed: " + result.entry_count + " Eggs.");
+    if (result.status === "current") eggManagerMessage("Catalogue refreshed: " + result.entry_count + " installation definitions.");
     else eggManagerMessage("Refresh did not complete. Orinoco retained the last known-good catalogue.", true);
   } catch (error) {
     eggManagerMessage(error.message || "Catalogue refresh failed.", true);
@@ -1337,11 +1337,11 @@ async function fetchEggDefinition(catalogueId, button) {
       headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || "Egg definition download failed.");
-    eggManagerMessage("Validated Egg definition saved. SHA-256: " + result.downloaded_sha256);
+    if (!response.ok) throw new Error(result.detail || "Installation definition download failed.");
+    eggManagerMessage("Validated installation definition saved. SHA-256: " + result.downloaded_sha256);
     await loadEggReview(catalogueId);
   } catch (error) {
-    eggManagerMessage(error.message || "Egg definition download failed.", true);
+    eggManagerMessage(error.message || "Installation definition download failed.", true);
   } finally {
     button.disabled = false;
     button.textContent = oldLabel;
@@ -1353,7 +1353,7 @@ async function loadEggReview(catalogueId) {
   eggReviewContent.replaceChildren();
   const loading = document.createElement("p");
   loading.className = "conversation-empty";
-  loading.textContent = "Loading Egg definition history…";
+  loading.textContent = "Loading installation definition history…";
   eggReviewContent.append(loading);
   eggCatalogueState.selectedId = catalogueId;
   try {
@@ -1361,7 +1361,7 @@ async function loadEggReview(catalogueId) {
       headers: { Accept: "application/json" },
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || "Could not load Egg review.");
+    if (!response.ok) throw new Error(result.detail || "Could not load installation definition review.");
     eggReviewContent.replaceChildren();
     if (!result.versions || !result.versions.length) {
       const empty = document.createElement("p");
@@ -1396,7 +1396,7 @@ async function loadEggReview(catalogueId) {
     eggReviewContent.replaceChildren();
     const failure = document.createElement("p");
     failure.className = "settings-feedback error";
-    failure.textContent = error.message || "Could not load Egg review.";
+    failure.textContent = error.message || "Could not load installation definition review.";
     eggReviewContent.append(failure);
   }
 }
@@ -1407,13 +1407,14 @@ document.getElementById("open-egg-manager").addEventListener("click", async () =
   panel.hidden = false;
   panel.scrollIntoView({ behavior: "smooth", block: "start" });
   await loadEggCatalogue();
+  await loadCustomDefinitions();
 });
 document.getElementById("egg-catalogue-refresh").addEventListener("click", refreshEggCatalogue);
 eggCatalogueSearch.addEventListener("input", renderEggCatalogue);
 
 
 
-// Read-only comparison against Eggs installed in the configured Pterodactyl 1.x Panel.
+// Read-only comparison against definitions installed in the Cymru Hosting Game Panel.
 async function compareInstalledEggs() {
   const button = document.getElementById("egg-compare-installed");
   const panel = document.getElementById("egg-installed-panel");
@@ -1425,17 +1426,17 @@ async function compareInstalledEggs() {
   results.replaceChildren();
   const loading = document.createElement("p");
   loading.className = "conversation-empty";
-  loading.textContent = "Reading installed Nests and Eggs using the administrator read-only API key…";
+  loading.textContent = "Reading installed server definitions using the administrator read-only API key…";
   results.append(loading);
   try {
     const response = await fetch("/api/admin/eggs/installed", { headers: { Accept: "application/json" } });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || "Could not compare installed Eggs.");
+    if (!response.ok) throw new Error(result.detail || "Could not compare installed definitions.");
     results.replaceChildren();
-    summary.textContent = result.installed_egg_count + " installed Eggs · " + result.nest_count + " Nests · checked " + new Date(result.checked_at).toLocaleString();
+    summary.textContent = result.installed_egg_count + " installed definitions · " + result.nest_count + " categories · checked " + new Date(result.checked_at).toLocaleString();
     const warning = document.createElement("p");
     warning.className = "settings-description";
-    warning.textContent = "Important: matches are based only on normalised exact names. They are low-confidence hints, not proof that two Eggs are the same. Do not update an Egg without checking its source, author, variables and local customisations.";
+    warning.textContent = "Important: matches are based only on normalised exact names. They are low-confidence hints, not proof that two definitions are the same. Do not update a definition without checking its source, author, variables and local customisations.";
     results.append(warning);
     for (const item of result.comparisons || []) {
       const article = document.createElement("article");
@@ -1446,7 +1447,7 @@ async function compareInstalledEggs() {
       if (item.matches && item.matches.length) {
         for (const match of item.matches) {
           const detail = document.createElement("p");
-          detail.textContent = "Panel Egg #" + match.panel_egg_id + " · " + match.panel_egg_name + " · Nest: " + match.nest_name + " (#" + match.nest_id + ") · Panel updated: " + (match.updated_at || "unknown");
+          detail.textContent = "Game Panel definition #" + match.panel_egg_id + " · " + match.panel_egg_name + " · Category: " + match.nest_name + " (#" + match.nest_id + ") · Panel updated: " + (match.updated_at || "unknown");
           article.append(detail);
         }
       } else {
@@ -1458,31 +1459,128 @@ async function compareInstalledEggs() {
     }
     if (result.unmatched_installed_eggs && result.unmatched_installed_eggs.length) {
       const heading = document.createElement("h4");
-      heading.textContent = "Installed Eggs without a catalogue name match";
+      heading.textContent = "Installed definitions without a catalogue name match";
       results.append(heading);
       for (const egg of result.unmatched_installed_eggs) {
         const line = document.createElement("p");
         line.className = "settings-description";
-        line.textContent = "Panel Egg #" + egg.panel_egg_id + " · " + egg.panel_egg_name + " · Nest: " + egg.nest_name + " (#" + egg.nest_id + ")";
+        line.textContent = "Game Panel definition #" + egg.panel_egg_id + " · " + egg.panel_egg_name + " · Category: " + egg.nest_name + " (#" + egg.nest_id + ")";
         results.append(line);
       }
     }
-    eggManagerMessage("Installed Egg comparison completed. No Panel settings or Eggs were changed.");
+    eggManagerMessage("Installed definition comparison completed. No Game Panel settings or definitions were changed.");
     panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
   } catch (error) {
     results.replaceChildren();
     const failure = document.createElement("p");
     failure.className = "settings-feedback error";
-    failure.textContent = error.message || "Could not compare installed Eggs.";
+    failure.textContent = error.message || "Could not compare installed definitions.";
     results.append(failure);
     summary.textContent = "Comparison unavailable";
   } finally {
     button.disabled = false;
-    button.textContent = "Compare with installed Panel Eggs";
+    button.textContent = "Compare with installed Game Panel definitions";
   }
 }
 
 document.getElementById("egg-compare-installed").addEventListener("click", compareInstalledEggs);
+
+function customDefinitionTemplate() {
+  return {
+    name: "My Custom Game Server",
+    author: "admin@example.invalid",
+    description: "Replace this starter text with a reviewed description.",
+    startup: "java -jar server.jar",
+    config: { files: {}, startup: {}, logs: {}, stop: "stop" },
+    scripts: {
+      installation: {
+        script: "echo install",
+        container: "ghcr.io/example/installers:java",
+        entrypoint: "bash"
+      }
+    },
+    docker_images: { "Java 21": "ghcr.io/example/yolks:java_21" },
+    variables: []
+  };
+}
+
+async function loadCustomDefinitions() {
+  const list = document.getElementById("custom-definition-list");
+  list.replaceChildren();
+  try {
+    const response = await fetch("/api/admin/eggs/custom", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load custom definitions.");
+    if (!result.definitions || !result.definitions.length) {
+      const empty = document.createElement("p");
+      empty.className = "conversation-empty";
+      empty.textContent = "No custom definitions have been created yet.";
+      list.append(empty);
+      return;
+    }
+    for (const definition of result.definitions) {
+      const item = document.createElement("article");
+      item.className = "egg-version-item";
+      const title = document.createElement("strong");
+      title.textContent = definition.name + " · Draft";
+      const metadata = document.createElement("p");
+      metadata.textContent = "Created " + new Date(definition.created_at).toLocaleString() + " · SHA-256 " + definition.sha256;
+      const review = document.createElement("button");
+      review.type = "button";
+      review.className = "document-refresh";
+      review.textContent = "Review and export";
+      review.addEventListener("click", () => loadEggReview(definition.id));
+      item.append(title, metadata, review);
+      list.append(item);
+    }
+  } catch (error) {
+    const failure = document.createElement("p");
+    failure.className = "settings-feedback error";
+    failure.textContent = error.message || "Could not load custom definitions.";
+    list.append(failure);
+  }
+}
+
+document.getElementById("custom-definition-template").addEventListener("click", () => {
+  document.getElementById("custom-definition-json").value = JSON.stringify(customDefinitionTemplate(), null, 2);
+  eggManagerMessage("Starter template inserted. Replace the example values and review every installation command before saving.");
+});
+
+document.getElementById("custom-definition-save").addEventListener("click", async () => {
+  const button = document.getElementById("custom-definition-save");
+  const editor = document.getElementById("custom-definition-json");
+  let definition;
+  try {
+    definition = JSON.parse(editor.value);
+    if (!definition || typeof definition !== "object" || Array.isArray(definition)) {
+      throw new Error("The definition must be a JSON object.");
+    }
+  } catch (error) {
+    eggManagerMessage(error.message || "Definition JSON is invalid.", true);
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "Validating…";
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/admin/eggs/custom", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
+      body: JSON.stringify({ definition })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Custom definition could not be saved.");
+    eggManagerMessage("Validated custom definition saved as a draft. SHA-256: " + result.sha256);
+    await loadCustomDefinitions();
+    await loadEggReview(result.id);
+  } catch (error) {
+    eggManagerMessage(error.message || "Custom definition could not be saved.", true);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Validate and save draft";
+  }
+});
+
 
 // Administrator-managed trusted public knowledge sources.
 async function loadTrustedKnowledgeSources() {
@@ -1511,7 +1609,7 @@ async function loadTrustedKnowledgeSources() {
       url.textContent = source.url;
       const meta = document.createElement("span");
       const priority = ({ high: "High priority", normal: "Normal priority", supporting: "Supporting source" })[source.priority] || source.priority;
-      const eggScope = source.egg_id ? "Egg UUID " + source.egg_id : (source.egg_name ? "Egg " + source.egg_name : "All Eggs");
+      const eggScope = source.egg_id ? "Definition ID " + source.egg_id : (source.egg_name ? "definition " + source.egg_name : "All definitions");
       meta.textContent = (source.source_type === "github" ? "GitHub repository" : "Website") + " · " + source.category + " · " + priority + " · " + (source.product || "All products") + " · " + (source.version || "All versions") + " · " + eggScope + " · " + (source.enabled ? "Enabled" : "Paused");
       copy.append(name, url, meta);
       const actions = document.createElement("div");
@@ -2620,14 +2718,14 @@ const APPLICATION_SETTING_PRESENTATION = {
   "modules.business_knowledge": { title: "Use Cymru Hosting website knowledge", description: "Allows Orinoco to use information indexed from the public business website. Configure the website and run an index from Business website & WHMCS." },
   "modules.sales_assistant": { title: "Enable hosting sales assistance", description: "Allows Orinoco to recommend active products from the WHMCS catalogue. It does not place orders or create support tickets." },
   "modules.discord": { title: "Enable Discord text assistant", description: "Turns on Orinoco's Discord text responses. Bot credentials and channel permissions are configured separately." },
-  "modules.hosting_support": { title: "Enable Pterodactyl customer support", description: "Allows customer-authorised hosting support using the configured Pterodactyl connection. Panel address and integration credentials are managed separately." },
+  "modules.hosting_support": { title: "Enable Game Panel customer support", description: "Allows customer-authorised hosting support using the configured Cymru Hosting Game Panel connection. The Game Panel address and integration credentials are managed separately." },
   "modules.hosting_monitoring": { title: "Enable customer server monitoring", description: "Allows read-only health checks for servers belonging to customers who explicitly opt in. This does not grant power-control permission." },
   "modules.game_server_status": { title: "Enable game server status checks", description: "Allows approved Minecraft Java and Bedrock status checks. It does not grant server administration access." },
-  "hosting.panel_url": { title: "Pterodactyl Panel address", description: "The HTTPS address of the hosting control panel. This is not the API key; add the API credential in Integration credentials." },
-  "hosting.customer_power_actions_enabled": { title: "Allow customer start, stop and restart requests", description: "A high-impact permission. Customers must be linked to the server, confirm the exact action, and pass Pterodactyl permission checks. Keep disabled unless you intentionally offer this feature." },
+  "hosting.panel_url": { title: "Cymru Hosting Game Panel address", description: "The HTTPS address of the Cymru Hosting Game Panel. This is not the API key; add the API credential in Integration credentials." },
+  "hosting.customer_power_actions_enabled": { title: "Allow customer start, stop and restart requests", description: "A high-impact permission. Customers must be linked to the server, confirm the exact action, and pass Game Panel permission checks. Keep disabled unless you intentionally offer this feature." },
   "hosting.monitoring_interval_seconds": { title: "How often to check customer servers", description: "The normal interval between read-only checks for opted-in customers. Longer intervals reduce API and network load. The scheduler may delay checks further when busy or rate-limited.", choices: { "600": "Every 10 minutes", "900": "Every 15 minutes", "1200": "Every 20 minutes", "1800": "Every 30 minutes" } },
   "hosting.monitoring_max_concurrency": { title: "How many server checks can run together", description: "Maximum simultaneous monitoring checks across all customers. Higher values increase CPU, network and Panel API load; keep this low on a small VPS." },
-  "backups.enabled": { title: "Run Orinoco's automatic encrypted backups", description: "Enables Orinoco's own daily backup scheduler. This is separate from Pterodactyl backups; check the destination and encryption credentials before enabling." },
+  "backups.enabled": { title: "Run Orinoco's automatic encrypted backups", description: "Enables Orinoco's own daily backup scheduler. This is separate from Game Panel backups; check the destination and encryption credentials before enabling." },
   "backups.time": { title: "Daily backup time", description: "Local server time (24-hour clock). Confirm the server timezone under General." },
   "backups.retention_days": { title: "How long to keep local backups", description: "Completed local backups older than this number of days may be removed. Longer retention uses more disk space." },
   "backups.s3_endpoint": { title: "Off-site backup storage address", description: "Optional HTTPS endpoint for S3-compatible storage. Access keys are stored separately in Integration credentials." },
@@ -2753,7 +2851,7 @@ const APPLICATION_SETTING_GROUP_PRESENTATION = {
     description: "Search provider, automatic research and cache behaviour.",
   },
   "Hosting support": {
-    title: "Pterodactyl hosting",
+    title: "Cymru Hosting Game Panel",
     description: "Panel connection settings, customer power-action policy and monitoring capacity.",
   },
   "Business knowledge": {
@@ -3148,7 +3246,7 @@ document.getElementById("discord-credential-form").addEventListener("submit", as
     input.value = "";
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not save the Discord bot token.");
-    showFeedback(feedback, "Bot token encrypted and saved. Restart Orinoco in Pterodactyl to reconnect Discord.");
+    showFeedback(feedback, "Bot token encrypted and saved. Restart Orinoco from the Game Panel to reconnect Discord.");
     await loadDiscordBotCredentialStatus();
   } catch (error) {
     input.value = "";
@@ -3794,7 +3892,7 @@ for (const config of credentialFormConfigs) {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.detail || "Could not save this integration.");
-      showFeedback(feedback, "Saved securely. Restart Orinoco in Pterodactyl to apply the change.");
+      showFeedback(feedback, "Saved securely. Restart Orinoco from the Game Panel to apply the change.");
       for (const id of Object.values(config.fields)) document.getElementById(id).value = "";
     } catch (error) {
       showFeedback(feedback, error.message || "Could not save this integration.", true);
@@ -3809,7 +3907,7 @@ for (const config of credentialFormConfigs) {
 for (const button of document.querySelectorAll("[data-remove-credential]")) {
   button.addEventListener("click", async () => {
     const name = button.dataset.removeCredential;
-    if (!window.confirm("Remove this saved credential? Any legacy Pterodactyl fallback remains available.")) return;
+    if (!window.confirm("Remove this saved credential? Any legacy Game Panel credential fallback remains available.")) return;
     button.disabled = true;
     const feedback = button.closest(".settings-section")?.querySelector(".settings-feedback")
       || document.getElementById("integration-credentials-master-status");
@@ -3823,7 +3921,7 @@ for (const button of document.querySelectorAll("[data-remove-credential]")) {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.detail || "Could not remove the credential.");
       showFeedback(feedback, result.configured
-        ? "Saved value removed; a legacy hidden Egg fallback remains. Restart Orinoco to apply."
+        ? "Saved value removed; a legacy hidden Game Panel credential fallback remains. Restart Orinoco to apply."
         : "Saved credential removed. Restart Orinoco to apply the change.");
     } catch (error) {
       showFeedback(feedback, error.message || "Could not remove the credential.", true);

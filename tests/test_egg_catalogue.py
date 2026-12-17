@@ -303,3 +303,39 @@ def test_egg_definition_rejects_missing_installer_container_and_invalid_image_en
     with pytest.raises(EggCatalogueError):
         validate_egg_definition(invalid_images)
 
+
+
+def test_custom_game_server_definition_is_validated_hashed_and_listed(tmp_path):
+    from orinoco.egg_catalogue import create_custom_egg_definition, list_custom_egg_definitions
+
+    database = tmp_path / "custom-definitions.sqlite3"
+    initialise_database(database)
+    result = create_custom_egg_definition(_egg_definition(), database_path=database)
+
+    assert result["status"] == "draft"
+    assert result["id"].startswith("custom-")
+    assert len(result["sha256"]) == 64
+    assert result["review"]["status"] == "cached"
+    assert result["review"]["versions"][0]["source_url"] == "local:administrator-created"
+
+    listed = list_custom_egg_definitions(database_path=database)
+    assert len(listed) == 1
+    assert listed[0]["id"] == result["id"]
+    assert listed[0]["name"] == "Example Egg"
+    assert listed[0]["sha256"] == result["sha256"]
+
+
+def test_custom_game_server_definition_rejects_invalid_or_oversized_content(tmp_path):
+    from orinoco.egg_catalogue import EggCatalogueError, create_custom_egg_definition
+
+    database = tmp_path / "invalid-custom-definition.sqlite3"
+    initialise_database(database)
+    invalid = _egg_definition()
+    invalid["author"] = "not-an-email"
+    with pytest.raises(EggCatalogueError):
+        create_custom_egg_definition(invalid, database_path=database)
+
+    oversized = _egg_definition()
+    oversized["description"] = "x" * 10001
+    with pytest.raises(EggCatalogueError):
+        create_custom_egg_definition(oversized, database_path=database)
