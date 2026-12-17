@@ -36,6 +36,10 @@ from orinoco.hosting.manual_minecraft import (
     parse_manual_minecraft_target,
 )
 from orinoco.db import (
+    claim_discord_hosting_notification,
+    complete_discord_hosting_notification_delivery,
+    discord_hosting_notification_lease_is_current,
+    suppress_discord_hosting_notification_delivery,
     delete_discord_channel_policy,
     activate_discord_panel_account,
     get_database_path,
@@ -144,11 +148,15 @@ class OrinocoDiscordClient(discord.Client):
         self.queue_state = DiscordAckQueueState()
         self.ack_tasks: dict[str, asyncio.Task[None]] = {}
         self.heartbeat_task: asyncio.Task[None] | None = None
+        self.notification_task: asyncio.Task[None] | None = None
 
     async def setup_hook(self) -> None:
         self.worker_task = asyncio.create_task(self._queue_worker(), name="orinoco-discord-queue")
         self.heartbeat_task = asyncio.create_task(
             self._heartbeat_loop(), name="orinoco-discord-heartbeat"
+        )
+        self.notification_task = asyncio.create_task(
+            self._hosting_notification_loop(), name="orinoco-discord-hosting-notifications"
         )
         self._register_commands()
         register_server_manager(self)
@@ -160,6 +168,10 @@ class OrinocoDiscordClient(discord.Client):
         if self.heartbeat_task is not None:
             background_tasks.append(self.heartbeat_task)
             self.heartbeat_task = None
+
+        if self.notification_task is not None:
+            background_tasks.append(self.notification_task)
+            self.notification_task = None
 
         acknowledgement_tasks = list(self.ack_tasks.values())
         self.ack_tasks.clear()
@@ -185,6 +197,118 @@ class OrinocoDiscordClient(discord.Client):
             self.queue.task_done()
 
         await super().close()
+
+
+
+    async def _hosting_notification_loop(self) -> None:
+        """Deliver opted-in monitoring alerts only as private Discord direct messages."""
+        while True:
+            try:
+                if (
+                    discord_integration_enabled()
+                    and bool(get_runtime_setting("modules.hosting_support"))
+                    and bool(get_runtime_setting("modules.hosting_monitoring"))
+                ):
+                    for _ in range(5):
+                        try:
+                            notification = await asyncio.to_thread(
+                                claim_discord_hosting_notification,
+                                database_path=get_database_path(),
+                            )
+                        except asyncio.CancelledError:
+                            raise
+                        except Exception as exc:
+                            logger.warning(
+                                "Private hosting alert claim failed; publisher will retry (%s).",
+                                type(exc).__name__,
+                            )
+                            break
+                        if notification is None:
+                            break
+
+                        notification_id = int(notification["notification_id"])
+                        lease_token = str(notification["discord_delivery_token"])
+                        message_sent = False
+                        try:
+                            current = await asyncio.to_thread(
+                                discord_hosting_notification_lease_is_current,
+                                notification_id,
+                                lease_token,
+                                database_path=get_database_path(),
+                            )
+                            if not current:
+                                await asyncio.to_thread(
+                                    suppress_discord_hosting_notification_delivery,
+                                    notification_id,
+                                    lease_token,
+                                    database_path=get_database_path(),
+                                )
+                                continue
+
+                            recipient = await self.fetch_user(int(notification["discord_user_id"]))
+                            current = await asyncio.to_thread(
+                                discord_hosting_notification_lease_is_current,
+                                notification_id,
+                                lease_token,
+                                database_path=get_database_path(),
+                            )
+                            if not current:
+                                await asyncio.to_thread(
+                                    suppress_discord_hosting_notification_delivery,
+                                    notification_id,
+                                    lease_token,
+                                    database_path=get_database_path(),
+                                )
+                                continue
+
+                            message = f"**{str(notification['title'])[:120]}**\n{str(notification['body'])[:500]}"
+                            await recipient.send(
+                                message,
+                                allowed_mentions=discord.AllowedMentions.none(),
+                            )
+                            message_sent = True
+                            await asyncio.to_thread(
+                                complete_discord_hosting_notification_delivery,
+                                notification_id,
+                                lease_token,
+                                delivered=True,
+                                database_path=get_database_path(),
+                            )
+                        except asyncio.CancelledError:
+                            raise
+                        except Exception as exc:
+                            logger.info(
+                                "Private hosting alert delivery deferred (%s).",
+                                type(exc).__name__,
+                            )
+                            # If Discord accepted the DM but the success marker failed,
+                            # do not misclassify it as a send failure. The lease will
+                            # expire and a later retry may duplicate the DM, but this
+                            # avoids immediately scheduling a second delivery.
+                            if not message_sent:
+                                try:
+                                    await asyncio.to_thread(
+                                        complete_discord_hosting_notification_delivery,
+                                        notification_id,
+                                        lease_token,
+                                        delivered=False,
+                                        database_path=get_database_path(),
+                                    )
+                                except asyncio.CancelledError:
+                                    raise
+                                except Exception as completion_exc:
+                                    logger.warning(
+                                        "Could not release failed Discord alert lease; it will expire (%s).",
+                                        type(completion_exc).__name__,
+                                    )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning(
+                    "Private hosting alert publisher iteration failed; it will retry (%s).",
+                    type(exc).__name__,
+                )
+            await asyncio.sleep(30)
 
     def _register_commands(self) -> None:
         @self.tree.command(name="link", description="Link a Pterodactyl account to your Discord identity")
