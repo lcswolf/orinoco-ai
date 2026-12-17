@@ -321,7 +321,7 @@ class OrinocoDiscordClient(discord.Client):
 
             class PanelLinkModal(discord.ui.Modal, title="Link Cymru Hosting Game Panel account"):
                 panel_username = discord.ui.TextInput(
-                    label="Cymru Hosting Game Panel username", placeholder="Your Panel username",
+                    label="Game Panel username", placeholder="Your Game Panel username",
                     min_length=3, max_length=32, required=True,
                 )
                 client_api_key = discord.ui.TextInput(
@@ -460,7 +460,7 @@ class OrinocoDiscordClient(discord.Client):
                 await interaction.response.send_message("Discord DM support is currently disabled.", ephemeral=True)
                 return
             if not bool(get_runtime_setting("modules.hosting_support")):
-                await interaction.response.send_message("Cymru Hosting Game Panel Hosting Support is currently disabled by the administrator.", ephemeral=True)
+                await interaction.response.send_message("Cymru Hosting Game Panel support is currently disabled by the administrator.", ephemeral=True)
                 return
             discord_id = str(interaction.user.id)
             user_id = await asyncio.to_thread(get_discord_panel_customer_user_id, discord_id, database_path=get_database_path())
@@ -497,7 +497,7 @@ class OrinocoDiscordClient(discord.Client):
             """Let a linked owner explicitly publish a minimal server-name list to this channel."""
             if not discord_integration_enabled() or not bool(get_runtime_setting("modules.hosting_support")):
                 await interaction.response.send_message(
-                    "Cymru Hosting Game Panel Hosting Support is currently disabled by the administrator.",
+                    "Cymru Hosting Game Panel support is currently disabled by the administrator.",
                     ephemeral=True,
                 )
                 return
@@ -737,7 +737,7 @@ class OrinocoDiscordClient(discord.Client):
             records = await asyncio.to_thread(list_discord_panel_accounts, str(interaction.user.id), database_path=get_database_path())
             if records:
                 active_name = next((str(item["panel_username"]) for item in records if item["is_default"]), str(records[0]["panel_username"]))
-                reply = f"You have {len(records)} Cymru Hosting Game Panel account(s) linked. Active account: {active_name}."
+                reply = f"You have {len(records)} Game Panel account(s) linked. Active account: {active_name}."
             else:
                 reply = "No Cymru Hosting Game Panel account is linked. Use /link in this DM to connect one."
             await interaction.response.send_message(reply, ephemeral=True)
@@ -1117,7 +1117,7 @@ class OrinocoDiscordClient(discord.Client):
             if linked_user_id is None:
                 await self._send_ack(
                     message,
-                    "Link your Cymru Hosting Game Panel account first with /link in this DM. I need your linked Panel connection before I can help with a server action.",
+                    "Link your Cymru Hosting Game Panel account first with /link in this DM. I need your linked Game Panel connection before I can help with a server action.",
                 )
                 return
             await self._send_ack(
@@ -1136,7 +1136,7 @@ class OrinocoDiscordClient(discord.Client):
             if linked_user_id is None:
                 await self._send_ack(
                     message,
-                    "Link your Cymru Hosting Game Panel account first with /link in this DM. I need your linked Panel connection before I can request a server action.",
+                    "Link your Cymru Hosting Game Panel account first with /link in this DM. I need your linked Game Panel connection before I can request a server action.",
                 )
                 return
             try:
