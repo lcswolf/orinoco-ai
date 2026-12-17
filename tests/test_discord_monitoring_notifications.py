@@ -306,3 +306,59 @@ def test_discord_notification_worker_does_not_mark_sent_dm_as_failed(monkeypatch
 
     assert len(sent) == 1
     assert completion_attempts == [True]
+
+
+
+def test_discord_worker_revalidates_identity_after_fetch_before_sending(monkeypatch):
+    import asyncio
+    from orinoco.discord import worker
+
+    sent = []
+    suppressed = []
+    checks = iter((True, False))
+    claims = [{
+        "notification_id": 9,
+        "discord_user_id": "123456789012345678",
+        "discord_delivery_token": "c" * 43,
+        "title": "Hosting incident detected",
+        "body": "Production Minecraft is not healthy.",
+    }]
+
+    def claim(**_kwargs):
+        return claims.pop(0) if claims else None
+
+    class Recipient:
+        async def send(self, content, **_kwargs):
+            sent.append(content)
+
+    class Harness:
+        async def fetch_user(self, _user_id):
+            return Recipient()
+
+    monkeypatch.setattr(worker, "discord_integration_enabled", lambda: True)
+    monkeypatch.setattr(
+        worker, "get_runtime_setting",
+        lambda key: key in {"modules.hosting_support", "modules.hosting_monitoring"},
+    )
+    monkeypatch.setattr(worker, "claim_discord_hosting_notification", claim)
+    monkeypatch.setattr(
+        worker, "discord_hosting_notification_lease_is_current",
+        lambda *a, **k: next(checks),
+    )
+    monkeypatch.setattr(
+        worker, "suppress_discord_hosting_notification_delivery",
+        lambda notification_id, token, **kwargs: suppressed.append((notification_id, token)) or True,
+    )
+
+    async def stop_after_one_poll(_seconds):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(worker.asyncio, "sleep", stop_after_one_poll)
+
+    try:
+        asyncio.run(worker.OrinocoDiscordClient._hosting_notification_loop(Harness()))
+    except asyncio.CancelledError:
+        pass
+
+    assert sent == []
+    assert suppressed == [(9, "c" * 43)]
