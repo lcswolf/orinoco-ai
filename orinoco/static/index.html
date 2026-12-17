@@ -157,6 +157,23 @@
           <h1 id="admin-title">Orinoco control room</h1>
           <p class="welcome-copy">Manage accounts, assistant identity and system health. These controls are available only to administrators.</p>
         </div>
+        <section class="admin-health-overview" aria-labelledby="admin-health-heading">
+          <div class="admin-health-heading">
+            <div>
+              <span class="admin-card-kicker">LIVE OPERATIONS</span>
+              <h2 id="admin-health-heading">System health</h2>
+              <p>Latest read-only watchdog observations. Old or missing checks are shown as unknown, never assumed healthy.</p>
+            </div>
+            <button class="document-refresh" id="admin-health-refresh" type="button">Refresh health</button>
+          </div>
+          <div class="admin-health-overall" id="admin-health-overall" role="status" aria-live="polite">
+            <span class="admin-health-indicator state-unknown"></span>
+            <strong>Health status not loaded</strong>
+            <span>Waiting for the first check.</span>
+          </div>
+          <div class="admin-health-components" id="admin-health-components" aria-live="polite"></div>
+          <p class="admin-health-footnote" id="admin-health-updated">Health is independent of optional-feature configuration. This is not host-level monitoring or CPU/RAM telemetry.</p>
+        </section>
         <div class="admin-dashboard-grid">
           <article class="admin-dashboard-card">
             <span class="admin-card-kicker">CONFIGURATION</span><h2>Application settings</h2>
