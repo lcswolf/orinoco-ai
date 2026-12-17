@@ -3755,9 +3755,10 @@ def suppress_discord_hosting_notification_delivery(
                 discord_delivery_discord_user_id = NULL,
                 discord_delivery_lease_until = NULL
             WHERE notification_id = ? AND discord_delivery_token = ?
+              AND discord_delivery_lease_until > ?
               AND discord_delivered_at IS NULL
             """,
-            (now, notification_id, lease_token),
+            (now, notification_id, lease_token, now),
         )
     return cursor.rowcount == 1
 
