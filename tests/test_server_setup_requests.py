@@ -99,6 +99,7 @@ def test_admin_private_notes_never_appear_in_customer_view_and_replies_do(reques
     assert [item["body"] for item in customer_request["messages"]] == [
         "Linux server build, please.",
         "Could you confirm which release branch you need?",
+        "Thanks, that gives us what we need.",
     ]
 
 
