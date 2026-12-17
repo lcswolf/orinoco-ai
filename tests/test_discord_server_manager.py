@@ -134,12 +134,11 @@ def test_ask_orinoco_refreshes_authorised_live_resources_before_answering():
     modal_start = source.index("class ServerHelpModal")
     modal_source = source[modal_start:]
     assert "accessible_servers = await list_accessible_servers(" in modal_source
-    assert 'str(item.get("identifier")) == self.server_identifier' in modal_source
+    assert "authorised_server = _find_authorised_server(" in modal_source
+    assert "accessible_servers, self.server_identifier" in modal_source
     assert "if authorised_server is None:" in modal_source
     assert "fresh_status = await get_server_resources(" in modal_source
-    assert "fresh_status.get(\"current_state\")" in modal_source
-    assert "fresh_resources.get(\"cpu_absolute\")" in modal_source
-    assert "fresh_resources.get(\"memory_bytes\")" in modal_source
+    assert "fresh_status_summary = _format_fresh_resource_summary(fresh_status)" in modal_source
     # Adjacent Python string literals are concatenated at runtime but are
     # represented as separate source lines in this prompt construction.
     assert "This is a freshly retrieved, read-only Pterodactyl " in modal_source
