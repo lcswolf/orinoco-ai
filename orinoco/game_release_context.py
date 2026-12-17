@@ -120,7 +120,7 @@ async def build_minecraft_release_context(
     )
     guidance = (
         "A provider-verified Minecraft Java release result is supplied. Use its "
-        "exact latest stable release and Paper stable-build fields, keep the "
+        "exact latest stable release, Paper stable-build fields and Purpur latest-build fields, keep the "
         "snapshot separate from the stable release, and state that no server "
         "update occurred. Do not contradict it with model memory or invent "
         "release-candidate details not present in the supplied source data."

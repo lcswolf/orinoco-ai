@@ -1,4 +1,4 @@
-"""Read-only Minecraft Java and Paper release intelligence.
+"""Read-only Minecraft Java, Paper and Purpur release intelligence.
 
 The module reports upstream metadata only. It never downloads or installs server
 software, changes a server version, or treats snapshots as stable releases.
@@ -18,6 +18,7 @@ from orinoco.db import _database, get_database_path
 MOJANG_MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 PAPER_PROJECT_URL = "https://fill.papermc.io/v3/projects/paper"
 PAPER_BUILDS_URL = "https://fill.papermc.io/v3/projects/paper/versions/{version}/builds?channel=STABLE"
+PURPUR_BUILDS_URL = "https://api.purpurmc.org/v2/purpur/{version}"
 CACHE_KEY = "minecraft_java_release_intelligence"
 CACHE_TTL = timedelta(hours=6)
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -42,6 +43,10 @@ class ReleaseIntelligence:
     paper_build_time: str | None
     paper_api_url: str
     paper_available: bool
+    purpur_version: str | None
+    purpur_latest_build: int | None
+    purpur_api_url: str
+    purpur_available: bool
     checked_at: str
     expires_at: str
     sources: tuple[str, ...]
@@ -76,6 +81,23 @@ def _parse_manifest(payload: Any) -> tuple[str, str | None, str | None]:
                 release_time = candidate
             break
     return release, snapshot, release_time
+
+
+def _parse_purpur_build(payload: Any, *, expected_version: str) -> int | None:
+    """Return Purpur's latest build only when the response matches the requested game version."""
+    if not isinstance(payload, dict) or payload.get("project") != "purpur":
+        raise GameVersionError("Purpur returned metadata for an unexpected project.")
+    if payload.get("version") != expected_version:
+        raise GameVersionError("Purpur returned build metadata for an unexpected Minecraft version.")
+    builds = payload.get("builds")
+    latest = builds.get("latest") if isinstance(builds, dict) else None
+    if isinstance(latest, bool):
+        return None
+    if isinstance(latest, int) and latest > 0:
+        return latest
+    if isinstance(latest, str) and latest.isdigit() and int(latest) > 0:
+        return int(latest)
+    return None
 
 
 def _parse_paper_builds(payload: Any) -> tuple[int | None, str | None]:
@@ -238,6 +260,20 @@ async def refresh_java_release_intelligence(
             # a total lookup failure. The summary marks Paper as unavailable.
             pass
 
+        purpur_url = PURPUR_BUILDS_URL.format(version=release)
+        purpur_build = None
+        purpur_available = False
+        purpur_sources: tuple[str, ...] = ()
+        try:
+            purpur_payload = await _get_json(http, purpur_url)
+            purpur_build = _parse_purpur_build(purpur_payload, expected_version=release)
+            purpur_available = True
+            purpur_sources = (purpur_url,)
+        except GameVersionError:
+            # Purpur is supplementary: its outage or lack of a matching build
+            # must not erase the independently verified Mojang release.
+            pass
+
         checked = _now()
         result = ReleaseIntelligence(
             game="Minecraft", edition="Java",
@@ -246,9 +282,13 @@ async def refresh_java_release_intelligence(
             paper_version=paper_version, paper_stable_build=stable_build,
             paper_build_time=build_time, paper_api_url=builds_url,
             paper_available=paper_available,
+            purpur_version=release if purpur_available else None,
+            purpur_latest_build=purpur_build,
+            purpur_api_url=purpur_url,
+            purpur_available=purpur_available,
             checked_at=checked.isoformat(),
             expires_at=(checked + CACHE_TTL).isoformat(),
-            sources=(MOJANG_MANIFEST_URL, *paper_sources),
+            sources=(MOJANG_MANIFEST_URL, *paper_sources, *purpur_sources),
         ).to_dict()
         _store_cache(result, database_path=database_path)
         return result
@@ -267,6 +307,7 @@ def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -
     release = str(data.get("latest_release") or "unknown")
     snapshot = data.get("latest_snapshot")
     paper_build = data.get("paper_stable_build")
+    purpur_build = data.get("purpur_latest_build")
     stale = bool(data.get("stale"))
     if language == "cy":
         lines = [f"Fersiwn Minecraft Java sefydlog ddiweddaraf: **{release}**."]
@@ -278,6 +319,12 @@ def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -
             lines.append(f"Paper stable ar gyfer {release}: build **{paper_build}**.")
         else:
             lines.append(f"Nid oes build Paper stable wedi'i gadarnhau ar gyfer {release}.")
+        if not data.get("purpur_available", False):
+            lines.append("Nid oedd gwybodaeth adeiladu Purpur ar gael dros dro; mae fersiwn Minecraft wedi'i gwirio o hyd.")
+        elif purpur_build is not None:
+            lines.append(f"Purpur ar gyfer {release}: build diweddaraf **{purpur_build}**.")
+        else:
+            lines.append(f"Nid oes build Purpur wedi'i gadarnhau ar gyfer {release}.")
         lines.append("Gwybodaeth yn unig — ni chafodd y gweinydd ei ddiweddaru.")
         if stale:
             lines.append("Rhybudd: data wedi'i storio; ni lwyddodd y gwiriad byw.")
@@ -291,6 +338,12 @@ def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -
         lines.append(f"Paper stable build for {release}: **{paper_build}**.")
     else:
         lines.append(f"No stable Paper build has been confirmed for {release}.")
+    if not data.get("purpur_available", False):
+        lines.append("Purpur build information is temporarily unavailable; the Minecraft release above was still verified.")
+    elif purpur_build is not None:
+        lines.append(f"Purpur latest build for {release}: **{purpur_build}**.")
+    else:
+        lines.append(f"No Purpur build has been confirmed for {release}.")
     lines.append("Information only — no server update has been performed.")
     if stale:
         lines.append("Warning: showing cached data because the live check did not succeed.")
