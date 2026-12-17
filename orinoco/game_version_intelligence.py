@@ -21,6 +21,7 @@ PAPER_PROJECT_URL = "https://fill.papermc.io/v3/projects/paper"
 PAPER_BUILDS_URL = "https://fill.papermc.io/v3/projects/paper/versions/{version}/builds?channel=STABLE"
 PURPUR_BUILDS_URL = "https://api.purpurmc.org/v2/purpur/{version}"
 FABRIC_LOADER_URL = "https://meta.fabricmc.net/v2/versions/loader/{version}"
+FORGE_PROMOTIONS_URL = "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"
 CACHE_KEY = "minecraft_java_release_intelligence"
 CACHE_TTL = timedelta(hours=6)
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -53,6 +54,11 @@ class ReleaseIntelligence:
     fabric_loader_version: str | None
     fabric_api_url: str
     fabric_available: bool
+    forge_game_version: str | None
+    forge_latest_version: str | None
+    forge_recommended_version: str | None
+    forge_api_url: str
+    forge_available: bool
     checked_at: str
     expires_at: str
     sources: tuple[str, ...]
@@ -129,6 +135,29 @@ def _parse_fabric_loader(payload: Any) -> str | None:
         if isinstance(version, str) and version and len(version) <= 80:
             return version
     return None
+
+
+def _parse_forge_promotions(payload: Any, *, expected_version: str) -> tuple[str | None, str | None]:
+    """Return latest/recommended Forge builds mapped to one exact Minecraft version."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("promos"), dict):
+        raise GameVersionError("Forge returned an invalid promotions document.")
+    promos = payload["promos"]
+
+    def read_promotion(kind: str) -> str | None:
+        key = f"{expected_version}-{kind}"
+        if key not in promos:
+            return None
+        value = promos[key]
+        if (
+            not isinstance(value, str)
+            or not value
+            or len(value) > 80
+            or not all(char.isalnum() or char in ".-_+" for char in value)
+        ):
+            raise GameVersionError("Forge returned an invalid promotion value.")
+        return value
+
+    return read_promotion("latest"), read_promotion("recommended")
 
 
 def _parse_paper_builds(payload: Any) -> tuple[int | None, str | None]:
@@ -318,6 +347,21 @@ async def refresh_java_release_intelligence(
             # Fabric is supplementary; an outage cannot invalidate Mojang.
             pass
 
+        forge_latest = None
+        forge_recommended = None
+        forge_available = False
+        forge_sources: tuple[str, ...] = ()
+        try:
+            forge_payload = await _get_json(http, FORGE_PROMOTIONS_URL)
+            forge_latest, forge_recommended = _parse_forge_promotions(
+                forge_payload, expected_version=release
+            )
+            forge_available = True
+            forge_sources = (FORGE_PROMOTIONS_URL,)
+        except GameVersionError:
+            # Forge promotions are supplementary to Mojang's game release.
+            pass
+
         checked = _now()
         result = ReleaseIntelligence(
             game="Minecraft", edition="Java",
@@ -334,9 +378,14 @@ async def refresh_java_release_intelligence(
             fabric_loader_version=fabric_loader,
             fabric_api_url=fabric_url,
             fabric_available=fabric_available,
+            forge_game_version=release if forge_available else None,
+            forge_latest_version=forge_latest,
+            forge_recommended_version=forge_recommended,
+            forge_api_url=FORGE_PROMOTIONS_URL,
+            forge_available=forge_available,
             checked_at=checked.isoformat(),
             expires_at=(checked + CACHE_TTL).isoformat(),
-            sources=(MOJANG_MANIFEST_URL, *paper_sources, *purpur_sources, *fabric_sources),
+            sources=(MOJANG_MANIFEST_URL, *paper_sources, *purpur_sources, *fabric_sources, *forge_sources),
         ).to_dict()
         _store_cache(result, database_path=database_path)
         return result
@@ -357,6 +406,8 @@ def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -
     paper_build = data.get("paper_stable_build")
     purpur_build = data.get("purpur_latest_build")
     fabric_loader = data.get("fabric_loader_version")
+    forge_latest = data.get("forge_latest_version")
+    forge_recommended = data.get("forge_recommended_version")
     stale = bool(data.get("stale"))
     if language == "cy":
         lines = [f"Fersiwn Minecraft Java sefydlog ddiweddaraf: **{release}**."]
@@ -380,6 +431,15 @@ def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -
             lines.append(f"Fabric Loader sefydlog ar gyfer {release}: **{fabric_loader}**.")
         else:
             lines.append(f"Nid oes fersiwn Fabric Loader sefydlog wedi'i chadarnhau ar gyfer {release}.")
+        if not data.get("forge_available", False):
+            lines.append("Nid oedd gwybodaeth adeiladu Forge ar gael dros dro; mae fersiwn Minecraft wedi'i gwirio o hyd.")
+        else:
+            if forge_recommended:
+                lines.append(f"Forge recommended ar gyfer {release}: **{forge_recommended}**.")
+            if forge_latest:
+                lines.append(f"Forge latest ar gyfer {release}: **{forge_latest}**.")
+            if not forge_recommended and not forge_latest:
+                lines.append(f"Nid oes adeilad Forge wedi'i restru ar gyfer {release}.")
         lines.append("Gwybodaeth yn unig — ni chafodd y gweinydd ei ddiweddaru.")
         if stale:
             lines.append("Rhybudd: data wedi'i storio; ni lwyddodd y gwiriad byw.")
@@ -405,6 +465,15 @@ def format_java_release_summary(data: dict[str, Any], *, language: str = "en") -
         lines.append(f"Latest stable Fabric Loader for {release}: **{fabric_loader}**.")
     else:
         lines.append(f"No stable Fabric Loader version has been confirmed for {release}.")
+    if not data.get("forge_available", False):
+        lines.append("Forge build information is temporarily unavailable; the Minecraft release above was still verified.")
+    else:
+        if forge_recommended:
+            lines.append(f"Forge recommended build for {release}: **{forge_recommended}**.")
+        if forge_latest:
+            lines.append(f"Forge latest build for {release}: **{forge_latest}**.")
+        if not forge_recommended and not forge_latest:
+            lines.append(f"No Forge build is listed for Minecraft {release}.")
     lines.append("Information only — no server update has been performed.")
     if stale:
         lines.append("Warning: showing cached data because the live check did not succeed.")
