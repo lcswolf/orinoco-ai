@@ -123,3 +123,12 @@ def test_ask_orinoco_uses_verified_bedrock_release_for_bedrock_workloads():
     assert "Keep client and dedicated-server package versions separate." in source
     assert "Never infer a server package version from the client version." in source
     assert "java_release_reference or bedrock_release_reference" in source
+
+def test_ask_orinoco_classifies_research_from_customer_question_not_enriched_prompt():
+    source = _source()
+    assert "current_info_request = is_current_information_request(customer_question)" in source
+    assert "current_info_request = is_current_information_request(prompt)" not in source
+    # The enriched prompt intentionally contains the word "current" in its
+    # stale-snapshot warning; that internal guidance must not trigger web search.
+    assert "snapshot may now be stale; do not present it as current" in source
+    assert "web_search=current_info_request and not (" in source
