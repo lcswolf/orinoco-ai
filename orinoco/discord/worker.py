@@ -60,8 +60,8 @@ from orinoco.hosting.credentials import (
     encrypt_client_token,
 )
 from orinoco.hosting.pterodactyl import (
-    Cymru Hosting Game PanelAuthenticationError,
-    Cymru Hosting Game PanelError,
+    PterodactylAuthenticationError,
+    PterodactylError,
     configured_panel_origin,
     get_client_account,
     list_accessible_servers,
@@ -381,13 +381,13 @@ class OrinocoDiscordClient(discord.Client):
                             "Please contact support; your Client API key has not been saved.",
                             ephemeral=True,
                         )
-                    except Cymru Hosting Game PanelAuthenticationError:
+                    except PterodactylAuthenticationError:
                         await modal_interaction.followup.send(
                             "The Client API key was rejected or does not have permission to verify your Panel account. "
                             "Check the key in Cymru Hosting Game Panel and try again; it has not been saved.",
                             ephemeral=True,
                         )
-                    except Cymru Hosting Game PanelError:
+                    except PterodactylError:
                         logger.warning(
                             "Discord Panel link verification could not complete because the Panel request failed.",
                             extra={"event_code": "discord.panel_link.panel_request_failed"},
