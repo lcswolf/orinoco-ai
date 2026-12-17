@@ -148,6 +148,8 @@ def test_ask_orinoco_refreshes_authorised_live_resources_before_answering():
     assert "accessible_servers, self.server_identifier" in modal_source
     assert "if authorised_server is None:" in modal_source
     assert "fresh_status = await get_server_resources(" in modal_source
+    assert "Live status refresh unavailable." in modal_source
+    assert "Treat this snapshot as potentially stale; " in modal_source
     assert "fresh_status_summary = _format_fresh_resource_summary(fresh_status)" in modal_source
     assert "This is a freshly retrieved, read-only Pterodactyl " in modal_source
     assert '"resource snapshot. State its values as checked now; do not infer unavailable fields."' in modal_source
