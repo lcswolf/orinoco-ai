@@ -231,7 +231,7 @@ def test_schema_v21_adds_monitoring_capacity_and_private_notifications(tmp_path)
         }
         version = connection.execute("PRAGMA user_version").fetchone()[0]
 
-    assert version == 27
+    assert version == 28
     assert {
         "lease_token", "lease_until", "last_claimed_at",
         "last_latency_ms", "scheduler_lag_seconds", "effective_interval_seconds",
@@ -241,6 +241,10 @@ def test_schema_v21_adds_monitoring_capacity_and_private_notifications(tmp_path)
     assert {"lease_token", "lease_kind", "user_id", "server_identifier", "lease_until"} <= capacity_columns
 
     assert {"event_key", "event_type", "title", "body", "read_at"} <= notification_columns
+    assert {
+        "discord_delivery_token", "discord_delivery_lease_until", "discord_delivered_at",
+        "discord_delivery_attempts", "discord_next_delivery_at",
+    } <= notification_columns
     assert {"notifications_enabled", "incident_id"} <= subscription_columns
 
 
@@ -261,7 +265,7 @@ def test_schema_v21_adds_append_only_action_audit_events(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )
         }
-    assert version == 27
+    assert version == 28
     assert "action_audit_events" in tables
 
 
@@ -280,11 +284,11 @@ def test_schema_v22_adds_action_approval_reference_column(tmp_path):
         columns = {
             row[1] for row in connection.execute("PRAGMA table_info(action_audit_events)")
         }
-    assert version == 27
+    assert version == 28
     assert "approval_id" in columns
 
 
-def test_schema_v27_adds_shared_performance_samples(tmp_path):
+def test_schema_v28_adds_shared_performance_samples(tmp_path):
     database = tmp_path / "schema-v27-performance.sqlite3"
     initialise_database(database)
     with sqlite3.connect(database) as connection:
@@ -294,7 +298,7 @@ def test_schema_v27_adds_shared_performance_samples(tmp_path):
                 "PRAGMA table_info(performance_samples)"
             )
         }
-    assert version == 27
+    assert version == 28
     assert {
         "timestamp", "model", "prompt_tokens", "reply_tokens", "prompt_eval_ms",
         "generation_ms", "total_model_ms", "wall_time_ms", "tokens_per_second",
