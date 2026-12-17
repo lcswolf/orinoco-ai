@@ -2177,6 +2177,35 @@ const APPLICATION_SETTING_GROUP_PRESENTATION = {
   },
 };
 
+function applicationSettingUnitHint(setting, value) {
+  const bytes = {
+    "limits.request_body_bytes": "Maximum size of one incoming HTTP request.",
+    "documents.user_quota_bytes": "Combined private document allowance per user.",
+    "documents.shared_quota_bytes": "Combined allowance for the shared document library.",
+  };
+  if (Object.prototype.hasOwnProperty.call(bytes, setting.key)) {
+    const amount = Number(value);
+    if (Number.isFinite(amount) && amount >= 0) {
+      const mib = amount / (1024 * 1024);
+      const gib = amount / (1024 * 1024 * 1024);
+      const readable = gib >= 1 ? `${gib.toLocaleString(undefined, { maximumFractionDigits: 2 })} GiB` : `${mib.toLocaleString(undefined, { maximumFractionDigits: 2 })} MiB`;
+      return `${bytes[setting.key]} Enter the value in bytes. Current value: ${readable} (${amount.toLocaleString()} bytes).`;
+    }
+    return `${bytes[setting.key]} Enter the value in bytes (1024 bytes = 1 KiB; 1,048,576 bytes = 1 MiB).`;
+  }
+  const hints = {
+    "ai.threads": "0 = automatic resource-aware thread selection. Higher values can increase CPU pressure; change cautiously.",
+    "ai.context": "Measured in tokens. Larger context windows use more memory; 2048 is the lower-memory option.",
+    "ai.keep_alive": "Ollama duration format, for example 15m or 30s. Longer values keep model memory occupied between requests.",
+    "limits.max_pending_generations": "Waiting requests only; this does not increase the number of simultaneous model generations.",
+    "discord.queue_size": "Maximum messages waiting for processing, not the number processed simultaneously.",
+    "hosting.monitoring_max_concurrency": "Maximum simultaneous checks across all opted-in customers. Higher values increase API and network load.",
+    "hosting.monitoring_interval_seconds": "Seconds between normal checks. The scheduler may extend this under load or provider rate limits.",
+    "limits.request_body_bytes": "Enter the maximum HTTP body size in bytes.",
+  };
+  return hints[setting.key] || "";
+}
+
 function createApplicationSettingControl(setting) {
   const wrapper = document.createElement("div");
   wrapper.className = "application-setting";
@@ -2188,6 +2217,7 @@ function createApplicationSettingControl(setting) {
   const description = document.createElement("p");
   description.className = "settings-description";
   description.textContent = setting.description;
+  const unitHintText = applicationSettingUnitHint(setting, shownValue);
   let control;
   if (setting.type === "boolean") {
     control = document.createElement("input");
@@ -2230,6 +2260,12 @@ function createApplicationSettingControl(setting) {
   status.className = "application-setting-status";
   status.textContent = setting.has_pending_change ? "Saved · restart required to apply" : "Active";
   wrapper.append(label, control, description);
+  if (unitHintText) {
+    const unitHint = document.createElement("small");
+    unitHint.className = "application-setting-example";
+    unitHint.textContent = unitHintText;
+    wrapper.append(unitHint);
+  }
   if (isEmpty && typeof setting.example === "string" && setting.example.trim()) {
     const example = document.createElement("small");
     example.className = "application-setting-example";
