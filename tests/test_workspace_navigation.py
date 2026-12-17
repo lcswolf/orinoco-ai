@@ -93,3 +93,11 @@ def test_settings_dialog_clears_pterodactyl_application_api_key_on_close() -> No
 
     close_handler = script.split('settingsDialog.addEventListener("close", () => {', 1)[1].split('});', 1)[0]
     assert '"credential-pterodactyl-application"' in close_handler
+
+
+
+def test_admin_credentials_panel_closes_before_business_knowledge_panel() -> None:
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+
+    assert '</div>\n      </section>\n      <section class="settings-section" id="admin-business-knowledge"' in html
+    assert '</div>\n      </section>\n      </section>\n      <section class="settings-section" id="admin-business-knowledge"' not in html
