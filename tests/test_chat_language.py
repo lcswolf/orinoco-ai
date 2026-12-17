@@ -132,3 +132,10 @@ def test_base_system_prompt_is_direct_and_keeps_language_and_identity_rules() ->
     assert "Do not list or promote hosting services unless the user asks about hosting" in SYSTEM_PROMPT
     assert "Do not repeat earlier assistant wording" in SYSTEM_PROMPT
     assert "current turn language requirement" not in SYSTEM_PROMPT.casefold()
+
+
+def test_customer_hosting_terminology_uses_cymru_game_panel_branding():
+    assert '"Cymru Hosting Game Panel"' in SYSTEM_PROMPT
+    assert "Never call it Pterodactyl" in SYSTEM_PROMPT
+    assert '"Egg" or "Nest"' in SYSTEM_PROMPT
+    assert "game server install script" in SYSTEM_PROMPT
