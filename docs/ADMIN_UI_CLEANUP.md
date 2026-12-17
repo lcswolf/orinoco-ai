@@ -134,3 +134,7 @@ The AI settings now use administrator-facing labels and explanations in the brow
 - **Keep the AI model loaded** explains the RAM-versus-response-speed trade-off.
 
 The catalogue's original technical titles and descriptions remain the backend source of truth. These are presentation-only overrides; validation, stored values, environment fallbacks and restart behaviour are unchanged.
+
+### Plain-language module, hosting and storage settings
+
+Administrator-facing labels and descriptions now clarify module purpose, setup expectations, permission boundaries and resource impact across web research, business knowledge, sales assistance, Discord, Pterodactyl support, monitoring, game status, backups, document quotas and capacity limits. Monitoring interval and S3 region choices also have human-readable labels. These are browser presentation overrides only: canonical setting keys, API payloads, validation, saved values and activation behaviour are unchanged.
