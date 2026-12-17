@@ -262,3 +262,44 @@ def test_egg_definition_rejects_oversized_install_script():
     definition["scripts"]["installation"]["script"] = "x" * 500_001
     with pytest.raises(EggCatalogueError):
         validate_egg_definition(definition)
+
+def test_egg_definition_validates_variable_contract_and_rejects_reserved_or_duplicate_names():
+    from orinoco.egg_catalogue import validate_egg_definition
+
+    definition = _egg_definition()
+    definition["variables"] = [{
+        "name": "Game Version",
+        "description": "Release to install",
+        "env_variable": "GAME_VERSION",
+        "default_value": "stable",
+        "user_viewable": True,
+        "user_editable": True,
+        "rules": "required|string|max:32",
+        "field_type": "text",
+    }]
+    assert validate_egg_definition(definition)["variables"][0]["env_variable"] == "GAME_VERSION"
+
+    for names in (["SERVER_PORT"], ["GAME_VERSION", "GAME_VERSION"], ["game_version"]):
+        invalid = _egg_definition()
+        invalid["variables"] = [
+            {"name": "Version", "env_variable": name, "default_value": "1",
+             "user_viewable": True, "user_editable": True, "rules": "required"}
+            for name in names
+        ]
+        with pytest.raises(EggCatalogueError):
+            validate_egg_definition(invalid)
+
+
+def test_egg_definition_rejects_missing_installer_container_and_invalid_image_entries():
+    from orinoco.egg_catalogue import validate_egg_definition
+
+    missing_container = _egg_definition()
+    missing_container["scripts"]["installation"]["container"] = ""
+    with pytest.raises(EggCatalogueError):
+        validate_egg_definition(missing_container)
+
+    invalid_images = _egg_definition()
+    invalid_images["docker_images"] = {"Java": ""}
+    with pytest.raises(EggCatalogueError):
+        validate_egg_definition(invalid_images)
+
