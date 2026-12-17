@@ -70,7 +70,8 @@ def test_application_settings_save_independently_by_backend_group() -> None:
     assert 'id="application-settings-save"' not in html
     assert 'id="application-settings-refresh"' in html
     assert 'save.dataset.saveSettingGroup = "true";' in script
-    assert 'groups.addEventListener("click"' in script
+    assert 'document.getElementById("application-settings-groups").addEventListener("click"' in script
+    assert 'event.target.closest("[data-save-setting-group]")' in script
     assert "async function saveApplicationSettings(group)" in script
     assert 'body: JSON.stringify({ settings: values })' in script
     assert "if (value !== applicationSettingsOriginal.get(control.dataset.settingKey))" in script
