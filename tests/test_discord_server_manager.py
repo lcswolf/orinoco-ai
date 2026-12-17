@@ -81,7 +81,7 @@ def test_selected_server_menu_exposes_confirmation_gated_power_controls():
 
 def test_ask_orinoco_explains_real_pterodactyl_capabilities_without_overclaiming():
     source = _source()
-    assert "The selected server is linked to this customer's Pterodactyl account" in source
+    assert "The selected server is linked to this customer's Cymru Hosting Game Panel account" in source
     assert "offers dedicated Start, Stop and Restart controls" in source
     assert "This chat modal cannot execute" in source
     assert "Do not claim direct console, file, plugin, backup or game-setting access." in source
@@ -89,7 +89,7 @@ def test_ask_orinoco_explains_real_pterodactyl_capabilities_without_overclaiming
 
 def test_server_manager_support_is_workload_neutral_and_uses_verified_snapshot():
     source = _source()
-    assert "Pterodactyl can host many kinds of workloads" in source
+    assert "The Game Panel can host many kinds of workloads" in source
     assert "Do not assume this is a game server or Minecraft." in source
     assert "workload type" in source.casefold()
     assert "status_summary=status_summary" in source
@@ -113,7 +113,7 @@ def test_discord_support_uses_only_verified_workload_assessment():
     assert "did not provide sufficient" in source
     assert "Workload assessment: unknown." in source
     assert "bounded read-only classification only" in source
-    assert "never infer a game or software version from Egg labels or live status text" in source
+    assert "never infer a game or software version from setup labels or live status text" in source
     assert "type(exc).__name__" in source
     assert "exc_info=True" not in source
 
@@ -151,7 +151,7 @@ def test_ask_orinoco_refreshes_authorised_live_resources_before_answering():
     assert "Live status refresh unavailable." in modal_source
     assert "Treat this snapshot as potentially stale; " in modal_source
     assert "fresh_status_summary = _format_fresh_resource_summary(fresh_status)" in modal_source
-    assert "This is a freshly retrieved, read-only Pterodactyl " in modal_source
+    assert "This is a freshly retrieved, read-only Cymru Hosting Game Panel " in modal_source
     assert '"resource snapshot. State its values as checked now; do not infer unavailable fields."' in modal_source
     assert "create_power_action_request(" not in modal_source
     assert "approve_and_execute_power_action(" not in modal_source
