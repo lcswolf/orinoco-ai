@@ -359,15 +359,31 @@
     <button class="settings-hub-card" type="button" data-settings-open="password-settings"><span>⌑</span><strong>Change password</strong><small>Update your sign-in credentials</small></button>
   </div>
   <div class="settings-hub-admin" id="settings-hub-admin" hidden>
-    <h3>Administration</h3>
-    <div class="settings-hub-grid">
-      <button class="settings-hub-card" type="button" data-settings-open="admin-app-settings"><span>⚙</span><strong>Application settings</strong><small>AI, modules, performance and privacy controls</small></button>
-      <button class="settings-hub-card" type="button" data-settings-open="admin-discord-tools"><span>◈</span><strong>Discord channel access</strong><small>Choose allowed servers, channels and response modes</small></button>
-      <button class="settings-hub-card" type="button" data-settings-open="admin-tools"><span>♙</span><strong>Users &amp; system tools</strong><small>Accounts, diagnostics and backup</small></button>
-      <button class="settings-hub-card" type="button" data-settings-open="admin-diagnostics"><span>▣</span><strong>Monitoring &amp; diagnostics</strong><small>Action history, health checks, performance and support logs</small></button>
-      <button class="settings-hub-card" type="button" data-settings-open="admin-identity-tools"><span>✳</span><strong>Identity &amp; behaviour</strong><small>Name, creator, purpose and language policy</small></button>
-      <button class="settings-hub-card" type="button" data-settings-open="admin-persona-tools"><span>☼</span><strong>Core personality</strong><small>Shared personality and humour settings</small></button>
+    <div class="admin-settings-intro">
+      <h3>Administrator workspace</h3>
+      <p class="settings-description">Choose the area you want to manage. Each area keeps its own controls and save process.</p>
     </div>
+    <section class="admin-settings-category" aria-labelledby="admin-config-heading">
+      <h4 id="admin-config-heading">Configuration</h4>
+      <div class="settings-hub-grid">
+        <button class="settings-hub-card" type="button" data-settings-open="admin-app-settings"><span>⚙</span><strong>System configuration</strong><small>AI model, performance, modules, research, storage and privacy</small></button>
+        <button class="settings-hub-card" type="button" data-settings-open="admin-identity-tools"><span>✳</span><strong>Identity &amp; behaviour</strong><small>Assistant name, organisation, language and communication style</small></button>
+        <button class="settings-hub-card" type="button" data-settings-open="admin-persona-tools"><span>☼</span><strong>Additional persona guidance</strong><small>Separate shared persona override; does not edit the versioned identity profile</small></button>
+      </div>
+    </section>
+    <section class="admin-settings-category" aria-labelledby="admin-integrations-heading">
+      <h4 id="admin-integrations-heading">Integrations &amp; access</h4>
+      <div class="settings-hub-grid">
+        <button class="settings-hub-card" type="button" data-settings-open="admin-discord-tools"><span>◈</span><strong>Discord</strong><small>Bot connection, allowed servers, channels and response modes</small></button>
+        <button class="settings-hub-card" type="button" data-settings-open="admin-tools"><span>♙</span><strong>Users &amp; approvals</strong><small>Accounts, integration credentials, business knowledge and customer game-server endpoint approvals</small></button>
+      </div>
+    </section>
+    <section class="admin-settings-category" aria-labelledby="admin-operations-heading">
+      <h4 id="admin-operations-heading">Operations</h4>
+      <div class="settings-hub-grid">
+        <button class="settings-hub-card" type="button" data-settings-open="admin-diagnostics"><span>▣</span><strong>Monitoring &amp; diagnostics</strong><small>Health checks, action history, performance and support logs</small></button>
+      </div>
+    </section>
   </div>
 </div>
       <section class="settings-section" id="preferences-settings" data-settings-panel="preferences" hidden aria-labelledby="preferences-heading">
@@ -469,13 +485,12 @@
         <p class="settings-description">Configure Orinoco here. Settings are validated and saved securely; changes marked restart required become active after restarting Orinoco from Pterodactyl.</p>
         <label for="application-settings-search">Find a setting</label>
         <input id="application-settings-search" type="search" maxlength="120" placeholder="Search settings by name or description…" autocomplete="off">
+        <p id="application-settings-search-results" class="settings-description settings-search-results" role="status" aria-live="polite">Search across all application settings.</p>
         <p class="settings-feedback" id="application-settings-status" role="status" aria-live="polite">Loading application settings…</p>
         <div id="application-settings-groups" class="application-settings-groups" aria-live="polite"></div>
         <div class="settings-actions">
-          <button class="login-submit" id="application-settings-save" type="button">Save changes</button>
-          <button class="dialog-cancel" id="application-settings-refresh" type="button">Discard edits / reload</button>
+          <button class="dialog-cancel" id="application-settings-refresh" type="button">Discard all unsaved edits / reload</button>
         </div>
-        <p class="settings-feedback" id="application-settings-feedback" role="status" aria-live="polite" hidden></p>
       </section>
       <section class="settings-section" id="admin-discord-tools" data-settings-panel="admin-discord-tools" hidden aria-labelledby="discord-channels-heading">
           <h3 id="discord-channels-heading">Discord channel access</h3>
