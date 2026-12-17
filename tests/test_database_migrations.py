@@ -304,3 +304,38 @@ def test_schema_v28_adds_shared_performance_samples(tmp_path):
         "generation_ms", "total_model_ms", "wall_time_ms", "tokens_per_second",
         "inference_threads", "cpu_percent", "cpu_count",
     } <= columns
+
+
+def test_schema_v27_adds_durable_discord_delivery_state(tmp_path):
+    database = tmp_path / "schema-v27-discord-delivery.sqlite3"
+    initialise_database(database)
+    with sqlite3.connect(database) as connection:
+        for column in (
+            "discord_delivery_token",
+            "discord_delivery_lease_until",
+            "discord_delivered_at",
+            "discord_delivery_attempts",
+            "discord_next_delivery_at",
+        ):
+            connection.execute(
+                f"ALTER TABLE hosting_monitoring_notifications DROP COLUMN {column}"
+            )
+        connection.execute("PRAGMA user_version = 27")
+
+    initialise_database(database)
+
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {
+            row[1] for row in connection.execute(
+                "PRAGMA table_info(hosting_monitoring_notifications)"
+            )
+        }
+    assert version == 28
+    assert {
+        "discord_delivery_token",
+        "discord_delivery_lease_until",
+        "discord_delivered_at",
+        "discord_delivery_attempts",
+        "discord_next_delivery_at",
+    } <= columns
