@@ -285,14 +285,15 @@ def test_legacy_cached_java_record_does_not_claim_purpur_was_checked():
 
 def test_fabric_loader_parser_requires_stable_loader_and_intermediary_metadata():
     payload = [
-        {"loader": {"version": "0.21.0-beta", "stable": False}, "intermediary": {"version": "26.3"}},
-        {"loader": {"version": "0.20.1", "stable": True}, "intermediary": {"version": "26.3"}},
+        {"loader": {"version": "0.21.0-beta", "stable": False}, "intermediary": {"version": "0.0.0"}},
+        {"loader": {"version": "0.20.1", "stable": True}, "intermediary": {"version": "0.0.0"}},
     ]
     assert _parse_fabric_loader(payload) == "0.20.1"
-    assert _parse_fabric_loader(payload) is None
-    assert _parse_fabric_loader([{"loader": {"version": "0.20.1", "stable": True}, "intermediary": {"version": "0.0.0"}}]) == "0.20.1"
+    assert _parse_fabric_loader([{"loader": {"version": "0.20.1", "stable": False}, "intermediary": {"version": "0.0.0"}}]) is None
     with pytest.raises(GameVersionError, match="invalid loader list"):
         _parse_fabric_loader({})
+    with pytest.raises(GameVersionError, match="invalid loader metadata"):
+        _parse_fabric_loader([{"id": 18}])
 
 
 def test_java_release_request_detection_excludes_bedrock_and_general_questions():
