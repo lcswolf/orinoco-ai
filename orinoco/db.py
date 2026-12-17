@@ -732,6 +732,15 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         )
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS operational_alert_acknowledgements (
+                alert_key TEXT PRIMARY KEY REFERENCES operational_alerts(alert_key) ON DELETE CASCADE,
+                acknowledged_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                acknowledged_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
             CREATE TABLE IF NOT EXISTS operational_alert_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 alert_key TEXT NOT NULL,
@@ -4059,6 +4068,12 @@ def record_operational_alert(
                         """,
                         (alert_code, component, severity, now_text, now_text, now_text, alert_key),
                     )
+
+                    # A reopened incident is a new episode and needs a fresh acknowledgement.
+                    connection.execute(
+                        "DELETE FROM operational_alert_acknowledgements WHERE alert_key=?",
+                        (alert_key,),
+                    )
                 else:
                     if due:
                         event_type = "reminded"
@@ -4110,6 +4125,23 @@ def record_operational_alert(
         }
 
 
+def acknowledge_operational_alert(alert_key: str, acknowledged_by_user_id: int, *, database_path: Path = DEFAULT_DATABASE_PATH) -> dict[str, object]:
+    """Record an administrator acknowledgement for an active operational alert."""
+    if not isinstance(alert_key, str) or not _ALERT_KEY_PATTERN.fullmatch(alert_key):
+        raise ValueError("Invalid operational alert key.")
+    if isinstance(acknowledged_by_user_id, bool) or not isinstance(acknowledged_by_user_id, int) or acknowledged_by_user_id <= 0:
+        raise ValueError("Invalid acknowledging user.")
+    acknowledged_at = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        alert = connection.execute("SELECT status FROM operational_alerts WHERE alert_key=?", (alert_key,)).fetchone()
+        if alert is None:
+            raise LookupError("Operational alert not found.")
+        if alert["status"] != "active":
+            raise ValueError("Only active operational alerts can be acknowledged.")
+        connection.execute("INSERT INTO operational_alert_acknowledgements (alert_key, acknowledged_by_user_id, acknowledged_at) VALUES (?, ?, ?) ON CONFLICT(alert_key) DO NOTHING", (alert_key, acknowledged_by_user_id, acknowledged_at))
+        row = connection.execute("SELECT acknowledged_by_user_id, acknowledged_at FROM operational_alert_acknowledgements WHERE alert_key=?", (alert_key,)).fetchone()
+        return {"alert_key": alert_key, "acknowledged_by_user_id": int(row["acknowledged_by_user_id"]), "acknowledged_at": str(row["acknowledged_at"])}
+
 def list_operational_alerts(
     *,
     active_only: bool = False,
@@ -4129,4 +4161,9 @@ def list_operational_alerts(
             "ORDER BY last_seen_at DESC LIMIT ?",
             (limit,),
         ).fetchall()
-        return [dict(row) for row in rows]
+        results = [dict(row) for row in rows]
+        for item in results:
+            ack = connection.execute("SELECT acknowledged_by_user_id, acknowledged_at FROM operational_alert_acknowledgements WHERE alert_key=?", (item["alert_key"],)).fetchone()
+            item["acknowledged_by_user_id"] = int(ack["acknowledged_by_user_id"]) if ack else None
+            item["acknowledged_at"] = str(ack["acknowledged_at"]) if ack else None
+        return results
