@@ -309,18 +309,34 @@ def test_schema_v28_adds_shared_performance_samples(tmp_path):
 def test_schema_v27_adds_durable_discord_delivery_state(tmp_path):
     database = tmp_path / "schema-v27-discord-delivery.sqlite3"
     initialise_database(database)
+    user = create_user("legacydelivery", "a-long-test-password-123", database_path=database)
     with sqlite3.connect(database) as connection:
         connection.execute("DROP INDEX IF EXISTS idx_hosting_monitoring_discord_delivery")
-        for column in (
-            "discord_delivery_token",
-            "discord_delivery_lease_until",
-            "discord_delivered_at",
-            "discord_delivery_attempts",
-            "discord_next_delivery_at",
-        ):
-            connection.execute(
-                f"ALTER TABLE hosting_monitoring_notifications DROP COLUMN {column}"
+        connection.execute("DROP TABLE hosting_monitoring_notifications")
+        connection.execute(
+            """
+            CREATE TABLE hosting_monitoring_notifications (
+                notification_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                server_identifier TEXT NOT NULL CHECK (length(server_identifier) BETWEEN 1 AND 64),
+                event_key TEXT NOT NULL CHECK (length(event_key) BETWEEN 1 AND 160),
+                event_type TEXT NOT NULL CHECK (event_type IN ('incident_started', 'incident_active', 'incident_recovered')),
+                title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 120),
+                body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 500),
+                created_at TEXT NOT NULL,
+                read_at TEXT,
+                UNIQUE(user_id, event_key)
             )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO hosting_monitoring_notifications
+                (user_id, server_identifier, event_key, event_type, title, body, created_at)
+            VALUES (?, 'legacyserver', 'legacy-event', 'incident_started', 'Legacy alert', 'Legacy body', ?)
+            """,
+            (user.id, "2026-12-17T09:00:00+00:00"),
+        )
         connection.execute("PRAGMA user_version = 27")
 
     initialise_database(database)
@@ -332,6 +348,10 @@ def test_schema_v27_adds_durable_discord_delivery_state(tmp_path):
                 "PRAGMA table_info(hosting_monitoring_notifications)"
             )
         }
+        legacy = connection.execute(
+            "SELECT title, discord_delivery_attempts, discord_next_delivery_at "
+            "FROM hosting_monitoring_notifications WHERE event_key = 'legacy-event'"
+        ).fetchone()
     assert version == 28
     assert {
         "discord_delivery_token",
@@ -340,3 +360,4 @@ def test_schema_v27_adds_durable_discord_delivery_state(tmp_path):
         "discord_delivery_attempts",
         "discord_next_delivery_at",
     } <= columns
+    assert legacy == ("Legacy alert", 0, "")
