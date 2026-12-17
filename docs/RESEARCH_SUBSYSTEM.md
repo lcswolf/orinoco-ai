@@ -30,6 +30,19 @@ Search results are cached in the same SQLite database used by Orinoco. The cache
 - Private conversations, memories, uploaded documents and customer Panel data are never eligible for shared answer caching. Research answers are cached only for clearly reusable public facts (such as versions and releases), on a new turn with no conversation history or private references. Troubleshooting answers are not directly cached. The cache key binds the answer to the exact system/persona prompt, source evidence and local model.
 - Answer cache entries are bounded and expire using the configured research cache lifetime.
 
+## Official Minecraft release adapters
+
+Minecraft Java release questions use Mojang's official version manifest. The result keeps the stable release separate from the latest snapshot and independently checks server-software build metadata for the same game version:
+
+- Paper stable builds are read from the official PaperMC v3 API.
+- Purpur's latest build is read from its official version-specific downloads API. Orinoco checks the API response's project and Minecraft version before accepting the build number.
+- A PaperMC or Purpur outage does not invalidate a successfully verified Mojang release; the affected software is clearly marked unavailable instead of guessed.
+- Minecraft Bedrock uses its separate official changelog and download-link sources. Bedrock client releases and dedicated-server packages remain distinct.
+
+These provider records use a six-hour cache, retain their source URLs and fetch/expiry timestamps, and fall back to last-known-good data only with an explicit stale warning. This is release information only: it does not inspect a customer's installed server, choose an update strategy, download software or perform an update. The adapters currently cover Minecraft Java, Paper, Purpur and Bedrock; Fabric, Forge and other games still require their own verified providers.
+
+Provider references: [Mojang version manifest](https://piston-meta.mojang.com/mc/game/version_manifest_v2.json), [PaperMC API](https://fill.papermc.io/docs/), [Purpur downloads API](https://purpurmc.org/docs/purpur/), and [Mojang Bedrock release changelogs](https://feedback.minecraft.net/hc/en-us/sections/360001186971-Release-Changelogs).
+
 ## Privacy and source handling
 
 Only a bounded, sanitised public query is sent to the configured SearXNG service. Obvious credentials, email addresses, IP addresses, URLs and local filesystem paths are removed before automatic research. This is defence in depth, not a guarantee that arbitrary text contains no personal information; the research detector is intended for public software and technical topics.
