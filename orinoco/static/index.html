@@ -157,6 +157,36 @@
           <h1 id="admin-title">Orinoco control room</h1>
           <p class="welcome-copy">Manage accounts, assistant identity and system health. These controls are available only to administrators.</p>
         </div>
+        <section class="admin-alerts-overview" aria-labelledby="admin-alerts-heading">
+          <div class="admin-health-heading">
+            <div>
+              <span class="admin-card-kicker">ATTENTION &amp; RECOVERY</span>
+              <h2 id="admin-alerts-heading">Operational alerts</h2>
+              <p>Active incidents and recently recovered conditions. Repeated events are grouped to avoid alert spam.</p>
+            </div>
+            <button class="document-refresh" id="admin-alerts-refresh" type="button">Refresh alerts</button>
+          </div>
+          <div class="admin-alert-summary" id="admin-alert-summary" role="status" aria-live="polite">Loading operational alerts…</div>
+          <div class="admin-alert-list" id="admin-alert-list" aria-live="polite"></div>
+          <p class="admin-health-footnote">Alert records contain fixed operational codes and timestamps only. Customer content and credentials are not included.</p>
+        </section>
+        <section class="admin-health-overview" aria-labelledby="admin-health-heading">
+          <div class="admin-health-heading">
+            <div>
+              <span class="admin-card-kicker">LIVE OPERATIONS</span>
+              <h2 id="admin-health-heading">System health</h2>
+              <p>Latest read-only watchdog observations. Old or missing checks are shown as unknown, never assumed healthy.</p>
+            </div>
+            <button class="document-refresh" id="admin-health-refresh" type="button">Refresh health</button>
+          </div>
+          <div class="admin-health-overall" id="admin-health-overall" role="status" aria-live="polite">
+            <span class="admin-health-indicator state-unknown"></span>
+            <strong>Health status not loaded</strong>
+            <span>Waiting for the first check.</span>
+          </div>
+          <div class="admin-health-components" id="admin-health-components" aria-live="polite"></div>
+          <p class="admin-health-footnote" id="admin-health-updated">Health is independent of optional-feature configuration. This is not host-level monitoring or CPU/RAM telemetry.</p>
+        </section>
         <div class="admin-dashboard-grid">
           <article class="admin-dashboard-card">
             <span class="admin-card-kicker">CONFIGURATION</span><h2>Application settings</h2>
@@ -191,11 +221,11 @@
           <article class="admin-dashboard-card"><span class="admin-card-kicker">KNOWLEDGE</span><h2>Trusted knowledge sources</h2><p>Prioritise official documentation and trusted websites when Orinoco researches technical questions.</p><button class="login-submit" type="button" id="open-trusted-sources">Manage trusted sources</button></article>
           <article class="admin-dashboard-card admin-module-card">
             <span class="admin-card-kicker">MODULES &amp; INTEGRATIONS</span><h2>Optional features</h2>
-            <p>See which optional features are configured. This does not claim that a background worker is currently healthy.</p>
+            <p>See which optional features are enabled, ready for use, waiting for setup or not yet implemented. These are configuration checks, not live worker-health checks.</p>
             <div class="admin-module-list" id="admin-module-list" aria-live="polite"></div>
             <p class="settings-feedback" id="admin-module-feedback" role="status" hidden></p>
             <button class="login-submit" id="admin-module-refresh" type="button">Refresh module status</button>
-            <p class="admin-card-footnote">Enable or disable server-level modules in the Pterodactyl Egg. Configuration changes require a backup, validation and a separate restart. No credentials are shown here.</p>
+            <p class="admin-card-footnote">Manage supported application features under System configuration. Deployment-level values such as container limits and ports remain in the Pterodactyl Egg. Restart Orinoco when a setting says it is required.</p>
           </article>
         </div>
         <section class="settings-section trusted-sources-panel" id="trusted-sources-panel" aria-labelledby="trusted-sources-heading" hidden>
@@ -318,15 +348,33 @@
     <button class="settings-hub-card" type="button" data-settings-open="password-settings"><span>⌑</span><strong>Change password</strong><small>Update your sign-in credentials</small></button>
   </div>
   <div class="settings-hub-admin" id="settings-hub-admin" hidden>
-    <h3>Administration</h3>
-    <div class="settings-hub-grid">
-      <button class="settings-hub-card" type="button" data-settings-open="admin-app-settings"><span>⚙</span><strong>Application settings</strong><small>AI, modules, performance and privacy controls</small></button>
-      <button class="settings-hub-card" type="button" data-settings-open="admin-discord-tools"><span>◈</span><strong>Discord channel access</strong><small>Choose allowed servers, channels and response modes</small></button>
-      <button class="settings-hub-card" type="button" data-settings-open="admin-tools"><span>♙</span><strong>Users &amp; system tools</strong><small>Accounts, diagnostics and backup</small></button>
-      <button class="settings-hub-card" type="button" data-settings-open="admin-diagnostics"><span>▣</span><strong>Monitoring &amp; diagnostics</strong><small>Action history, health checks, performance and support logs</small></button>
-      <button class="settings-hub-card" type="button" data-settings-open="admin-identity-tools"><span>✳</span><strong>Identity &amp; behaviour</strong><small>Name, creator, purpose and language policy</small></button>
-      <button class="settings-hub-card" type="button" data-settings-open="admin-persona-tools"><span>☼</span><strong>Core personality</strong><small>Shared personality and humour settings</small></button>
+    <div class="admin-settings-intro">
+      <h3>Administrator workspace</h3>
+      <p class="settings-description">Choose the area you want to manage. Each area keeps its own controls and save process.</p>
     </div>
+    <section class="admin-settings-category" aria-labelledby="admin-config-heading">
+      <h4 id="admin-config-heading">Configuration</h4>
+      <div class="settings-hub-grid">
+        <button class="settings-hub-card" type="button" data-settings-open="admin-app-settings"><span>⚙</span><strong>System configuration</strong><small>AI model, performance, modules, research, storage and privacy</small></button>
+        <button class="settings-hub-card" type="button" data-settings-open="admin-identity-tools"><span>✳</span><strong>Identity &amp; behaviour</strong><small>Assistant name, organisation, language and communication style</small></button>
+        <button class="settings-hub-card" type="button" data-settings-open="admin-persona-tools"><span>☼</span><strong>Additional persona guidance</strong><small>Separate shared persona override; does not edit the versioned identity profile</small></button>
+      </div>
+    </section>
+    <section class="admin-settings-category" aria-labelledby="admin-integrations-heading">
+      <h4 id="admin-integrations-heading">Integrations &amp; access</h4>
+      <div class="settings-hub-grid">
+        <button class="settings-hub-card" type="button" data-settings-open="admin-discord-tools"><span>◈</span><strong>Discord</strong><small>Bot connection, allowed servers, channels and response modes</small></button>
+        <button class="settings-hub-card" type="button" data-settings-open="admin-tools"><span>♙</span><strong>Users &amp; approvals</strong><small>Accounts and customer game-server endpoint approvals</small></button>
+        <button class="settings-hub-card" type="button" data-settings-open="admin-credentials"><span>▣</span><strong>Integration credentials</strong><small>Encrypted keys for Pterodactyl, WHMCS, backups, S3 and Pastebin</small></button>
+        <button class="settings-hub-card" type="button" data-settings-open="admin-business-knowledge"><span>◉</span><strong>Business website &amp; WHMCS</strong><small>Website knowledge indexing and WHMCS catalogue checks</small></button>
+      </div>
+    </section>
+    <section class="admin-settings-category" aria-labelledby="admin-operations-heading">
+      <h4 id="admin-operations-heading">Operations</h4>
+      <div class="settings-hub-grid">
+        <button class="settings-hub-card" type="button" data-settings-open="admin-diagnostics"><span>▣</span><strong>Monitoring &amp; diagnostics</strong><small>Health checks, action history, performance and support logs</small></button>
+      </div>
+    </section>
   </div>
 </div>
       <section class="settings-section" id="preferences-settings" data-settings-panel="preferences" hidden aria-labelledby="preferences-heading">
@@ -407,13 +455,12 @@
         <p class="settings-description">Configure Orinoco here. Settings are validated and saved securely; changes marked restart required become active after restarting Orinoco from Pterodactyl.</p>
         <label for="application-settings-search">Find a setting</label>
         <input id="application-settings-search" type="search" maxlength="120" placeholder="Search settings by name or description…" autocomplete="off">
+        <p id="application-settings-search-results" class="settings-description settings-search-results" role="status" aria-live="polite">Search across all application settings.</p>
         <p class="settings-feedback" id="application-settings-status" role="status" aria-live="polite">Loading application settings…</p>
         <div id="application-settings-groups" class="application-settings-groups" aria-live="polite"></div>
         <div class="settings-actions">
-          <button class="login-submit" id="application-settings-save" type="button">Save changes</button>
-          <button class="dialog-cancel" id="application-settings-refresh" type="button">Discard edits / reload</button>
+          <button class="dialog-cancel" id="application-settings-refresh" type="button">Discard all unsaved edits / reload</button>
         </div>
-        <p class="settings-feedback" id="application-settings-feedback" role="status" aria-live="polite" hidden></p>
       </section>
       <section class="settings-section" id="admin-discord-tools" data-settings-panel="admin-discord-tools" hidden aria-labelledby="discord-channels-heading">
           <h3 id="discord-channels-heading">Discord channel access</h3>
@@ -451,8 +498,8 @@
       </section>
 
       <section class="settings-section" id="admin-tools" data-settings-panel="admin-tools" hidden aria-labelledby="admin-heading">
-        <h3 id="admin-heading">User management</h3>
-        <p class="settings-description">Create private accounts for people you trust. Share passwords securely.</p>
+        <h3 id="admin-heading">Users &amp; approvals</h3>
+        <p class="settings-description">Create and manage private accounts, then review customer requests for read-only game-server endpoint access. Integration secrets are managed separately.</p>
         <form class="settings-form" id="create-user-form">
           <label for="new-username">New username</label><input id="new-username" type="text" minlength="3" maxlength="32" autocomplete="off" required>
           <label for="new-user-password">Temporary password</label><input id="new-user-password" type="password" minlength="12" autocomplete="new-password" required>
@@ -468,7 +515,8 @@
           <p class="settings-feedback" id="minecraft-approval-feedback" role="status" hidden></p>
         </section>
 
-        <div class="settings-section" aria-labelledby="integration-credentials-heading">
+      </section>
+      <section class="settings-section" id="admin-credentials" data-settings-panel="admin-credentials" hidden aria-labelledby="integration-credentials-heading">
           <h3 id="integration-credentials-heading">Integration credentials</h3>
           <p class="settings-description">Credentials are encrypted before storage, are write-only and are never returned. Orinoco creates and protects its encryption key automatically in persistent server storage. Keep regular encrypted backups of your Orinoco data.</p>
           <p id="integration-credentials-master-status" class="settings-feedback" role="status" aria-live="polite">Checking encryption configuration…</p>
@@ -541,20 +589,6 @@
             <p class="settings-description">Use a dedicated WHMCS API role limited to Products → GetProducts, with API Access permission and no billing, client, ticket, order or provisioning permissions.</p>
           </section>
           <p class="settings-description">Credential changes require an Orinoco restart. Configure both S3 keys before enabling off-site backups. The WHMCS connection test reads the product catalogue only.</p>
-        </div>
-        <div class="settings-section" aria-labelledby="business-knowledge-heading">
-          <h3 id="business-knowledge-heading">Business knowledge</h3>
-          <p class="settings-description">Configure the public business website and WHMCS URL in the Business knowledge settings above. Indexing and catalogue checks are administrator-only; enable Business knowledge to use indexed pages in web chat and approved Discord contexts; enable Sales assistant to use live WHMCS products, prices and order links.</p>
-          <div class="settings-actions">
-            <button class="dialog-cancel" id="business-website-sync" type="button">Index business website now</button>
-            <button class="dialog-cancel" id="whmcs-catalogue-test" type="button">Test WHMCS catalogue connection</button>
-          </div>
-          <p id="business-website-sync-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
-          <p id="whmcs-catalogue-test-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
-          <p id="whmcs-catalogue-status" class="settings-description" role="status" aria-live="polite"></p>
-          <p class="settings-description">Website indexing is manual in this stage. Orinoco follows public same-domain links only, respects robots.txt, skips account, checkout, ticket and admin paths while allowing public support documentation, and caps each run at the configured page limit.</p>
-          <p class="settings-description">The WHMCS test reads the public product catalogue only. Use a dedicated API role limited to Products → GetProducts, with the API Access permission and no billing, client, ticket, order or provisioning permissions.</p>
-        </div>
         <div class="settings-section" aria-labelledby="backup-key-heading">
           <h3 id="backup-key-heading">Backup encryption key</h3>
           <p class="settings-description">Generate a new 256-bit key in this browser, copy it into the Encrypted backup key field under Integration credentials, and save it. Orinoco encrypts it before storing it. Keep an independent copy in a password manager outside the VPS; losing it means encrypted backups cannot be restored. Before replacing an existing backup key, retain the old key until every backup made with it has expired or been deleted.</p>
@@ -571,6 +605,24 @@
           <p class="settings-feedback" id="backup-key-warning" role="status" hidden></p>
         </div>
       </section>
+      <section class="settings-section" id="admin-business-knowledge" data-settings-panel="admin-business-knowledge" hidden aria-labelledby="business-knowledge-heading">
+        <h3 id="business-knowledge-heading">Business website &amp; WHMCS</h3>
+        <p class="settings-description">Manage the public Cymru Hosting knowledge index and test the read-only WHMCS product catalogue connection. Website indexing is manual and follows public same-domain links only, respects robots.txt, skips account, checkout, ticket and admin paths, and uses the configured page limit.</p>
+        <div class="settings-section" aria-labelledby="business-knowledge-actions-heading">
+          <h4 id="business-knowledge-actions-heading">Knowledge indexing &amp; catalogue checks</h4>
+          <p class="settings-description">Configure the public business website and WHMCS URL in the Business knowledge settings above. Indexing and catalogue checks are administrator-only; enable Business knowledge to use indexed pages in web chat and approved Discord contexts; enable Sales assistant to use live WHMCS products, prices and order links.</p>
+          <div class="settings-actions">
+            <button class="dialog-cancel" id="business-website-sync" type="button">Index business website now</button>
+            <button class="dialog-cancel" id="whmcs-catalogue-test" type="button">Test WHMCS catalogue connection</button>
+          </div>
+          <p id="business-website-sync-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
+          <p id="whmcs-catalogue-test-result" class="settings-feedback" role="status" aria-live="polite" hidden></p>
+          <p id="whmcs-catalogue-status" class="settings-description" role="status" aria-live="polite"></p>
+          <p class="settings-description">Website indexing is manual in this stage. Orinoco follows public same-domain links only, respects robots.txt, skips account, checkout, ticket and admin paths while allowing public support documentation, and caps each run at the configured page limit.</p>
+          <p class="settings-description">The WHMCS test reads the public product catalogue only. Use a dedicated API role limited to Products → GetProducts, with the API Access permission and no billing, client, ticket, order or provisioning permissions.</p>
+        </div>
+      </section>
+
         <section class="settings-section diagnostics-panel" id="admin-diagnostics" data-settings-panel="admin-diagnostics" hidden aria-labelledby="diagnostics-heading">
           <h3 id="diagnostics-heading">System diagnostics</h3>
           <p class="settings-description">Run local, read-only checks on Orinoco, its database, storage and model service. These checks do not change your data or download models.</p>
