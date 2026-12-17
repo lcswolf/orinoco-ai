@@ -568,3 +568,27 @@ h1 em { color: #8bd9bd; font-style: normal; }
 .egg-installed-actions .settings-description { flex: 1 1 260px; }
 #egg-installed-results h4 { margin: 14px 0 6px; color: var(--text); font-size: 13px; }
 #egg-installed-results .egg-version-item { overflow-wrap: anywhere; }
+
+/* Searchable administrator application settings */
+.application-settings-groups { display: grid; gap: 1rem; margin: 1rem 0; }
+.settings-search-results { min-height: 1.25em; margin: .35rem 0 .75rem; font-size: .85rem; }
+.application-settings-group { border: 1px solid var(--border, #d7dfe4); border-radius: 12px; padding: 1rem; }
+.application-settings-group h4 { margin: 0 0 .75rem; }
+.application-setting { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; padding: .8rem 0; border-top: 1px solid var(--border, #d7dfe4); }
+.application-setting:first-of-type { border-top: 0; }
+.application-setting > label { font-weight: 650; }
+.application-setting-control { width: 100%; max-width: 34rem; }
+.application-setting input[type="checkbox"] { width: 1.15rem; height: 1.15rem; }
+.application-setting .settings-description { margin: 0; }
+.application-setting-status { color: var(--muted, #687780); }
+#application-settings-search { width: 100%; margin: .4rem 0 .8rem; }
+@media (min-width: 760px) {
+  .application-settings-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem 1.25rem; }
+  .application-settings-group h4,
+  .application-settings-group-description,
+  .application-settings-group-heading,
+  .application-settings-group-feedback { grid-column: 1 / -1; }
+  .application-settings-group-description { margin: -.35rem 0 .35rem; }
+  .application-settings-group-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .application-setting { align-content: start; }
+}
