@@ -2946,6 +2946,8 @@ document.getElementById("application-settings-groups").addEventListener("click",
 });
 document.getElementById("application-settings-refresh").addEventListener("click", loadApplicationSettings);
 
+let settingsHubTrigger = null;
+
 function showSettingsHub() {
   document.getElementById("settings-hub").hidden = false;
   document.querySelectorAll("[data-settings-panel]").forEach(panel => { panel.hidden = true; });
