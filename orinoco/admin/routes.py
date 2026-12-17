@@ -1257,7 +1257,7 @@ async def list_trusted_knowledge_pages(source_id: int, request: Request) -> dict
 class ServerSetupRequestAdminUpdate(BaseModel):
     """Administrator triage update; private notes and customer reply are separate."""
     status: str = Field(min_length=1, max_length=40)
-    admin_notes: str = Field(default="", max_length=2000)
+    admin_notes: str | None = Field(default=None, max_length=2000)
     customer_message: str = Field(default="", max_length=2000)
 
 
