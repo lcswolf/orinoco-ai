@@ -110,7 +110,9 @@ def test_discord_support_uses_only_verified_workload_assessment():
     assert '"rust" if "rust" in egg_name else None' in source
     assert "game=workload_game" in source
     assert "assessment.status == \"identified\"" in source
-    assert "No game or software version has been verified." in source
+    assert "No authoritative game or software version has been verified." in source
+    assert "assessment.reported_game_version" in source
+    assert "must never be treated as the installed version or an update target" in source
     assert "did not provide sufficient" in source
     assert "Workload assessment: unknown." in source
     assert "bounded read-only classification only" in source
