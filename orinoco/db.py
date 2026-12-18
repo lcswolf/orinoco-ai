@@ -4744,7 +4744,7 @@ def record_discord_staff_access_event(
         or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", server_identifier)
     ):
         raise ValueError("Invalid Discord staff server identifier.")
-    if outcome not in {"allowed", "denied", "error"}:
+    if not isinstance(outcome, str) or outcome not in {"allowed", "denied", "error"}:
         raise ValueError("Invalid Discord staff access outcome.")
     if not isinstance(reason_code, str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{0,79}", reason_code):
         raise ValueError("Invalid Discord staff access reason code.")
