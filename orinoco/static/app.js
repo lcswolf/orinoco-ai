@@ -1615,6 +1615,7 @@ function resetSupportKnowledgeForm() {
   supportKnowledgeForm.reset();
   document.getElementById("support-knowledge-id").readOnly = false;
   document.getElementById("support-knowledge-approved").disabled = false;
+  updateSupportKnowledgeFreshnessState();
   document.getElementById("support-knowledge-form-heading").textContent = "Add a support answer";
   document.getElementById("support-knowledge-save").textContent = "Save support answer";
 }
