@@ -14,12 +14,16 @@ EGG = "12345678-1234-1234-1234-123456789abc"
 
 
 def _assessment(*, game_version="1.21.4", software_version="1.21.4-R0.1", confidence=0.95):
-    return assess_workload((
-        ServerEvidence("workload", "game_server", "operator", NOW, confidence),
+    facts = [
+        ServerEvidence("egg_name", "Minecraft Java Paper", "pterodactyl_egg", NOW, confidence),
+        ServerEvidence("live_protocol", "Minecraft Java", "live_status", NOW, confidence),
         ServerEvidence("software", "Paper", "trusted_metadata", NOW, confidence),
-        ServerEvidence("game_version", game_version, "trusted_metadata", NOW, confidence),
-        ServerEvidence("software_version", software_version, "trusted_metadata", NOW, confidence),
-    ))
+    ]
+    if game_version is not None:
+        facts.append(ServerEvidence("game_version", game_version, "trusted_metadata", NOW, confidence))
+    if software_version is not None:
+        facts.append(ServerEvidence("software_version", software_version, "trusted_metadata", NOW, confidence))
+    return assess_workload(facts)
 
 
 def _strategy(**overrides):
@@ -56,7 +60,8 @@ def test_exact_reviewed_strategy_can_be_resolved_without_executing_it():
 
 def test_reported_version_hint_is_not_accepted_as_verified_installed_version():
     assessment = assess_workload((
-        ServerEvidence("workload", "game_server", "operator", NOW),
+        ServerEvidence("egg_name", "Minecraft Java Paper", "pterodactyl_egg", NOW),
+        ServerEvidence("live_protocol", "Minecraft Java", "live_status", NOW),
         ServerEvidence("software", "Paper", "trusted_metadata", NOW),
         ServerEvidence("reported_version", "1.21.4", "server_log", NOW, 0.65),
     ))
