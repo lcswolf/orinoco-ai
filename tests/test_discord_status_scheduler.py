@@ -103,3 +103,18 @@ def test_invalid_provider_latency_is_rejected():
         compute_status_poll_decision(provider_latency_ms=-1)
     with pytest.raises(ValueError):
         compute_status_poll_decision(provider_latency_ms=True)
+
+
+
+def test_provider_retry_after_is_honoured_and_bounded_separately_from_discord():
+    provider = compute_status_poll_decision(provider_retry_after_seconds=720)
+    assert provider.interval_seconds == 720
+    assert provider.reason == "provider_rate_limit"
+
+    discord = compute_status_poll_decision(discord_retry_after_seconds=180)
+    assert discord.interval_seconds == 300
+    assert discord.reason == "discord_rate_limit"
+
+    capped = compute_status_poll_decision(provider_retry_after_seconds=9000)
+    assert capped.interval_seconds == 3600
+    assert capped.reason == "provider_rate_limit"
