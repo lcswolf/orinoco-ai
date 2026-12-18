@@ -822,6 +822,8 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 last_checked_at TEXT,
                 last_claimed_at TEXT,
                 last_success_at TEXT,
+                last_success_state TEXT NOT NULL DEFAULT 'unknown'
+                    CHECK (last_success_state IN ('unknown', 'online', 'offline')),
                 last_state TEXT NOT NULL DEFAULT 'unknown'
                     CHECK (last_state IN ('unknown', 'online', 'offline', 'inconclusive')),
                 failure_count INTEGER NOT NULL DEFAULT 0 CHECK (failure_count BETWEEN 0 AND 1000),
@@ -3981,6 +3983,8 @@ def enable_discord_server_status_subscription(
     panel_account_id: str,
     server_identifier: str,
     server_name: str = "",
+    initial_state: str = "unknown",
+    initial_latency_ms: int | None = None,
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> dict[str, object]:
     """Persist one customer's explicit consent to publish a selected server in one guild."""
@@ -3994,6 +3998,20 @@ def enable_discord_server_status_subscription(
     if not isinstance(server_name, str):
         server_name = ""
     server_name = re.sub(r"[\x00-\x1f\x7f]+", " ", server_name).strip()[:100]
+    if initial_state not in {"unknown", "online", "offline", "inconclusive"}:
+        raise ValueError("Invalid initial server status.")
+    if initial_latency_ms is not None and (
+        isinstance(initial_latency_ms, bool)
+        or not isinstance(initial_latency_ms, int)
+        or not 0 <= initial_latency_ms <= 3600000
+    ):
+        raise ValueError("Initial status latency is outside the supported range.")
+    initial_success = initial_state in {"online", "offline"}
+    initial_checked_at = None if initial_state == "unknown" else datetime.now(UTC).isoformat()
+    initial_success_at = initial_checked_at if initial_success else None
+    initial_success_state = initial_state if initial_success else "unknown"
+    initial_stable_successes = 1 if initial_success else 0
+    initial_latency = initial_latency_ms if initial_success else None
 
     now = datetime.now(UTC)
     now_text = now.isoformat()
@@ -4025,30 +4043,34 @@ def enable_discord_server_status_subscription(
             INSERT INTO discord_server_status_subscriptions (
                 guild_id, channel_id, discord_user_id, user_id, panel_account_id,
                 server_identifier, server_name, enabled, interval_seconds,
-                effective_interval_seconds, next_due_at, last_state,
-                failure_count, stable_successes, created_at, updated_at
+                effective_interval_seconds, next_due_at, last_checked_at,
+                last_success_at, last_success_state, last_state, failure_count,
+                stable_successes, last_latency_ms, created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, 1, 300, 300, ?, 'unknown', 0, 0, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1, 300, 300, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
             ON CONFLICT(guild_id, channel_id, discord_user_id, panel_account_id, server_identifier)
             DO UPDATE SET
                 server_name = excluded.server_name,
                 enabled = 1,
                 next_due_at = excluded.next_due_at,
-                last_checked_at = NULL,
+                last_checked_at = excluded.last_checked_at,
                 last_claimed_at = NULL,
-                last_success_at = NULL,
-                last_state = 'unknown',
+                last_success_at = excluded.last_success_at,
+                last_success_state = excluded.last_success_state,
+                last_state = excluded.last_state,
                 effective_interval_seconds = 300,
                 lease_token = NULL,
                 lease_until = NULL,
-                last_latency_ms = NULL,
+                last_latency_ms = excluded.last_latency_ms,
                 failure_count = 0,
-                stable_successes = 0,
+                stable_successes = excluded.stable_successes,
                 updated_at = excluded.updated_at
             """,
             (
                 guild_id, channel_id, discord_user_id, user_id, panel_account_id,
-                server_identifier, server_name, next_due, now_text, now_text,
+                server_identifier, server_name, next_due, initial_checked_at,
+                initial_success_at, initial_success_state, initial_state,
+                initial_stable_successes, initial_latency, now_text, now_text,
             ),
         )
         row = connection.execute(
@@ -4056,8 +4078,8 @@ def enable_discord_server_status_subscription(
             SELECT subscription_id, guild_id, channel_id, discord_user_id, user_id,
                    panel_account_id, server_identifier, server_name, message_id,
                    enabled, interval_seconds, effective_interval_seconds, next_due_at,
-                   last_checked_at, last_success_at, last_state, failure_count,
-                   stable_successes, last_latency_ms
+                   last_checked_at, last_success_at, last_success_state,
+                   last_state, failure_count, stable_successes, last_latency_ms
             FROM discord_server_status_subscriptions
             WHERE guild_id = ? AND channel_id = ? AND discord_user_id = ?
               AND panel_account_id = ? AND server_identifier = ?
@@ -4366,6 +4388,7 @@ def complete_discord_server_status_check(
             UPDATE discord_server_status_subscriptions
             SET last_checked_at = ?,
                 last_success_at = CASE WHEN ? = 1 THEN ? ELSE last_success_at END,
+                last_success_state = CASE WHEN ? = 1 THEN ? ELSE last_success_state END,
                 last_state = ?,
                 failure_count = CASE WHEN ? = 1 THEN 0 ELSE MIN(failure_count + 1, 1000) END,
                 stable_successes = CASE WHEN ? = 1 THEN MIN(stable_successes + 1, 1000) ELSE 0 END,
@@ -4379,7 +4402,7 @@ def complete_discord_server_status_check(
               AND lease_until > ?
             """,
             (
-                now_text, int(success), now_text, state,
+                now_text, int(success), now_text, int(success), state, state,
                 int(success), int(success), effective_interval_seconds,
                 next_due, latency_ms, now_text, subscription_id, lease_token, now_text,
             ),
