@@ -27,7 +27,7 @@ Never publish credentials, allocation IPs, internal addresses, raw provider payl
 
 ## Polling and workload adaptation
 
-Use one durable global claim/lease queue, not a timer or polling task per guild. Initial due times are deterministically staggered. Claims are globally bounded, allow at most one active lease per customer, and require an existing message target and active linked accounts. Lease tokens expire; completion is accepted only while the exact lease is still current.
+Use one durable global claim/lease queue, not a timer or polling task per guild. Initial due times are deterministically staggered. Claims are globally bounded, allow at most one active lease per customer, and require an existing message target and active linked accounts. Each status claim also reserves the existing `hosting_monitoring_capacity_leases` budget, so status posts, scheduled customer monitoring and on-demand Panel refreshes share the same global Panel API concurrency limit. Completion, opt-out, unlink and automatic revocation release both leases. Status claims also honour the shared Panel provider `Retry-After` state; a Panel rate limit updates that shared backoff so other monitoring jobs pause as well. Lease tokens expire; completion is accepted only while the exact status and shared capacity leases are still current.
 
 The pure policy in `orinoco/discord/status_scheduler.py` establishes:
 - Normal target: 300 seconds.
