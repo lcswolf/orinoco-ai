@@ -10,6 +10,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from orinoco.adaptive_cpu import get_shared_adaptive_cpu_controller
+from orinoco.resources import get_resource_profile
+from orinoco.reasoning_effort import select_reasoning_effort
 from orinoco.chat.context import (
     ConversationNotFound,
     WebSearchUnavailable,
@@ -205,8 +208,21 @@ async def run_chat_turn(
         if cached_answer is not None:
             answer = cached_answer
         else:
+            cpu_controller = get_shared_adaptive_cpu_controller(
+                get_resource_profile().cpu_count,
+                str(get_runtime_setting("ai.threads")),
+                str(get_runtime_setting("ai.cpu_mode")),
+            )
+            queue_depth = int(bool(getattr(lock, "locked", lambda: False)()))
+            effort = select_reasoning_effort(
+                message,
+                maximum_effort=str(get_runtime_setting("ai.reasoning_max_effort")),
+                cpu_pressure_percent=cpu_controller.last_cpu_percent,
+                queue_depth=queue_depth,
+            )
             answer, saved_memories = await generate_chat_answer(
                 context.messages,
+                effort=effort.level,
                 user_id=user_id,
                 history=context.history,
                 latest=message,
