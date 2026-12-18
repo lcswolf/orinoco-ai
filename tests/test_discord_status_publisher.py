@@ -218,7 +218,8 @@ def test_automatic_revocation_marks_public_status_stale_before_disabling(monkeyp
 
     assert len(edits) == 1
     assert edits[0][:3] == ("22345678901234567", "32345678901234567", "42345678901234567")
-    assert "Tracking stopped" in edits[0][3]
+    assert "\\nTracking stopped" not in edits[0][3]
+    assert "\nTracking stopped" in edits[0][3]
     assert "last confirmed status may now be stale" in edits[0][3]
     assert len(disabled) == 1
     assert disabled[0]["expected_lease_token"] == "a" * 32
