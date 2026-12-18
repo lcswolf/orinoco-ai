@@ -1595,6 +1595,29 @@ async def list_discord_staff_grants_admin(
         raise HTTPException(status_code=503, detail="Discord staff access is temporarily unavailable.") from None
 
 
+@router.get("/discord/staff-access-events")
+async def list_discord_staff_access_events_admin(
+    request: Request,
+    discord_user_id: str | None = None,
+    tenant_id: str | None = None,
+    limit: int = 100,
+) -> dict[str, object]:
+    """Return bounded, content-free staff command access audit to web administrators."""
+    _require_admin(request)
+    from orinoco.db import list_discord_staff_access_events as list_events
+    try:
+        return {"events": list_events(
+            discord_user_id=discord_user_id,
+            tenant_id=tenant_id,
+            limit=limit,
+            database_path=get_database_path(),
+        )}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="Discord staff access audit is temporarily unavailable.") from None
+
+
 @router.post("/discord/staff-grants", status_code=status.HTTP_201_CREATED)
 async def create_discord_staff_grant_admin(
     payload: DiscordStaffGrantCreateRequest,
