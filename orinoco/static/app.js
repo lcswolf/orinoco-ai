@@ -1587,14 +1587,22 @@ async function loadSupportKnowledgeMetrics() {
   }
 }
 
+let supportKnowledgeRequestSequence = 0;
 async function loadAdminSupportKnowledge() {
   if (!supportKnowledgeList || !currentUser || currentUser.role !== "admin") return;
+  const requestSequence = ++supportKnowledgeRequestSequence;
   supportKnowledgeList.replaceChildren();
   supportKnowledgeMessage("Loading shared support knowledge…");
   void loadSupportKnowledgeMetrics();
   try {
     const filter = document.getElementById("support-knowledge-filter").value;
-    const payload = await supportKnowledgeRequest("/api/admin/knowledge?status=" + encodeURIComponent(filter));
+    const category = document.getElementById("support-knowledge-category-filter").value.trim();
+    const language = document.getElementById("support-knowledge-language-filter").value;
+    const params = new URLSearchParams({ status: filter, limit: "200" });
+    if (category) params.set("category", category);
+    if (language) params.set("language", language);
+    const payload = await supportKnowledgeRequest("/api/admin/knowledge?" + params.toString());
+    if (requestSequence !== supportKnowledgeRequestSequence) return;
     const entries = Array.isArray(payload.entries) ? payload.entries : [];
     if (!entries.length) {
       const empty = document.createElement("p"); empty.className = "admin-health-empty";
@@ -1602,9 +1610,15 @@ async function loadAdminSupportKnowledge() {
     }
     for (const entry of entries) {
       const card = document.createElement("article"); card.className = "admin-user support-knowledge-item";
+      card.dataset.search = [entry.entry_id, entry.category, entry.answer, entry.source_url, entry.source_title, ...(entry.question_variants || [])].join(" ").toLocaleLowerCase();
       const heading = document.createElement("strong"); heading.textContent = entry.entry_id + " · " + entry.category;
       const state = document.createElement("p"); state.className = "settings-description";
       state.textContent = (entry.approved ? "Approved" : "Awaiting approval") + " · " + (entry.enabled ? "Enabled" : "Disabled") + " · " + (entry.stale ? "Expired / stale" : "Fresh") + " · " + String(entry.language || "").toUpperCase();
+      const updated = document.createElement("p"); updated.className = "settings-description";
+      const updatedAt = Number(entry.updated_at);
+      updated.textContent = Number.isFinite(updatedAt) && updatedAt > 0
+        ? "Last edited: " + new Date(updatedAt * 1000).toLocaleString()
+        : "Last edited: unknown";
       const questions = document.createElement("p"); questions.className = "settings-description";
       questions.textContent = "Questions: " + (entry.question_variants || []).join(" · ");
       const answer = document.createElement("p"); answer.className = "support-knowledge-answer-preview"; answer.textContent = entry.answer || "";
@@ -1626,10 +1640,13 @@ async function loadAdminSupportKnowledge() {
         try { await supportKnowledgeRequest("/api/admin/knowledge/" + encodeURIComponent(entry.entry_id), { method: "DELETE" }); await loadAdminSupportKnowledge(); }
         catch (error) { supportKnowledgeMessage(error.message || "Could not delete this entry.", true); }
       });
-      actions.append(toggle, remove); card.append(heading, state, questions, answer, source, actions); supportKnowledgeList.append(card);
+      actions.append(toggle, remove); card.append(heading, state, updated, questions, answer, source, actions); supportKnowledgeList.append(card);
     }
     supportKnowledgeMessage(entries.length + " support knowledge entr" + (entries.length === 1 ? "y" : "ies") + " loaded.");
-  } catch (error) { supportKnowledgeMessage(error.message || "Could not load support knowledge.", true); }
+  } catch (error) {
+    if (requestSequence !== supportKnowledgeRequestSequence) return;
+    supportKnowledgeMessage(error.message || "Could not load support knowledge.", true);
+  }
 }
 async function changeSupportKnowledgeState(entryId, changes) {
   try {
@@ -1664,6 +1681,14 @@ if (supportKnowledgeForm) {
 }
 document.getElementById("support-knowledge-refresh")?.addEventListener("click", loadAdminSupportKnowledge);
 document.getElementById("support-knowledge-filter")?.addEventListener("change", loadAdminSupportKnowledge);
+document.getElementById("support-knowledge-category-filter")?.addEventListener("change", loadAdminSupportKnowledge);
+document.getElementById("support-knowledge-language-filter")?.addEventListener("change", loadAdminSupportKnowledge);
+document.getElementById("support-knowledge-search")?.addEventListener("input", event => {
+  const query = event.target.value.trim().toLocaleLowerCase();
+  supportKnowledgeList.querySelectorAll(".support-knowledge-item").forEach(card => {
+    card.hidden = Boolean(query) && !card.dataset.search.includes(query);
+  });
+});
 document.getElementById("support-knowledge-reset")?.addEventListener("click", resetSupportKnowledgeForm);
 
 
