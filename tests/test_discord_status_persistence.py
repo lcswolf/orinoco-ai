@@ -19,6 +19,7 @@ from orinoco.db import (
     initialise_database,
     list_discord_server_status_subscriptions,
     save_hosting_client_credential,
+    release_hosting_monitoring_capacity_lease,
     set_discord_server_status_message,
     unlink_discord_panel_account,
 )
@@ -919,7 +920,7 @@ def test_disabling_customer_monitoring_does_not_release_discord_status_capacity(
 
 
 
-def test_generic_panel_credential_cleanup_does_not_release_discord_status_capacity(tmp_path):
+def test_generic_panel_credential_cleanup_preserves_status_and_inflight_on_demand_capacity(tmp_path):
     database = tmp_path / "credential-cleanup-capacity.sqlite3"
     initialise_database(database)
     user = _seed_discord_panel_account(
@@ -960,10 +961,25 @@ def test_generic_panel_credential_cleanup_does_not_release_discord_status_capaci
         ).fetchone() is not None
         assert connection.execute(
             "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = 'on-demand-capacity-token'"
-        ).fetchone() is None
+        ).fetchone() is not None
 
     assert delete_hosting_client_credential(user.id, database_path=database)
     with sqlite3.connect(database) as connection:
+        assert connection.execute(
+            "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = ?",
+            (claim["lease_token"],),
+        ).fetchone() is not None
+        assert connection.execute(
+            "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = 'on-demand-capacity-token'"
+        ).fetchone() is not None
+
+    assert release_hosting_monitoring_capacity_lease(
+        "on-demand-capacity-token", database_path=database
+    )
+    with sqlite3.connect(database) as connection:
+        assert connection.execute(
+            "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = 'on-demand-capacity-token'"
+        ).fetchone() is None
         assert connection.execute(
             "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = ?",
             (claim["lease_token"],),
