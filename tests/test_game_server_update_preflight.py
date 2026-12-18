@@ -56,6 +56,7 @@ def _evidence(**changes):
         "compatibility": "compatible",
         "compatibility_source_url": "https://docs.papermc.io/",
         "compatibility_checked_at": NOW,
+        "preconditions_checked_at": NOW,
         "permissions_verified": True,
         "required_disk_bytes": 2_000_000,
         "available_disk_bytes": 4_000_000,
@@ -120,7 +121,13 @@ def test_expired_or_stale_release_and_compatibility_evidence_is_rejected():
         now=NOW,
     )
     assert expired.status == "stale"
+    stale_preconditions = assess_update_preflight(
+        _strategy_resolution(),
+        _evidence(preconditions_checked_at=NOW - timedelta(days=2)),
+        now=NOW,
+    )
     assert stale.status == "stale"
+    assert stale_preconditions.status == "stale"
 
 
 def test_future_dated_evidence_is_rejected():
