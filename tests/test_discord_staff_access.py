@@ -14,7 +14,7 @@ def _grant(**changes):
     values = {
         "grant_id": "grant-1",
         "discord_user_id": "123456789012345678",
-        "tenant_id": "customer-42",
+        "tenant_id": "42",
         "scope": "selected",
         "resource_ids": frozenset({"server-a"}),
         "capabilities": frozenset({"server.status", "support.ask"}),
@@ -27,7 +27,7 @@ def _grant(**changes):
 def _check(grant, **changes):
     values = {
         "discord_user_id": "123456789012345678",
-        "tenant_id": "customer-42",
+        "tenant_id": "42",
         "resource_id": "server-a",
         "capability": "support.ask",
         "now": NOW,
@@ -45,7 +45,7 @@ def test_selected_scope_allows_only_exact_resource_and_capability():
 def test_all_scope_is_explicit_and_still_tenant_bounded():
     grant = _grant(scope="all", resource_ids=frozenset())
     assert _check(grant, resource_id="server-not-in-list").allowed
-    assert _check(grant, tenant_id="another-customer").reason == "tenant_mismatch"
+    assert _check(grant, tenant_id="999").reason == "tenant_mismatch"
     assert _check(_grant(scope="all", resource_ids=frozenset({"server-a"}))).reason == (
         "all_scope_must_not_carry_allowlist"
     )
@@ -92,7 +92,7 @@ def test_staff_delegation_requires_explicit_capability_and_is_resource_bounded()
     )
     decision = evaluate_staff_delegation(
         grantor,
-        tenant_id="customer-42",
+        tenant_id="42",
         target_role="staff",
         target_scope="delegated",
         resource_ids=frozenset({"server-a"}),
@@ -112,7 +112,7 @@ def test_staff_cannot_delegate_all_servers_or_escalate_resource_capability_or_ro
         capabilities=frozenset({"support.ask", "staff.delegate"}),
     )
     base = {
-        "tenant_id": "customer-42",
+        "tenant_id": "42",
         "target_role": "staff",
         "target_scope": "delegated",
         "resource_ids": frozenset({"server-a"}),
@@ -142,14 +142,14 @@ def test_staff_delegation_is_tenant_bounded_and_denies_revoked_or_expired_granto
         capabilities=frozenset({"support.ask", "staff.delegate"}),
     )
     args = {
-        "tenant_id": "customer-42",
+        "tenant_id": "42",
         "target_role": "staff",
         "target_scope": "selected",
         "resource_ids": frozenset({"server-z"}),
         "capabilities": frozenset({"support.ask"}),
         "now": NOW,
     }
-    assert evaluate_staff_delegation(grantor, **{**args, "tenant_id": "other"}).reason == "tenant_mismatch"
+    assert evaluate_staff_delegation(grantor, **{**args, "tenant_id": "999"}).reason == "tenant_mismatch"
     assert evaluate_staff_delegation(
         _grant(scope="all", resource_ids=frozenset(), capabilities=frozenset({"staff.delegate"}), revoked_at=NOW),
         **args,
@@ -170,7 +170,7 @@ def test_staff_without_delegation_capability_cannot_create_sub_grants():
     )
     decision = evaluate_staff_delegation(
         grantor,
-        tenant_id="customer-42",
+        tenant_id="42",
         target_role="staff",
         target_scope="selected",
         resource_ids=frozenset({"server-a"}),
