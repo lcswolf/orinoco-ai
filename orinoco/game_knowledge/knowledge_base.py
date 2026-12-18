@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS support_knowledge_variants (
 CREATE INDEX IF NOT EXISTS idx_support_knowledge_entry
 ON support_knowledge_variants(entry_id);
 CREATE TABLE IF NOT EXISTS support_knowledge_metrics (
-    metric_key TEXT PRIMARY KEY CHECK (metric_key IN ('exact_hit', 'lexical_hit', 'miss')),
+    metric_key TEXT PRIMARY KEY CHECK (metric_key IN ('exact_hit', 'lexical_hit', 'context_hit', 'miss')),
     count INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0),
     updated_at REAL NOT NULL
 );
@@ -59,6 +59,35 @@ def _database(path: Path) -> sqlite3.Connection:
     connection = sqlite3.connect(path, timeout=2.0)
     connection.execute("PRAGMA foreign_keys = ON")
     connection.executescript(_SCHEMA)
+    metric_schema = connection.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'support_knowledge_metrics'"
+    ).fetchone()
+    if metric_schema and "context_hit" not in str(metric_schema[0]):
+        # Preserve existing aggregate counters while adding the context-only category.
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """CREATE TABLE support_knowledge_metrics_new (
+                    metric_key TEXT PRIMARY KEY CHECK (
+                        metric_key IN ('exact_hit', 'lexical_hit', 'context_hit', 'miss')
+                    ),
+                    count INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0),
+                    updated_at REAL NOT NULL
+                )"""
+            )
+            connection.execute(
+                """INSERT INTO support_knowledge_metrics_new(metric_key, count, updated_at)
+                SELECT metric_key, count, updated_at FROM support_knowledge_metrics"""
+            )
+            connection.execute("DROP TABLE support_knowledge_metrics")
+            connection.execute(
+                "ALTER TABLE support_knowledge_metrics_new RENAME TO support_knowledge_metrics"
+            )
+            connection.commit()
+        except sqlite3.Error:
+            connection.rollback()
+            connection.close()
+            raise
     return connection
 
 
@@ -240,7 +269,7 @@ def _rank_approved_variants(
 
 def _record_lookup_metric(database_path: Path, metric: str, timestamp: float) -> None:
     """Persist an aggregate counter only; never store the question or account."""
-    if metric not in {"exact_hit", "lexical_hit", "miss"}:
+    if metric not in {"exact_hit", "lexical_hit", "context_hit", "miss"}:
         return
     connection: sqlite3.Connection | None = None
     try:
@@ -267,8 +296,9 @@ def _record_lookup_metric(database_path: Path, metric: str, timestamp: float) ->
 def get_lookup_metrics(*, database_path: Path) -> dict[str, int | float]:
     """Return privacy-safe aggregate lookup counters for administrator reporting."""
     defaults: dict[str, int | float] = {
-        "exact_hits": 0, "lexical_hits": 0, "misses": 0,
-        "approved_answers_served": 0, "total_lookups": 0, "updated_at": 0,
+        "exact_hits": 0, "lexical_hits": 0, "context_hits": 0, "misses": 0,
+        "approved_answers_served": 0, "model_calls_avoided": 0,
+        "total_lookups": 0, "updated_at": 0,
     }
     try:
         with closing(_database(database_path)) as connection:
@@ -280,13 +310,16 @@ def get_lookup_metrics(*, database_path: Path) -> dict[str, int | float]:
     values = {str(key): (int(count), float(updated)) for key, count, updated in rows}
     exact = values.get("exact_hit", (0, 0))[0]
     lexical = values.get("lexical_hit", (0, 0))[0]
+    context = values.get("context_hit", (0, 0))[0]
     misses = values.get("miss", (0, 0))[0]
     defaults.update({
         "exact_hits": exact,
         "lexical_hits": lexical,
+        "context_hits": context,
         "misses": misses,
         "approved_answers_served": exact + lexical,
-        "total_lookups": exact + lexical + misses,
+        "model_calls_avoided": exact + lexical,
+        "total_lookups": exact + lexical + context + misses,
         "updated_at": max((item[1] for item in values.values()), default=0),
     })
     return defaults
@@ -347,14 +380,15 @@ def resolve_approved_knowledge(
             "last_verified_at": row[6],
             "score": 1.0,
         }
-        _record_lookup_metric(database_path, "exact_hit", timestamp)
         if allow_direct:
+            _record_lookup_metric(database_path, "exact_hit", timestamp)
             answer = str(row[1])
             source_url = str(row[2])
-            source_line = f"\n\nSource: {source_url}"
+            source_line = f"\\n\\nSource: {source_url}"
             if source_url and source_url not in answer:
                 answer += source_line
             return answer, []
+        _record_lookup_metric(database_path, "context_hit", timestamp)
         return None, [entry]
 
     ranked = _rank_approved_variants(
@@ -365,22 +399,22 @@ def resolve_approved_knowledge(
         and float(ranked[0]["score"]) >= 0.92
         and (len(ranked) == 1 or float(ranked[0]["score"]) - float(ranked[1]["score"]) >= 0.08)
     )
-    if direct_match:
+    if direct_match and allow_direct:
         _record_lookup_metric(database_path, "lexical_hit", timestamp)
-        if allow_direct:
-            answer = str(ranked[0]["answer"])
-            source_url = str(ranked[0]["source_url"])
-            source_line = f"\n\nSource: {source_url}"
-            if source_url and source_url not in answer:
-                answer += source_line
-            return answer, []
-    else:
-        _record_lookup_metric(database_path, "miss", timestamp)
+        answer = str(ranked[0]["answer"])
+        source_url = str(ranked[0]["source_url"])
+        source_line = f"\\n\\nSource: {source_url}"
+        if source_url and source_url not in answer:
+            answer += source_line
+        return answer, []
 
     context_entries = [
         item for item in ranked
         if float(item["score"]) >= float(context_minimum_score)
     ][:context_limit]
+    _record_lookup_metric(
+        database_path, "context_hit" if context_entries else "miss", timestamp
+    )
     return None, context_entries
 
 
