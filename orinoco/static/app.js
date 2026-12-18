@@ -1254,7 +1254,7 @@ async function loadAdminHealth() {
           }
         } else {
           if (Number.isFinite(component.cpu_capacity)) {
-            metrics.push("CPU allocation: " + component.cpu_capacity.toFixed(2).replace(/\\.?0+$/, "") + " cores");
+            metrics.push("CPU allocation: " + component.cpu_capacity.toFixed(2).replace(/\.?0+$/, "") + " cores");
           } else if (Number.isInteger(component.cpu_count)) metrics.push("CPU allocation: " + component.cpu_count);
           if (Number.isFinite(component.cpu_usage_percent)) {
             metrics.push("CPU usage: " + component.cpu_usage_percent.toFixed(1) + "%");
