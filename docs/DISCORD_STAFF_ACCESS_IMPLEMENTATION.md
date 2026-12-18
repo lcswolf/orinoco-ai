@@ -25,6 +25,8 @@ Scopes:
 
 The policy denies missing, malformed, expired, revoked, actor-mismatched, tenant-mismatched, capability-mismatched and resource-mismatched grants. All-server scope never crosses the selected tenant boundary.
 
+The pure delegation evaluator now requires an explicit `staff.delegate` capability, the same tenant, a non-expired/non-revoked grantor, a strict subset of the grantor's current resource and capability scope, and the Staff role label. Staff cannot delegate all-server scope or promote a recipient to Admin/Owner. This evaluator is covered by unit tests but is not yet wired into the Admin grant-creation route or a Discord staff command.
+
 ## Current Admin controls
 
 The Discord settings area can create grants with a Discord ID, tenant/account ID, role label, scope, capabilities, reason and optional expiry. It can list active and revoked grants, show lifecycle audit and revoke a grant. Only active Orinoco web administrators can create or revoke records; state-changing requests require CSRF validation.
