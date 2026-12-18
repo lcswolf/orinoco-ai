@@ -178,3 +178,8 @@ def test_staff_without_delegation_capability_cannot_create_sub_grants():
         now=NOW,
     )
     assert decision.reason == "delegation_capability_missing"
+
+
+def test_policy_evaluator_rejects_noncanonical_tenant_identifiers():
+    assert _check(_grant(tenant_id="customer-42")).reason == "invalid_tenant_id"
+    assert _check(_grant(), tenant_id="customer-42").reason == "invalid_tenant_id"
