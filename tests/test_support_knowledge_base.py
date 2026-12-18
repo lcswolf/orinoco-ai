@@ -719,3 +719,65 @@ def test_volatile_knowledge_cannot_have_expiry_cleared(tmp_path):
             database_path=db,
             now=120,
         )
+
+
+def test_editing_approved_answer_requires_separate_reapproval(tmp_path):
+    from orinoco.game_knowledge.knowledge_base import list_entries, set_entry_state
+
+    db = tmp_path / "knowledge-reapproval.sqlite3"
+    upsert_entry(
+        "restart",
+        question_variants=["How do I restart my game server?"],
+        answer="Use Restart in the Game Panel.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/restart",
+        approved=True,
+        database_path=db,
+        now=100,
+    )
+    assert list_entries(database_path=db)[0]["approved"] is True
+
+    upsert_entry(
+        "restart",
+        question_variants=["How do I restart my game server?"],
+        answer="Use the new Restart control in the Game Panel.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/restart",
+        approved=True,
+        database_path=db,
+        now=200,
+    )
+    assert list_entries(database_path=db)[0]["approved"] is False
+    assert lookup_approved_answer(
+        "How do I restart my game server?", language="en", database_path=db, now=201
+    ) is None
+
+    assert set_entry_state("restart", approved=True, database_path=db) is True
+    assert list_entries(database_path=db)[0]["approved"] is True
+    assert lookup_approved_answer(
+        "How do I restart my game server?", language="en", database_path=db, now=202
+    ).startswith("Use the new Restart control")
+
+
+def test_noop_save_preserves_approval_but_content_edit_cannot_approve_inline(tmp_path):
+    from orinoco.game_knowledge.knowledge_base import list_entries
+
+    db = tmp_path / "knowledge-noop-approval.sqlite3"
+    payload = dict(
+        entry_id="existing",
+        question_variants=["How do I configure my server?"],
+        answer="Use the Game Panel.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/configure",
+        approved=True,
+        database_path=db,
+    )
+    upsert_entry(now=100, **payload)
+    upsert_entry(now=110, **payload)
+    assert list_entries(database_path=db)[0]["approved"] is True
+
+    upsert_entry(answer="Use the updated Game Panel guide.", now=120, **{k:v for k,v in payload.items() if k != "answer"})
+    assert list_entries(database_path=db)[0]["approved"] is False
