@@ -47,7 +47,7 @@ def _base_effort(message: str) -> tuple[int, str]:
     if (
         any(marker in text for marker in _DIAGNOSTIC_MARKERS)
         or "\x60\x60\x60" in text
-        or text.count("\\n") >= 3
+        or text.count("\n") >= 3
         or len(message) >= 2400
     ):
         return 2, "diagnostic_or_long_input"
