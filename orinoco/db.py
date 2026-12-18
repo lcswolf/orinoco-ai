@@ -4146,24 +4146,39 @@ def disable_discord_server_status_subscription(
     subscription_id: int,
     discord_user_id: str,
     guild_id: str,
+    expected_lease_token: str | None = None,
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> bool:
-    """Revoke only the caller's guild-scoped status-post consent and invalidate its lease."""
+    """Revoke consent; workers may revoke only the exact unexpired lease they own."""
     discord_user_id = _validate_discord_snowflake(discord_user_id)
     guild_id = _validate_discord_snowflake(guild_id)
     if isinstance(subscription_id, bool) or not isinstance(subscription_id, int) or subscription_id < 1:
         raise ValueError("Invalid status subscription.")
-    with _database(database_path) as connection:
-        cursor = connection.execute(
-            """
-            UPDATE discord_server_status_subscriptions
-            SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
-            WHERE subscription_id = ? AND discord_user_id = ? AND guild_id = ? AND enabled = 1
-            """,
-            (datetime.now(UTC).isoformat(), subscription_id, discord_user_id, guild_id),
-        )
+    now_text = datetime.now(UTC).isoformat()
+    if expected_lease_token is not None:
+        if not isinstance(expected_lease_token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{20,128}", expected_lease_token):
+            raise ValueError("Invalid status lease token.")
+        with _database(database_path) as connection:
+            cursor = connection.execute(
+                """
+                UPDATE discord_server_status_subscriptions
+                SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
+                WHERE subscription_id = ? AND discord_user_id = ? AND guild_id = ?
+                  AND enabled = 1 AND lease_token = ? AND lease_until > ?
+                """,
+                (now_text, subscription_id, discord_user_id, guild_id, expected_lease_token, now_text),
+            )
+    else:
+        with _database(database_path) as connection:
+            cursor = connection.execute(
+                """
+                UPDATE discord_server_status_subscriptions
+                SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
+                WHERE subscription_id = ? AND discord_user_id = ? AND guild_id = ? AND enabled = 1
+                """,
+                (now_text, subscription_id, discord_user_id, guild_id),
+            )
     return cursor.rowcount == 1
-
 
 def disable_discord_server_status_for_panel_account(
     discord_user_id: str,
