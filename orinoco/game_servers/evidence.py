@@ -28,6 +28,7 @@ EvidenceSource = Literal[
     "pterodactyl_image",
     "live_status",
     "trusted_metadata",
+    "server_log",
     "operator",
 ]
 
@@ -37,7 +38,7 @@ _ALLOWED_KINDS = frozenset({
 })
 _ALLOWED_SOURCES = frozenset({
     "pterodactyl_egg", "pterodactyl_image", "live_status",
-    "trusted_metadata", "operator",
+    "trusted_metadata", "server_log", "operator",
 })
 _VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+_ -]{0,63}$")
 _TOKEN_RE = re.compile(r"[^a-z0-9]+")
