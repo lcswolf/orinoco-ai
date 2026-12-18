@@ -173,25 +173,26 @@ def _meaningful_tokens(value: str, language: str) -> set[str]:
     }
 
 
-def _high_confidence_variant(
+def _rank_approved_variants(
     question: str,
     *,
     language: str,
     database_path: Path,
     now: float,
-) -> tuple[str, str] | None:
-    """Find one unambiguous, near-identical approved question without embeddings."""
+) -> list[dict[str, object]]:
+    """Rank bounded approved variants once for direct and context-assisted retrieval."""
     query_tokens = _meaningful_tokens(question, language)
-    # Very short prompts are too ambiguous for approximate retrieval. Exact
-    # variants are still handled by the indexed lookup below.
     if len(query_tokens) < 3:
-        return None
+        return []
     try:
         with _database(database_path) as connection:
             rows = connection.execute(
-                """SELECT e.entry_id, e.answer, e.source_url, v.normalized_question
+                """SELECT e.entry_id, e.answer, e.source_url, e.source_title,
+                          e.category, e.language, v.normalized_question, verification.verified_at
                 FROM support_knowledge_variants v
                 JOIN support_knowledge_entries e ON e.entry_id = v.entry_id
+                LEFT JOIN support_knowledge_verifications verification
+                  ON verification.entry_id = e.entry_id
                 WHERE e.approved = 1 AND e.enabled = 1
                   AND (e.expires_at IS NULL OR e.expires_at > ?)
                   AND e.language IN (?, 'both')
@@ -199,10 +200,10 @@ def _high_confidence_variant(
                 (now, language, _MAX_ENTRIES * _MAX_VARIANTS),
             ).fetchall()
     except sqlite3.Error:
-        return None
+        return []
 
-    best_by_entry: dict[str, tuple[float, str, str]] = {}
-    for entry_id, answer, source_url, variant in rows:
+    best_by_entry: dict[str, dict[str, object]] = {}
+    for entry_id, answer, source_url, source_title, category, entry_language, variant, verified_at in rows:
         variant_tokens = _meaningful_tokens(variant, language)
         if len(variant_tokens) < 3:
             continue
@@ -213,19 +214,73 @@ def _high_confidence_variant(
         jaccard = overlap / len(query_tokens | variant_tokens)
         score = 0.85 * containment + 0.15 * jaccard
         current = best_by_entry.get(entry_id)
-        if current is None or score > current[0]:
-            best_by_entry[entry_id] = (score, answer, source_url)
+        if current is None or score > float(current["score"]):
+            if not isinstance(answer, str) or not answer.strip() or len(answer) > _MAX_ANSWER:
+                continue
+            best_by_entry[entry_id] = {
+                "entry_id": entry_id,
+                "answer": answer,
+                "source_url": source_url,
+                "source_title": source_title,
+                "category": category,
+                "language": entry_language,
+                "question_variant": variant,
+                "last_verified_at": verified_at,
+                "score": round(score, 4),
+            }
+    return sorted(
+        best_by_entry.values(),
+        key=lambda item: (-float(item["score"]), str(item["entry_id"])),
+    )
 
-    ranked = sorted(best_by_entry.values(), key=lambda item: item[0], reverse=True)
-    if not ranked or ranked[0][0] < 0.92:
+
+def _high_confidence_variant(
+    question: str,
+    *,
+    language: str,
+    database_path: Path,
+    now: float,
+) -> tuple[str, str] | None:
+    """Return one unambiguous near-identical approved answer without embeddings."""
+    ranked = _rank_approved_variants(
+        question, language=language, database_path=database_path, now=now
+    )
+    if not ranked or float(ranked[0]["score"]) < 0.92:
         return None
     # If two different approved entries are similarly plausible, do not guess.
-    if len(ranked) > 1 and ranked[0][0] - ranked[1][0] < 0.08:
+    if len(ranked) > 1 and float(ranked[0]["score"]) - float(ranked[1]["score"]) < 0.08:
         return None
-    answer, source_url = ranked[0][1], ranked[0][2]
-    if not isinstance(answer, str) or not answer.strip() or len(answer) > _MAX_ANSWER:
-        return None
-    return answer, source_url
+    return str(ranked[0]["answer"]), str(ranked[0]["source_url"])
+
+
+def retrieve_approved_context(
+    question: str,
+    *,
+    language: str = "en",
+    database_path: Path,
+    now: float | None = None,
+    limit: int = 3,
+    minimum_score: float = 0.55,
+) -> list[dict[str, object]]:
+    """Return a few relevant approved passages for model synthesis, never direct answers."""
+    if language not in {"en", "cy"}:
+        return []
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 3:
+        raise ValueError("Knowledge context limit must be between 1 and 3.")
+    if (
+        not isinstance(minimum_score, (int, float))
+        or isinstance(minimum_score, bool)
+        or not 0.1 <= minimum_score <= 1.0
+    ):
+        raise ValueError("Knowledge context threshold must be between 0.1 and 1.0.")
+    timestamp = time.time() if now is None else float(now)
+    ranked = _rank_approved_variants(
+        question, language=language, database_path=database_path, now=timestamp
+    )
+    return [
+        item for item in ranked
+        if float(item["score"]) >= float(minimum_score)
+    ][:limit]
 
 
 def _record_lookup_metric(database_path: Path, metric: str, timestamp: float) -> None:
