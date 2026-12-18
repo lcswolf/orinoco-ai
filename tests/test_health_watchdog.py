@@ -216,3 +216,60 @@ def test_watchdog_uses_pterodactyl_assigned_web_port(monkeypatch):
 def test_watchdog_falls_back_for_invalid_web_port(monkeypatch):
     monkeypatch.setenv("SERVER_PORT", "not-a-port")
     assert _default_base_url() == "http://127.0.0.1:8000"
+
+
+def test_watchdog_tracks_worker_restart_window_and_stable_recovery(tmp_path):
+    import json
+    from orinoco.health_watchdog import write_state
+
+    state = tmp_path / "watchdog.json"
+    start1 = NOW - timedelta(minutes=10)
+    observation = {
+        "name": "worker.discord",
+        "status": "pass",
+        "observed_at": NOW.isoformat(),
+        "process_started_at": start1.isoformat(),
+        "process_age_seconds": 600,
+    }
+    write_state([dict(observation)], state, now=NOW)
+    first = json.loads(state.read_text(encoding="utf-8"))
+    assert first["observations"][0]["restart_count_15m"] == 0
+
+    start2 = NOW - timedelta(minutes=2)
+    observation["process_started_at"] = start2.isoformat()
+    write_state([dict(observation)], state, now=NOW)
+    second = json.loads(state.read_text(encoding="utf-8"))
+    assert second["observations"][0]["restart_count_15m"] == 1
+    assert second["observations"][0]["stable_seconds"] == 120
+
+    for minutes_ago in (1, 0):
+        observation["process_started_at"] = (NOW - timedelta(minutes=minutes_ago)).isoformat()
+        write_state([dict(observation)], state, now=NOW)
+    latest = json.loads(state.read_text(encoding="utf-8"))
+    assert latest["observations"][0]["restart_count_15m"] == 3
+    assert latest["observations"][0]["status"] == "warning"
+
+
+def test_watchdog_expires_old_worker_restart_timestamps(tmp_path):
+    import json
+    from orinoco.health_watchdog import write_state
+
+    state = tmp_path / "watchdog.json"
+    start1 = NOW - timedelta(hours=1)
+    observation = {
+        "name": "worker.discord",
+        "status": "pass",
+        "observed_at": (NOW - timedelta(minutes=20)).isoformat(),
+        "process_started_at": start1.isoformat(),
+        "process_age_seconds": 2400,
+    }
+    write_state([dict(observation)], state, now=NOW - timedelta(minutes=20))
+
+    observation["observed_at"] = NOW.isoformat()
+    observation["process_started_at"] = (NOW - timedelta(minutes=20)).isoformat()
+    write_state([dict(observation)], state, now=NOW - timedelta(minutes=20))
+    observation["process_age_seconds"] = 1200
+    write_state([dict(observation)], state, now=NOW)
+
+    latest = json.loads(state.read_text(encoding="utf-8"))
+    assert latest["observations"][0]["restart_count_15m"] == 0
