@@ -2092,7 +2092,7 @@ def _release_hosting_monitoring_capacity_leases(
     connection: sqlite3.Connection,
     user_id: int,
 ) -> int:
-    """Release only scheduled leases owned by customer-monitoring subscriptions."""
+    """Release customer-monitoring and on-demand leases, preserving Discord status reservations."""
     tokens = [
         str(row["lease_token"])
         for row in connection.execute(
