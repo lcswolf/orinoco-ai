@@ -322,3 +322,43 @@ def test_lost_channel_edit_permission_disables_status_post(monkeypatch):
     assert disabled[0]["lease_token"] == SUBSCRIPTION["lease_token"]
     assert completions == []
     assert edits == []
+
+
+
+def test_discord_status_post_setting_is_disabled_by_default():
+    from orinoco.admin.settings_catalog import SETTINGS
+
+    setting = next(item for item in SETTINGS if item.key == "discord.status_posts_enabled")
+    assert setting.kind == "boolean"
+    assert setting.environment_name == "ORINOCO_DISCORD_STATUS_POSTS_ENABLED"
+    assert setting.default is False
+
+
+def test_discord_status_worker_is_opt_in_and_outside_the_llm_queue():
+    from pathlib import Path
+
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    loop = source[source.index("async def _discord_server_status_loop"):source.index("async def _hosting_notification_loop")]
+    assert 'get_runtime_setting("discord.status_posts_enabled")' in loop
+    assert "should_defer_status_work()" in loop
+    assert "claim_due_discord_server_status_subscriptions" in loop
+    assert "refresh_status_message(self, item)" in loop
+    assert "run_chat_turn(" not in loop
+
+
+def test_discord_status_commands_are_guild_scoped_and_customer_owned():
+    from pathlib import Path
+
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    start = source.index('name="status_post"')
+    end = source.index('@self.tree.command(name="unlink"', start)
+    commands = source[start:end]
+    assert commands.count("@app_commands.guild_only()") == 2
+    assert 'get_runtime_setting("discord.status_posts_enabled")' in commands
+    assert "permissions.view_channel" in commands
+    assert "permissions.send_messages" in commands
+    assert "permissions.read_message_history" in commands
+    assert "list_accessible_servers(current_origin, token)" in commands
+    assert "list_discord_server_status_subscriptions" in commands
+    assert "discord_user_id=discord_id" in commands
+    assert "allowed_mentions=discord.AllowedMentions.none()" in commands
