@@ -47,14 +47,20 @@ def format_public_command_help(commands: Iterable[Any], *, language: str = "en")
         "status": "/status", "help": "/help",
     }
     if language == "cy":
-        lines = ["**Gorchmynion cyhoeddus Orinoco**", "Dyma'r gorchmynion sydd ar gael i gwsmeriaid:"]
+        lines = [
+            "**Gorchmynion cyhoeddus Orinoco**",
+            "Canllaw personol i'w gadw yn eich negeseuon uniongyrchol:",
+        ]
         empty = "Nid oes gorchmynion cyhoeddus ar gael ar hyn o bryd."
-        footer = "Defnyddiwch /help unrhyw bryd i weld y rhestr ddiweddaraf."
+        footer = "Cadwch y neges hon i gyfeirio ati. Defnyddiwch /help i gael y rhestr ddiweddaraf."
         example_label, other_label = "Enghraifft", "Eraill"
     else:
-        lines = ["**Orinoco public commands**", "Here are the customer commands available in this Discord:"]
+        lines = [
+            "**Orinoco — Command reference**",
+            "Your personal guide to the customer commands available in this Discord.",
+        ]
         empty = "There are no public commands available right now."
-        footer = "Use /help any time to see the latest command list."
+        footer = "Keep this DM for reference. Run /help any time for the latest list."
         example_label, other_label = "Example", "Other"
     grouped: dict[str, list[Any]] = {}
     for command in public_commands:
@@ -79,15 +85,40 @@ def format_public_command_help(commands: Iterable[Any], *, language: str = "en")
     return chr(10).join(lines)
 
 
+async def send_help_reference(interaction: Any, response: str) -> None:
+    """DM the reusable guide, falling back to a private interaction response."""
+    # In a DM, the interaction itself is already private and is the best place
+    # to display the guide. In a guild, send a durable copy to the user's inbox.
+    if getattr(interaction, "guild", None) is None:
+        await interaction.response.send_message(response)
+        return
+
+    try:
+        await interaction.user.send(response)
+    except Exception:
+        await interaction.response.send_message(
+            "I couldn't send you a DM. Please enable direct messages from this server "
+            "and run /help again. Here's the guide privately in this interaction:\\n\\n"
+            + response,
+            ephemeral=True,
+        )
+        return
+
+    await interaction.response.send_message(
+        "I've sent you a private DM with the Orinoco command guide. Keep it for reference!",
+        ephemeral=True,
+    )
+
+
 def register_public_help_command(client: Any) -> None:
     """Register /help after all public command modules have registered their commands."""
     tree = client.tree
 
-    @tree.command(name="help", description="Show public Orinoco commands and what they do")
+    @tree.command(name="help", description="Send a private guide to Orinoco's public commands")
     async def help_command(interaction: Any) -> None:
         from orinoco.chat.context import detect_message_language
 
         locale = str(getattr(interaction, "locale", "") or "").casefold()
         language = "cy" if locale.startswith("cy") else detect_message_language(locale)
         response = format_public_command_help(tree.get_commands(), language=language)
-        await interaction.response.send_message(response, ephemeral=True)
+        await send_help_reference(interaction, response)
