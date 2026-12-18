@@ -313,3 +313,28 @@ def test_admin_volatile_knowledge_cannot_be_created_without_expiry(tmp_path, mon
         )
 
     assert saved.status_code == 422
+
+
+def test_support_knowledge_admin_search_filters_all_entry_fields(tmp_path, monkeypatch):
+    database = tmp_path / "support-knowledge-search.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("knowledgeadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "knowledgeadmin", "a-long-admin-password-123")
+        for entry_id, question in (
+            ("minecraft", "How do I restart Minecraft?"),
+            ("rust", "How do I install Rust plugins?"),
+        ):
+            payload = _entry(entry_id, question)
+            payload["source_title"] = "Rust plugin documentation" if entry_id == "rust" else "Minecraft guide"
+            response = client.put(
+                f"/api/admin/knowledge/{entry_id}",
+                headers={"X-CSRF-Token": _csrf(client)}, json=payload,
+            )
+            assert response.status_code == 200
+        matches = client.get("/api/admin/knowledge?search=RUST%20PLUGIN")
+        invalid = client.get("/api/admin/knowledge?search=" + ("x" * 121))
+    assert matches.status_code == 200
+    assert [item["entry_id"] for item in matches.json()["entries"]] == ["rust"]
+    assert invalid.status_code == 422
