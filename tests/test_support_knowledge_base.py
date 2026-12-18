@@ -544,3 +544,32 @@ def test_legacy_knowledge_metrics_schema_migrates_without_losing_counts(tmp_path
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='support_knowledge_metrics'"
         ).fetchone()[0]
     assert "context_hit" in schema
+
+
+def test_unavailable_knowledge_storage_falls_through_without_blocking_chat(tmp_path):
+    from orinoco.game_knowledge.knowledge_base import (
+        get_lookup_metrics,
+        retrieve_approved_context,
+    )
+
+    unavailable_db = tmp_path / "missing-parent" / "knowledge.sqlite3"
+    assert lookup_approved_answer(
+        "How do I restart my Minecraft server?",
+        language="en",
+        database_path=unavailable_db,
+    ) is None
+    assert retrieve_approved_context(
+        "How do I restart my Minecraft server?",
+        language="en",
+        database_path=unavailable_db,
+    ) == []
+    assert get_lookup_metrics(database_path=unavailable_db) == {
+        "exact_hits": 0,
+        "lexical_hits": 0,
+        "context_hits": 0,
+        "misses": 0,
+        "approved_answers_served": 0,
+        "model_calls_avoided": 0,
+        "total_lookups": 0,
+        "updated_at": 0,
+    }
