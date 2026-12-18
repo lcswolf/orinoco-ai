@@ -183,3 +183,42 @@ def test_discord_retry_after_is_respected_by_adaptive_status_cadence(monkeypatch
     assert completions[0]["state"] == "inconclusive"
     assert completions[0]["success"] is False
     assert completions[0]["effective_interval_seconds"] == 1800
+
+
+
+def test_automatic_revocation_marks_public_status_stale_before_disabling(monkeypatch):
+    edits = []
+    disabled = []
+    notices = []
+    monkeypatch.setattr(status_posts, "get_database_path", lambda: Path("/tmp/status-test.sqlite"))
+    async def current(_subscription_id, _token):
+        return True
+    async def edit(_client, guild, channel, message, body):
+        edits.append((guild, channel, message, body))
+    async def notify(_client, discord_user_id, reason):
+        notices.append((discord_user_id, reason))
+    def disable(**kwargs):
+        disabled.append(kwargs)
+    monkeypatch.setattr(status_posts, "_lease_is_current", current)
+    monkeypatch.setattr(status_posts, "_edit_existing_message", edit)
+    monkeypatch.setattr(status_posts, "_notify_customer", notify)
+    monkeypatch.setattr(status_posts, "disable_discord_server_status_subscription", disable)
+
+    asyncio.run(status_posts._disable_and_notify(
+        object(),
+        subscription_id=7,
+        discord_user_id="12345678901234567",
+        guild_id="22345678901234567",
+        lease_token="a" * 32,
+        channel_id="32345678901234567",
+        message_id="42345678901234567",
+        server_name="My server",
+        reason="The linked Game Panel account is no longer available.",
+    ))
+
+    assert len(edits) == 1
+    assert edits[0][:3] == ("22345678901234567", "32345678901234567", "42345678901234567")
+    assert "Tracking stopped" in edits[0][3]
+    assert "last confirmed status may now be stale" in edits[0][3]
+    assert len(disabled) == 1
+    assert len(notices) == 1
