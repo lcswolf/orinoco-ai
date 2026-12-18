@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from orinoco.resources import detect_resources, parse_cpuset, resolve_ai_threads
+from orinoco.resources import detect_resources, get_cpu_capacity, parse_cpuset, read_cpu_usage_usec, resolve_ai_threads
 
 
 def _write(root: Path, relative: str, value: str) -> None:
