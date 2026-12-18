@@ -1,7 +1,7 @@
 """Tenant and guild isolation tests for Discord status-post persistence."""
 
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
