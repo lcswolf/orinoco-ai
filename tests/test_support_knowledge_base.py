@@ -362,6 +362,35 @@ def test_editing_approved_answer_requires_separate_reapproval(tmp_path):
     ).startswith("Use the new Restart control")
 
 
+def test_pending_entry_cannot_be_approved_in_same_save_as_content_edit(tmp_path):
+    from orinoco.game_knowledge.knowledge_base import list_entries
+
+    db = tmp_path / "knowledge-pending-reapproval.sqlite3"
+    upsert_entry(
+        "pending",
+        question_variants=["How do I configure my server?"],
+        answer="Use the Game Panel.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/configure",
+        approved=False,
+        database_path=db,
+        now=100,
+    )
+    upsert_entry(
+        "pending",
+        question_variants=["How do I configure my server?"],
+        answer="Use the updated Game Panel guide.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/configure",
+        approved=True,
+        database_path=db,
+        now=200,
+    )
+    assert list_entries(database_path=db)[0]["approved"] is False
+
+
 def test_support_knowledge_verification_table_is_created_for_existing_store(tmp_path):
     import sqlite3
 
