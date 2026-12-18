@@ -100,8 +100,13 @@ def test_generation_service_forwards_effort_to_ollama_client():
             self.last_metrics = None
             self.closed = False
 
-        async def chat(self, messages, *, effort="standard"):
+        async def chat(
+            self, messages, *, effort="standard",
+            effort_reason="routine_support", effort_downgraded=False,
+        ):
             self.effort = effort
+            self.effort_reason = effort_reason
+            self.effort_downgraded = effort_downgraded
             return "A deeper local answer."
 
         async def aclose(self):
@@ -125,4 +130,6 @@ def test_generation_service_forwards_effort_to_ollama_client():
     assert answer == "A deeper local answer."
     assert memories == []
     assert client.effort == "deep"
+    assert client.effort_reason == "routine_support"
+    assert client.effort_downgraded is False
     assert client.closed is True
