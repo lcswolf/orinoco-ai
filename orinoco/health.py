@@ -57,7 +57,7 @@ def aggregate_health(
     current = current.astimezone(timezone.utc)
     oldest_allowed = current - timedelta(seconds=max_age_seconds)
 
-    components: list[dict[str, str]] = []
+    components: list[dict[str, Any]] = []
     truncated = len(observations) > 100
     for item in observations[:100]:
         if not isinstance(item, dict):
@@ -75,6 +75,27 @@ def aggregate_health(
             "status": state,
             "observed_at": timestamp.isoformat() if timestamp is not None else "",
         }
+        if name.startswith("worker."):
+            process_started = _parse_timestamp(item.get("process_started_at"))
+            process_age = item.get("process_age_seconds")
+            if (
+                state != "unknown"
+                and process_started is not None
+                and process_started <= current
+                and timestamp is not None
+                and process_started <= timestamp
+                and isinstance(process_age, int)
+                and not isinstance(process_age, bool)
+                and 0 <= process_age <= 365 * 24 * 60 * 60
+            ):
+                component["process_started_at"] = process_started.isoformat()
+                component["process_age_seconds"] = process_age
+            restart_count = item.get("restart_count_15m")
+            stable_seconds = item.get("stable_seconds")
+            if state != "unknown" and isinstance(restart_count, int) and not isinstance(restart_count, bool) and 0 <= restart_count <= 32:
+                component["restart_count_15m"] = restart_count
+            if state != "unknown" and isinstance(stable_seconds, int) and not isinstance(stable_seconds, bool) and 0 <= stable_seconds <= 365 * 24 * 60 * 60:
+                component["stable_seconds"] = stable_seconds
         if name == "backup_cycle":
             for key in ("last_success_age_seconds", "last_attempt_age_seconds"):
                 value = item.get(key)
