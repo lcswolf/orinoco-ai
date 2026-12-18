@@ -549,6 +549,7 @@ def list_entries(
     status: str = "all",
     category: str | None = None,
     language: str | None = None,
+    search: str = "",
     limit: int = 100,
 ) -> list[dict[str, object]]:
     """Return bounded administrator-facing knowledge records and their variants."""
@@ -560,6 +561,9 @@ def list_entries(
         raise ValueError("Invalid knowledge category.")
     if language is not None and language not in {"en", "cy", "both"}:
         raise ValueError("Invalid knowledge language.")
+    if not isinstance(search, str) or len(search) > 120:
+        raise ValueError("Knowledge search must be 120 characters or fewer.")
+    search_term = search.casefold().strip()
     now = time.time()
     clauses: list[str] = []
     values: list[object] = []
@@ -591,7 +595,7 @@ def list_entries(
             "FROM support_knowledge_entries e "
             "LEFT JOIN support_knowledge_verifications v ON v.entry_id = e.entry_id" + where +
             " ORDER BY e.updated_at DESC, e.entry_id LIMIT ?",
-            (*values, limit),
+            (*values, _MAX_ENTRIES),
         ).fetchall()
         result = []
         for row in rows:
@@ -610,7 +614,16 @@ def list_entries(
                 "stale": row[8] is not None and row[8] <= now,
                 "review_needed": row[11] == "volatile" and (row[9] is None or row[8] is None or row[8] <= now),
             })
-        return result
+        if search_term:
+            result = [
+                entry for entry in result
+                if search_term in " ".join((
+                    str(entry["entry_id"]), str(entry["category"]), str(entry["answer"]),
+                    str(entry["source_url"]), str(entry["source_title"]),
+                    " ".join(str(item) for item in entry["question_variants"]),
+                )).casefold()
+            ]
+        return result[:limit]
 
 
 def set_entry_state(
