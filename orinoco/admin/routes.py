@@ -1411,7 +1411,7 @@ async def update_server_setup_request(
 class DiscordStaffGrantCreateRequest(BaseModel):
     """Explicit customer-scoped Discord staff grant; Discord IDs are immutable principals."""
     discord_user_id: str = Field(min_length=1, max_length=20)
-    tenant_id: str = Field(min_length=1, max_length=64)
+    tenant_id: str = Field(pattern=r"^[1-9][0-9]{0,19}$")
     role: str = "staff"
     scope: str
     resource_ids: list[str] = Field(default_factory=list, max_length=500)
@@ -1604,7 +1604,19 @@ async def create_discord_staff_grant_admin(
     _require_csrf(request)
     admin = _require_admin(request)
     from orinoco.db import create_discord_staff_grant as create_grant
+    from orinoco.hosting.application_api import (
+        ApplicationAPIConfigurationError,
+        get_application_user_identity,
+    )
     try:
+        # Tenant IDs are immutable Game Panel account IDs, resolved through the
+        # operator credential. Never accept a display name or an unverified label.
+        tenant = await get_application_user_identity(payload.tenant_id)
+        if tenant is None:
+            raise HTTPException(
+                status_code=422,
+                detail="The selected Game Panel customer account could not be verified.",
+            )
         grant = create_grant(
             discord_user_id=payload.discord_user_id,
             tenant_id=payload.tenant_id,
@@ -1618,6 +1630,8 @@ async def create_discord_staff_grant_admin(
             database_path=get_database_path(),
         )
         return {"grant": grant}
+    except ApplicationAPIConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except sqlite3.Error:
