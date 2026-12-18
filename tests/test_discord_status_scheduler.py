@@ -85,3 +85,21 @@ def test_boolean_is_not_accepted_as_interval():
 def test_fractional_interval_is_rejected():
     with pytest.raises(ValueError):
         compute_status_poll_decision(current_interval_seconds=300.5)
+
+
+
+def test_slow_provider_latency_delays_status_refresh():
+    moderate = compute_status_poll_decision(provider_latency_ms=2500)
+    assert moderate.interval_seconds == MODERATE_INTERVAL_SECONDS
+    assert moderate.reason == "moderate_load"
+
+    high = compute_status_poll_decision(provider_latency_ms=5500)
+    assert high.interval_seconds == HIGH_INTERVAL_SECONDS
+    assert high.reason == "high_load"
+
+
+def test_invalid_provider_latency_is_rejected():
+    with pytest.raises(ValueError):
+        compute_status_poll_decision(provider_latency_ms=-1)
+    with pytest.raises(ValueError):
+        compute_status_poll_decision(provider_latency_ms=True)
