@@ -173,3 +173,29 @@ def test_status_message_neutralises_mentions_and_control_characters():
     assert "@everyone" not in body
     assert "Server" in body
     assert "\r" not in body
+
+
+
+def test_status_scheduler_defers_when_support_queue_is_deep_even_before_critical_age(monkeypatch):
+    now = datetime.now(UTC)
+    monkeypatch.setattr(
+        status_posts,
+        "detect_resources",
+        lambda: SimpleNamespace(
+            cpu_count=4,
+            memory_current_bytes=100,
+            memory_limit_bytes=1000,
+        ),
+    )
+    monkeypatch.setattr(status_posts.os, "getloadavg", lambda: (0.1, 0.1, 0.1))
+    monkeypatch.setattr(
+        status_posts,
+        "read_heartbeat",
+        lambda _name: {
+            "observed_at": now.isoformat(),
+            "queue_depth": 8,
+            "oldest_wait_seconds": 30,
+        },
+    )
+
+    assert status_posts.should_defer_status_work()
