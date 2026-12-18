@@ -1007,6 +1007,25 @@ async function loadAdminHealth() {
       state.className = "admin-health-state state-" + stateKey;
       state.textContent = componentStates[stateKey];
       row.append(name, state);
+      if (component.name.startsWith("worker.") && Number.isFinite(component.process_age_seconds)) {
+        const age = Math.max(0, Math.floor(component.process_age_seconds));
+        const hours = Math.floor(age / 3600);
+        const minutes = Math.floor((age % 3600) / 60);
+        const detail = document.createElement("small");
+        detail.textContent = "Current process uptime: " + (hours ? hours + "h " : "") + minutes + "m";
+        row.append(detail);
+        if (Number.isFinite(component.restart_count_15m)) {
+          const restarts = document.createElement("small");
+          restarts.textContent = "Restarts in the last 15 minutes: " + Math.max(0, Math.floor(component.restart_count_15m));
+          row.append(restarts);
+        }
+        if (Number.isFinite(component.stable_seconds)) {
+          const stable = Math.max(0, Math.floor(component.stable_seconds));
+          const stableLabel = document.createElement("small");
+          stableLabel.textContent = "Current run stable for: " + (Math.floor(stable / 3600) ? Math.floor(stable / 3600) + "h " : "") + Math.floor((stable % 3600) / 60) + "m";
+          row.append(stableLabel);
+        }
+      }
       if (component.name === "worker.discord_queue" || component.name === "backup_cycle") {
         const metrics = [];
         if (component.name === "worker.discord_queue") {
