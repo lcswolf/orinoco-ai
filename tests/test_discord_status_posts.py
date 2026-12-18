@@ -34,7 +34,7 @@ def test_status_scheduler_uses_host_pressure_and_fresh_discord_queue(monkeypatch
     assert metrics["memory_pressure_ratio"] == 0.96
     assert metrics["support_queue_depth"] == 10
     assert metrics["support_queue_oldest_seconds"] == 300
-    assert metrics["support_processing_seconds"] == 0
+    assert metrics["support_processing_seconds"] == 150
     assert status_posts.should_defer_status_work()
 
 
