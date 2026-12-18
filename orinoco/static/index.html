@@ -819,6 +819,12 @@
   <section class="settings-section" id="admin-support-knowledge" data-settings-panel="admin-support-knowledge" hidden aria-labelledby="support-knowledge-heading">
     <h3 id="support-knowledge-heading">Shared support knowledge</h3>
     <p class="settings-description">Maintain approved answers that Orinoco can return without waking the local model. Only publish information that is safe to share with every customer. Never add account details, private logs, credentials or customer-specific answers.</p>
+    <div class="support-knowledge-metrics" id="support-knowledge-metrics" aria-live="polite">
+      <div><strong id="support-knowledge-served">—</strong><span>Approved answers served</span></div>
+      <div><strong id="support-knowledge-exact">—</strong><span>Exact matches</span></div>
+      <div><strong id="support-knowledge-lexical">—</strong><span>Close question matches</span></div>
+      <div><strong id="support-knowledge-misses">—</strong><span>Knowledge misses</span></div>
+    </div>
     <div class="support-knowledge-toolbar">
       <label for="support-knowledge-filter">Show entries</label>
       <select id="support-knowledge-filter">
