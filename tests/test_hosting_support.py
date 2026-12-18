@@ -846,3 +846,116 @@ def test_pterodactyl_server_inventory_does_not_infer_owner_from_missing_permissi
     assert result is not None
     assert result["is_server_owner"] is False
     assert result["permissions"] == []
+
+
+def test_pterodactyl_startup_log_reader_uses_one_allowlisted_bounded_text_file(monkeypatch):
+    import asyncio
+
+    import orinoco.hosting.pterodactyl as adapter
+
+    calls = []
+
+    class Response:
+        status_code = 200
+        is_redirect = False
+        headers = {"Content-Type": "text/plain; charset=utf-8"}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def aiter_bytes(self):
+            yield b"Starting minecraft server version 1.21.4\n"
+            yield b"x" * (adapter.MAX_SERVER_FILE_READ_BYTES * 2)
+
+    class Client:
+        def __init__(self, **kwargs):
+            assert kwargs["trust_env"] is False
+            assert kwargs["follow_redirects"] is False
+            assert kwargs["timeout"].connect == 4.0
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def stream(self, method, url, **kwargs):
+            calls.append((method, url, kwargs))
+            return Response()
+
+    monkeypatch.setattr(adapter.httpx, "AsyncClient", Client)
+    result = asyncio.run(adapter.get_server_file_contents(
+        "https://panel.example.test", "ptlc_test", "owned123", "/logs/latest.log"
+    ))
+
+    assert len(result.encode("utf-8")) <= adapter.MAX_SERVER_FILE_READ_BYTES
+    assert result.startswith("Starting minecraft server version 1.21.4")
+    assert calls == [(
+        "GET",
+        "https://panel.example.test/api/client/servers/owned123/files/contents",
+        {
+            "headers": {
+                "Authorization": "Bearer ptlc_test",
+                "Accept": "text/plain",
+            },
+            "params": {"file": "/logs/latest.log"},
+        },
+    )]
+
+
+def test_pterodactyl_startup_log_reader_rejects_arbitrary_file_paths():
+    import asyncio
+
+    from orinoco.hosting.pterodactyl import PterodactylError, get_server_file_contents
+
+    with pytest.raises(PterodactylError, match="not available"):
+        asyncio.run(get_server_file_contents(
+            "https://panel.example.test", "ptlc_test", "owned123", "/server.properties"
+        ))
+    with pytest.raises(PterodactylError, match="identifier is invalid"):
+        asyncio.run(get_server_file_contents(
+            "https://panel.example.test", "ptlc_test", "../other", "/logs/latest.log"
+        ))
+
+
+def test_pterodactyl_startup_log_reader_rejects_non_text_response(monkeypatch):
+    import asyncio
+
+    import orinoco.hosting.pterodactyl as adapter
+    from orinoco.hosting.pterodactyl import PterodactylError
+
+    class Response:
+        status_code = 200
+        is_redirect = False
+        headers = {"Content-Type": "application/octet-stream"}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def aiter_bytes(self):
+            yield b"not text"
+
+    class Client:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def stream(self, *_args, **_kwargs):
+            return Response()
+
+    monkeypatch.setattr(adapter.httpx, "AsyncClient", Client)
+    with pytest.raises(PterodactylError, match="non-text"):
+        asyncio.run(adapter.get_server_file_contents(
+            "https://panel.example.test", "ptlc_test", "owned123", "/logs/latest.log"
+        ))
