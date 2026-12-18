@@ -51,6 +51,12 @@ def test_existing_performance_schema_is_upgraded_additively(tmp_path):
             )
             """
         )
+        connection.execute(
+            """INSERT INTO performance_samples
+            (timestamp, model, prompt_tokens, reply_tokens, wall_time_ms)
+            VALUES (?, ?, ?, ?, ?)""",
+            ("2026-12-17T10:00:00+00:00", "qwen3:4b-instruct", 100, 40, 1200.0),
+        )
         connection.execute("PRAGMA user_version = 28")
 
     initialise_database(database)
@@ -58,5 +64,9 @@ def test_existing_performance_schema_is_upgraded_additively(tmp_path):
     with sqlite3.connect(database) as connection:
         columns = {row[1] for row in connection.execute("PRAGMA table_info(performance_samples)")}
         version = connection.execute("PRAGMA user_version").fetchone()[0]
+        historical = connection.execute(
+            "SELECT timestamp, model, reply_tokens FROM performance_samples"
+        ).fetchone()
     assert {"effort", "effort_reason", "effort_downgraded", "generation_token_budget"} <= columns
     assert version == 29
+    assert historical == ("2026-12-17T10:00:00+00:00", "qwen3:4b-instruct", 40)
