@@ -35,6 +35,11 @@ CREATE TABLE IF NOT EXISTS support_knowledge_variants (
 );
 CREATE INDEX IF NOT EXISTS idx_support_knowledge_entry
 ON support_knowledge_variants(entry_id);
+CREATE TABLE IF NOT EXISTS support_knowledge_metrics (
+    metric_key TEXT PRIMARY KEY CHECK (metric_key IN ('exact_hit', 'lexical_hit', 'miss')),
+    count INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0),
+    updated_at REAL NOT NULL
+);
 """
 
 
@@ -215,6 +220,60 @@ def _high_confidence_variant(
     return answer, source_url
 
 
+def _record_lookup_metric(database_path: Path, metric: str, timestamp: float) -> None:
+    """Persist an aggregate counter only; never store the question or account."""
+    if metric not in {"exact_hit", "lexical_hit", "miss"}:
+        return
+    connection: sqlite3.Connection | None = None
+    try:
+        # A very short busy timeout keeps observability from holding up chat
+        # when another local task briefly owns the SQLite write lock.
+        connection = sqlite3.connect(database_path, timeout=0.05)
+        connection.execute("PRAGMA busy_timeout = 50")
+        connection.execute(
+            """INSERT INTO support_knowledge_metrics(metric_key, count, updated_at)
+            VALUES (?, 1, ?)
+            ON CONFLICT(metric_key) DO UPDATE SET
+                count = count + 1, updated_at = excluded.updated_at""",
+            (metric, timestamp),
+        )
+        connection.commit()
+    except sqlite3.Error:
+        # Metrics are observational and must never delay or block a customer answer.
+        return
+    finally:
+        if connection is not None:
+            connection.close()
+
+
+def get_lookup_metrics(*, database_path: Path) -> dict[str, int | float]:
+    """Return privacy-safe aggregate lookup counters for administrator reporting."""
+    defaults: dict[str, int | float] = {
+        "exact_hits": 0, "lexical_hits": 0, "misses": 0,
+        "approved_answers_served": 0, "total_lookups": 0, "updated_at": 0,
+    }
+    try:
+        with closing(_database(database_path)) as connection:
+            rows = connection.execute(
+                "SELECT metric_key, count, updated_at FROM support_knowledge_metrics"
+            ).fetchall()
+    except sqlite3.Error:
+        return defaults
+    values = {str(key): (int(count), float(updated)) for key, count, updated in rows}
+    exact = values.get("exact_hit", (0, 0))[0]
+    lexical = values.get("lexical_hit", (0, 0))[0]
+    misses = values.get("miss", (0, 0))[0]
+    defaults.update({
+        "exact_hits": exact,
+        "lexical_hits": lexical,
+        "misses": misses,
+        "approved_answers_served": exact + lexical,
+        "total_lookups": exact + lexical + misses,
+        "updated_at": max((item[1] for item in values.values()), default=0),
+    })
+    return defaults
+
+
 def lookup_approved_answer(
     question: str,
     *,
@@ -248,10 +307,13 @@ def lookup_approved_answer(
             question, language=language, database_path=database_path, now=timestamp
         )
         if similar is None:
+            _record_lookup_metric(database_path, "miss", timestamp)
             return None
         answer, source_url = similar
+        _record_lookup_metric(database_path, "lexical_hit", timestamp)
     else:
         answer, source_url, _entry_language, _expires_at = row
+        _record_lookup_metric(database_path, "exact_hit", timestamp)
     if not isinstance(answer, str) or not answer.strip() or len(answer) > _MAX_ANSWER:
         return None
     source_line = f"\n\nSource: {source_url}"
