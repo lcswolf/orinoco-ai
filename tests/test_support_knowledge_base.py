@@ -36,22 +36,21 @@ def test_approved_exact_match_returns_answer_without_guessing(tmp_path):
 def test_unapproved_disabled_expired_and_wrong_language_entries_are_not_returned(tmp_path):
     db = tmp_path / "knowledge.sqlite3"
     common = dict(
-        question_variants=["Sut mae ailgychwyn fy ngweinydd?"],
-        answer="Defnyddia'r botwm ailgychwyn yn y Game Panel.",
+        answer="Use the approved support instructions.",
         category="game_panel",
         language="cy",
         source_url="https://docs.example.org/restart",
         database_path=db,
         now=100,
     )
-    upsert_entry("pending", approved=False, **common)
-    assert lookup_approved_answer("Sut mae ailgychwyn fy ngweinydd?", language="cy", database_path=db, now=101) is None
-    upsert_entry("disabled", approved=True, enabled=False, **common)
-    assert lookup_approved_answer("Sut mae ailgychwyn fy ngweinydd?", language="cy", database_path=db, now=101) is None
-    upsert_entry("expired", approved=True, enabled=True, ttl_seconds=60, **common)
-    assert lookup_approved_answer("Sut mae ailgychwyn fy ngweinydd?", language="cy", database_path=db, now=161) is None
-    upsert_entry("english-only", approved=True, enabled=True, **common)
-    assert lookup_approved_answer("Sut mae ailgychwyn fy ngweinydd?", language="en", database_path=db, now=101) is None
+    upsert_entry("pending", question_variants=["Pending restart question"], approved=False, **common)
+    assert lookup_approved_answer("Pending restart question", language="cy", database_path=db, now=101) is None
+    upsert_entry("disabled", question_variants=["Disabled restart question"], approved=True, enabled=False, **common)
+    assert lookup_approved_answer("Disabled restart question", language="cy", database_path=db, now=101) is None
+    upsert_entry("expired", question_variants=["Expired restart question"], approved=True, enabled=True, ttl_seconds=60, **common)
+    assert lookup_approved_answer("Expired restart question", language="cy", database_path=db, now=161) is None
+    upsert_entry("welsh-only", question_variants=["Welsh only restart question"], approved=True, enabled=True, **common)
+    assert lookup_approved_answer("Welsh only restart question", language="en", database_path=db, now=101) is None
 
 
 def test_unknown_or_approximate_question_falls_through(tmp_path):
