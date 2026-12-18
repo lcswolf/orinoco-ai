@@ -11,6 +11,7 @@ from orinoco.db import (
     claim_due_discord_server_status_subscriptions,
     complete_discord_server_status_check,
     disable_discord_server_status_subscription,
+    discord_server_status_lease_is_current,
     enable_discord_server_status_subscription,
     initialise_database,
     list_discord_server_status_subscriptions,
@@ -411,3 +412,46 @@ def test_reenabling_status_post_resets_stale_observations_but_keeps_message_id(t
     assert reenabled["last_latency_ms"] is None
     assert reenabled["failure_count"] == 0
     assert reenabled["stable_successes"] == 0
+
+
+
+def test_exact_status_lease_validation_rejects_expired_or_revoked_lease(tmp_path):
+    database = tmp_path / "lease-current.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="statusowner", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    subscription = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, subscription, "42345678901234567")
+    claim = claim_due_discord_server_status_subscriptions(
+        now=NOW, lease_seconds=30, database_path=database
+    )[0]
+
+    assert discord_server_status_lease_is_current(
+        subscription_id=claim["subscription_id"],
+        lease_token=claim["lease_token"],
+        now=NOW,
+        database_path=database,
+    )
+    assert not discord_server_status_lease_is_current(
+        subscription_id=claim["subscription_id"],
+        lease_token=claim["lease_token"],
+        now=NOW.replace(minute=1),
+        database_path=database,
+    )
+    assert disable_discord_server_status_subscription(
+        subscription_id=claim["subscription_id"],
+        discord_user_id="12345678901234567",
+        guild_id="22345678901234567",
+        database_path=database,
+    )
+    assert not discord_server_status_lease_is_current(
+        subscription_id=claim["subscription_id"],
+        lease_token=claim["lease_token"],
+        now=NOW,
+        database_path=database,
+    )
