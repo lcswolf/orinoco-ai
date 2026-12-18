@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 29
+CURRENT_SCHEMA_VERSION = 30
 
 
 class MemoryLimitExceeded(ValueError):
@@ -780,6 +780,52 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_operational_alerts_status "
             "ON operational_alerts(status, last_seen_at DESC)"
+        )
+        # v30 adds explicit, tenant-scoped Discord community staff grants and audit.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS discord_staff_grants (
+                grant_id TEXT PRIMARY KEY,
+                discord_user_id TEXT NOT NULL CHECK (length(discord_user_id) BETWEEN 1 AND 20),
+                tenant_id TEXT NOT NULL CHECK (length(tenant_id) BETWEEN 1 AND 64),
+                scope TEXT NOT NULL CHECK (scope IN ('all', 'selected', 'delegated')),
+                resource_ids_json TEXT NOT NULL CHECK (length(resource_ids_json) <= 8192),
+                capabilities_json TEXT NOT NULL CHECK (length(capabilities_json) <= 8192),
+                granted_by_admin_user_id INTEGER NOT NULL REFERENCES users(id),
+                reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 500),
+                created_at TEXT NOT NULL,
+                expires_at TEXT,
+                revoked_at TEXT,
+                CHECK (
+                    (scope = 'all' AND resource_ids_json = '[]')
+                    OR (scope IN ('selected', 'delegated') AND resource_ids_json <> '[]')
+                )
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_staff_grants_actor "
+            "ON discord_staff_grants(discord_user_id, tenant_id, revoked_at, expires_at)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_staff_grants_tenant "
+            "ON discord_staff_grants(tenant_id, scope, revoked_at)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS discord_staff_grant_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                grant_id TEXT NOT NULL,
+                actor_admin_user_id INTEGER NOT NULL REFERENCES users(id),
+                event_type TEXT NOT NULL CHECK (event_type IN ('created', 'revoked')),
+                reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 500),
+                occurred_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_staff_grant_events "
+            "ON discord_staff_grant_events(grant_id, event_id)"
         )
         # v27 shares bounded, privacy-safe inference measurements between workers.
         # v29 adds the selected generation budget without storing prompts or replies.
@@ -4409,3 +4455,184 @@ def list_operational_alerts(
             item["acknowledged_by_user_id"] = int(ack["acknowledged_by_user_id"]) if ack else None
             item["acknowledged_at"] = str(ack["acknowledged_at"]) if ack else None
         return results
+
+
+def create_discord_staff_grant(
+    *,
+    discord_user_id: str,
+    tenant_id: str,
+    scope: str,
+    resource_ids: list[str] | tuple[str, ...] | set[str],
+    capabilities: list[str] | tuple[str, ...] | set[str],
+    granted_by_admin_user_id: int,
+    reason: str,
+    expires_at: datetime | None = None,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object]:
+    """Create one explicit staff grant after validating its complete authority scope."""
+    if not isinstance(discord_user_id, str) or not re.fullmatch(r"[0-9]{1,20}", discord_user_id):
+        raise ValueError("A valid immutable Discord user ID is required.")
+    if not isinstance(tenant_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", tenant_id):
+        raise ValueError("A valid customer tenant identifier is required.")
+    if scope not in {"all", "selected", "delegated"}:
+        raise ValueError("Unsupported Discord staff scope.")
+    if not isinstance(reason, str):
+        raise ValueError("A grant reason is required.")
+    reason = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", reason).strip()[:500]
+    if not reason:
+        raise ValueError("A grant reason is required.")
+    if not isinstance(resource_ids, (list, tuple, set)):
+        raise ValueError("Resource scope must be a collection of exact server IDs.")
+    resources = sorted(set(resource_ids))
+    if any(not isinstance(item, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", item) for item in resources):
+        raise ValueError("Invalid server resource identifier.")
+    if scope == "all" and resources:
+        raise ValueError("All-server grants must not carry a resource allowlist.")
+    if scope in {"selected", "delegated"} and not resources:
+        raise ValueError("Selected and delegated grants require at least one exact server.")
+    if len(resources) > 500:
+        raise ValueError("A staff grant cannot include more than 500 selected servers.")
+    if not isinstance(capabilities, (list, tuple, set)):
+        raise ValueError("Capabilities must be a collection.")
+    caps = sorted(set(capabilities))
+    if not caps or len(caps) > 32 or any(
+        not isinstance(item, str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{1,63}", item)
+        for item in caps
+    ):
+        raise ValueError("At least one valid capability is required.")
+    now = datetime.now(UTC)
+    if expires_at is not None:
+        if not isinstance(expires_at, datetime) or expires_at.tzinfo is None or expires_at.utcoffset() is None:
+            raise ValueError("Grant expiry must include a timezone.")
+        expires_at = expires_at.astimezone(UTC)
+        if expires_at <= now or expires_at > now + timedelta(days=365):
+            raise ValueError("Grant expiry must be within the next 365 days.")
+    grant_id = secrets.token_urlsafe(24)
+    created_at = now.isoformat()
+    expires_text = expires_at.isoformat() if expires_at else None
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        admin = connection.execute(
+            "SELECT role, active FROM users WHERE id = ?",
+            (granted_by_admin_user_id,),
+        ).fetchone()
+        if admin is None or not bool(admin["active"]) or str(admin["role"]) != "admin":
+            raise ValueError("Only an active Orinoco administrator can grant staff access.")
+        connection.execute(
+            """
+            INSERT INTO discord_staff_grants (
+                grant_id, discord_user_id, tenant_id, scope, resource_ids_json,
+                capabilities_json, granted_by_admin_user_id, reason, created_at, expires_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                grant_id, discord_user_id, tenant_id, scope,
+                json.dumps(resources, separators=(",", ":")),
+                json.dumps(caps, separators=(",", ":")),
+                granted_by_admin_user_id, reason, created_at, expires_text,
+            ),
+        )
+        connection.execute(
+            """
+            INSERT INTO discord_staff_grant_events
+                (grant_id, actor_admin_user_id, event_type, reason, occurred_at)
+            VALUES (?, ?, 'created', ?, ?)
+            """,
+            (grant_id, granted_by_admin_user_id, reason, created_at),
+        )
+    return {
+        "grant_id": grant_id, "discord_user_id": discord_user_id,
+        "tenant_id": tenant_id, "scope": scope, "resource_ids": resources,
+        "capabilities": caps, "granted_by_admin_user_id": granted_by_admin_user_id,
+        "reason": reason, "created_at": created_at, "expires_at": expires_text,
+        "revoked_at": None,
+    }
+
+
+def list_discord_staff_grants(
+    *,
+    tenant_id: str | None = None,
+    include_revoked: bool = True,
+    limit: int = 200,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[dict[str, object]]:
+    """Return a bounded staff-grant catalogue; callers must enforce admin access."""
+    if not isinstance(include_revoked, bool):
+        raise ValueError("include_revoked must be boolean.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+        raise ValueError("Staff grant limit must be between 1 and 500.")
+    clauses: list[str] = []
+    values: list[object] = []
+    if tenant_id is not None:
+        if not isinstance(tenant_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", tenant_id):
+            raise ValueError("Invalid tenant identifier.")
+        clauses.append("tenant_id = ?")
+        values.append(tenant_id)
+    if not include_revoked:
+        clauses.append("revoked_at IS NULL")
+        clauses.append("(expires_at IS NULL OR expires_at > ?)")
+        values.append(datetime.now(UTC).isoformat())
+    where = "WHERE " + " AND ".join(clauses) if clauses else ""
+    with _database(database_path) as connection:
+        rows = connection.execute(
+            "SELECT grant_id, discord_user_id, tenant_id, scope, resource_ids_json, "
+            "capabilities_json, granted_by_admin_user_id, reason, created_at, expires_at, revoked_at "
+            f"FROM discord_staff_grants {where} ORDER BY created_at DESC LIMIT ?",
+            (*values, limit),
+        ).fetchall()
+    result: list[dict[str, object]] = []
+    for row in rows:
+        result.append({
+            "grant_id": str(row["grant_id"]),
+            "discord_user_id": str(row["discord_user_id"]),
+            "tenant_id": str(row["tenant_id"]),
+            "scope": str(row["scope"]),
+            "resource_ids": json.loads(str(row["resource_ids_json"])),
+            "capabilities": json.loads(str(row["capabilities_json"])),
+            "granted_by_admin_user_id": int(row["granted_by_admin_user_id"]),
+            "reason": str(row["reason"]),
+            "created_at": str(row["created_at"]),
+            "expires_at": str(row["expires_at"]) if row["expires_at"] else None,
+            "revoked_at": str(row["revoked_at"]) if row["revoked_at"] else None,
+        })
+    return result
+
+
+def revoke_discord_staff_grant(
+    grant_id: str,
+    *,
+    revoked_by_admin_user_id: int,
+    reason: str,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Immediately revoke one grant and append a non-secret audit event atomically."""
+    if not isinstance(grant_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{20,64}", grant_id):
+        raise ValueError("Invalid staff grant reference.")
+    if not isinstance(reason, str):
+        raise ValueError("A revocation reason is required.")
+    reason = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", reason).strip()[:500]
+    if not reason:
+        raise ValueError("A revocation reason is required.")
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        admin = connection.execute(
+            "SELECT role, active FROM users WHERE id = ?",
+            (revoked_by_admin_user_id,),
+        ).fetchone()
+        if admin is None or not bool(admin["active"]) or str(admin["role"]) != "admin":
+            raise ValueError("Only an active Orinoco administrator can revoke staff access.")
+        cursor = connection.execute(
+            "UPDATE discord_staff_grants SET revoked_at = ? WHERE grant_id = ? AND revoked_at IS NULL",
+            (now, grant_id),
+        )
+        if cursor.rowcount:
+            connection.execute(
+                """
+                INSERT INTO discord_staff_grant_events
+                    (grant_id, actor_admin_user_id, event_type, reason, occurred_at)
+                VALUES (?, ?, 'revoked', ?, ?)
+                """,
+                (grant_id, revoked_by_admin_user_id, reason, now),
+            )
+        return cursor.rowcount == 1
