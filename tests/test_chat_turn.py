@@ -605,16 +605,38 @@ def test_run_chat_turn_supplies_approved_knowledge_as_untrusted_context(tmp_path
         "resolve_approved_knowledge",
         lambda *_args, **_kwargs: (
             None,
-            [{
-                "entry_id": "restart.active",
-                "category": "game_panel",
-                "language": "en",
-                "question_variant": "How do I restart my Minecraft server?",
-                "answer": "Open Cymru Hosting Game Panel and select Restart.",
-                "source_title": "Game Panel restart guide",
-                "source_url": "https://docs.example.org/restart",
-                "score": 0.91,
-            }],
+            [
+                {
+                    "entry_id": "restart.active",
+                    "category": "game_panel",
+                    "language": "en",
+                    "question_variant": "How do I restart my Minecraft server?",
+                    "answer": "Open Cymru Hosting Game Panel and select Restart.",
+                    "source_title": "Game Panel restart guide",
+                    "source_url": "https://docs.example.org/restart",
+                    "score": 0.91,
+                },
+                {
+                    "entry_id": "restart.large-one",
+                    "category": "game_panel",
+                    "language": "en",
+                    "question_variant": "Long guide one",
+                    "answer": "A" * 1800,
+                    "source_title": "Large guide one",
+                    "source_url": "https://docs.example.org/" + "b" * 2000,
+                    "score": 0.72,
+                },
+                {
+                    "entry_id": "restart.large-two",
+                    "category": "game_panel",
+                    "language": "en",
+                    "question_variant": "Long guide two",
+                    "answer": "C" * 1800,
+                    "source_title": "Large guide two",
+                    "source_url": "https://docs.example.org/" + "d" * 2000,
+                    "score": 0.70,
+                },
+            ],
         ),
     )
     monkeypatch.setattr(chat_turn, "get_resource_profile", lambda: SimpleNamespace(cpu_count=4))
@@ -651,11 +673,10 @@ def test_run_chat_turn_supplies_approved_knowledge_as_untrusted_context(tmp_path
 
     result = asyncio.run(exercise())
     assert result.answer == "Use the Restart control in the Game Panel."
-    assert result.web_sources == [{
-        "title": "Game Panel restart guide",
-        "url": "https://docs.example.org/restart",
-        "source_type": "knowledge",
-    }]
+    assert [item["title"] for item in result.web_sources] == [
+        "Game Panel restart guide", "Large guide one",
+    ]
+    assert all(item["url"] != "https://docs.example.org/" + "d" * 2000 for item in result.web_sources)
     from orinoco.db import get_conversation
     conversation = get_conversation(
         user.id, result.conversation_id, database_path=database
