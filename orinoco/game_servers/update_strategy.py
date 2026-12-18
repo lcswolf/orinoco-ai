@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from itertools import islice
 from typing import Iterable, Literal
 from urllib.parse import urlsplit
 
@@ -129,6 +131,8 @@ def resolve_update_strategy(
     installation_method: str,
     strategies: Iterable[UpdateStrategy],
     egg_uuid: str | None = None,
+    now: datetime | None = None,
+    max_evidence_age: timedelta = timedelta(hours=24),
 ) -> StrategyResolution:
     """Resolve one exact, reviewed strategy without performing any action.
 
@@ -145,6 +149,36 @@ def resolve_update_strategy(
         return StrategyResolution("unknown", None, "The server software has not been verified.")
     if not assessment.game_version:
         return StrategyResolution("unverified", None, "The installed game version is not verified.")
+    current_time = now or datetime.now(UTC)
+    if (
+        not isinstance(current_time, datetime)
+        or current_time.tzinfo is None
+        or current_time.utcoffset() is None
+        or not isinstance(max_evidence_age, timedelta)
+        or max_evidence_age < timedelta(minutes=1)
+        or max_evidence_age > timedelta(days=30)
+    ):
+        raise ValueError("The evidence freshness policy is invalid.")
+    relevant_facts = tuple(
+        fact for fact in assessment.evidence
+        if fact.kind in {
+            "workload", "egg_uuid", "egg_name", "docker_image",
+            "live_protocol", "software", "game_version", "software_version",
+        }
+    )
+    if not relevant_facts or any(
+        fact.observed_at > current_time + timedelta(minutes=5)
+        or current_time - fact.observed_at > max_evidence_age
+        for fact in relevant_facts
+    ):
+        return StrategyResolution("unverified", None, "The workload or version evidence is stale or future-dated.")
+    verified_game_versions = {
+        fact.value.strip()
+        for fact in assessment.evidence
+        if fact.kind == "game_version" and fact.source in {"trusted_metadata", "operator"}
+    }
+    if assessment.game_version not in verified_game_versions:
+        return StrategyResolution("unverified", None, "The installed game version lacks an approved evidence source.")
     if (
         not isinstance(installation_method, str)
         or not _INSTALL_METHOD_RE.fullmatch(installation_method)
@@ -155,7 +189,7 @@ def resolve_update_strategy(
     ):
         return StrategyResolution("unknown", None, "The selected setup profile identity is invalid.")
 
-    items = tuple(strategies)
+    items = tuple(islice(strategies, 257))
     if len(items) > 256 or any(not isinstance(item, UpdateStrategy) for item in items):
         raise ValueError("The update strategy registry is invalid or too large.")
 
@@ -176,8 +210,17 @@ def resolve_update_strategy(
     strategy = candidates[0]
     if assessment.confidence < strategy.minimum_confidence:
         return StrategyResolution("unverified", None, "The workload evidence is below this strategy's confidence threshold.")
-    if strategy.requires_software_version and not assessment.software_version:
-        return StrategyResolution("unverified", None, "The installed server-software build is not verified.")
+    if strategy.requires_software_version:
+        verified_software_versions = {
+            fact.value.strip()
+            for fact in assessment.evidence
+            if fact.kind == "software_version" and fact.source in {"trusted_metadata", "operator"}
+        }
+        if (
+            not assessment.software_version
+            or assessment.software_version not in verified_software_versions
+        ):
+            return StrategyResolution("unverified", None, "The installed server-software build is not verified by an approved source.")
     if not (
         strategy.enabled
         and strategy.reviewed
