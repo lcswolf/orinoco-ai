@@ -12,7 +12,7 @@ def _grant(**changes):
         "role": "staff",
         "scope": "selected",
         "resource_ids": ["server-a"],
-        "capabilities": ["server.status", "support.ask"],
+        "capabilities": ["support.ask"],
         "granted_by_admin_user_id": 1,
         "reason": "Approved staff assignment",
         "created_at": "2026-12-18T00:00:00+00:00",
