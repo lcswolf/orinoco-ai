@@ -123,6 +123,7 @@ def _resource_observation(now: datetime) -> dict[str, Any]:
     cpu_count = getattr(profile, "cpu_count", None)
     if isinstance(cpu_count, int) and not isinstance(cpu_count, bool) and 1 <= cpu_count <= 4096:
         observation["cpu_count"] = cpu_count
+        observation["cpu_capacity"] = get_cpu_capacity()
     else:
         observation["status"] = "warning"
 
