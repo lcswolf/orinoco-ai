@@ -967,6 +967,9 @@ async function loadAdminHealth() {
           if (Number.isFinite(component.processing_seconds)) metrics.push("Active request: " + Math.round(component.processing_seconds) + "s");
         } else {
           if (Number.isInteger(component.cpu_count)) metrics.push("CPU allocation: " + component.cpu_count);
+          if (Number.isFinite(component.cpu_usage_percent)) {
+            metrics.push("CPU usage: " + component.cpu_usage_percent.toFixed(1) + "%");
+          }
           if (Number.isFinite(component.memory_current_bytes) && Number.isFinite(component.memory_limit_bytes)) {
             const memory = "Memory: " + formatHealthBytes(component.memory_current_bytes) +
               " / " + formatHealthBytes(component.memory_limit_bytes);
