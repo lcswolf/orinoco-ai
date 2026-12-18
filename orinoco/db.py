@@ -820,6 +820,7 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                     CHECK (effective_interval_seconds BETWEEN 300 AND 3600),
                 next_due_at TEXT NOT NULL,
                 last_checked_at TEXT,
+                last_claimed_at TEXT,
                 last_success_at TEXT,
                 last_state TEXT NOT NULL DEFAULT 'unknown'
                     CHECK (last_state IN ('unknown', 'online', 'offline', 'inconclusive')),
