@@ -2391,6 +2391,7 @@ def delete_discord_panel_account(
     """Revoke one Discord customer's Panel credential and choose a remaining default."""
     discord_user_id = _validate_discord_snowflake(discord_user_id)
     panel_account_id = _validate_panel_account_id(panel_account_id)
+    now = datetime.now(UTC).isoformat()
     with _database(database_path) as connection:
         connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
