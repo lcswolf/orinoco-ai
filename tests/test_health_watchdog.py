@@ -47,6 +47,82 @@ def test_watchdog_collects_bounded_read_only_component_observations(tmp_path, mo
     assert all(item["observed_at"] == NOW.isoformat() for item in observations)
 
 
+
+def test_backup_cycle_health_reports_recent_success_without_error_text(tmp_path, monkeypatch):
+    from orinoco.health_watchdog import _backup_cycle_observation
+
+    backup_root = tmp_path / "backups"
+    backup_root.mkdir()
+    state = {
+        "last_success_at": (NOW - timedelta(hours=12)).isoformat(),
+        "last_attempt_at": (NOW - timedelta(hours=12)).isoformat(),
+        "last_error": None,
+        "private_detail": "must-not-leak",
+    }
+    (backup_root / ".scheduler-status.json").write_text(
+        __import__("json").dumps(state), encoding="utf-8"
+    )
+    monkeypatch.setenv("ORINOCO_BACKUP_PATH", str(backup_root))
+    monkeypatch.setattr("orinoco.runtime_settings.get_runtime_setting", lambda key: True)
+
+    result = _backup_cycle_observation(NOW)
+
+    assert result["name"] == "backup_cycle"
+    assert result["status"] == "pass"
+    assert result["last_success_age_seconds"] == 12 * 3600
+    assert "private_detail" not in result
+    assert "last_error" not in result
+
+
+def test_backup_cycle_health_warns_on_failed_or_overdue_backup(tmp_path, monkeypatch):
+    from orinoco.health_watchdog import _backup_cycle_observation
+
+    backup_root = tmp_path / "backups"
+    backup_root.mkdir()
+    state = {
+        "last_success_at": (NOW - timedelta(hours=40)).isoformat(),
+        "last_attempt_at": (NOW - timedelta(hours=1)).isoformat(),
+        "last_error": "private exception detail",
+    }
+    (backup_root / ".scheduler-status.json").write_text(
+        __import__("json").dumps(state), encoding="utf-8"
+    )
+    monkeypatch.setenv("ORINOCO_BACKUP_PATH", str(backup_root))
+    monkeypatch.setattr("orinoco.runtime_settings.get_runtime_setting", lambda key: True)
+
+    result = _backup_cycle_observation(NOW)
+
+    assert result["status"] == "warning"
+    assert result["last_success_age_seconds"] == 40 * 3600
+    assert "private exception detail" not in str(result)
+
+
+def test_backup_cycle_health_is_unknown_when_state_is_missing_or_feature_disabled(tmp_path, monkeypatch):
+    from orinoco.health_watchdog import _backup_cycle_observation
+
+    monkeypatch.setenv("ORINOCO_BACKUP_PATH", str(tmp_path / "missing"))
+    monkeypatch.setattr("orinoco.runtime_settings.get_runtime_setting", lambda key: True)
+    assert _backup_cycle_observation(NOW)["status"] == "unknown"
+
+    monkeypatch.setattr("orinoco.runtime_settings.get_runtime_setting", lambda key: False)
+    assert _backup_cycle_observation(NOW) is None
+
+
+def test_backup_cycle_health_refuses_symlink_status_file(tmp_path, monkeypatch):
+    from orinoco.health_watchdog import _backup_cycle_observation
+
+    backup_root = tmp_path / "backups"
+    backup_root.mkdir()
+    target = backup_root / "target.json"
+    target.write_text("{}", encoding="utf-8")
+    (backup_root / ".scheduler-status.json").symlink_to(target)
+    monkeypatch.setenv("ORINOCO_BACKUP_PATH", str(backup_root))
+    monkeypatch.setattr("orinoco.runtime_settings.get_runtime_setting", lambda key: True)
+
+    assert _backup_cycle_observation(NOW)["status"] == "unknown"
+
+
+
 def test_watchdog_rejects_non_loopback_probe_targets(tmp_path):
     with pytest.raises(ValueError):
         collect_observations(
