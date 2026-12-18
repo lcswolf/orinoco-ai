@@ -4476,9 +4476,9 @@ def create_discord_staff_grant(
         raise ValueError("A valid immutable Discord user ID is required.")
     if not isinstance(tenant_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", tenant_id):
         raise ValueError("A valid customer tenant identifier is required.")
-    if role not in {"owner", "admin", "staff"}:
+    if not isinstance(role, str) or role not in {"owner", "admin", "staff"}:
         raise ValueError("Unsupported Discord staff role.")
-    if scope not in {"all", "selected", "delegated"}:
+    if not isinstance(scope, str) or scope not in {"all", "selected", "delegated"}:
         raise ValueError("Unsupported Discord staff scope.")
     if not isinstance(reason, str):
         raise ValueError("A grant reason is required.")
