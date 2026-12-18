@@ -8,7 +8,11 @@ from orinoco.game_servers.update_preflight import (
     UpdatePreflightEvidence,
     assess_update_preflight,
 )
-from orinoco.game_servers.update_strategy import UpdateStrategy, resolve_update_strategy
+from orinoco.game_servers.update_strategy import (
+    StrategyResolution,
+    UpdateStrategy,
+    resolve_update_strategy,
+)
 
 NOW = datetime(2026, 12, 18, tzinfo=UTC)
 EGG = "12345678-1234-1234-1234-123456789abc"
@@ -94,6 +98,29 @@ def test_missing_or_negative_preconditions_fail_closed(changes, status):
         _strategy_resolution(), _evidence(**changes), now=NOW
     )
     assert result.status == status
+
+
+def test_manually_constructed_match_cannot_bypass_strategy_safety_gates():
+    unsafe_strategy = UpdateStrategy(
+        strategy_id="paper_egg_reinstall",
+        workload="minecraft_java",
+        software="Paper",
+        installation_method="pterodactyl_egg",
+        kind="egg_reinstall",
+        source_url="https://papermc.io/",
+        egg_uuid=EGG,
+        enabled=True,
+        reviewed=True,
+        preservation_verified=True,
+        backup_verified=False,
+        rollback_verified=True,
+    )
+    forged_match = StrategyResolution(
+        "matched", unsafe_strategy, "Manually constructed resolution."
+    )
+    result = assess_update_preflight(forged_match, _evidence(), now=NOW)
+    assert result.status == "blocked"
+    assert result.reason.startswith("The selected strategy")
 
 
 def test_unmatched_strategy_never_passes_preflight():
