@@ -965,11 +965,12 @@ class OrinocoDiscordClient(discord.Client):
                 if changed:
                     stopped += 1
                     try:
-                        post = await interaction.channel.fetch_message(int(item["message_id"]))
-                        await post.edit(
-                            content="**Cymru Hosting server status**\\nTracking stopped by the linked customer. This message will no longer be updated.",
-                            allowed_mentions=discord.AllowedMentions.none(),
-                        )
+                        if item["message_id"] is not None:
+                            post = await interaction.channel.fetch_message(int(item["message_id"]))
+                            await post.edit(
+                                content="**Cymru Hosting server status**\\nTracking stopped by the linked customer. This message will no longer be updated.",
+                                allowed_mentions=discord.AllowedMentions.none(),
+                            )
                     except Exception as exc:
                         logger.info(
                             "Stopped Discord status post could not be edited (%s).",
