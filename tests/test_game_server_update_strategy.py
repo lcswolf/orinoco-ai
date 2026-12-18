@@ -16,6 +16,7 @@ EGG = "12345678-1234-1234-1234-123456789abc"
 def _assessment(*, game_version="1.21.4", software_version="1.21.4-R0.1", confidence=0.95):
     facts = [
         ServerEvidence("egg_name", "Minecraft Java Paper", "pterodactyl_egg", NOW, confidence),
+        ServerEvidence("egg_uuid", EGG, "pterodactyl_egg", NOW, confidence),
         ServerEvidence("live_protocol", "Minecraft Java", "live_status", NOW, confidence),
         ServerEvidence("software", "Paper", "trusted_metadata", NOW, confidence),
     ]
@@ -108,7 +109,7 @@ def test_exact_installation_method_is_required():
     assert result.status == "unsupported"
 
 
-def test_egg_bound_strategy_does_not_match_another_or_unknown_egg():
+def test_egg_bound_strategy_requires_exact_authenticated_egg_evidence():
     strategy = _strategy()
     for selected_egg in (None, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"):
         result = resolve_update_strategy(
@@ -117,7 +118,31 @@ def test_egg_bound_strategy_does_not_match_another_or_unknown_egg():
             egg_uuid=selected_egg,
             strategies=[strategy],
         )
-        assert result.status == "unsupported"
+        assert result.status == "unverified"
+        assert result.strategy is None
+
+
+def test_egg_bound_strategy_rejects_missing_or_conflicting_panel_egg_evidence():
+    strategy = _strategy()
+    missing_egg = assess_workload((
+        ServerEvidence("egg_name", "Minecraft Java Paper", "pterodactyl_egg", NOW),
+        ServerEvidence("live_protocol", "Minecraft Java", "live_status", NOW),
+        ServerEvidence("software", "Paper", "trusted_metadata", NOW),
+        ServerEvidence("game_version", "1.21.4", "trusted_metadata", NOW),
+    ))
+    conflicting_egg = assess_workload((
+        *_assessment().evidence,
+        ServerEvidence("egg_uuid", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "pterodactyl_egg", NOW),
+    ))
+    for assessment in (missing_egg, conflicting_egg):
+        result = resolve_update_strategy(
+            assessment,
+            installation_method="pterodactyl_egg",
+            egg_uuid=EGG,
+            strategies=[strategy],
+        )
+        assert result.status == "unverified"
+        assert result.strategy is None
 
 
 @pytest.mark.parametrize(
