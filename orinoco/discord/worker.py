@@ -264,6 +264,7 @@ class OrinocoDiscordClient(discord.Client):
                                     type(result).__name__,
                                     extra={"event_code": "discord.status_post_refresh_failed"},
                                 )
+                        continue
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -272,7 +273,7 @@ class OrinocoDiscordClient(discord.Client):
                     type(exc).__name__,
                     extra={"event_code": "discord.status_post_scheduler_failed"},
                 )
-            await asyncio.sleep(30)
+            await asyncio.sleep(10)
 
     async def _hosting_notification_loop(self) -> None:
         """Deliver opted-in monitoring alerts only as private Discord direct messages."""
