@@ -106,12 +106,96 @@ def _check_database(path: Path) -> str:
         return "fail"
 
 
+
+def _backup_cycle_observation(now: datetime) -> dict[str, Any] | None:
+    """Report daily backup completion without exposing stored error text or paths."""
+    from orinoco.runtime_settings import get_runtime_setting
+
+    try:
+        if not bool(get_runtime_setting("backups.enabled")):
+            return None
+    except Exception:
+        return {
+            "name": "backup_cycle",
+            "status": "unknown",
+            "observed_at": now.astimezone(timezone.utc).isoformat(),
+        }
+
+    backup_root = Path(
+        os.environ.get("ORINOCO_BACKUP_PATH", "/home/container/data/backups")
+    ).expanduser()
+    state_path = backup_root / ".scheduler-status.json"
+    observation: dict[str, Any] = {
+        "name": "backup_cycle",
+        "status": "unknown",
+        "observed_at": now.astimezone(timezone.utc).isoformat(),
+    }
+    try:
+        if backup_root.is_symlink():
+            return observation
+        metadata = state_path.lstat()
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 8192:
+            return observation
+        descriptor = os.open(
+            state_path,
+            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0),
+        )
+        try:
+            opened = os.fstat(descriptor)
+            if not stat.S_ISREG(opened.st_mode) or opened.st_size > 8192:
+                return observation
+            raw = os.read(descriptor, 8193)
+        finally:
+            os.close(descriptor)
+        if len(raw) > 8192:
+            return observation
+        payload = json.loads(raw.decode("utf-8"))
+        if not isinstance(payload, dict):
+            return observation
+
+        def parse_utc(value: object) -> datetime | None:
+            if not isinstance(value, str) or len(value) > 64:
+                return None
+            try:
+                parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError:
+                return None
+            if parsed.tzinfo is None or parsed.utcoffset() is None:
+                return None
+            return parsed.astimezone(timezone.utc)
+
+        current = now.astimezone(timezone.utc)
+        success = parse_utc(payload.get("last_success_at"))
+        attempt = parse_utc(payload.get("last_attempt_at"))
+        if success is not None and success <= current:
+            age = max(0, int((current - success).total_seconds()))
+            if age <= 365 * 24 * 60 * 60:
+                observation["last_success_age_seconds"] = age
+        if attempt is not None and attempt <= current:
+            age = max(0, int((current - attempt).total_seconds()))
+            if age <= 365 * 24 * 60 * 60:
+                observation["last_attempt_age_seconds"] = age
+
+        if payload.get("last_error") or (
+            attempt is not None and (success is None or attempt > success)
+        ):
+            observation["status"] = "warning"
+        elif success is not None and success <= current:
+            observation["status"] = (
+                "pass" if (current - success).total_seconds() <= 36 * 60 * 60 else "warning"
+            )
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        # Missing or unreadable progress is unknown, never a false success.
+        pass
+    return observation
+
+
 def collect_observations(
     *,
     base_url: str = DEFAULT_BASE_URL,
     database_path: Path | None = None,
     now: datetime | None = None,
-) -> list[dict[str, str]]:
+) -> list[dict[str, Any]]:
     """Collect a small set of read-only checks; no check can mutate customer systems."""
     current = now or datetime.now(timezone.utc)
     if current.tzinfo is None or current.utcoffset() is None:
@@ -128,7 +212,7 @@ def collect_observations(
     ):
         raise ValueError("The watchdog may only call a loopback HTTP endpoint.")
 
-    observations: list[dict[str, str]] = []
+    observations: list[dict[str, Any]] = []
     try:
         code, payload = _http_json(f"{base_url.rstrip('/')}/healthz")
         alive = code == 200 and payload is not None and payload.get("status") == "ok" and payload.get("service") == "orinoco"
@@ -145,6 +229,9 @@ def collect_observations(
 
     db_path = database_path or get_database_path()
     observations.append(_observation("database", _check_database(db_path), current))
+    backup_cycle = _backup_cycle_observation(current)
+    if backup_cycle is not None:
+        observations.append(backup_cycle)
 
     try:
         usage = shutil.disk_usage(db_path.parent if db_path.parent.exists() else db_path.parent.parent)
@@ -156,7 +243,7 @@ def collect_observations(
     return observations
 
 
-def write_state(observations: list[dict[str, str]], path: Path | None = None) -> None:
+def write_state(observations: list[dict[str, Any]], path: Path | None = None) -> None:
     """Atomically persist a small, owner-only state file without following symlinks."""
     target = path or _state_path()
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)

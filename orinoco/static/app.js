@@ -928,6 +928,7 @@ async function loadAdminHealth() {
       "worker.discord": "Discord gateway",
       "worker.discord_queue": "Discord request queue",
       "worker.backup_scheduler": "Backup scheduler",
+      backup_cycle: "Automatic backup cycle",
       "worker.hosting_monitoring": "Hosting monitor",
     };
     const componentStates = {
@@ -946,11 +947,22 @@ async function loadAdminHealth() {
       state.className = "admin-health-state state-" + stateKey;
       state.textContent = componentStates[stateKey];
       row.append(name, state);
-      if (component.name === "worker.discord_queue") {
+      if (component.name === "worker.discord_queue" || component.name === "backup_cycle") {
         const metrics = [];
-        if (Number.isFinite(component.queue_depth)) metrics.push("Queue: " + component.queue_depth);
-        if (Number.isFinite(component.oldest_wait_seconds)) metrics.push("Oldest wait: " + Math.round(component.oldest_wait_seconds) + "s");
-        if (Number.isFinite(component.processing_seconds)) metrics.push("Active request: " + Math.round(component.processing_seconds) + "s");
+        if (component.name === "worker.discord_queue") {
+          if (Number.isFinite(component.queue_depth)) metrics.push("Queue: " + component.queue_depth);
+          if (Number.isFinite(component.oldest_wait_seconds)) metrics.push("Oldest wait: " + Math.round(component.oldest_wait_seconds) + "s");
+          if (Number.isFinite(component.processing_seconds)) metrics.push("Active request: " + Math.round(component.processing_seconds) + "s");
+        } else {
+          if (Number.isFinite(component.last_success_age_seconds)) {
+            metrics.push("Last successful backup: " + Math.floor(component.last_success_age_seconds / 3600) + "h ago");
+          } else {
+            metrics.push("No verified successful backup recorded");
+          }
+          if (Number.isFinite(component.last_attempt_age_seconds)) {
+            metrics.push("Last attempt: " + Math.floor(component.last_attempt_age_seconds / 3600) + "h ago");
+          }
+        }
         if (metrics.length) {
           const detail = document.createElement("small");
           detail.textContent = metrics.join(" · ");
