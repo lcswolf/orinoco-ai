@@ -243,3 +243,68 @@ def test_support_knowledge_admin_screen_shows_verification_metadata(tmp_path, mo
     assert script.status_code == 200
     assert "Last verified:" in script.text
     assert "Mark source verified" in script.text
+
+
+def test_admin_volatile_knowledge_requires_review_before_serving(tmp_path, monkeypatch):
+    database = tmp_path / "support-knowledge-volatile.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("freshnessadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    payload = _entry("latest-version", "What is the latest Minecraft Java version?")
+    payload.update({
+        "approved": True,
+        "freshness_class": "volatile",
+        "ttl_seconds": 3600,
+    })
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "freshnessadmin", "a-long-admin-password-123")
+        saved = client.put(
+            "/api/admin/knowledge/latest-version",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=payload,
+        )
+        before_review = lookup_approved_answer(
+            "What is the latest Minecraft Java version?",
+            language="en",
+            database_path=database,
+        )
+        review_list = client.get("/api/admin/knowledge?status=review")
+        verified = client.post(
+            "/api/admin/knowledge/latest-version/verify",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+        after_review = lookup_approved_answer(
+            "What is the latest Minecraft Java version?",
+            language="en",
+            database_path=database,
+        )
+        listed = client.get("/api/admin/knowledge")
+
+    assert saved.status_code == 200
+    assert saved.json()["entry"]["freshness_class"] == "volatile"
+    assert before_review is None
+    assert review_list.status_code == 200
+    assert review_list.json()["entries"][0]["review_needed"] is True
+    assert verified.status_code == 200
+    assert after_review and "Restart" in after_review
+    assert listed.json()["entries"][0]["review_needed"] is False
+
+
+def test_admin_volatile_knowledge_cannot_be_created_without_expiry(tmp_path, monkeypatch):
+    database = tmp_path / "support-knowledge-no-expiry.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("freshnessadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    payload = _entry("latest-version", "What is the latest Minecraft Java version?")
+    payload.update({"approved": True, "freshness_class": "volatile"})
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "freshnessadmin", "a-long-admin-password-123")
+        saved = client.put(
+            "/api/admin/knowledge/latest-version",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=payload,
+        )
+
+    assert saved.status_code == 422
