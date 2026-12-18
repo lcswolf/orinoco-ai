@@ -855,7 +855,8 @@
       <label for="support-knowledge-source-title">Source title</label><input id="support-knowledge-source-title" maxlength="200" placeholder="Official documentation">
       <label for="support-knowledge-ttl">Expiry in seconds (optional; 60 to 31,536,000)</label><input id="support-knowledge-ttl" type="number" min="60" max="31536000" step="1" placeholder="Leave blank for no expiry">
       <label class="support-knowledge-check"><input id="support-knowledge-clear-expiry" type="checkbox" aria-label="Explicitly remove the existing expiry"> Explicitly remove the existing expiry</label>
-      <label class="support-knowledge-check"><input id="support-knowledge-approved" type="checkbox" aria-label="Approve and publish immediately"> Approve and publish immediately</label>
+      <p class="settings-description">Saving changes to an existing answer returns it to Awaiting approval. Review the updated answer and source, then approve it separately before customers can receive it.</p>
+      <label class="support-knowledge-check"><input id="support-knowledge-approved" type="checkbox" aria-label="Approve and publish immediately"> Approve and publish immediately (new entries only)</label>
       <label class="support-knowledge-check"><input id="support-knowledge-enabled" type="checkbox" aria-label="Entry enabled" checked> Entry enabled</label>
       <div class="settings-actions"><button class="login-submit" id="support-knowledge-save" type="submit">Save support answer</button><button class="dialog-cancel" id="support-knowledge-reset" type="button">Clear form</button></div>
     </form>
