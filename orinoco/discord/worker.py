@@ -231,8 +231,8 @@ class OrinocoDiscordClient(discord.Client):
                 ):
                     claims = await asyncio.to_thread(
                         claim_due_discord_server_status_subscriptions,
-                        limit=4,
-                        max_concurrency=2,
+                        limit=1,
+                        max_concurrency=1,
                         database_path=get_database_path(),
                     )
                     for subscription in claims:
@@ -792,6 +792,7 @@ class OrinocoDiscordClient(discord.Client):
                 )
                 if any(
                     item["enabled"]
+                    and item["message_id"] is not None
                     and str(item["channel_id"]) == str(interaction.channel_id)
                     and str(item["panel_account_id"]) == str(account["panel_account_id"])
                     and str(item["server_identifier"]) == server_identifier
@@ -814,6 +815,23 @@ class OrinocoDiscordClient(discord.Client):
                         type(exc).__name__,
                         extra={"event_code": "discord.status_post_initial_check_unavailable"},
                     )
+                current_user = await asyncio.to_thread(
+                    get_discord_panel_customer_user_id,
+                    discord_id,
+                    database_path=get_database_path(),
+                )
+                current_account = await asyncio.to_thread(
+                    get_discord_panel_account,
+                    discord_id,
+                    str(account["panel_account_id"]),
+                    database_path=get_database_path(),
+                )
+                if current_user != user_id or current_account is None:
+                    await interaction.followup.send(
+                        "Your linked Game Panel account changed during setup. Nothing was posted; please try again.",
+                        ephemeral=True,
+                    )
+                    return
                 now = datetime.now(UTC)
                 server_name = str(target.get("name") or "Game server")[:100]
                 clean_name = discord.utils.escape_markdown(server_name)
