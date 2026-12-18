@@ -14,6 +14,7 @@ Orinoco now has a lightweight watchdog process supervised separately from the Fa
   - **Model readiness:** the local `/readyz` endpoint reports whether the configured Ollama model is ready. A missing/unavailable model is degraded rather than a web-process failure.
   - **Database:** a read-only SQLite `quick_check(1)`; it never creates, migrates or writes to the database.
   - **Disk headroom:** warns below 512 MiB free or when usage cannot be checked.
+- **Container resources:** reports cgroup CPU allocation and, where available, memory limit/current/available bytes. Memory headroom warns below the greater of 256 MiB or 10% of the configured limit; unavailable cgroup memory figures are omitted rather than guessed.
 - State is written atomically with owner-only permissions to `/tmp/orinoco-health-watchdog.json` by default. The path can be changed with `ORINOCO_HEALTH_STATE_PATH`.
 - The administrator-only `GET /api/admin/health` endpoint returns the latest state through the existing freshness-aware aggregator. Missing, malformed or older-than-90-second observations become unknown; old successful checks are never presented as current.
 - Watchdog console output contains only the overall state and check count. It does not log prompts, replies, customer content, credentials, exception messages or raw provider responses.
@@ -43,7 +44,7 @@ This milestone deliberately does not claim to monitor:
 - scheduler lag, backup job completion/failure health or durable queue progress;
 - Discord request-level progress beyond queue wait and active duration; a long-running request is flagged for investigation, not forcibly cancelled;
 - Pterodactyl or other provider adapter latency;
-- per-process/container CPU and memory trends;
+- CPU utilisation trends and per-process memory breakdowns (the watchdog reports container CPU allocation and aggregate cgroup memory headroom when available, not per-process attribution);
 - repeated restart loops beyond Supervisor's automatic restart behaviour;
 - alert delivery, alert deduplication or a dashboard history timeline.
 
@@ -73,7 +74,7 @@ Automated tests cover loopback-only probing, web/model/database/disk status mapp
 1. Extend heartbeats to the durable scheduler and backup completion state; the Discord queue heartbeat currently reports task liveness and queue pressure, not request-level progress.
 2. Expose queue depth/age and model-worker restart/failure counters without recording request contents.
 3. Add Discord and provider-neutral adapter health only when those modules are enabled.
-4. Add CPU/memory telemetry and recovery stability windows.
+4. Add CPU utilisation sampling and recovery stability windows; current resource reporting is a bounded snapshot of CPU allocation and cgroup memory headroom.
 5. Add deduplicated private administrator alerts.
 6. Add an external host-level heartbeat/uptime integration.
 7. Integrate health gates with the approval/permissions engine so unsafe state-changing operations fail closed.
