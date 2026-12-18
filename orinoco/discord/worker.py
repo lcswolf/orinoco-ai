@@ -876,11 +876,11 @@ class OrinocoDiscordClient(discord.Client):
                     else "inconclusive"
                 )
                 if current_state == "running":
-                    initial_label = "Online 🟢"
+                    initial_label = "Running 🟢"
                 elif current_state == "offline":
-                    initial_label = "Offline 🔴"
+                    initial_label = "Stopped 🔴"
                 else:
-                    initial_label = "Temporarily unavailable ⚪ (not marked offline)"
+                    initial_label = "Temporarily unavailable ⚪ (not marked stopped)"
                 subscription = await asyncio.to_thread(
                     enable_discord_server_status_subscription,
                     discord_user_id=discord_id,
@@ -894,16 +894,16 @@ class OrinocoDiscordClient(discord.Client):
                     database_path=get_database_path(),
                 )
                 initial_success_line = (
-                    "\nLast successful check: <t:" + str(int(now.timestamp())) + ":R>"
+                    "\nLast confirmed Panel check: <t:" + str(int(now.timestamp())) + ":R>"
                     if initial_state in {"online", "offline"}
-                    else "\nLast successful check: not yet available"
+                    else "\nLast confirmed Panel check: not yet available"
                 )
                 post = await channel.send(
                     "**Cymru Hosting server status**\n"
                     + clean_name
-                    + "\n**Status:** " + initial_label
+                    + "\n**Game Panel process:** " + initial_label
                     + initial_success_line
-                    + "\nThis message updates automatically. Only the customer who enabled it can stop it with /status_post_off.",
+                    + "\nThis reports the Game Panel process state, not external game connectivity."\n                    + "\nThis message updates automatically. Only the customer who enabled it can stop it with /status_post_off.",
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
                 stored = await asyncio.to_thread(
