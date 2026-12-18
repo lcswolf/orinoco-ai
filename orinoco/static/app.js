@@ -3079,8 +3079,8 @@ async function loadDiscordStaffGrants() {
       heading.textContent = grant.role.toUpperCase() + " · Discord " + grant.discord_user_id;
       const detail = document.createElement("p");
       detail.className = "settings-description";
-      const resources = grant.scope === "all" ? "All servers in tenant" : grant.resource_ids.join(", ");
-      detail.textContent = "Tenant " + grant.tenant_id + " · " + grant.scope +
+      const resources = grant.scope === "all" ? "All servers in verified customer account" : grant.resource_ids.join(", ");
+      detail.textContent = "Verified Game Panel account " + grant.tenant_id + " · " + grant.scope +
         " · " + resources + " · " + grant.capabilities.join(", ") +
         " · " + (grant.revoked_at ? "Revoked" : (grant.expires_at ? "Expires " + new Date(grant.expires_at).toLocaleString() : "No expiry"));
       const reason = document.createElement("p");
