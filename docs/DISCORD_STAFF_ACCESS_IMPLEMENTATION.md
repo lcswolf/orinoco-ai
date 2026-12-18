@@ -31,13 +31,13 @@ The pure delegation evaluator now requires an explicit `staff.delegate` capabili
 
 The Discord settings area can create grants with a Discord ID, tenant/account ID, role label, scope, capabilities, reason and optional expiry. It can list active and revoked grants, show lifecycle audit and revoke a grant. Only active Orinoco web administrators can create or revoke records; state-changing requests require CSRF validation.
 
-The current tenant ID is supplied explicitly by the Orinoco administrator. Before live command enforcement is enabled, the executor must resolve that identifier against the authenticated Game Panel customer account and current server inventory. A stored string is not proof of customer ownership.
+The tenant ID is now constrained to a numeric Game Panel account ID and is resolved through the configured operator-owned, read-only Game Panel Application API before a grant can be saved. Unknown IDs are rejected; an unavailable/rejected operator API is treated as a service/configuration failure rather than silently accepting the grant. The UI labels this as a verified Game Panel customer account ID. This confirms that the account exists on the configured Panel, but it does not itself prove a particular Discord user owns that account or authorise a server operation. Before every live staff action, the executor must still re-resolve the current tenant/account and exact server inventory, then enforce the grant.
 
 ## Remaining work before live use
 
 1. Integrate a fresh policy check into every privileged Discord entry point and every deferred/modal/component continuation.
 2. Re-resolve the tenant/customer account and exact server inventory immediately before each provider operation.
-3. Add grantor-authority checks for staff delegation; staff must never increase their own capabilities or resource scope.
+3. Wire the existing pure grantor-authority evaluator into grant creation for staff delegation; staff must never increase their own capabilities or resource scope.
 4. Add safe owner bootstrap/recovery, grant editing, revocation propagation and complete actor/guild/resource audit context.
 5. Test cross-customer isolation, Discord guild-owner mismatch, role/name spoofing, expiry, revocation, stale component interactions and concurrent grant changes.
 6. Complete disposable staging with at least two guilds and multiple Discord identities before considering release.
