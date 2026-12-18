@@ -205,7 +205,7 @@ def test_cpu_sampler_calculates_percent_of_allocated_capacity(monkeypatch):
     monkeypatch.setattr("orinoco.health_watchdog.read_cpu_usage_usec", lambda: next(readings))
     sampler = _CpuUsageSampler()
 
-    assert sampler.sample(cpu_count=2, monotonic_now=10.0) is None
+    assert sampler.sample(cpu_capacity=2.0, monotonic_now=10.0) is None
     assert sampler.sample(cpu_count=2, monotonic_now=12.0) == 100.0
 
 
@@ -216,7 +216,7 @@ def test_cpu_sampler_rejects_counter_resets_and_invalid_intervals(monkeypatch):
     monkeypatch.setattr("orinoco.health_watchdog.read_cpu_usage_usec", lambda: next(readings))
     sampler = _CpuUsageSampler()
 
-    assert sampler.sample(cpu_count=1, monotonic_now=10.0) is None
+    assert sampler.sample(cpu_capacity=1.0, monotonic_now=10.0) is None
     assert sampler.sample(cpu_count=1, monotonic_now=20.0) is None
     assert sampler.sample(cpu_count=1, monotonic_now=20.5) is None
     assert sampler.sample(cpu_count=1, monotonic_now=21.5) == 100.0
@@ -232,3 +232,15 @@ def test_cpu_sampler_returns_unknown_when_counter_is_unavailable(monkeypatch):
     assert sampler.sample(cpu_count=2, monotonic_now=10.0) is None
     assert sampler.sample(cpu_count=2, monotonic_now=20.0) is None
     assert sampler.sample(cpu_count=2, monotonic_now=21.0) == 50.0
+
+
+
+def test_cpu_sampler_uses_fractional_cpu_quota(monkeypatch):
+    from orinoco.health_watchdog import _CpuUsageSampler
+
+    readings = iter([0, 1_500_000])
+    monkeypatch.setattr("orinoco.health_watchdog.read_cpu_usage_usec", lambda: next(readings))
+    sampler = _CpuUsageSampler()
+
+    assert sampler.sample(cpu_capacity=1.5, monotonic_now=10.0) is None
+    assert sampler.sample(cpu_capacity=1.5, monotonic_now=11.0) == 100.0
