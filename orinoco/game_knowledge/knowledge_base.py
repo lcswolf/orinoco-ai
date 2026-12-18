@@ -208,7 +208,11 @@ def _rank_approved_variants(
         if len(variant_tokens) < 3:
             continue
         overlap = len(query_tokens & variant_tokens)
-        if overlap < 3:
+        # Welsh mutations and inflected forms can make a short phrase differ
+        # by one token. Permit two shared terms for context retrieval only;
+        # the stricter direct-answer confidence gate remains unchanged.
+        minimum_overlap = 2 if language == "cy" else 3
+        if overlap < minimum_overlap:
             continue
         containment = overlap / min(len(query_tokens), len(variant_tokens))
         jaccard = overlap / len(query_tokens | variant_tokens)
