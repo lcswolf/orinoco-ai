@@ -6,6 +6,8 @@ import asyncio
 import hashlib
 import logging
 import re
+import time
+from datetime import UTC, datetime, timedelta
 from collections import OrderedDict
 from typing import Any
 
@@ -37,6 +39,14 @@ from orinoco.hosting.manual_minecraft import (
 )
 from orinoco.db import (
     claim_discord_hosting_notification,
+    acquire_hosting_monitoring_capacity_lease,
+    claim_due_discord_server_status_subscriptions,
+    disable_discord_server_status_subscription,
+    enable_discord_server_status_subscription,
+    list_discord_server_status_subscriptions,
+    release_hosting_monitoring_capacity_lease,
+    set_discord_server_status_message,
+    update_hosting_monitoring_provider_state,
     complete_discord_hosting_notification_delivery,
     discord_hosting_notification_lease_is_current,
     suppress_discord_hosting_notification_delivery,
@@ -58,12 +68,15 @@ from orinoco.db import (
 from orinoco.hosting.credentials import (
     HostingCredentialConfigurationError,
     encrypt_client_token,
+    decrypt_client_token,
 )
 from orinoco.hosting.pterodactyl import (
     PterodactylAuthenticationError,
     PterodactylError,
+    PterodactylRateLimitError,
     configured_panel_origin,
     get_client_account,
+    get_server_resources,
     list_accessible_servers,
 )
 from orinoco.hosting.application_api import (
@@ -86,6 +99,11 @@ from orinoco.discord.credentials import get_discord_bot_token
 from orinoco.logging_config import configure_logging
 
 from orinoco.discord.server_manager import register_server_manager
+from orinoco.discord.status_posts import (
+    refresh_status_message,
+    sanitize_status_server_name,
+    should_defer_status_work,
+)
 from orinoco.discord.game_versions import build_discord_game_version_context
 
 from orinoco.discord.runtime_status import (
@@ -150,6 +168,7 @@ class OrinocoDiscordClient(discord.Client):
         self.ack_tasks: dict[str, asyncio.Task[None]] = {}
         self.heartbeat_task: asyncio.Task[None] | None = None
         self.notification_task: asyncio.Task[None] | None = None
+        self.status_post_task: asyncio.Task[None] | None = None
 
     async def setup_hook(self) -> None:
         self.worker_task = asyncio.create_task(self._queue_worker(), name="orinoco-discord-queue")
@@ -158,6 +177,9 @@ class OrinocoDiscordClient(discord.Client):
         )
         self.notification_task = asyncio.create_task(
             self._hosting_notification_loop(), name="orinoco-discord-hosting-notifications"
+        )
+        self.status_post_task = asyncio.create_task(
+            self._discord_server_status_loop(), name="orinoco-discord-server-status-posts"
         )
         self._register_commands()
         register_server_manager(self)
@@ -173,6 +195,10 @@ class OrinocoDiscordClient(discord.Client):
         if self.notification_task is not None:
             background_tasks.append(self.notification_task)
             self.notification_task = None
+
+        if self.status_post_task is not None:
+            background_tasks.append(self.status_post_task)
+            self.status_post_task = None
 
         acknowledgement_tasks = list(self.ack_tasks.values())
         self.ack_tasks.clear()
@@ -200,6 +226,63 @@ class OrinocoDiscordClient(discord.Client):
         await super().close()
 
 
+
+    async def _discord_server_status_loop(self) -> None:
+        """Refresh explicitly opted-in status messages while the module is enabled."""
+        last_heartbeat = 0.0
+        while True:
+            try:
+                enabled = (
+                    discord_integration_enabled()
+                    and bool(get_runtime_setting("modules.hosting_support"))
+                    and bool(get_runtime_setting("discord.status_posts_enabled"))
+                )
+                if enabled:
+                    deferred = should_defer_status_work()
+                    now = time.monotonic()
+                    if now - last_heartbeat >= 20:
+                        try:
+                            write_heartbeat(
+                                "discord_status_posts",
+                                "warning" if deferred else "pass",
+                            )
+                        except (OSError, ValueError):
+                            pass
+                        last_heartbeat = now
+                    if deferred:
+                        await asyncio.sleep(10)
+                        continue
+                    claims = await asyncio.to_thread(
+                        claim_due_discord_server_status_subscriptions,
+                        lease_seconds=300,
+                        limit=4,
+                        max_concurrency=2,
+                        database_path=get_database_path(),
+                    )
+                    if claims:
+                        results = await asyncio.gather(
+                            *(refresh_status_message(self, item) for item in claims),
+                            return_exceptions=True,
+                        )
+                        for result in results:
+                            if isinstance(result, asyncio.CancelledError):
+                                raise result
+                            if isinstance(result, BaseException):
+                                logger.warning(
+                                    "Discord status-post refresh failed (%s).",
+                                    type(result).__name__,
+                                    extra={"event_code": "discord.status_post_refresh_failed"},
+                                )
+                        continue
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning(
+                    "Discord status-post scheduler iteration failed (%s).",
+                    type(exc).__name__,
+                    extra={"event_code": "discord.status_post_scheduler_failed"},
+                )
+            await asyncio.sleep(10)
 
     async def _hosting_notification_loop(self) -> None:
         """Deliver opted-in monitoring alerts only as private Discord direct messages."""
@@ -645,6 +728,400 @@ class OrinocoDiscordClient(discord.Client):
                     self.stop()
 
             await interaction.followup.send(preview[:1800], ephemeral=True, view=ServerShareView())
+
+        @self.tree.command(
+            name="status_post",
+            description="Create one automatically updating server status message in this channel",
+        )
+        @app_commands.guild_only()
+        @app_commands.describe(server_identifier="Exact server identifier shown by /servers in a DM")
+        async def status_post(interaction: discord.Interaction, server_identifier: str) -> None:
+            if (
+                not discord_integration_enabled()
+                or not bool(get_runtime_setting("modules.hosting_support"))
+                or not bool(get_runtime_setting("discord.status_posts_enabled"))
+            ):
+                await interaction.response.send_message(
+                    "Discord server status posts are currently disabled by the administrator.",
+                    ephemeral=True,
+                )
+                return
+            channel = interaction.channel
+            if not isinstance(channel, discord.TextChannel) or interaction.guild is None:
+                await interaction.response.send_message(
+                    "Run this command in a standard text channel where the bot can send and edit messages.",
+                    ephemeral=True,
+                )
+                return
+            bot_member = interaction.guild.me
+            permissions = channel.permissions_for(bot_member) if bot_member else None
+            if permissions is None or not (
+                permissions.view_channel
+                and permissions.send_messages
+                and permissions.read_message_history
+            ):
+                await interaction.response.send_message(
+                    "Orinoco needs permission to view this channel, send messages and read message history.",
+                    ephemeral=True,
+                )
+                return
+            discord_id = str(interaction.user.id)
+            user_id = await asyncio.to_thread(
+                get_discord_panel_customer_user_id,
+                discord_id,
+                database_path=get_database_path(),
+            )
+            account = await asyncio.to_thread(
+                get_discord_panel_account,
+                discord_id,
+                None,
+                database_path=get_database_path(),
+            )
+            if user_id is None or account is None:
+                await interaction.response.send_message(
+                    "Link your Cymru Hosting Game Panel account privately with /link in a DM first.",
+                    ephemeral=True,
+                )
+                return
+            if not re.fullmatch(r"[A-Za-z0-9]{1,64}", server_identifier):
+                await interaction.response.send_message(
+                    "That server identifier is not valid. Use /servers in a DM to copy the exact identifier.",
+                    ephemeral=True,
+                )
+                return
+            await interaction.response.defer(ephemeral=True, thinking=True)
+            subscription = None
+            post = None
+            capacity_token = None
+            try:
+                capacity_token = await asyncio.to_thread(
+                    acquire_hosting_monitoring_capacity_lease,
+                    user_id,
+                    server_identifier,
+                    lease_seconds=180,
+                    database_path=get_database_path(),
+                )
+                if capacity_token is None:
+                    await interaction.followup.send(
+                        "The shared Game Panel API capacity is busy or rate-limited. No status post was created; try again shortly.",
+                        ephemeral=True,
+                    )
+                    return
+                current_origin = configured_panel_origin()
+                if current_origin != str(account["panel_origin"]):
+                    raise RuntimeError("The configured Game Panel URL changed.")
+                token = decrypt_client_token(str(account["encrypted_token"]))
+                inventory = await list_accessible_servers(current_origin, token)
+                target = next(
+                    (
+                        item for item in inventory
+                        if isinstance(item, dict)
+                        and str(item.get("identifier", "")) == server_identifier
+                    ),
+                    None,
+                )
+                if target is None:
+                    await interaction.followup.send(
+                        "I couldn't find that server in your current linked Game Panel account. Nothing was posted.",
+                        ephemeral=True,
+                    )
+                    return
+                existing = await asyncio.to_thread(
+                    list_discord_server_status_subscriptions,
+                    discord_user_id=discord_id,
+                    guild_id=str(interaction.guild_id),
+                    database_path=get_database_path(),
+                )
+                if any(
+                    item["enabled"]
+                    and item["message_id"] is not None
+                    and str(item["channel_id"]) == str(interaction.channel_id)
+                    and str(item["panel_account_id"]) == str(account["panel_account_id"])
+                    and str(item["server_identifier"]) == server_identifier
+                    for item in existing
+                ):
+                    await interaction.followup.send(
+                        "You're already tracking that server in this channel. Use /status_post_off to stop it first.",
+                        ephemeral=True,
+                    )
+                    return
+
+                current_state = "inconclusive"
+                try:
+                    initial = await get_server_resources(current_origin, token, server_identifier)
+                    await asyncio.to_thread(
+                        update_hosting_monitoring_provider_state,
+                        failed=False,
+                        database_path=get_database_path(),
+                    )
+                    if initial.get("current_state") in {"running", "offline"}:
+                        current_state = str(initial["current_state"])
+                except PterodactylRateLimitError as exc:
+                    retry_seconds = max(1, min(3600, int(exc.retry_after_seconds or 60)))
+                    await asyncio.to_thread(
+                        update_hosting_monitoring_provider_state,
+                        retry_after_until=datetime.now(UTC) + timedelta(seconds=retry_seconds),
+                        failed=True,
+                        database_path=get_database_path(),
+                    )
+                    await interaction.followup.send(
+                        "The Game Panel is temporarily rate-limiting status requests. Nothing was posted; try again shortly.",
+                        ephemeral=True,
+                    )
+                    return
+                except PterodactylAuthenticationError:
+                    await interaction.followup.send(
+                        "The linked Game Panel key cannot read this server's status. Nothing was posted; check the account permissions and try again.",
+                        ephemeral=True,
+                    )
+                    return
+                except PterodactylError as exc:
+                    await asyncio.to_thread(
+                        update_hosting_monitoring_provider_state,
+                        failed=True,
+                        database_path=get_database_path(),
+                    )
+                    logger.info(
+                        "Initial Discord status-post Panel check failed (%s).",
+                        type(exc).__name__,
+                        extra={"event_code": "discord.status_post_initial_check_failed"},
+                    )
+                except Exception as exc:
+                    logger.info(
+                        "Initial Discord status-post check unavailable (%s).",
+                        type(exc).__name__,
+                        extra={"event_code": "discord.status_post_initial_check_unavailable"},
+                    )
+                current_user = await asyncio.to_thread(
+                    get_discord_panel_customer_user_id,
+                    discord_id,
+                    database_path=get_database_path(),
+                )
+                current_account = await asyncio.to_thread(
+                    get_discord_panel_account,
+                    discord_id,
+                    str(account["panel_account_id"]),
+                    database_path=get_database_path(),
+                )
+                if (
+                    current_user != user_id
+                    or current_account is None
+                    or str(current_account["panel_origin"]) != current_origin
+                    or str(current_account["encrypted_token"]) != str(account["encrypted_token"])
+                ):
+                    await interaction.followup.send(
+                        "Your linked Game Panel account changed during setup. Nothing was posted; please try again.",
+                        ephemeral=True,
+                    )
+                    return
+                now = datetime.now(UTC)
+                server_name = sanitize_status_server_name(target.get("name"))
+                clean_name = discord.utils.escape_mentions(
+                    discord.utils.escape_markdown(server_name)
+                )
+                initial_state = (
+                    "online" if current_state == "running"
+                    else "offline" if current_state == "offline"
+                    else "inconclusive"
+                )
+                if current_state == "running":
+                    initial_label = "Running 🟢"
+                elif current_state == "offline":
+                    initial_label = "Stopped 🔴"
+                else:
+                    initial_label = "Temporarily unavailable ⚪ (not marked stopped)"
+                subscription = await asyncio.to_thread(
+                    enable_discord_server_status_subscription,
+                    discord_user_id=discord_id,
+                    user_id=user_id,
+                    guild_id=str(interaction.guild_id),
+                    channel_id=str(interaction.channel_id),
+                    panel_account_id=str(account["panel_account_id"]),
+                    server_identifier=server_identifier,
+                    server_name=server_name,
+                    initial_state=initial_state,
+                    database_path=get_database_path(),
+                )
+                initial_success_line = (
+                    "\nLast confirmed Panel check: <t:" + str(int(now.timestamp())) + ":R>"
+                    if initial_state in {"online", "offline"}
+                    else "\nLast confirmed Panel check: not yet available"
+                )
+                post = await channel.send(
+                    "**Cymru Hosting server status**\n"
+                    + clean_name
+                    + "\n**Game Panel process:** " + initial_label
+                    + initial_success_line
+                    + "\nThis reports the Game Panel process state, not external game connectivity."
+                    + "\nThis message updates automatically. Only the customer who enabled it can stop it with /status_post_off.",
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+                stored = await asyncio.to_thread(
+                    set_discord_server_status_message,
+                    subscription_id=int(subscription["subscription_id"]),
+                    discord_user_id=discord_id,
+                    guild_id=str(interaction.guild_id),
+                    message_id=str(post.id),
+                    database_path=get_database_path(),
+                )
+                if not stored:
+                    await post.delete()
+                    await asyncio.to_thread(
+                        disable_discord_server_status_subscription,
+                        subscription_id=int(subscription["subscription_id"]),
+                        discord_user_id=discord_id,
+                        guild_id=str(interaction.guild_id),
+                        database_path=get_database_path(),
+                    )
+                    await interaction.followup.send(
+                        "I couldn't safely save the status message. No tracking was left enabled.",
+                        ephemeral=True,
+                    )
+                    return
+                await interaction.followup.send(
+                    "Status tracking is enabled. Orinoco will update that one message every five minutes or longer when the service is busy or recovering.",
+                    ephemeral=True,
+                )
+            except asyncio.CancelledError:
+                raise
+            except PterodactylRateLimitError as exc:
+                retry_seconds = max(1, min(3600, int(exc.retry_after_seconds or 60)))
+                await asyncio.to_thread(
+                    update_hosting_monitoring_provider_state,
+                    retry_after_until=datetime.now(UTC) + timedelta(seconds=retry_seconds),
+                    failed=True,
+                    database_path=get_database_path(),
+                )
+                await interaction.followup.send(
+                    "The Game Panel is temporarily rate-limiting status requests. Nothing was posted; try again shortly.",
+                    ephemeral=True,
+                )
+            except PterodactylAuthenticationError:
+                await interaction.followup.send(
+                    "The linked Game Panel key could not authenticate. No status post was created; check the account permissions and try again.",
+                    ephemeral=True,
+                )
+            except PterodactylError as exc:
+                await asyncio.to_thread(
+                    update_hosting_monitoring_provider_state,
+                    failed=True,
+                    database_path=get_database_path(),
+                )
+                logger.info(
+                    "Discord status-post inventory check failed (%s).",
+                    type(exc).__name__,
+                    extra={"event_code": "discord.status_post_inventory_check_failed"},
+                )
+                await interaction.followup.send(
+                    "The Game Panel status is temporarily unavailable. No status post was created; try again shortly.",
+                    ephemeral=True,
+                )
+            except Exception as exc:
+                if subscription is not None:
+                    try:
+                        await asyncio.to_thread(
+                            disable_discord_server_status_subscription,
+                            subscription_id=int(subscription["subscription_id"]),
+                            discord_user_id=discord_id,
+                            guild_id=str(interaction.guild_id),
+                            database_path=get_database_path(),
+                        )
+                    except Exception:
+                        logger.warning(
+                            "Discord status-post setup rollback failed.",
+                            extra={"event_code": "discord.status_post_setup_rollback_failed"},
+                        )
+                if post is not None:
+                    try:
+                        await post.delete()
+                    except Exception:
+                        try:
+                            await post.edit(
+                                content="**Cymru Hosting server status**\nTracking was not enabled. This message will not be updated.",
+                                allowed_mentions=discord.AllowedMentions.none(),
+                            )
+                        except Exception:
+                            pass
+                logger.info(
+                    "Discord status-post setup failed (%s).",
+                    type(exc).__name__,
+                    extra={"event_code": "discord.status_post_setup_failed"},
+                )
+                await interaction.followup.send(
+                    "I couldn't safely enable that status post. Check your linked Game Panel account and channel permissions, then try again.",
+                    ephemeral=True,
+                )
+            finally:
+                if capacity_token is not None:
+                    await asyncio.to_thread(
+                        release_hosting_monitoring_capacity_lease,
+                        capacity_token,
+                        database_path=get_database_path(),
+                    )
+
+        @self.tree.command(
+            name="status_post_off",
+            description="Stop your automatically updating server status message in this channel",
+        )
+        @app_commands.guild_only()
+        @app_commands.describe(server_identifier="Exact server identifier shown by /servers in a DM")
+        async def status_post_off(interaction: discord.Interaction, server_identifier: str) -> None:
+            if interaction.guild is None or not isinstance(interaction.channel, discord.TextChannel):
+                await interaction.response.send_message(
+                    "Run this command in the text channel containing your status message.",
+                    ephemeral=True,
+                )
+                return
+            if not re.fullmatch(r"[A-Za-z0-9]{1,64}", server_identifier):
+                await interaction.response.send_message("That server identifier is not valid.", ephemeral=True)
+                return
+            discord_id = str(interaction.user.id)
+            records = await asyncio.to_thread(
+                list_discord_server_status_subscriptions,
+                discord_user_id=discord_id,
+                guild_id=str(interaction.guild_id),
+                database_path=get_database_path(),
+            )
+            matches = [
+                item for item in records
+                if item["enabled"]
+                and str(item["channel_id"]) == str(interaction.channel_id)
+                and str(item["server_identifier"]) == server_identifier
+            ]
+            if not matches:
+                await interaction.response.send_message(
+                    "You don't have an active status post for that server in this channel.",
+                    ephemeral=True,
+                )
+                return
+            stopped = 0
+            for item in matches:
+                changed = await asyncio.to_thread(
+                    disable_discord_server_status_subscription,
+                    subscription_id=int(item["subscription_id"]),
+                    discord_user_id=discord_id,
+                    guild_id=str(interaction.guild_id),
+                    database_path=get_database_path(),
+                )
+                if changed:
+                    stopped += 1
+                    try:
+                        if item["message_id"] is not None:
+                            post = await interaction.channel.fetch_message(int(item["message_id"]))
+                            await post.edit(
+                                content="**Cymru Hosting server status**\nTracking stopped by the linked customer. This message will no longer be updated.",
+                                allowed_mentions=discord.AllowedMentions.none(),
+                            )
+                    except Exception as exc:
+                        logger.info(
+                            "Stopped Discord status post could not be edited (%s).",
+                            type(exc).__name__,
+                            extra={"event_code": "discord.status_post_stop_edit_failed"},
+                        )
+            await interaction.response.send_message(
+                "Status tracking stopped. The existing message will not be updated again.",
+                ephemeral=True,
+            )
 
         @self.tree.command(name="unlink", description="Unlink one of your Cymru Hosting Game Panel accounts")
         @app_commands.dm_only()
