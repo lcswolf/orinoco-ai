@@ -36,6 +36,7 @@ def test_admin_can_create_list_and_revoke_discord_staff_grant(tmp_path, monkeypa
             json={
                 "discord_user_id": "123456789012345678",
                 "tenant_id": "customer-42",
+                "role": "staff",
                 "scope": "selected",
                 "resource_ids": ["server-a", "server-b"],
                 "capabilities": ["support.ask", "server.status"],
@@ -47,6 +48,7 @@ def test_admin_can_create_list_and_revoke_discord_staff_grant(tmp_path, monkeypa
         grant = created.json()["grant"]
         assert grant["discord_user_id"] == "123456789012345678"
         assert grant["tenant_id"] == "customer-42"
+        assert grant["role"] == "staff"
         assert grant["resource_ids"] == ["server-a", "server-b"]
 
         listed = client.get("/api/admin/discord/staff-grants?include_revoked=false")
@@ -66,6 +68,9 @@ def test_admin_can_create_list_and_revoke_discord_staff_grant(tmp_path, monkeypa
         all_grants = client.get("/api/admin/discord/staff-grants")
         assert active.json()["grants"] == []
         assert all_grants.json()["grants"][0]["revoked_at"] is not None
+        audit = client.get(f"/api/admin/discord/staff-grants/{grant['grant_id']}/events")
+        assert audit.status_code == 200
+        assert [item["event_type"] for item in audit.json()["events"]] == ["created", "revoked"]
 
 
 def test_discord_staff_grant_api_requires_admin_and_csrf(tmp_path, monkeypatch):
