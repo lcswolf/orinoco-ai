@@ -96,3 +96,48 @@ def test_server_status_rejects_invalid_version_text(value):
             checked_at=NOW,
             version=value,
         )
+
+
+def test_startup_log_parser_extracts_only_recognised_java_startup_lines():
+    from orinoco.game_servers.version_evidence import parse_minecraft_java_startup_version
+
+    assert parse_minecraft_java_startup_version(
+        "[12:00:00 INFO]: Starting minecraft server version 1.21.4\n"
+    ) == "1.21.4"
+    assert parse_minecraft_java_startup_version(
+        "[12:00:00 INFO]: Loading Minecraft 1.21.4 with Fabric Loader 0.16.10\n"
+    ) == "1.21.4"
+    assert parse_minecraft_java_startup_version(
+        "Player chat: I am running version 1.20.6\n"
+    ) is None
+    assert parse_minecraft_java_startup_version(
+        "Starting minecraft server version 1.21.4\n"
+        "Starting minecraft server version 1.20.6\n"
+    ) is None
+
+
+def test_startup_log_version_is_low_confidence_and_conflicts_with_protocol_hint():
+    from orinoco.game_servers.version_evidence import parse_minecraft_java_startup_version
+
+    version = parse_minecraft_java_startup_version(
+        "Loading Minecraft 1.21.4 with Fabric Loader 0.16.10"
+    )
+    assert version == "1.21.4"
+    log_fact = ServerEvidence("reported_version", version, "server_log", NOW, 0.65)
+    protocol_fact = ServerEvidence("reported_version", "1.20.6", "live_status", NOW, 0.55)
+    assessment = assess_workload((log_fact, protocol_fact))
+    assert assessment.reported_game_version is None
+
+
+def test_startup_log_version_agrees_with_protocol_without_becoming_verified():
+    from orinoco.game_servers.version_evidence import parse_minecraft_java_startup_version
+
+    version = parse_minecraft_java_startup_version(
+        "Starting minecraft server version 1.21.4"
+    )
+    assessment = assess_workload((
+        ServerEvidence("reported_version", version, "server_log", NOW, 0.65),
+        ServerEvidence("reported_version", version, "live_status", NOW, 0.55),
+    ))
+    assert assessment.reported_game_version == "1.21.4"
+    assert assessment.game_version is None
