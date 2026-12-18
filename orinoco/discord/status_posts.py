@@ -375,6 +375,7 @@ async def refresh_status_message(
         support_queue_depth=int(metrics["support_queue_depth"]),
         support_queue_oldest_seconds=int(metrics["support_queue_oldest_seconds"]),
         discord_retry_after_seconds=retry_after_seconds,
+        provider_latency_ms=int(latency_ms or subscription.get("last_latency_ms") or 0),
         provider_consecutive_failures=0 if success else failures + 1,
         stable_successes=stable + 1 if success else 0,
     )
