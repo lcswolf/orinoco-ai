@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS support_knowledge_entries (
     approved INTEGER NOT NULL CHECK (approved IN (0, 1)),
     enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
     expires_at REAL,
+    last_verified_at REAL,
     updated_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS support_knowledge_variants (
@@ -55,6 +56,9 @@ def _database(path: Path) -> sqlite3.Connection:
     connection = sqlite3.connect(path, timeout=2.0)
     connection.execute("PRAGMA foreign_keys = ON")
     connection.executescript(_SCHEMA)
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(support_knowledge_entries)")}
+    if "last_verified_at" not in columns:
+        connection.execute("ALTER TABLE support_knowledge_entries ADD COLUMN last_verified_at REAL")
     return connection
 
 
@@ -125,7 +129,7 @@ def upsert_entry(
               answer=excluded.answer, source_url=excluded.source_url,
               source_title=excluded.source_title, approved=excluded.approved,
               enabled=excluded.enabled, expires_at=excluded.expires_at,
-              updated_at=excluded.updated_at""",
+              last_verified_at=NULL, updated_at=excluded.updated_at""",
             (entry_id, category, language, answer.strip(), source_url[:2048],
              source_title[:200], int(approved), int(enabled), expires_at, timestamp),
         )
@@ -322,6 +326,26 @@ def lookup_approved_answer(
     return answer
 
 
+def mark_entry_verified(
+    entry_id: str,
+    *,
+    database_path: Path,
+    now: float | None = None,
+) -> float | None:
+    """Record an administrator-confirmed source review without changing entry content."""
+    if not isinstance(entry_id, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", entry_id):
+        raise ValueError("Invalid knowledge entry identifier.")
+    timestamp = time.time() if now is None else float(now)
+    if not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool) or timestamp <= 0:
+        raise ValueError("Verification timestamp must be positive.")
+    with closing(_database(database_path)) as connection, connection:
+        cursor = connection.execute(
+            "UPDATE support_knowledge_entries SET last_verified_at = ? WHERE entry_id = ?",
+            (timestamp, entry_id),
+        )
+        return timestamp if cursor.rowcount == 1 else None
+
+
 def list_entries(
     *,
     database_path: Path,
@@ -362,7 +386,7 @@ def list_entries(
     with closing(_database(database_path)) as connection:
         rows = connection.execute(
             "SELECT e.entry_id, e.category, e.language, e.answer, e.source_url, "
-            "e.source_title, e.approved, e.enabled, e.expires_at, e.updated_at "
+            "e.source_title, e.approved, e.enabled, e.expires_at, e.last_verified_at, e.updated_at "
             "FROM support_knowledge_entries e" + where +
             " ORDER BY e.updated_at DESC, e.entry_id LIMIT ?",
             (*values, limit),
@@ -378,7 +402,7 @@ def list_entries(
                 "entry_id": row[0], "category": row[1], "language": row[2],
                 "answer": row[3], "source_url": row[4], "source_title": row[5],
                 "approved": bool(row[6]), "enabled": bool(row[7]),
-                "expires_at": row[8], "updated_at": row[9],
+                "expires_at": row[8], "last_verified_at": row[9], "updated_at": row[10],
                 "question_variants": [item[0] for item in variants],
                 "stale": row[8] is not None and row[8] <= now,
             })
