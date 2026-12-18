@@ -254,3 +254,33 @@ def test_lookup_metrics_count_exact_lexical_and_miss_without_storing_questions(t
         "total_lookups": 3,
         "updated_at": 103.0,
     }
+
+
+def test_support_knowledge_metrics_schema_contains_only_aggregate_fields(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "knowledge-metrics-schema.sqlite3"
+    upsert_entry(
+        "restart",
+        question_variants=["How do I restart my game server?"],
+        answer="Use the Game Panel restart control.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/restart",
+        approved=True,
+        database_path=db,
+    )
+    lookup_approved_answer(
+        "How do I restart my game server?", language="en", database_path=db
+    )
+
+    with sqlite3.connect(db) as connection:
+        columns = [row[1] for row in connection.execute(
+            "PRAGMA table_info(support_knowledge_metrics)"
+        )]
+        rows = connection.execute(
+            "SELECT metric_key, count FROM support_knowledge_metrics"
+        ).fetchall()
+
+    assert columns == ["metric_key", "count", "updated_at"]
+    assert rows == [("exact_hit", 1)]
