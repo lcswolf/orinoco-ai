@@ -337,3 +337,55 @@ def test_support_knowledge_verification_table_is_created_for_existing_store(tmp_
             "SELECT name FROM sqlite_master WHERE type = 'table'"
         )}
     assert "support_knowledge_verifications" in tables
+
+def test_bilingual_entry_serves_approved_exact_variants_in_both_languages(tmp_path):
+    db = tmp_path / "knowledge-bilingual.sqlite3"
+    upsert_entry(
+        "game_panel.restart.both",
+        question_variants=[
+            "How do I restart my game server?",
+            "Sut alla i ailgychwyn fy ngweinydd?",
+        ],
+        answer="Use the Restart control in the Game Panel. / Defnyddia'r rheolydd Restart yn y Game Panel.",
+        category="game_panel",
+        language="both",
+        source_url="https://docs.example.org/game-panel/restart",
+        approved=True,
+        database_path=db,
+    )
+
+    english = lookup_approved_answer(
+        "How do I restart my game server?", language="en", database_path=db
+    )
+    welsh = lookup_approved_answer(
+        "Sut alla i ailgychwyn fy ngweinydd?", language="cy", database_path=db
+    )
+
+    assert english is not None and english.startswith("Use the Restart control")
+    assert welsh is not None and welsh.startswith("Use the Restart control")
+    assert "https://docs.example.org/game-panel/restart" in english
+    assert "https://docs.example.org/game-panel/restart" in welsh
+
+
+def test_welsh_english_code_switched_question_matches_welsh_approved_variant(tmp_path):
+    db = tmp_path / "knowledge-code-switch.sqlite3"
+    upsert_entry(
+        "game_panel.restart.cy",
+        question_variants=["Sut alla i restart fy Minecraft server?"],
+        answer="Defnyddia Restart yn y Game Panel.",
+        category="game_panel",
+        language="cy",
+        source_url="https://docs.example.org/cy/restart",
+        approved=True,
+        database_path=db,
+    )
+
+    answer = lookup_approved_answer(
+        "Alla i restart Minecraft server?", language="cy", database_path=db
+    )
+
+    assert answer == (
+        "Defnyddia Restart yn y Game Panel.\n\n"
+        "Source: https://docs.example.org/cy/restart"
+    )
+
