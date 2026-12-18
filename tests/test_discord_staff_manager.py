@@ -155,3 +155,30 @@ def test_staff_server_listing_audits_no_active_grant(monkeypatch):
         "reason_code": "no_active_grant",
         "database_path": "test.sqlite3",
     }]
+
+
+def test_staff_server_discovery_requires_read_only_capability(monkeypatch):
+    events = []
+
+    async def identity(tenant_id):
+        return {"id": tenant_id, "username": "customer"}
+
+    async def servers(_tenant_id):
+        return ["server-a"]
+
+    monkeypatch.setattr(
+        staff_manager, "list_discord_staff_grants",
+        lambda **_kwargs: [_grant(capabilities=["integration.manage"])],
+    )
+    monkeypatch.setattr(staff_manager, "get_database_path", lambda: "test.sqlite3")
+    monkeypatch.setattr(
+        staff_manager, "record_discord_staff_access_event",
+        lambda **kwargs: events.append(kwargs),
+    )
+    monkeypatch.setattr(staff_manager, "get_application_user_identity", identity)
+    monkeypatch.setattr(staff_manager, "list_application_user_server_identifiers", servers)
+
+    assert asyncio.run(staff_manager.build_staff_server_listing("123456789012345678")) == []
+    assert len(events) == 1
+    assert events[0]["outcome"] == "denied"
+    assert events[0]["reason_code"] == "no_current_authorized_servers"
