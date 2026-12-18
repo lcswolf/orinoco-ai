@@ -47,7 +47,7 @@ The dedicated `discord_server_status_subscriptions` table is separate from `host
 
 Database opt-in checks the active Orinoco account, Discord-to-Orinoco link and exact linked Panel account. The command additionally revalidates the selected server against the authenticated Panel inventory before creating the message. Opt-out clears the lease immediately. Re-enabling resets stale observations while retaining the existing message ID.
 
-The supervised Discord worker claims due records in a single loop, revalidates ownership and server inventory, and edits only the stored message. Successful online/offline observations update last-success state and timestamp. Failed checks are stored as inconclusive, retain the last successful state, and increase the adaptive interval. A deleted target or lost permissions disables the record rather than repeatedly trying to create new messages.
+The supervised Discord worker claims due records in a single loop, revalidates ownership and server inventory, and edits only the stored message. Automatic revocation is conditional on the exact unexpired worker lease, so an older refresh cannot disable a subscription that the customer has since re-enabled. Successful online/offline observations update last-success state and timestamp. Failed checks are stored as inconclusive, retain the last successful state, and increase the adaptive interval. A deleted target or lost permissions disables the record rather than repeatedly trying to create new messages.
 
 The `discord.status_posts_enabled` feature flag defaults to false. Setup and stop commands remain available only when Discord, hosting support and the status-post feature are enabled; opt-out remains possible through the command while the worker is stopped.
 
