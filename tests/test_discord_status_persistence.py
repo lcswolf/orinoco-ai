@@ -10,6 +10,7 @@ from orinoco.db import (
     claim_due_discord_server_status_subscriptions,
     complete_discord_server_status_check,
     create_user,
+    delete_hosting_client_credential,
     disable_discord_server_status_subscription,
     disable_hosting_monitoring_subscription,
     discord_server_status_lease_is_current,
@@ -915,3 +916,40 @@ def test_disabling_customer_monitoring_does_not_release_discord_status_capacity(
         }
     assert status_claim["lease_token"] in tokens
     assert monitor_token not in tokens
+
+
+
+def test_generic_panel_credential_cleanup_does_not_release_discord_status_capacity(tmp_path):
+    database = tmp_path / "credential-cleanup-capacity.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="credentialowner", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    subscription = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, subscription, "42345678901234567")
+    claim = claim_due_discord_server_status_subscriptions(
+        now=NOW, database_path=database
+    )[0]
+
+    save_hosting_client_credential(
+        user.id,
+        "https://panel.example.test",
+        "encrypted-generic-token",
+        database_path=database,
+    )
+    with sqlite3.connect(database) as connection:
+        assert connection.execute(
+            "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = ?",
+            (claim["lease_token"],),
+        ).fetchone() is not None
+
+    assert delete_hosting_client_credential(user.id, database_path=database)
+    with sqlite3.connect(database) as connection:
+        assert connection.execute(
+            "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = ?",
+            (claim["lease_token"],),
+        ).fetchone() is not None
