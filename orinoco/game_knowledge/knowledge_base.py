@@ -40,6 +40,10 @@ CREATE TABLE IF NOT EXISTS support_knowledge_metrics (
     count INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0),
     updated_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS support_knowledge_verifications (
+    entry_id TEXT PRIMARY KEY REFERENCES support_knowledge_entries(entry_id) ON DELETE CASCADE,
+    verified_at REAL NOT NULL
+);
 """
 
 
@@ -135,6 +139,10 @@ def upsert_entry(
         connection.executemany(
             "INSERT INTO support_knowledge_variants(normalized_question, entry_id) VALUES (?, ?)",
             [(variant, entry_id) for variant in variants],
+        )
+        # Any content/source edit invalidates the previous human verification.
+        connection.execute(
+            "DELETE FROM support_knowledge_verifications WHERE entry_id = ?", (entry_id,)
         )
         # Bound the shared knowledge store. Oldest entries are pruned only when
         # capacity is exceeded; active approved entries are not silently evicted.
@@ -322,6 +330,32 @@ def lookup_approved_answer(
     return answer
 
 
+def mark_entry_verified(
+    entry_id: str,
+    *,
+    database_path: Path,
+    now: float | None = None,
+) -> float | None:
+    """Record an administrator-confirmed source review without changing entry content."""
+    if not isinstance(entry_id, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", entry_id):
+        raise ValueError("Invalid knowledge entry identifier.")
+    timestamp = time.time() if now is None else float(now)
+    if not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool) or timestamp <= 0:
+        raise ValueError("Verification timestamp must be positive.")
+    with closing(_database(database_path)) as connection, connection:
+        cursor = connection.execute(
+            "UPDATE support_knowledge_verifications SET verified_at = ? WHERE entry_id = ?",
+            (timestamp, entry_id),
+        )
+        if cursor.rowcount == 0:
+            cursor = connection.execute(
+                "INSERT INTO support_knowledge_verifications(entry_id, verified_at) "
+                "SELECT entry_id, ?, ? FROM support_knowledge_entries WHERE entry_id = ?",
+                (timestamp, entry_id, entry_id),
+            )
+        return timestamp if cursor.rowcount == 1 else None
+
+
 def list_entries(
     *,
     database_path: Path,
@@ -362,8 +396,9 @@ def list_entries(
     with closing(_database(database_path)) as connection:
         rows = connection.execute(
             "SELECT e.entry_id, e.category, e.language, e.answer, e.source_url, "
-            "e.source_title, e.approved, e.enabled, e.expires_at, e.updated_at "
-            "FROM support_knowledge_entries e" + where +
+            "e.source_title, e.approved, e.enabled, e.expires_at, v.verified_at, e.updated_at "
+            "FROM support_knowledge_entries e "
+            "LEFT JOIN support_knowledge_verifications v ON v.entry_id = e.entry_id" + where +
             " ORDER BY e.updated_at DESC, e.entry_id LIMIT ?",
             (*values, limit),
         ).fetchall()
@@ -378,7 +413,7 @@ def list_entries(
                 "entry_id": row[0], "category": row[1], "language": row[2],
                 "answer": row[3], "source_url": row[4], "source_title": row[5],
                 "approved": bool(row[6]), "enabled": bool(row[7]),
-                "expires_at": row[8], "updated_at": row[9],
+                "expires_at": row[8], "last_verified_at": row[9], "updated_at": row[10],
                 "question_variants": [item[0] for item in variants],
                 "stale": row[8] is not None and row[8] <= now,
             })
