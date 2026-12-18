@@ -819,3 +819,7 @@ h1 em { color: #8bd9bd; font-style: normal; }
   outline: 2px solid rgba(160,199,139,.2);
   outline-offset: 2px;
 }
+
+.deeper-answer-action { display: inline-flex; align-items: center; min-height: 34px; margin-top: 12px; padding: 7px 11px; border: 1px solid rgba(160,199,139,.28); border-radius: 8px; background: rgba(160,199,139,.08); color: #c7d8b0; font-size: 11px; cursor: pointer; }
+.deeper-answer-action:hover:not(:disabled) { background: rgba(160,199,139,.15); }
+.deeper-answer-action:disabled { opacity: .55; cursor: wait; }

@@ -497,3 +497,65 @@ def test_turn_passes_customer_requested_effort_to_generation(tmp_path, monkeypat
     assert result.answer == "A deeper answer."
     assert captured["effort"] == "deep"
     assert captured["effort_reason"] == "customer_requested_deeper_answer"
+
+def test_explicit_deeper_answer_bypasses_deterministic_knowledge_and_requests_expansion(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+    from orinoco.chat import turn as chat_turn
+
+    database = tmp_path / "turn-deeper-answer.sqlite3"
+    initialise_database(database)
+    user = create_user("turndeeper", "a-long-test-password-123", database_path=database)
+    captured = {}
+
+    async def fake_context(**_kwargs):
+        return SimpleNamespace(
+            preferences={"language": "en", "auto_save_memories": False},
+            answer_cache_eligible=True,
+            web_sources=[],
+            business_sources=[],
+            history=[],
+            messages=[
+                {"role": "system", "content": "test system"},
+                {"role": "user", "content": "How do I fix this server error?"},
+            ],
+        )
+
+    def unexpected_knowledge(*_args, **_kwargs):
+        raise AssertionError("A deeper-answer request must bypass deterministic FAQ lookup")
+
+    class CapturingClient:
+        async def chat(self, messages):
+            captured["messages"] = messages
+            assert messages[-1]["role"] == "user"
+            assert messages[-1]["content"] == "How do I fix this server error?"
+            assert any(
+                item["role"] == "system" and "explicitly requested a deeper answer" in item["content"]
+                for item in messages
+            )
+            return "Here is a more detailed troubleshooting guide."
+
+        async def aclose(self):
+            return None
+
+    monkeypatch.setattr(chat_turn, "build_chat_context", fake_context)
+    monkeypatch.setattr(chat_turn, "lookup_game_answer", unexpected_knowledge)
+    monkeypatch.setattr(chat_turn, "lookup_approved_answer", unexpected_knowledge)
+
+    async def exercise():
+        return await run_chat_turn(
+            user_id=user.id,
+            message="How do I fix this server error?",
+            conversation_id=None,
+            web_search=False,
+            database_path=database,
+            deeper_answer=True,
+            persist_exchange=False,
+            client_factory=CapturingClient,
+            lock=asyncio.Lock(),
+        )
+
+    result = asyncio.run(exercise())
+    assert result.answer == "Here is a more detailed troubleshooting guide."
+    assert len(captured["messages"]) == 3
