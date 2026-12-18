@@ -33,6 +33,7 @@ def compute_status_poll_decision(
     support_queue_depth: int = 0,
     support_queue_oldest_seconds: int = 0,
     discord_retry_after_seconds: int = 0,
+    provider_retry_after_seconds: int = 0,
     provider_latency_ms: int = 0,
     provider_consecutive_failures: int = 0,
     stable_successes: int = 0,
@@ -58,6 +59,7 @@ def compute_status_poll_decision(
         support_queue_depth,
         support_queue_oldest_seconds,
         discord_retry_after_seconds,
+        provider_retry_after_seconds,
         provider_latency_ms,
         provider_consecutive_failures,
         stable_successes,
@@ -70,6 +72,10 @@ def compute_status_poll_decision(
     if discord_retry_after_seconds:
         target = min(MAX_RETRY_INTERVAL_SECONDS, max(BASE_INTERVAL_SECONDS, discord_retry_after_seconds))
         return StatusPollDecision(max(current, target), "discord_rate_limit")
+
+    if provider_retry_after_seconds:
+        target = min(MAX_RETRY_INTERVAL_SECONDS, max(BASE_INTERVAL_SECONDS, provider_retry_after_seconds))
+        return StatusPollDecision(max(current, target), "provider_rate_limit")
 
     if (
         cpu_pressure_ratio >= 0.95
