@@ -833,8 +833,18 @@ class OrinocoDiscordClient(discord.Client):
                     )
                     return
                 now = datetime.now(UTC)
-                server_name = str(target.get("name") or "Game server")[:100]
-                clean_name = discord.utils.escape_markdown(server_name)
+                server_name = re.sub(
+                    r"[\\x00-\\x1f\\x7f]+", " ",
+                    str(target.get("name") or "Game server"),
+                ).strip()[:100] or "Game server"
+                clean_name = discord.utils.escape_mentions(
+                    discord.utils.escape_markdown(server_name)
+                )
+                initial_state = (
+                    "online" if current_state == "running"
+                    else "offline" if current_state == "offline"
+                    else "inconclusive"
+                )
                 if current_state == "running":
                     initial_label = "Online 🟢"
                 elif current_state == "offline":
@@ -850,6 +860,7 @@ class OrinocoDiscordClient(discord.Client):
                     panel_account_id=str(account["panel_account_id"]),
                     server_identifier=server_identifier,
                     server_name=server_name,
+                    initial_state=initial_state,
                     database_path=get_database_path(),
                 )
                 post = await channel.send(
