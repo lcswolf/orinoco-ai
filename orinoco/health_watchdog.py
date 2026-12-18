@@ -22,6 +22,7 @@ from typing import Any
 from orinoco.db import get_database_path
 from orinoco.health import aggregate_health
 from orinoco.heartbeats import read_expected_heartbeats
+from orinoco.resources import get_resource_profile
 
 DEFAULT_STATE_PATH = Path("/tmp/orinoco-health-watchdog.json")
 MAX_STATE_BYTES = 32 * 1024
@@ -106,6 +107,48 @@ def _check_database(path: Path) -> str:
         return "fail"
 
 
+def _resource_observation(now: datetime) -> dict[str, Any]:
+    """Report bounded cgroup CPU allocation and memory headroom when available."""
+    observation: dict[str, Any] = {
+        "name": "resources",
+        "status": "pass",
+        "observed_at": now.astimezone(timezone.utc).isoformat(),
+    }
+    try:
+        profile = get_resource_profile()
+    except Exception:
+        observation["status"] = "warning"
+        return observation
+
+    cpu_count = getattr(profile, "cpu_count", None)
+    if isinstance(cpu_count, int) and not isinstance(cpu_count, bool) and 1 <= cpu_count <= 4096:
+        observation["cpu_count"] = cpu_count
+    else:
+        observation["status"] = "warning"
+
+    memory_limit = getattr(profile, "memory_limit_bytes", None)
+    memory_current = getattr(profile, "memory_current_bytes", None)
+    memory_available = getattr(profile, "memory_available_bytes", None)
+    valid_memory = (
+        isinstance(memory_limit, int) and not isinstance(memory_limit, bool)
+        and 0 < memory_limit <= (1 << 60)
+        and isinstance(memory_current, int) and not isinstance(memory_current, bool)
+        and 0 <= memory_current <= (1 << 60)
+        and isinstance(memory_available, int) and not isinstance(memory_available, bool)
+        and 0 <= memory_available <= (1 << 60)
+    )
+    if valid_memory:
+        observation.update({
+            "memory_limit_bytes": memory_limit,
+            "memory_current_bytes": memory_current,
+            "memory_available_bytes": memory_available,
+        })
+        warning_threshold = max(256 * 1024 * 1024, memory_limit // 10)
+        if memory_available < warning_threshold:
+            observation["status"] = "warning"
+    return observation
+
+
 def collect_observations(
     *,
     base_url: str = DEFAULT_BASE_URL,
@@ -128,7 +171,7 @@ def collect_observations(
     ):
         raise ValueError("The watchdog may only call a loopback HTTP endpoint.")
 
-    observations: list[dict[str, str]] = []
+    observations: list[dict[str, Any]] = []
     try:
         code, payload = _http_json(f"{base_url.rstrip('/')}/healthz")
         alive = code == 200 and payload is not None and payload.get("status") == "ok" and payload.get("service") == "orinoco"
@@ -145,6 +188,7 @@ def collect_observations(
 
     db_path = database_path or get_database_path()
     observations.append(_observation("database", _check_database(db_path), current))
+    observations.append(_resource_observation(current))
 
     try:
         usage = shutil.disk_usage(db_path.parent if db_path.parent.exists() else db_path.parent.parent)
@@ -156,7 +200,7 @@ def collect_observations(
     return observations
 
 
-def write_state(observations: list[dict[str, str]], path: Path | None = None) -> None:
+def write_state(observations: list[dict[str, Any]], path: Path | None = None) -> None:
     """Atomically persist a small, owner-only state file without following symlinks."""
     target = path or _state_path()
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
