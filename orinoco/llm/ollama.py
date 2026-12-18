@@ -368,7 +368,8 @@ class OllamaClient:
         # even the Expert cap remains safe on smaller supported model contexts.
         token_budget = min(token_budget, max(128, self.context_length // 3))
         if _draft_retry:
-            token_budget, timeout_budget = 384, 90.0
+            token_budget = min(384, max(128, self.context_length // 3))
+            timeout_budget = 90.0
         fitted_messages = _fit_messages_to_context(
             safe_messages, self.context_length, output_reserve=token_budget
         )
