@@ -36,7 +36,7 @@ Customers use Orinoco entirely through Discord; they do not need an Orinoco web 
 4. The customer's Client API key is encrypted at rest and associated with the Discord identity and verified Panel account ID. Never paste it into a public channel, ordinary chat, support ticket or Orinoco web interface.
 
 Each Discord identity can link multiple Panel accounts:
-- `/help` privately lists the currently registered public commands, their descriptions and usage examples. The list is generated from the live command tree, grouped by account, server and server-action tasks, and uses Welsh category/help labels when Discord's locale is Welsh. The public command catalogue is allowlisted; new commands stay hidden until deliberately added, so staff-only commands are excluded by default.
+- `/help` sends a neatly grouped command reference to the customer's Discord DMs, with descriptions and usage examples. The guild invocation receives only a private confirmation; if DMs are unavailable, the full guide is shown ephemerally instead. When run inside a DM, the guide appears in that private conversation. The list is generated from the live command tree, grouped by account, server and server-action tasks, and uses Welsh labels when Discord's locale is Welsh. The public command catalogue is allowlisted; new commands stay hidden until deliberately added, so staff-only commands are excluded by default.
 
 - `/accounts` lists linked usernames and marks the active account.
 - `/select_account username` selects the active Panel account.
