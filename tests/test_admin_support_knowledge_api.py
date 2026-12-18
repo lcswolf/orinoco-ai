@@ -196,3 +196,49 @@ def test_editing_support_knowledge_preserves_expiry_until_explicitly_cleared(tmp
     assert preserved_expiry == original_expiry
     assert cleared.status_code == 200
     assert cleared.json()["entry"]["expires_at"] is None
+
+
+def test_support_source_verification_is_admin_and_csrf_protected(tmp_path, monkeypatch):
+    database = tmp_path / "support-verification.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("verifyadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    create_user("verifyuser", "a-long-user-password-456", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "verifyuser", "a-long-user-password-456")
+        forbidden = client.post(
+            "/api/admin/knowledge/restart/verify",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+        _sign_in(client, "verifyadmin", "a-long-admin-password-123")
+        missing_csrf = client.post("/api/admin/knowledge/restart/verify")
+        saved = client.put(
+            "/api/admin/knowledge/restart",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=_entry("restart", "How do I restart a game server?"),
+        )
+        verified = client.post(
+            "/api/admin/knowledge/restart/verify",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+        listed = client.get("/api/admin/knowledge")
+
+    assert forbidden.status_code == 403
+    assert missing_csrf.status_code == 403
+    assert saved.status_code == 200
+    assert verified.status_code == 200
+    assert verified.json()["verified_at"] > 0
+    assert listed.status_code == 200
+    assert listed.json()["entries"][0]["last_verified_at"] == verified.json()["verified_at"]
+
+
+def test_support_knowledge_admin_screen_shows_verification_metadata():
+    with TestClient(app, base_url="https://testserver") as client:
+        page = client.get("/")
+        script = client.get("/static/app.js")
+
+    assert page.status_code == 200
+    assert script.status_code == 200
+    assert "Last verified:" in script.text
+    assert "Mark source verified" in script.text
