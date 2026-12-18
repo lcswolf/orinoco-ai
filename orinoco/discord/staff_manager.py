@@ -7,6 +7,7 @@ No server mutation or customer credential is exposed here.
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import datetime
 
 import discord
@@ -22,6 +23,8 @@ from orinoco.hosting.application_api import (
 )
 from orinoco.hosting.pterodactyl import PterodactylError
 from orinoco.runtime_settings import get_runtime_setting
+
+logger = logging.getLogger(__name__)
 
 
 def _parse_expiry(value: object) -> datetime | None:
@@ -110,7 +113,8 @@ def register_staff_manager(client: discord.Client) -> None:
                 ephemeral=private_response,
             )
             return
-        except Exception:
+        except Exception as exc:
+            logger.warning("Discord staff server discovery failed (%s).", type(exc).__name__)
             await interaction.followup.send(
                 "I couldn't safely load your staff server list. No server access was provided; please contact an administrator.",
                 ephemeral=private_response,
