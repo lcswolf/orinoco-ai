@@ -762,6 +762,8 @@ class OrinocoDiscordClient(discord.Client):
                 )
                 return
             await interaction.response.defer(ephemeral=True, thinking=True)
+            subscription = None
+            post = None
             try:
                 current_origin = configured_panel_origin()
                 if current_origin != str(account["panel_origin"]):
@@ -869,6 +871,25 @@ class OrinocoDiscordClient(discord.Client):
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
+                if subscription is not None:
+                    try:
+                        await asyncio.to_thread(
+                            disable_discord_server_status_subscription,
+                            subscription_id=int(subscription["subscription_id"]),
+                            discord_user_id=discord_id,
+                            guild_id=str(interaction.guild_id),
+                            database_path=get_database_path(),
+                        )
+                    except Exception:
+                        logger.warning(
+                            "Discord status-post setup rollback failed.",
+                            extra={"event_code": "discord.status_post_setup_rollback_failed"},
+                        )
+                if post is not None:
+                    try:
+                        await post.delete()
+                    except Exception:
+                        pass
                 logger.info(
                     "Discord status-post setup failed (%s).",
                     type(exc).__name__,
