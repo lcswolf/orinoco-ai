@@ -31,6 +31,7 @@ def _patch_common(monkeypatch):
         "memory_pressure_ratio": 0.0,
         "support_queue_depth": 0,
         "support_queue_oldest_seconds": 0,
+        "support_processing_seconds": 0,
     })
     async def current(_subscription_id, _token):
         return True
