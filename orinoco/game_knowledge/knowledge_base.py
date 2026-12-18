@@ -134,7 +134,7 @@ def upsert_entry(
         # A content/provenance edit invalidates both human source verification
         # and publication approval. Re-approval is a separate explicit action.
         effective_approved = bool(approved) and not (
-            existing is not None and bool(existing[5]) and content_changed
+            existing is not None and content_changed
         )
         if ttl_seconds is not None:
             expires_at = timestamp + ttl_seconds
