@@ -22,7 +22,7 @@ from typing import Any
 from orinoco.db import get_database_path
 from orinoco.health import aggregate_health
 from orinoco.heartbeats import read_expected_heartbeats
-from orinoco.resources import get_resource_profile, read_cpu_usage_usec
+from orinoco.resources import get_cpu_capacity, get_resource_profile, read_cpu_usage_usec
 
 DEFAULT_STATE_PATH = Path("/tmp/orinoco-health-watchdog.json")
 MAX_STATE_BYTES = 32 * 1024
@@ -160,7 +160,7 @@ class _CpuUsageSampler:
     def sample(
         self,
         *,
-        cpu_count: int,
+        cpu_capacity: float,
         monotonic_now: float | None = None,
     ) -> float | None:
         """Return percent of allocated CPU capacity, or None until a valid delta exists."""
@@ -175,9 +175,9 @@ class _CpuUsageSampler:
             not isinstance(current_usage, int)
             or isinstance(current_usage, bool)
             or current_usage < 0
-            or not isinstance(cpu_count, int)
-            or isinstance(cpu_count, bool)
-            or not 1 <= cpu_count <= 4096
+            or not isinstance(cpu_capacity, (int, float))
+            or isinstance(cpu_capacity, bool)
+            or not 0.01 <= cpu_capacity <= 4096
             or previous_usage is None
             or previous_time is None
         ):
@@ -187,7 +187,7 @@ class _CpuUsageSampler:
         delta = current_usage - previous_usage
         if elapsed < 1.0 or elapsed > 3600 or delta < 0:
             return None
-        capacity_usec = elapsed * cpu_count * 1_000_000
+        capacity_usec = elapsed * cpu_capacity * 1_000_000
         if capacity_usec <= 0:
             return None
         # A brief cgroup burst can exceed nominal quota; cap the display at 100%.
@@ -239,7 +239,7 @@ def collect_observations(
     resource_observation = _resource_observation(current)
     if cpu_sampler is not None:
         cpu_percent = cpu_sampler.sample(
-            cpu_count=resource_observation.get("cpu_count", 0),
+            cpu_capacity=get_cpu_capacity(),
             monotonic_now=monotonic_now,
         )
         if cpu_percent is not None:
