@@ -116,6 +116,18 @@ async def refresh_status_message(
             None,
         )
         if target is None:
+            if await _lease_is_current(subscription_id, lease_token):
+                name = discord.utils.escape_markdown(
+                    str(subscription.get("server_name") or "Game server")[:100]
+                )
+                try:
+                    await _edit_existing_message(
+                        client, guild_id, channel_id, message_id,
+                        "**Cymru Hosting server status**\n" + name
+                        + "\nTracking stopped: this server is no longer visible to your linked Game Panel account.",
+                    )
+                except (discord.NotFound, discord.Forbidden):
+                    pass
             await asyncio.to_thread(
                 disable_discord_server_status_subscription,
                 subscription_id=subscription_id,
@@ -123,15 +135,6 @@ async def refresh_status_message(
                 guild_id=guild_id,
                 database_path=get_database_path(),
             )
-            if await _lease_is_current(subscription_id, lease_token):
-                name = discord.utils.escape_markdown(
-                    str(subscription.get("server_name") or "Game server")[:100]
-                )
-                await _edit_existing_message(
-                    client, guild_id, channel_id, message_id,
-                    "**Cymru Hosting server status**\n" + name
-                    + "\nTracking stopped: this server is no longer visible to your linked Game Panel account.",
-                )
             return
 
         if not await _lease_is_current(subscription_id, lease_token):
@@ -182,6 +185,15 @@ async def refresh_status_message(
         await _edit_existing_message(client, guild_id, channel_id, message_id, body)
     except asyncio.CancelledError:
         raise
+    except (discord.NotFound, discord.Forbidden):
+        await asyncio.to_thread(
+            disable_discord_server_status_subscription,
+            subscription_id=subscription_id,
+            discord_user_id=discord_user_id,
+            guild_id=guild_id,
+            database_path=get_database_path(),
+        )
+        return
     except Exception as exc:
         logger.info(
             "Discord status-post message edit deferred (%s).",
