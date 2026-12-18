@@ -179,3 +179,20 @@ def test_database_settings_expect_hosting_monitoring_heartbeat(monkeypatch):
     monkeypatch.setattr(credentials, "discord_bot_token_configured", lambda: False)
 
     assert expected_worker_components() == ("hosting_monitoring",)
+
+
+
+def test_discord_status_post_heartbeat_is_expected_only_when_enabled():
+    base = {
+        "ENABLE_DISCORD": "true",
+        "DISCORD_TOKEN": "token",
+        "ENABLE_HOSTING_SUPPORT": "true",
+        "ORINOCO_DISCORD_STATUS_POSTS_ENABLED": "false",
+    }
+    assert "discord_status_posts" not in expected_worker_components(base)
+
+    enabled = dict(base, ORINOCO_DISCORD_STATUS_POSTS_ENABLED="true")
+    assert "discord_status_posts" in expected_worker_components(enabled)
+
+    disabled_hosting = dict(enabled, ENABLE_HOSTING_SUPPORT="false")
+    assert "discord_status_posts" not in expected_worker_components(disabled_hosting)
