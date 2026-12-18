@@ -915,6 +915,55 @@ def register_server_manager(client: discord.Client) -> None:
                                 "old information as current. Ask the customer to try again after the administrator "
                                 "refreshes the trusted source."
                             )
+                    # Research and provider calls can take long enough for the customer
+                    # to unlink, relink or lose access. Revalidate the same immutable
+                    # Discord principal and exact server immediately before any
+                    # customer-specific context reaches local inference.
+                    stage = "server_access_revalidation"
+                    try:
+                        await revalidate_support_access(
+                            discord_user_id=str(self.owner_id),
+                            expected_linked_user_id=self.linked_user_id,
+                            server_identifier=self.server_identifier,
+                            database_path=get_database_path(),
+                            run_sync=asyncio.to_thread,
+                            get_linked_user=get_discord_panel_customer_user_id,
+                            get_account=get_discord_panel_account,
+                            get_panel_origin=configured_panel_origin,
+                            decrypt_token=decrypt_client_token,
+                            list_servers=list_accessible_servers,
+                        )
+                    except SupportAccessDenied as access_exc:
+                        logger.warning(
+                            "Ask Orinoco access changed before model use (%s).",
+                            str(access_exc),
+                            extra={
+                                "event_code": "discord.server_support_failed",
+                                "stage": stage,
+                                "correlation_id": correlation_id,
+                            },
+                        )
+                        await deliver_support_answer(
+                            interaction=modal_interaction,
+                            content="Your Game Panel access changed while I was preparing the answer. Please reopen /server and try again.",
+                        )
+                        return
+                    except Exception as access_exc:
+                        logger.warning(
+                            "Ask Orinoco could not revalidate access before model use (%s).",
+                            type(access_exc).__name__,
+                            extra={
+                                "event_code": "discord.server_support_failed",
+                                "stage": stage,
+                                "correlation_id": correlation_id,
+                            },
+                        )
+                        await deliver_support_answer(
+                            interaction=modal_interaction,
+                            content="I couldn't reverify your Game Panel access before preparing the answer. Please reopen /server and try again.",
+                        )
+                        return
+
                     stage = "model_generation"
                     turn = await generate_support_answer(run_chat_turn=run_chat_turn,
                         user_id=self.linked_user_id,
