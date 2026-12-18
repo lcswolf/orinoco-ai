@@ -677,6 +677,10 @@ def test_status_post_commands_are_guild_scoped_and_check_customer_permissions():
 
     setup_source = ast.get_source_segment(source, setup)
     assert "discord.status_posts_enabled" in setup_source
+    assert "acquire_hosting_monitoring_capacity_lease" in setup_source
+    assert "release_hosting_monitoring_capacity_lease" in setup_source
+    assert "lease_seconds=180" in setup_source
+    assert "finally:" in setup_source
     assert "permissions.view_channel" in setup_source
     assert "permissions.send_messages" in setup_source
     assert "permissions.read_message_history" in setup_source
