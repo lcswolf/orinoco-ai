@@ -35,6 +35,9 @@ def _patch_common(monkeypatch):
     async def current(_subscription_id, _token):
         return True
     monkeypatch.setattr(status_posts, "_lease_is_current", current)
+    async def member(_client, _guild_id, _discord_user_id):
+        return True
+    monkeypatch.setattr(status_posts, "_customer_is_guild_member", member)
     monkeypatch.setattr(status_posts, "get_discord_panel_customer_user_id", lambda *_a, **_k: 9)
     monkeypatch.setattr(status_posts, "get_discord_panel_account", lambda *_a, **_k: {
         "panel_origin": "https://panel.example.test",
@@ -102,3 +105,27 @@ def test_stale_lease_does_not_query_panel_or_edit_message(monkeypatch):
     asyncio.run(status_posts.refresh_status_message(object(), dict(SUBSCRIPTION)))
 
     assert edits == []
+
+
+
+def test_customer_leaving_guild_revokes_status_post_before_panel_lookup(monkeypatch):
+    disabled = []
+    monkeypatch.setattr(status_posts, "get_database_path", lambda: Path("/tmp/status-test.sqlite"))
+    async def current(_subscription_id, _token):
+        return True
+    async def member(_client, _guild_id, _discord_user_id):
+        return False
+    async def forbidden(*_args, **_kwargs):
+        raise AssertionError("Panel data must not be fetched after guild membership is lost")
+    async def disable(_client, **kwargs):
+        disabled.append(kwargs)
+    monkeypatch.setattr(status_posts, "_lease_is_current", current)
+    monkeypatch.setattr(status_posts, "_customer_is_guild_member", member)
+    monkeypatch.setattr(status_posts, "_disable_and_notify", disable)
+    monkeypatch.setattr(status_posts, "get_discord_panel_customer_user_id", forbidden)
+
+    asyncio.run(status_posts.refresh_status_message(object(), dict(SUBSCRIPTION)))
+
+    assert len(disabled) == 1
+    assert disabled[0]["subscription_id"] == SUBSCRIPTION["subscription_id"]
+    assert "no longer a member" in disabled[0]["reason"]
