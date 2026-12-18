@@ -946,6 +946,14 @@ async function loadAdminHealth() {
       state.className = "admin-health-state state-" + stateKey;
       state.textContent = componentStates[stateKey];
       row.append(name, state);
+      if (component.name.startsWith("worker.") && Number.isFinite(component.process_age_seconds)) {
+        const age = Math.max(0, Math.floor(component.process_age_seconds));
+        const hours = Math.floor(age / 3600);
+        const minutes = Math.floor((age % 3600) / 60);
+        const detail = document.createElement("small");
+        detail.textContent = "Current process uptime: " + (hours ? hours + "h " : "") + minutes + "m";
+        row.append(detail);
+      }
       if (component.name === "worker.discord_queue") {
         const metrics = [];
         if (Number.isFinite(component.queue_depth)) metrics.push("Queue: " + component.queue_depth);
