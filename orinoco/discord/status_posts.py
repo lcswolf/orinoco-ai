@@ -234,19 +234,20 @@ def format_status_post_message(
     unavailable_reason: str,
     now: datetime,
 ) -> str:
-    """Render bounded status text while preserving the last confirmed observation."""
+    """Render the confirmed Game Panel process state without claiming protocol reachability."""
     raw_name = re.sub(
         r"[\x00-\x1f\x7f]+", " ", str(server_name or "Game server")
     ).strip()[:100] or "Game server"
     name = discord.utils.escape_mentions(discord.utils.escape_markdown(raw_name))
     if success:
         if state not in {"online", "offline"}:
-            raise ValueError("A successful status message must be online or offline.")
-        label = "Online 🟢" if state == "online" else "Offline 🔴"
+            raise ValueError("A successful Panel check must be running or stopped.")
+        label = "Running 🟢" if state == "online" else "Stopped 🔴"
         return (
             "**Cymru Hosting server status**\n" + name
-            + "\n**Status:** " + label
-            + "\nLast successful check: <t:" + str(int(now.timestamp())) + ":R>"
+            + "\n**Game Panel process:** " + label
+            + "\nLast confirmed Panel check: <t:" + str(int(now.timestamp())) + ":R>"
+            + "\nThis reports the Game Panel process state, not external game connectivity."
             + "\nThis message updates automatically. Use /status_post_off to stop it."
         )
 
@@ -255,21 +256,22 @@ def format_status_post_message(
             parsed = datetime.fromisoformat(last_success_at.replace("Z", "+00:00"))
             if parsed.tzinfo is None or parsed.utcoffset() is None:
                 raise ValueError("timestamp has no timezone")
-            stale_label = "Online (stale)" if last_success_state == "online" else "Offline (stale)"
+            stale_label = "Running (stale)" if last_success_state == "online" else "Stopped (stale)"
             last_success_line = (
-                "\nLast confirmed status: " + stale_label
-                + "\nLast successful check: <t:" + str(int(parsed.timestamp())) + ":R>"
+                "\nLast confirmed Panel process state: " + stale_label
+                + "\nLast confirmed Panel check: <t:" + str(int(parsed.timestamp())) + ":R>"
             )
         except ValueError:
-            last_success_line = "\nLast successful check: unavailable"
+            last_success_line = "\nLast confirmed Panel check: unavailable"
     else:
-        last_success_line = "\nLast successful check: not yet available"
+        last_success_line = "\nLast confirmed Panel check: not yet available"
     return (
         "**Cymru Hosting server status**\n" + name
-        + "\n**Current check:** Temporarily unavailable ⚪"
+        + "\n**Current Panel check:** Temporarily unavailable ⚪"
         + last_success_line
         + "\n" + unavailable_reason
-        + " This is not being treated as an offline result."
+        + " This is not being treated as a stopped result."
+        + "\nThis reports the Game Panel process state, not external game connectivity."
         + "\nThis message updates automatically. Use /status_post_off to stop it."
     )
 
