@@ -5,8 +5,10 @@ import asyncio
 import pytest
 
 from orinoco.discord.support_access import (
+    SupportAccess,
     SupportAccessDenied,
     revalidate_support_access,
+    same_support_access,
 )
 
 
@@ -102,3 +104,51 @@ def test_preflight_denies_missing_or_malformed_exact_server_inventory(inventory)
     deps = _dependencies(inventory=inventory)
     with pytest.raises(SupportAccessDenied, match="server_access_revoked"):
         _invoke(deps)
+
+
+def test_same_support_access_accepts_unchanged_customer_account_and_credential():
+    original = SupportAccess(
+        linked_user_id=42, account={
+            "panel_account_id": "7",
+            "panel_origin": "https://panel.example.test",
+            "encrypted_token": "ciphertext",
+        },
+        panel_origin="https://panel.example.test",
+        client_token="ptlc_same",
+    )
+    refreshed = SupportAccess(
+        linked_user_id=42, account={
+            "panel_account_id": "7",
+            "panel_origin": "https://panel.example.test",
+            "encrypted_token": "ciphertext",
+        },
+        panel_origin="https://panel.example.test",
+        client_token="ptlc_same",
+    )
+    assert same_support_access(original, refreshed)
+
+
+def test_same_support_access_rejects_customer_account_origin_or_credential_changes():
+    original = SupportAccess(
+        linked_user_id=42, account={
+            "panel_account_id": "7",
+            "panel_origin": "https://panel.example.test",
+            "encrypted_token": "ciphertext",
+        },
+        panel_origin="https://panel.example.test",
+        client_token="ptlc_same",
+    )
+    changed_records = [
+        SupportAccess(43, original.account, original.panel_origin, original.client_token),
+        SupportAccess(42, {**original.account, "panel_account_id": "8"}, original.panel_origin, original.client_token),
+        SupportAccess(42, {**original.account, "panel_origin": "https://other.example.test"}, original.panel_origin, original.client_token),
+        SupportAccess(42, {**original.account, "encrypted_token": "rotated"}, original.panel_origin, "ptlc_rotated"),
+        SupportAccess(42, original.account, "https://other.example.test", original.client_token),
+    ]
+    assert all(not same_support_access(original, changed) for changed in changed_records)
+
+
+def test_same_support_access_fails_closed_for_incomplete_account_records():
+    original = SupportAccess(42, {"panel_account_id": "7"}, "https://panel.example.test", "ptlc_same")
+    incomplete = SupportAccess(42, {"panel_account_id": "7"}, "https://panel.example.test", "ptlc_same")
+    assert not same_support_access(original, incomplete)
