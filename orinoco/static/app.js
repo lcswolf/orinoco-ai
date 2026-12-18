@@ -44,9 +44,12 @@ const documentsView = document.getElementById("documents-view");
 const memoriesView = document.getElementById("memories-view");
 const researchLink = document.getElementById("research-link");
 const researchView = document.getElementById("research-view");
+const updateApprovalsLink = document.getElementById("update-approvals-link");
+const updateApprovalsView = document.getElementById("update-approvals-view");
 const sharedDocumentTools = document.getElementById("shared-document-tools");
 let currentUser = null;
 let currentConversationId = null;
+let customerUpdateApprovalsRequestSequence = 0;
 let sendingMessage = false;
 
 // Mobile navigation is a keyboard-accessible drawer; the desktop sidebar stays in normal flow.
@@ -194,6 +197,18 @@ async function refreshStatus() {
 
 // Apply the authenticated/anonymous UI state and clear account-specific content on sign-out.
 function showAccount(user) {
+  customerUpdateApprovalsRequestSequence += 1;
+  const accountChanged = currentUser?.id !== user?.id;
+  if (accountChanged) {
+    document.getElementById("update-approval-list").replaceChildren();
+    const approvalCount = document.getElementById("update-approval-count");
+    approvalCount.textContent = "";
+    approvalCount.hidden = true;
+    const approvalFeedback = document.getElementById("update-approval-feedback");
+    approvalFeedback.textContent = "";
+    approvalFeedback.hidden = true;
+    approvalFeedback.className = "settings-feedback";
+  }
   currentUser = user;
   if (user) {
     settingsButton.disabled = false;
@@ -208,6 +223,7 @@ function showAccount(user) {
     documentsLink.setAttribute("aria-disabled", "false");
     researchLink.classList.remove("unavailable");
     researchLink.setAttribute("aria-disabled", "false");
+    updateApprovalsLink.hidden = false;
     userName.textContent = user.username;
     userRole.textContent = user.role === "admin" ? "Administrator" : "Standard account";
     userAvatar.textContent = user.username.charAt(0).toUpperCase();
@@ -233,6 +249,7 @@ function showAccount(user) {
     documentsLink.setAttribute("aria-disabled", "true");
     researchLink.classList.add("unavailable");
     researchLink.setAttribute("aria-disabled", "true");
+    updateApprovalsLink.hidden = true;
     userName.textContent = "Not signed in";
     userRole.textContent = "Your private workspace";
     userAvatar.textContent = "?";
@@ -469,6 +486,184 @@ async function loadConversation(id) {
     appendMessage("assistant", error.message || "Could not load that conversation.", "error");
   }
 }
+
+// Customer-facing review of proposed game-server updates. Decisions are consent only;
+// this interface never starts an update or contacts the Game Panel.
+function showUpdateApprovalsView() {
+  if (!currentUser) { loginDialog.showModal(); return; }
+  chatView.hidden = true;
+  documentsView.hidden = true;
+  memoriesView.hidden = true;
+  researchView.hidden = true;
+  updateApprovalsView.hidden = false;
+  adminView.hidden = true;
+  setActiveNavigation(updateApprovalsLink);
+  loadCustomerUpdateApprovals();
+}
+
+function appendApprovalField(parent, label, value) {
+  if (value === null || value === undefined || value === "") return;
+  const field = document.createElement("div");
+  field.className = "update-approval-field";
+  const heading = document.createElement("strong");
+  heading.textContent = label;
+  const detail = document.createElement("span");
+  detail.textContent = Array.isArray(value) ? value.join(", ") : String(value);
+  field.append(heading, detail);
+  parent.append(field);
+}
+
+function appendApprovalSource(parent, label, value) {
+  if (!value) return;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return;
+    const link = document.createElement("a");
+    link.href = url.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = label;
+    parent.append(link);
+  } catch { /* Omit invalid provenance instead of rendering an unsafe link. */ }
+}
+
+function formatApprovalDowntime(seconds) {
+  if (!Number.isInteger(seconds) || seconds < 0) return "Not specified";
+  if (seconds < 60) return seconds + " seconds";
+  const minutes = Math.round(seconds / 60);
+  return minutes + (minutes === 1 ? " minute" : " minutes");
+}
+
+function renderCustomerUpdateApprovals(approvals) {
+  const list = document.getElementById("update-approval-list");
+  const count = document.getElementById("update-approval-count");
+  list.replaceChildren();
+  count.hidden = !approvals.length;
+  count.textContent = String(approvals.length);
+  if (!approvals.length) {
+    const empty = document.createElement("p");
+    empty.className = "conversation-empty";
+    empty.textContent = "There are no update proposals waiting for your decision.";
+    list.append(empty);
+    return;
+  }
+  for (const approval of approvals) {
+    const card = document.createElement("article");
+    card.className = "update-approval-card";
+    const heading = document.createElement("div");
+    heading.className = "update-approval-heading";
+    const title = document.createElement("h3");
+    title.textContent = [approval.game, approval.software].filter(Boolean).join(" · ") || "Game-server update";
+    const versions = document.createElement("p");
+    versions.className = "update-approval-version";
+    versions.textContent = (approval.installed_version || "Unknown installed version") + " → " +
+      (approval.target_version || "Unknown target version");
+    heading.append(title, versions);
+    card.append(heading);
+
+    const fields = document.createElement("div");
+    fields.className = "update-approval-fields";
+    appendApprovalField(fields, "Compatibility", approval.compatibility);
+    appendApprovalField(fields, "Preservation scope", approval.preservation_scope);
+    appendApprovalField(fields, "Backup required", approval.backup_required ? "Yes — before any update" : "Not specified");
+    appendApprovalField(fields, "Rollback", approval.rollback_available ? (approval.rollback_method || "Available") : "Not confirmed");
+    appendApprovalField(fields, "Expected downtime", formatApprovalDowntime(approval.expected_downtime_seconds));
+    if (approval.expires_at) appendApprovalField(fields, "Decision deadline", new Date(approval.expires_at).toLocaleString());
+    card.append(fields);
+
+    const sources = document.createElement("div");
+    sources.className = "update-approval-sources";
+    appendApprovalSource(sources, "Release information", approval.release_source);
+    appendApprovalSource(sources, "Compatibility evidence", approval.compatibility_source);
+    if (sources.childElementCount) card.append(sources);
+
+    const note = document.createElement("p");
+    note.className = "update-approval-card-note";
+    note.textContent = "Your decision applies only to this proposal. Approving does not start the update; backup verification and a separate authorised execution step are still required.";
+    card.append(note);
+
+    const actions = document.createElement("div");
+    actions.className = "update-approval-actions";
+    const decline = document.createElement("button");
+    decline.type = "button";
+    decline.className = "update-approval-decline";
+    decline.textContent = "Decline proposal";
+    const approve = document.createElement("button");
+    approve.type = "button";
+    approve.className = "login-submit";
+    approve.textContent = "Approve proposal";
+    decline.addEventListener("click", () => decideCustomerUpdateApproval(approval.approval_id, false, decline, approve));
+    approve.addEventListener("click", () => decideCustomerUpdateApproval(approval.approval_id, true, approve, decline));
+    actions.append(decline, approve);
+    card.append(actions);
+    list.append(card);
+  }
+}
+
+async function loadCustomerUpdateApprovals() {
+  const requestUser = currentUser;
+  if (!requestUser) return;
+  const requestSequence = ++customerUpdateApprovalsRequestSequence;
+  const list = document.getElementById("update-approval-list");
+  const feedback = document.getElementById("update-approval-feedback");
+  list.replaceChildren();
+  const loading = document.createElement("p");
+  loading.className = "conversation-empty";
+  loading.textContent = "Checking for update proposals…";
+  list.append(loading);
+  feedback.hidden = true;
+  try {
+    const response = await fetch("/api/game-server-updates/approvals", { headers: { Accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load update proposals.");
+    if (currentUser !== requestUser || requestSequence !== customerUpdateApprovalsRequestSequence) return;
+    renderCustomerUpdateApprovals(Array.isArray(result.approvals) ? result.approvals : []);
+  } catch (error) {
+    if (currentUser !== requestUser || requestSequence !== customerUpdateApprovalsRequestSequence) return;
+    list.replaceChildren();
+    const message = document.createElement("p");
+    message.className = "conversation-empty";
+    message.textContent = error.message || "Could not load update proposals.";
+    list.append(message);
+  }
+}
+
+async function decideCustomerUpdateApproval(approvalId, approve, primaryButton, secondaryButton) {
+  const decisionUser = currentUser;
+  if (!decisionUser) return;
+  const confirmation = approve
+    ? "Approve this exact update proposal? This records your consent only. It will NOT start an update."
+    : "Decline this update proposal? Your decision will be recorded and no server changes will be made.";
+  if (!window.confirm(confirmation)) return;
+  primaryButton.disabled = true;
+  secondaryButton.disabled = true;
+  const feedback = document.getElementById("update-approval-feedback");
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/game-server-updates/approvals/" + encodeURIComponent(approvalId) + "/decision", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      body: JSON.stringify({ approve }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not record your decision.");
+    if (currentUser !== decisionUser) return;
+    await loadCustomerUpdateApprovals();
+    if (currentUser !== decisionUser) return;
+    feedback.textContent = result.message || "Your decision has been recorded.";
+    feedback.className = "settings-feedback";
+    feedback.hidden = false;
+  } catch (error) {
+    if (currentUser !== decisionUser) return;
+    feedback.textContent = error.message || "Could not record your decision.";
+    feedback.className = "settings-feedback error";
+    feedback.hidden = false;
+    primaryButton.disabled = false;
+    secondaryButton.disabled = false;
+  }
+}
+
+
 
 // All browser mutations obtain a session-bound CSRF token before sending a request.
 async function getCsrfToken() {
@@ -787,7 +982,7 @@ refreshAccount();
 
 // Main workspace navigation and document-library rendering/upload helpers.
 function setActiveNavigation(activeLink) {
-  for (const link of [chatLink, memoriesLink, documentsLink, researchLink, adminLink]) {
+  for (const link of [chatLink, memoriesLink, documentsLink, researchLink, updateApprovalsLink, adminLink]) {
     link.classList.toggle("active", link === activeLink);
     if (link === activeLink) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -799,6 +994,7 @@ function showChatView() {
   documentsView.hidden = true;
   memoriesView.hidden = true;
   researchView.hidden = true;
+  updateApprovalsView.hidden = true;
   adminView.hidden = true;
   setActiveNavigation(chatLink);
 }
@@ -812,6 +1008,7 @@ function showDocumentsView() {
   documentsView.hidden = false;
   memoriesView.hidden = true;
   researchView.hidden = true;
+  updateApprovalsView.hidden = true;
   adminView.hidden = true;
   setActiveNavigation(documentsLink);
   loadDocuments();
@@ -826,6 +1023,7 @@ function showMemoriesView() {
   documentsView.hidden = true;
   memoriesView.hidden = false;
   researchView.hidden = true;
+  updateApprovalsView.hidden = true;
   adminView.hidden = true;
   setActiveNavigation(memoriesLink);
   loadMemories();
@@ -840,6 +1038,7 @@ function showResearchView() {
   documentsView.hidden = true;
   memoriesView.hidden = true;
   researchView.hidden = false;
+  updateApprovalsView.hidden = true;
   adminView.hidden = true;
   setActiveNavigation(researchLink);
 }
@@ -1144,6 +1343,7 @@ function showAdminView() {
   documentsView.hidden = true;
   memoriesView.hidden = true;
   researchView.hidden = true;
+  updateApprovalsView.hidden = true;
   adminView.hidden = false;
   setActiveNavigation(adminLink);
   loadAdminModules();
@@ -1284,6 +1484,11 @@ researchLink.addEventListener("click", event => {
   event.preventDefault();
   showResearchView();
 });
+updateApprovalsLink.addEventListener("click", event => {
+  event.preventDefault();
+  showUpdateApprovalsView();
+});
+document.getElementById("update-approvals-refresh").addEventListener("click", loadCustomerUpdateApprovals);
 adminLink.addEventListener("click", event => {
   event.preventDefault();
   showAdminView();
