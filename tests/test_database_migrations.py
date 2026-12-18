@@ -362,3 +362,25 @@ def test_schema_v27_adds_durable_discord_delivery_state(tmp_path):
         "discord_next_delivery_at",
     } <= columns
     assert legacy == ("Legacy alert", 0, "")
+
+
+def test_v30_database_upgrades_with_discord_staff_access_audit(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "orinoco.sqlite3"
+    initialise_database(database)
+    with sqlite3.connect(database) as connection:
+        connection.execute("PRAGMA user_version = 30")
+        connection.execute("DROP TABLE IF EXISTS discord_staff_access_events")
+
+    initialise_database(database)
+
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        tables = {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+    assert version == CURRENT_SCHEMA_VERSION == 31
+    assert "discord_staff_access_events" in tables
