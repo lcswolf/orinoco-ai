@@ -28,6 +28,7 @@ def test_admin_health_ui_includes_container_resource_metrics():
     assert script.status_code == 200
     assert 'resources: "Container resources"' in script.text
     assert "CPU allocation:" in script.text
+    assert "CPU usage:" in script.text
     assert "Memory:" in script.text
     assert "formatHealthBytes" in script.text
 
@@ -363,3 +364,20 @@ def test_stale_worker_observation_does_not_expose_old_process_metrics():
     assert "process_age_seconds" not in component
     assert "restart_count_15m" not in component
     assert "stable_seconds" not in component
+
+
+def test_health_aggregation_allows_only_bounded_cpu_utilisation():
+    from orinoco.health import aggregate_health
+
+    observation = {
+        "name": "resources",
+        "status": "pass",
+        "observed_at": datetime(2026, 12, 1, 12, tzinfo=timezone.utc).isoformat(),
+        "cpu_usage_percent": 73.4,
+        "cpu_capacity": 1.5,
+        "cpu_usage_detail": "private",
+    }
+    component = aggregate_health([observation], now=datetime(2026, 12, 1, 12, tzinfo=timezone.utc))["components"][0]
+    assert component["cpu_usage_percent"] == 73.4
+    assert component["cpu_capacity"] == 1.5
+    assert "cpu_usage_detail" not in component
