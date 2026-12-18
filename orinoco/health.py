@@ -75,6 +75,15 @@ def aggregate_health(
             "status": state,
             "observed_at": timestamp.isoformat() if timestamp is not None else "",
         }
+        if name == "backup_cycle":
+            for key in ("last_success_age_seconds", "last_attempt_age_seconds"):
+                value = item.get(key)
+                if (
+                    isinstance(value, int)
+                    and not isinstance(value, bool)
+                    and 0 <= value <= 365 * 24 * 60 * 60
+                ):
+                    component[key] = value
         if name == "worker.discord_queue":
             for key in ("queue_depth", "oldest_wait_seconds", "processing_seconds"):
                 value = item.get(key)
