@@ -179,3 +179,27 @@ def test_database_settings_expect_hosting_monitoring_heartbeat(monkeypatch):
     monkeypatch.setattr(credentials, "discord_bot_token_configured", lambda: False)
 
     assert expected_worker_components() == ("hosting_monitoring",)
+
+
+def test_worker_heartbeat_reports_stable_process_identity_and_age(tmp_path, monkeypatch):
+    import orinoco.heartbeats as heartbeats
+
+    monkeypatch.setattr(heartbeats, "_PROCESS_STARTED_AT", NOW - timedelta(seconds=45))
+    write_heartbeat("discord", now=NOW, directory=tmp_path)
+    result = read_heartbeat("discord", now=NOW, directory=tmp_path)
+
+    assert result["process_started_at"] == (NOW - timedelta(seconds=45)).isoformat()
+    assert result["process_age_seconds"] == 45
+
+
+def test_worker_heartbeat_rejects_future_or_after_observation_process_start(tmp_path):
+    path = tmp_path / "discord.json"
+    path.write_text(json.dumps({
+        "component": "discord",
+        "status": "pass",
+        "observed_at": NOW.isoformat(),
+        "process_started_at": (NOW + timedelta(seconds=1)).isoformat(),
+    }), encoding="utf-8")
+    result = read_heartbeat("discord", now=NOW, directory=tmp_path)
+    assert "process_started_at" not in result
+    assert "process_age_seconds" not in result
