@@ -126,6 +126,23 @@ def _format_fresh_resource_summary(status: object) -> str:
     return "; ".join(parts)
 
 
+def _format_simple_status_answer(status: object) -> str:
+    """Answer a simple status request only from a fresh, well-formed Panel response."""
+    if not isinstance(status, dict):
+        return (
+            "I couldn't retrieve a fresh live status from the Game Panel just now. "
+            "The older menu snapshot may be stale, so I won't present it as current. "
+            "Please try again shortly."
+        )
+    state = status.get("current_state")
+    if not isinstance(state, str) or not state.strip():
+        return (
+            "The Game Panel responded, but did not provide a reliable current state. "
+            "Please try the status check again shortly."
+        )
+    return "Fresh Game Panel status:\n" + _format_fresh_resource_summary(status)
+
+
 def register_server_manager(client: discord.Client) -> None:
     """Register a private, owner-bound /server selector with read-only status and Ask Orinoco."""
     tree = client.tree
@@ -592,24 +609,7 @@ def register_server_manager(client: discord.Client) -> None:
                             refresh.error_type,
                         )
                     if is_simple_status_request(customer_question):
-                        if isinstance(fresh_status, dict):
-                            state = fresh_status.get("current_state")
-                            if isinstance(state, str) and state.strip():
-                                answer = (
-                                    "Fresh Game Panel status:\n"
-                                    + fresh_status_summary
-                                )
-                            else:
-                                answer = (
-                                    "The Game Panel responded, but did not provide a reliable current state. "
-                                    "Please try the status check again shortly."
-                                )
-                        else:
-                            answer = (
-                                "I couldn't retrieve a fresh live status from the Game Panel just now. "
-                                "The older menu snapshot may be stale, so I won't present it as current. "
-                                "Please try again shortly."
-                            )
+                        answer = _format_simple_status_answer(fresh_status)
                         upload_guidance = ""
                         stage = "support_upload_registration"
                         try:
