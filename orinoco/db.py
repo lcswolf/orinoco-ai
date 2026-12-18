@@ -2947,6 +2947,32 @@ def unlink_discord_panel_account(
             "SELECT user_id FROM discord_guest_accounts WHERE discord_user_id = ?",
             (discord_user_id,),
         ).fetchone()
+        # Revoke any guild status posts tied to the Panel account before removing
+        # its credential. Release only those subscriptions' scheduled capacity.
+        status_tokens = [
+            str(item["lease_token"])
+            for item in connection.execute(
+                """
+                SELECT lease_token FROM discord_server_status_subscriptions
+                WHERE discord_user_id = ? AND panel_account_id = ? AND enabled = 1
+                  AND lease_token IS NOT NULL
+                """,
+                (discord_user_id, panel_account_id),
+            ).fetchall()
+        ]
+        connection.execute(
+            """
+            UPDATE discord_server_status_subscriptions
+            SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
+            WHERE discord_user_id = ? AND panel_account_id = ? AND enabled = 1
+            """,
+            (now, discord_user_id, panel_account_id),
+        )
+        for status_token in status_tokens:
+            connection.execute(
+                "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_token = ? AND lease_kind = 'scheduled'",
+                (status_token,),
+            )
         connection.execute(
             "DELETE FROM discord_pterodactyl_accounts WHERE discord_user_id = ? AND panel_account_id = ?",
             (discord_user_id, panel_account_id),
