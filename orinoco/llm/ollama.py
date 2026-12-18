@@ -65,6 +65,18 @@ class OllamaContextError(OllamaError):
 
 
 _OUTPUT_TOKEN_RESERVE = 512
+_ALLOWED_EFFORT_REASONS = {
+    "short_request", "routine_support", "diagnostic_or_long_input",
+    "complex_investigation", "customer_requested_deeper_answer", "resource_pressure",
+}
+_GENERATION_BUDGETS = {
+    # Keep thinking disabled for the currently supported Qwen direct-answer path.
+    # These levels bound answer length and wall time; they do not enable hidden reasoning.
+    "quick": (192, 90.0),
+    "standard": (384, 180.0),
+    "deep": (512, 300.0),
+    "expert": (768, 420.0),
+}
 _CONTEXT_OVERHEAD_TOKENS = 64
 _ESTIMATED_BYTES_PER_TOKEN = 3.5
 _REFERENCE_CONTEXT_SHARE = 0.35
@@ -185,10 +197,11 @@ def _truncate_utf8(value: str, maximum_bytes: int, *, keep_end: bool = False) ->
 def _fit_messages_to_context(
     messages: list[dict[str, str]],
     context_length: int,
+    output_reserve: int = _OUTPUT_TOKEN_RESERVE,
 ) -> list[dict[str, str]]:
     """Keep system/latest messages and trim older history/reference data to a safe budget."""
     prompt_budget = int(
-        (context_length - _OUTPUT_TOKEN_RESERVE - _CONTEXT_OVERHEAD_TOKENS)
+        (context_length - output_reserve - _CONTEXT_OVERHEAD_TOKENS)
         * _ESTIMATED_BYTES_PER_TOKEN
     )
     if len(messages) == 1 and messages[0]["role"] == "system":
@@ -319,7 +332,7 @@ class OllamaClient:
             str(get_runtime_setting("ai.cpu_mode")),
         )
         self.num_threads = self.cpu_controller.threads
-        self.last_metrics: dict[str, int | float | str | None] | None = None
+        self.last_metrics: dict[str, int | float | str | bool | None] | None = None
         self._client = httpx.AsyncClient(
             base_url=resolved_url.rstrip("/"),
             timeout=timeout,
@@ -332,6 +345,9 @@ class OllamaClient:
         messages: Sequence[dict[str, str]],
         *,
         _draft_retry: bool = False,
+        effort: str = "standard",
+        effort_reason: str = "routine_support",
+        effort_downgraded: bool = False,
     ) -> str:
         """Validate and send chat messages, with one safe repair attempt for draft-like output."""
         if not messages:
@@ -351,13 +367,29 @@ class OllamaClient:
                 raise ValueError("message content exceeds the 16000-character limit")
             safe_messages.append({"role": role, "content": content})
 
-        fitted_messages = _fit_messages_to_context(safe_messages, self.context_length)
+        if effort not in _GENERATION_BUDGETS:
+            raise ValueError("effort must be quick, standard, deep or expert")
+        if effort_reason not in _ALLOWED_EFFORT_REASONS:
+            raise ValueError("effort_reason is not an approved reason category")
+        if not isinstance(effort_downgraded, bool):
+            raise ValueError("effort_downgraded must be boolean")
+        token_budget, timeout_budget = _GENERATION_BUDGETS[effort]
+        # Keep output reservations proportional to the configured context so
+        # even the Expert cap remains safe on smaller supported model contexts.
+        token_budget = min(token_budget, max(128, self.context_length // 3))
+        if _draft_retry:
+            token_budget = min(384, max(128, self.context_length // 3))
+            timeout_budget = 90.0
+        fitted_messages = _fit_messages_to_context(
+            safe_messages, self.context_length, output_reserve=token_budget
+        )
         cpu_sample = self.cpu_controller.begin_request()
         request_threads = self.cpu_controller.threads
         started = time.perf_counter()
         try:
             response = await self._client.post(
                 "/api/chat",
+                timeout=timeout_budget,
                 json={
                     "model": self.model,
                     "messages": fitted_messages,
@@ -369,7 +401,7 @@ class OllamaClient:
                     "think": False,
                     "options": {
                         "num_ctx": self.context_length,
-                        "num_predict": 384 if _draft_retry else 512,
+                        "num_predict": token_budget,
                         "num_thread": request_threads,
                         **({"temperature": 0.2} if _draft_retry else {}),
                     },
@@ -477,7 +509,11 @@ class OllamaClient:
                     retry_attempt=2,
                 )
                 try:
-                    return await self.chat(retry_messages, _draft_retry=True)
+                    return await self.chat(
+                        retry_messages, _draft_retry=True, effort=effort,
+                        effort_reason=effort_reason,
+                        effort_downgraded=effort_downgraded,
+                    )
                 except OllamaContextError as exc:
                     emit_event(
                         logger,
@@ -522,6 +558,10 @@ class OllamaClient:
         self.last_metrics = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "model": self.model[:100],
+            "effort": effort,
+            "effort_reason": effort_reason,
+            "effort_downgraded": effort_downgraded,
+            "generation_token_budget": token_budget,
             "inference_threads": request_threads,
             "cpu_percent": self.cpu_controller.last_cpu_percent,
             "cpu_count": self.cpu_controller.cpu_count,

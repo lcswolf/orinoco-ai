@@ -50,7 +50,61 @@ def test_chat_sends_non_streaming_request_and_returns_content(monkeypatch) -> No
     assert payload["model"] == "qwen3:4b-instruct"
     assert payload["stream"] is False
     assert payload["think"] is False
-    assert payload["options"] == {"num_ctx": 4096, "num_predict": 512, "num_thread": 2}
+    assert payload["options"] == {"num_ctx": 4096, "num_predict": 384, "num_thread": 2}
+
+
+
+
+@pytest.mark.parametrize(
+    ("effort", "expected_tokens", "expected_timeout"),
+    [
+        ("quick", 192, 90.0),
+        ("standard", 384, 180.0),
+        ("deep", 512, 300.0),
+        ("expert", 768, 420.0),
+    ],
+)
+def test_chat_applies_bounded_effort_generation_budget(
+    monkeypatch, effort, expected_tokens, expected_timeout
+):
+    from orinoco.llm import ollama as ollama_module
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(ollama_module, "get_resource_profile", lambda: SimpleNamespace(cpu_count=3))
+    seen = {}
+
+    def handler(request):
+        seen["payload"] = json.loads(request.content)
+        seen["timeout"] = request.extensions.get("timeout")
+        return httpx.Response(
+            200,
+            json={"message": {"role": "assistant", "content": "A bounded answer."}},
+        )
+
+    async def run():
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            return await client.chat([{"role": "user", "content": "Explain this."}], effort=effort)
+        finally:
+            await client.aclose()
+
+    assert asyncio.run(run()) == "A bounded answer."
+    payload = seen["payload"]
+    assert payload["options"]["num_predict"] == expected_tokens
+    assert payload["think"] is False
+    assert seen["timeout"]["read"] == expected_timeout
+
+
+def test_chat_rejects_unknown_effort_before_network_call():
+    async def run():
+        client = OllamaClient(transport=httpx.MockTransport(lambda _: pytest.fail("unexpected request")))
+        try:
+            with pytest.raises(ValueError, match="effort must be"):
+                await client.chat([{"role": "user", "content": "Hello"}], effort="unlimited")
+        finally:
+            await client.aclose()
+
+    asyncio.run(run())
 
 
 def test_chat_rejects_unsupported_roles_before_network_call() -> None:
@@ -166,8 +220,8 @@ def test_client_rejects_oversized_context_before_network_call() -> None:
         try:
             with pytest.raises(OllamaContextError):
                 await client.chat([
-                    {"role": "system", "content": "S" * 1000},
-                    {"role": "user", "content": "U" * 1000},
+                    {"role": "system", "content": "S" * 1200},
+                    {"role": "user", "content": "U" * 1200},
                 ])
         finally:
             await client.aclose()
@@ -537,7 +591,7 @@ def test_draft_retry_drops_old_history_and_reference_context() -> None:
 def test_draft_retry_context_overflow_has_specific_safe_error(caplog) -> None:
     """If even the compact retry cannot fit, report that exact failure stage."""
     calls = 0
-    system_text = "S" * 1400
+    system_text = "S" * 1900
     user_text = "U" * 100
 
     def handler(_: httpx.Request) -> httpx.Response:

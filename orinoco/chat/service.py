@@ -27,6 +27,9 @@ async def generate_chat_answer(
     client_factory: Callable[[], Any] = OllamaClient,
     lock: Any = generation_lock,
     database_path: Path | None = None,
+    effort: str = "standard",
+    effort_reason: str = "routine_support",
+    effort_downgraded: bool = False,
 ) -> tuple[str, list[str]]:
     """Run one prepared, account-authorised chat turn through local inference.
 
@@ -37,7 +40,15 @@ async def generate_chat_answer(
     async with lock:
         client = client_factory()
         try:
-            answer = await client.chat(messages)
+            answer = (
+                await client.chat(
+                    messages, effort=effort,
+                    effort_reason=effort_reason,
+                    effort_downgraded=effort_downgraded,
+                )
+                if isinstance(client, OllamaClient)
+                else await client.chat(messages)
+            )
             # Snapshot immediately: optional memory extraction may issue another
             # model call and must not overwrite the user's reply measurements.
             record_generation(getattr(client, "last_metrics", None), database_path=database_path)

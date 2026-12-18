@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 28
+CURRENT_SCHEMA_VERSION = 29
 
 
 class MemoryLimitExceeded(ValueError):
@@ -782,6 +782,7 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             "ON operational_alerts(status, last_seen_at DESC)"
         )
         # v27 shares bounded, privacy-safe inference measurements between workers.
+        # v29 adds the selected generation budget without storing prompts or replies.
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS performance_samples (
@@ -789,10 +790,23 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 timestamp TEXT NOT NULL, model TEXT, prompt_tokens INTEGER,
                 reply_tokens INTEGER, prompt_eval_ms REAL, generation_ms REAL,
                 total_model_ms REAL, wall_time_ms REAL, tokens_per_second REAL,
-                inference_threads INTEGER, cpu_percent REAL, cpu_count INTEGER
+                inference_threads INTEGER, cpu_percent REAL, cpu_count INTEGER,
+                effort TEXT, effort_reason TEXT, effort_downgraded INTEGER,
+                generation_token_budget INTEGER
             )
             """
         )
+        performance_columns = {
+            row["name"] for row in connection.execute("PRAGMA table_info(performance_samples)")
+        }
+        for column, declaration in (
+            ("effort", "TEXT"),
+            ("effort_reason", "TEXT"),
+            ("effort_downgraded", "INTEGER"),
+            ("generation_token_budget", "INTEGER"),
+        ):
+            if column not in performance_columns:
+                connection.execute(f"ALTER TABLE performance_samples ADD COLUMN {column} {declaration}")
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_performance_samples_time "
             "ON performance_samples(timestamp DESC, id DESC)"
@@ -816,7 +830,8 @@ def record_performance_sample(
     columns = (
         "timestamp", "model", "prompt_tokens", "reply_tokens", "prompt_eval_ms",
         "generation_ms", "total_model_ms", "wall_time_ms", "tokens_per_second",
-        "inference_threads", "cpu_percent", "cpu_count",
+        "inference_threads", "cpu_percent", "cpu_count", "effort", "effort_reason",
+        "effort_downgraded", "generation_token_budget",
     )
     values = tuple(metrics.get(key) for key in columns)
     with _database(database_path) as connection:
@@ -825,8 +840,9 @@ def record_performance_sample(
             INSERT INTO performance_samples (
                 timestamp, model, prompt_tokens, reply_tokens, prompt_eval_ms,
                 generation_ms, total_model_ms, wall_time_ms, tokens_per_second,
-                inference_threads, cpu_percent, cpu_count
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                inference_threads, cpu_percent, cpu_count, effort, effort_reason,
+                effort_downgraded, generation_token_budget
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             values,
         )
@@ -853,7 +869,8 @@ def list_performance_samples(
             """
             SELECT timestamp, model, prompt_tokens, reply_tokens, prompt_eval_ms,
                    generation_ms, total_model_ms, wall_time_ms, tokens_per_second,
-                   inference_threads, cpu_percent, cpu_count
+                   inference_threads, cpu_percent, cpu_count, effort, effort_reason,
+                   effort_downgraded, generation_token_budget
             FROM performance_samples ORDER BY id DESC LIMIT ?
             """,
             (limit,),

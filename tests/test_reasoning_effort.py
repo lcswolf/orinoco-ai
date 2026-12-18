@@ -83,3 +83,31 @@ def test_invalid_effort_and_pressure_inputs_are_rejected():
         select_reasoning_effort("hello", cpu_pressure_percent=101)
     with pytest.raises(ValueError):
         select_reasoning_effort("hello", queue_depth=-1)
+
+
+
+def test_customer_deeper_answer_requests_deep_effort_within_admin_cap():
+    decision = select_reasoning_effort(
+        "Can you explain this?",
+        maximum_effort="deep",
+        requested_effort="deep",
+    )
+    assert decision.level == "deep"
+    assert decision.reason == "customer_requested_deeper_answer"
+
+
+def test_customer_deeper_answer_cannot_exceed_admin_maximum_or_pressure_limits():
+    capped = select_reasoning_effort(
+        "Can you explain this?",
+        maximum_effort="standard",
+        requested_effort="deep",
+    )
+    pressured = select_reasoning_effort(
+        "Can you explain this?",
+        maximum_effort="expert",
+        requested_effort="deep",
+        cpu_pressure_percent=97,
+    )
+    assert capped.level == "standard"
+    assert pressured.level == "quick"
+    assert pressured.downgraded is True
