@@ -2088,6 +2088,31 @@ def _validate_panel_account_id(value: str) -> str:
     return normalized
 
 
+def _release_hosting_monitoring_capacity_leases(
+    connection: sqlite3.Connection,
+    user_id: int,
+) -> int:
+    """Release only scheduled leases owned by customer-monitoring subscriptions."""
+    tokens = [
+        str(row["lease_token"])
+        for row in connection.execute(
+            """
+            SELECT lease_token FROM hosting_monitoring_subscriptions
+            WHERE user_id = ? AND lease_token IS NOT NULL
+            """,
+            (user_id,),
+        ).fetchall()
+    ]
+    released = 0
+    for token in tokens:
+        cursor = connection.execute(
+            "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_token = ? AND lease_kind = 'scheduled'",
+            (token,),
+        )
+        released += cursor.rowcount
+    return released
+
+
 def _sync_discord_panel_credential(
     connection: sqlite3.Connection,
     user_id: int,
@@ -2112,7 +2137,7 @@ def _sync_discord_panel_credential(
         "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
         (now, user_id),
     )
-    connection.execute("DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?", (user_id,))
+    _release_hosting_monitoring_capacity_leases(connection, user_id)
 
 
 def save_discord_panel_account(
@@ -2383,7 +2408,7 @@ def unlink_discord_panel_account(
                     "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
                     (now, user_id),
                 )
-                connection.execute("DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?", (user_id,))
+                _release_hosting_monitoring_capacity_leases(connection, user_id)
             else:
                 connection.execute(
                     "UPDATE discord_pterodactyl_accounts SET is_default = 1 WHERE discord_user_id = ? AND panel_account_id = ?",
@@ -3027,10 +3052,7 @@ def save_hosting_client_credential(
             "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
             (now, user_id),
         )
-        connection.execute(
-            "DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?",
-            (user_id,),
-        )
+        _release_hosting_monitoring_capacity_leases(connection, user_id)
 
 
 def get_hosting_client_credential(
@@ -3075,10 +3097,7 @@ def delete_hosting_client_credential(
                 "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
                 (datetime.now(UTC).isoformat(), user_id),
             )
-            connection.execute(
-                "DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?",
-                (user_id,),
-            )
+            _release_hosting_monitoring_capacity_leases(connection, user_id)
     return cursor.rowcount == 1
 
 
@@ -4005,10 +4024,7 @@ def disable_all_hosting_monitoring_subscriptions(
             """,
             (now, user_id),
         )
-        connection.execute(
-            "DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?",
-            (user_id,),
-        )
+        _release_hosting_monitoring_capacity_leases(connection, user_id)
     return cursor.rowcount
 
 
