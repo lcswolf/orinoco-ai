@@ -8,6 +8,7 @@ from orinoco.game_servers.contracts import AdapterCapabilities, ServerReference,
 from orinoco.game_servers.minecraft_bedrock import MinecraftBedrockStatusClient
 from orinoco.game_servers.minecraft_java import ApprovedGameEndpoint
 from orinoco.game_servers.registry import AdapterSpec
+from orinoco.game_servers.version_evidence import extract_reported_game_version
 
 EndpointResolver = Callable[[ServerReference], Awaitable[ApprovedGameEndpoint]]
 
@@ -60,5 +61,5 @@ class MinecraftBedrockAdapter:
             checked_at=datetime.now(timezone.utc),
             players_online=status.players_online,
             players_max=status.players_max,
-            version=status.version,
+            version=extract_reported_game_version(status.version),
         )
