@@ -788,6 +788,7 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 grant_id TEXT PRIMARY KEY,
                 discord_user_id TEXT NOT NULL CHECK (length(discord_user_id) BETWEEN 1 AND 20),
                 tenant_id TEXT NOT NULL CHECK (length(tenant_id) BETWEEN 1 AND 64),
+                role TEXT NOT NULL CHECK (role IN ('owner', 'admin', 'staff')),
                 scope TEXT NOT NULL CHECK (scope IN ('all', 'selected', 'delegated')),
                 resource_ids_json TEXT NOT NULL CHECK (length(resource_ids_json) <= 8192),
                 capabilities_json TEXT NOT NULL CHECK (length(capabilities_json) <= 8192),
@@ -4461,6 +4462,7 @@ def create_discord_staff_grant(
     *,
     discord_user_id: str,
     tenant_id: str,
+    role: str = "staff",
     scope: str,
     resource_ids: list[str] | tuple[str, ...] | set[str],
     capabilities: list[str] | tuple[str, ...] | set[str],
@@ -4474,6 +4476,8 @@ def create_discord_staff_grant(
         raise ValueError("A valid immutable Discord user ID is required.")
     if not isinstance(tenant_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", tenant_id):
         raise ValueError("A valid customer tenant identifier is required.")
+    if role not in {"owner", "admin", "staff"}:
+        raise ValueError("Unsupported Discord staff role.")
     if scope not in {"all", "selected", "delegated"}:
         raise ValueError("Unsupported Discord staff scope.")
     if not isinstance(reason, str):
@@ -4525,12 +4529,12 @@ def create_discord_staff_grant(
         connection.execute(
             """
             INSERT INTO discord_staff_grants (
-                grant_id, discord_user_id, tenant_id, scope, resource_ids_json,
+                grant_id, discord_user_id, tenant_id, role, scope, resource_ids_json,
                 capabilities_json, granted_by_admin_user_id, reason, created_at, expires_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                grant_id, discord_user_id, tenant_id, scope,
+                grant_id, discord_user_id, tenant_id, role, scope,
                 json.dumps(resources, separators=(",", ":")),
                 json.dumps(caps, separators=(",", ":")),
                 granted_by_admin_user_id, reason, created_at, expires_text,
@@ -4546,7 +4550,7 @@ def create_discord_staff_grant(
         )
     return {
         "grant_id": grant_id, "discord_user_id": discord_user_id,
-        "tenant_id": tenant_id, "scope": scope, "resource_ids": resources,
+        "tenant_id": tenant_id, "role": role, "scope": scope, "resource_ids": resources,
         "capabilities": caps, "granted_by_admin_user_id": granted_by_admin_user_id,
         "reason": reason, "created_at": created_at, "expires_at": expires_text,
         "revoked_at": None,
@@ -4579,7 +4583,7 @@ def list_discord_staff_grants(
     where = "WHERE " + " AND ".join(clauses) if clauses else ""
     with _database(database_path) as connection:
         rows = connection.execute(
-            "SELECT grant_id, discord_user_id, tenant_id, scope, resource_ids_json, "
+            "SELECT grant_id, discord_user_id, tenant_id, role, scope, resource_ids_json, "
             "capabilities_json, granted_by_admin_user_id, reason, created_at, expires_at, revoked_at "
             f"FROM discord_staff_grants {where} ORDER BY created_at DESC LIMIT ?",
             (*values, limit),
@@ -4590,6 +4594,7 @@ def list_discord_staff_grants(
             "grant_id": str(row["grant_id"]),
             "discord_user_id": str(row["discord_user_id"]),
             "tenant_id": str(row["tenant_id"]),
+            "role": str(row["role"]),
             "scope": str(row["scope"]),
             "resource_ids": json.loads(str(row["resource_ids_json"])),
             "capabilities": json.loads(str(row["capabilities_json"])),
@@ -4640,3 +4645,37 @@ def revoke_discord_staff_grant(
                 (grant_id, revoked_by_admin_user_id, reason, now),
             )
         return cursor.rowcount == 1
+
+
+def list_discord_staff_grant_events(
+    grant_id: str,
+    *,
+    limit: int = 100,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[dict[str, object]]:
+    """Return bounded, non-secret grant lifecycle audit for one exact grant."""
+    if not isinstance(grant_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{20,64}", grant_id):
+        raise ValueError("Invalid staff grant reference.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+        raise ValueError("Staff grant audit limit must be between 1 and 200.")
+    with _database(database_path) as connection:
+        rows = connection.execute(
+            """
+            SELECT event_id, grant_id, actor_admin_user_id, event_type, reason, occurred_at
+            FROM discord_staff_grant_events
+            WHERE grant_id = ?
+            ORDER BY event_id DESC LIMIT ?
+            """,
+            (grant_id, limit),
+        ).fetchall()
+    return [
+        {
+            "event_id": int(row["event_id"]),
+            "grant_id": str(row["grant_id"]),
+            "actor_admin_user_id": int(row["actor_admin_user_id"]),
+            "event_type": str(row["event_type"]),
+            "reason": str(row["reason"]),
+            "occurred_at": str(row["occurred_at"]),
+        }
+        for row in reversed(rows)
+    ]
