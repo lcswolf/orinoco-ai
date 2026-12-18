@@ -97,6 +97,7 @@ from orinoco.discord.credentials import get_discord_bot_token
 from orinoco.logging_config import configure_logging
 
 from orinoco.discord.server_manager import register_server_manager
+from orinoco.discord.status_posts import refresh_status_message
 from orinoco.discord.game_versions import build_discord_game_version_context
 
 from orinoco.discord.runtime_status import (
@@ -218,6 +219,42 @@ class OrinocoDiscordClient(discord.Client):
         await super().close()
 
 
+
+    async def _discord_server_status_loop(self) -> None:
+        """Refresh explicitly opted-in status messages while the module is enabled."""
+        while True:
+            try:
+                if (
+                    discord_integration_enabled()
+                    and bool(get_runtime_setting("modules.hosting_support"))
+                    and bool(get_runtime_setting("discord.status_posts_enabled"))
+                ):
+                    claims = await asyncio.to_thread(
+                        claim_due_discord_server_status_subscriptions,
+                        limit=4,
+                        max_concurrency=2,
+                        database_path=get_database_path(),
+                    )
+                    for subscription in claims:
+                        try:
+                            await refresh_status_message(self, subscription)
+                        except asyncio.CancelledError:
+                            raise
+                        except Exception as exc:
+                            logger.warning(
+                                "Discord status-post refresh failed (%s).",
+                                type(exc).__name__,
+                                extra={"event_code": "discord.status_post_refresh_failed"},
+                            )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning(
+                    "Discord status-post scheduler iteration failed (%s).",
+                    type(exc).__name__,
+                    extra={"event_code": "discord.status_post_scheduler_failed"},
+                )
+            await asyncio.sleep(30)
 
     async def _hosting_notification_loop(self) -> None:
         """Deliver opted-in monitoring alerts only as private Discord direct messages."""
