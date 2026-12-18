@@ -257,3 +257,12 @@ def test_status_scheduler_defers_when_support_processing_is_prolonged(monkeypatc
         },
     )
     assert status_posts.should_defer_status_work()
+
+
+
+def test_server_name_sanitiser_removes_line_and_control_injection():
+    assert status_posts.sanitize_status_server_name(
+        "@everyone\nFake status\x00"
+    ) == "@everyone Fake status"
+    assert status_posts.sanitize_status_server_name(None) == "Game server"
+    assert len(status_posts.sanitize_status_server_name("x" * 200)) == 100
