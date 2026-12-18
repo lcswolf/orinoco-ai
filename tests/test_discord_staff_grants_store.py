@@ -10,6 +10,7 @@ from orinoco.db import (
     create_first_admin,
     initialise_database,
     list_discord_staff_grants,
+    list_discord_staff_grant_events,
     revoke_discord_staff_grant,
 )
 
@@ -58,6 +59,7 @@ def test_admin_can_create_list_and_revoke_grant_with_audit(tmp_path):
 
     assert grant["discord_user_id"] == "123456789012345678"
     assert grant["tenant_id"] == "customer-42"
+    assert grant["role"] == "staff"
     assert grant["resource_ids"] == ["server-a", "server-b"]
     assert len(list_discord_staff_grants(database_path=database)) == 1
 
@@ -80,6 +82,9 @@ def test_admin_can_create_list_and_revoke_grant_with_audit(tmp_path):
             (grant["grant_id"],),
         ).fetchall()
     assert [row[0] for row in events] == ["created", "revoked"]
+    audit = list_discord_staff_grant_events(str(grant["grant_id"]), database_path=database)
+    assert [item["event_type"] for item in audit] == ["created", "revoked"]
+    assert all("token" not in item and "secret" not in item for item in audit)
 
 
 def test_all_scope_has_no_resource_allowlist_and_selected_scope_requires_one(tmp_path):
