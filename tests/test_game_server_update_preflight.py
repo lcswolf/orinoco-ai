@@ -112,7 +112,10 @@ def test_unmatched_strategy_never_passes_preflight():
 def test_expired_or_stale_release_and_compatibility_evidence_is_rejected():
     expired = assess_update_preflight(
         _strategy_resolution(),
-        _evidence(target_expires_at=NOW),
+        _evidence(
+            target_fetched_at=NOW - timedelta(days=2),
+            target_expires_at=NOW - timedelta(days=1),
+        ),
         now=NOW,
     )
     stale = assess_update_preflight(
