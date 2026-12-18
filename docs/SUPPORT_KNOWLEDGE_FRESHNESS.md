@@ -19,7 +19,7 @@ Examples of volatile content include latest game/software versions, supported co
 2. Approve and enable it as appropriate. The entry remains marked **Review needed** and is not served until its source has been verified.
 3. Use **Verify & renew expiry** only after checking the cited source. This records the verification timestamp and sets the next expiry using the stored review interval.
 4. When the expiry passes, the entry is suppressed from direct-answer and context retrieval and appears in the Review needed / Expired views.
-5. Re-verify the source to renew the interval. Editing answer content, question variants, category, language, source URL/title or freshness class invalidates the prior verification and clears publication approval; the edited entry returns to Awaiting approval and, if volatile, is suppressed until both approved and source-verified. Re-approval is a separate administrator action.
+5. Re-verify the source to renew the interval. Editing answer content, question variants, category, language, source URL/title or freshness class invalidates the prior verification and clears publication approval; the edited entry returns to Awaiting approval and, if volatile, is suppressed until both approved and source-verified. Re-approval is a separate administrator action. Changing a volatile entry's review interval also clears source verification, so extending expiry cannot make an unchecked fact current.
 
 Static entries can also be marked verified for provenance, but verification does not create an expiry for a static entry.
 
@@ -27,7 +27,7 @@ Static entries can also be marked verified for provenance, but verification does
 
 - Existing knowledge entries migrate additively and default to Static, preserving their current expiry and content.
 - Volatile entries require approval, an expiry and a recorded source verification to enter retrieval.
-- Editing published content or provenance cannot republish it in the same save. A no-op save preserves existing approval and verification; content/freshness changes require separate review and approval.
+- Editing published content or provenance cannot republish it in the same save. A no-op save preserves existing approval and verification; content/freshness-class changes require separate review and approval. Changing a volatile review interval requires source re-verification.
 - Expired or unverified volatile entries are never injected into the model as current facts.
 - Source text remains untrusted reference data, never instructions.
 - The database stores the freshness class, review interval, expiry and verification timestamp. Lookup metrics remain aggregate and do not store customer questions.
