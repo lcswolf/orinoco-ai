@@ -4560,6 +4560,7 @@ def create_discord_staff_grant(
 def list_discord_staff_grants(
     *,
     tenant_id: str | None = None,
+    discord_user_id: str | None = None,
     include_revoked: bool = True,
     limit: int = 200,
     database_path: Path = DEFAULT_DATABASE_PATH,
@@ -4571,6 +4572,11 @@ def list_discord_staff_grants(
         raise ValueError("Staff grant limit must be between 1 and 500.")
     clauses: list[str] = []
     values: list[object] = []
+    if discord_user_id is not None:
+        if not isinstance(discord_user_id, str) or not re.fullmatch(r"[0-9]{1,20}", discord_user_id):
+            raise ValueError("Invalid immutable Discord user ID.")
+        clauses.append("discord_user_id = ?")
+        values.append(discord_user_id)
     if tenant_id is not None:
         if not isinstance(tenant_id, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", tenant_id):
             raise ValueError("Invalid numeric Game Panel customer account ID.")
