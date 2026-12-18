@@ -291,15 +291,16 @@ function appendMessage(role, content, state = "") {
 }
 
 
-function appendResearchMessage(answer, sources, businessSources = []) {
+function appendResearchMessage(answer, sources, businessSources = [], originalQuestion = null, conversationId = null, allowDeeper = true) {
   const message = appendMessage("assistant", answer);
   const body = message.querySelector(".chat-message-body");
   const combined = [
     ...(Array.isArray(sources) ? sources : []),
     ...(Array.isArray(businessSources) ? businessSources : []),
   ];
-  if (!body || !combined.length) return message;
+  if (!body) return message;
 
+  if (combined.length) {
   const heading = document.createElement("strong");
   heading.textContent = "Sources and business links";
   const list = document.createElement("ul");
@@ -351,7 +352,66 @@ function appendResearchMessage(answer, sources, businessSources = []) {
   if (list.childElementCount) {
     body.append(document.createElement("br"), heading, list);
   }
+  }
+
+  if (allowDeeper && typeof originalQuestion === "string" && originalQuestion
+      && Number.isInteger(conversationId) && conversationId > 0) {
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "deeper-answer-action";
+    action.textContent = "Give me a deeper answer · Gofyn am ateb manylach";
+    action.addEventListener("click", () => requestDeeperAnswer(action, originalQuestion, conversationId));
+    body.append(document.createElement("br"), action);
+  }
   return message;
+}
+
+async function requestDeeperAnswer(action, question, conversationId) {
+  if (sendingMessage || action.disabled || accountAction.dataset.authenticated !== "true") return;
+  sendingMessage = true;
+  action.disabled = true;
+  action.textContent = "Preparing a deeper answer… · Yn paratoi ateb manylach…";
+  syncDeleteChatButton();
+  sendButton.disabled = true;
+  chatInput.disabled = true;
+  const pending = appendMessage("assistant", "Orinoco is preparing a more detailed answer… · Mae Orinoco yn paratoi ateb manylach…", "pending");
+
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-Token": csrf,
+      },
+      body: JSON.stringify({
+        message: question,
+        conversation_id: conversationId,
+        web_search: webSearchToggle.checked,
+        deeper_answer: true,
+      }),
+    });
+    const result = await response.json();
+    pending.remove();
+    if (!response.ok) {
+      if (response.status === 401) showAccount(null);
+      throw new Error(result.detail || "Orinoco could not prepare a deeper answer.");
+    }
+    currentConversationId = result.conversation_id;
+    appendResearchMessage(result.assistant_message, result.web_sources, result.business_sources, null, null, false);
+    await refreshConversations();
+  } catch (error) {
+    pending.remove();
+    appendMessage("assistant", error.message || "Could not prepare a deeper answer. Your original answer is still available.", "error");
+    action.disabled = false;
+    action.textContent = "Try a deeper answer again · Rhoi cynnig arall ar ateb manylach";
+  } finally {
+    sendingMessage = false;
+    syncDeleteChatButton();
+    chatInput.disabled = accountAction.dataset.authenticated !== "true";
+    sendButton.disabled = chatInput.disabled;
+    chatInput.focus();
+  }
 }
 
 // Conversation list and history are always fetched from account-scoped API endpoints.
@@ -691,7 +751,7 @@ chatForm.addEventListener("submit", async (event) => {
 
     currentConversationId = result.conversation_id;
     syncDeleteChatButton();
-    appendResearchMessage(result.assistant_message, result.web_sources, result.business_sources);
+    appendResearchMessage(result.assistant_message, result.web_sources, result.business_sources, message, currentConversationId);
     if (Array.isArray(result.saved_memories) && result.saved_memories.length) {
       appendMessage("assistant", "I saved a useful note to your personal memories. You can review or delete it in My memories.", "notice");
     }
