@@ -90,6 +90,8 @@ def upsert_entry(
         raise ValueError("Approval and enabled flags must be boolean.")
     if not isinstance(clear_expiry, bool):
         raise ValueError("clear_expiry must be boolean.")
+    if clear_expiry and ttl_seconds is not None:
+        raise ValueError("Choose a new expiry or explicitly remove expiry, not both.")
     if ttl_seconds is not None and (
         isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int)
         or not 60 <= ttl_seconds <= 365 * 24 * 60 * 60
