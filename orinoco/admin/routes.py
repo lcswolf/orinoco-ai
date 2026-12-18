@@ -5,6 +5,7 @@ from __future__ import annotations
 import hmac
 import os
 import sqlite3
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import Response
@@ -1407,6 +1408,22 @@ async def update_server_setup_request(
         raise HTTPException(status_code=404 if "not be found" in str(exc) else 422, detail=str(exc)) from None
 
 
+class DiscordStaffGrantCreateRequest(BaseModel):
+    """Explicit customer-scoped Discord staff grant; Discord IDs are immutable principals."""
+    discord_user_id: str = Field(min_length=1, max_length=20)
+    tenant_id: str = Field(min_length=1, max_length=64)
+    scope: str
+    resource_ids: list[str] = Field(default_factory=list, max_length=500)
+    capabilities: list[str] = Field(min_length=1, max_length=32)
+    reason: str = Field(min_length=1, max_length=500)
+    expires_at: datetime | None = None
+
+
+class DiscordStaffGrantRevokeRequest(BaseModel):
+    """Reason recorded when an administrator revokes a staff grant."""
+    reason: str = Field(min_length=1, max_length=500)
+
+
 class SupportKnowledgeEntryRequest(BaseModel):
     """Bounded administrator-authored support answer and provenance."""
     question_variants: list[str] = Field(min_length=1, max_length=20)
@@ -1553,3 +1570,79 @@ async def remove_support_knowledge(entry_id: str, request: Request) -> dict[str,
     if not deleted:
         raise HTTPException(status_code=404, detail="Support knowledge entry not found.")
     return {"deleted": True}
+
+
+@router.get("/discord/staff-grants")
+async def list_discord_staff_grants_admin(
+    request: Request,
+    tenant_id: str | None = None,
+    include_revoked: bool = True,
+) -> dict[str, object]:
+    """Return the bounded Discord staff-grant catalogue to web administrators only."""
+    _require_admin(request)
+    from orinoco.db import list_discord_staff_grants as list_grants
+    try:
+        return {"grants": list_grants(
+            tenant_id=tenant_id,
+            include_revoked=include_revoked,
+            limit=200,
+            database_path=get_database_path(),
+        )}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="Discord staff access is temporarily unavailable.") from None
+
+
+@router.post("/discord/staff-grants", status_code=status.HTTP_201_CREATED)
+async def create_discord_staff_grant_admin(
+    payload: DiscordStaffGrantCreateRequest,
+    request: Request,
+) -> dict[str, object]:
+    """Create a deny-by-default staff grant after administrator and CSRF checks."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    from orinoco.db import create_discord_staff_grant as create_grant
+    try:
+        grant = create_grant(
+            discord_user_id=payload.discord_user_id,
+            tenant_id=payload.tenant_id,
+            scope=payload.scope,
+            resource_ids=payload.resource_ids,
+            capabilities=payload.capabilities,
+            granted_by_admin_user_id=admin.id,
+            reason=payload.reason,
+            expires_at=payload.expires_at,
+            database_path=get_database_path(),
+        )
+        return {"grant": grant}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="Discord staff access could not be saved safely.") from None
+
+
+@router.delete("/discord/staff-grants/{grant_id}")
+async def revoke_discord_staff_grant_admin(
+    grant_id: str,
+    payload: DiscordStaffGrantRevokeRequest,
+    request: Request,
+) -> dict[str, bool]:
+    """Immediately revoke one staff grant and record the administrator actor."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    from orinoco.db import revoke_discord_staff_grant as revoke_grant
+    try:
+        revoked = revoke_grant(
+            grant_id,
+            revoked_by_admin_user_id=admin.id,
+            reason=payload.reason,
+            database_path=get_database_path(),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="Discord staff access could not be updated safely.") from None
+    if not revoked:
+        raise HTTPException(status_code=404, detail="Discord staff grant not found or already revoked.")
+    return {"revoked": True}
