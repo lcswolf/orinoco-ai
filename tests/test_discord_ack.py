@@ -640,3 +640,22 @@ def test_cancel_ack_stops_pending_reassurance_task():
         assert harness.ack_tasks == {}
 
     asyncio.run(scenario())
+
+
+def test_discord_deterministic_fast_paths_run_before_link_lookup_and_ai_queue():
+    from pathlib import Path
+
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    handler_start = source.index("    async def on_message")
+    handler_end = source.index("    async def _queue_worker", handler_start)
+    handler = source[handler_start:handler_end]
+    assert handler.index("is_orinoco_runtime_status_request(request_content)") < handler.index(
+        "get_discord_panel_customer_user_id"
+    )
+    assert handler.index("quick_reply_for_message(request_content)") < handler.index(
+        "self.queue.put_nowait"
+    )
+    assert "await self._message_is_authorised(message)" in handler
+    assert "await self._send_ack(message, format_orinoco_runtime_status())" in handler
+    assert "await self._send_ack(message, quick_reply)" in handler
+    assert "from orinoco.discord.quick_replies import quick_reply_for_message" in source
