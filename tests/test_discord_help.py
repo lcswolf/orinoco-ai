@@ -85,9 +85,13 @@ def test_help_hides_unknown_commands_by_default():
 class FakeResponse:
     def __init__(self):
         self.messages = []
+        self.deferred = []
 
     async def send_message(self, content, **kwargs):
         self.messages.append((content, kwargs))
+
+    async def defer(self, **kwargs):
+        self.deferred.append(kwargs)
 
 
 class FakeUser:
@@ -103,25 +107,31 @@ class FakeUser:
 
 def test_guild_help_sends_dm_and_private_acknowledgement():
     interaction = SimpleNamespace(
-        guild=object(), user=FakeUser(), response=FakeResponse()
+        guild=object(), user=FakeUser(), response=FakeResponse(), edits=[]
     )
+    async def edit_original_response(*, content):
+        interaction.edits.append(content)
+    interaction.edit_original_response = edit_original_response
     asyncio.run(send_help_reference(interaction, "Orinoco command reference"))
     assert interaction.user.messages == ["Orinoco command reference"]
-    assert len(interaction.response.messages) == 1
-    content, kwargs = interaction.response.messages[0]
-    assert "sent you a private DM" in content
-    assert kwargs == {"ephemeral": True}
+    assert interaction.response.deferred == [{"ephemeral": True}]
+    assert interaction.edits == [
+        "I've sent you a private DM with the Orinoco command guide. Keep it for reference!"
+    ]
 
 
 def test_help_falls_back_to_ephemeral_guide_when_dm_fails():
     interaction = SimpleNamespace(
-        guild=object(), user=FakeUser(fail=True), response=FakeResponse()
+        guild=object(), user=FakeUser(fail=True), response=FakeResponse(), edits=[]
     )
+    async def edit_original_response(*, content):
+        interaction.edits.append(content)
+    interaction.edit_original_response = edit_original_response
     asyncio.run(send_help_reference(interaction, "Orinoco command reference"))
-    content, kwargs = interaction.response.messages[0]
-    assert "couldn't send you a DM" in content
-    assert "Orinoco command reference" in content
-    assert kwargs == {"ephemeral": True}
+    assert interaction.response.deferred == [{"ephemeral": True}]
+    assert len(interaction.edits) == 1
+    assert "couldn't send you a DM" in interaction.edits[0]
+    assert "Orinoco command reference" in interaction.edits[0]
 
 
 def test_help_in_a_dm_replies_in_the_existing_private_conversation():
