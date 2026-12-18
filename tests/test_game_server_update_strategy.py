@@ -157,14 +157,11 @@ def test_multiple_exact_matches_are_ambiguous():
     assert result.strategy is None
 
 
-def test_egg_reinstall_must_be_bound_to_exact_profile():
-    result = resolve_update_strategy(
-        _assessment(),
-        installation_method="pterodactyl_egg",
-        egg_uuid=EGG,
-        strategies=[_strategy(egg_uuid=None)],
-    )
-    assert result.status == "unverified"
+def test_egg_reinstall_registry_entry_must_include_exact_profile():
+    # Invalid Egg-reinstall definitions are rejected at construction time,
+    # before they can enter the resolver's strategy registry.
+    with pytest.raises(ValueError, match="exact Pterodactyl Egg installation method and UUID"):
+        _strategy(egg_uuid=None)
 
 
 def test_registry_rejects_unsafe_or_malformed_source_and_identity():
