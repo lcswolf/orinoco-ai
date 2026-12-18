@@ -204,7 +204,9 @@ def test_discord_retry_after_is_respected_by_adaptive_status_cadence(monkeypatch
     assert completions[0]["state"] == "inconclusive"
     assert completions[0]["success"] is False
     assert completions[0]["effective_interval_seconds"] == 1800
-    assert len(provider_updates) == 0
+    assert len(provider_updates) == 1
+    assert provider_updates[0]["failed"] is False
+    assert "retry_after_until" not in provider_updates[0]
 
 
 
@@ -253,9 +255,6 @@ def test_automatic_revocation_marks_public_status_stale_before_disabling(monkeyp
 def test_panel_rate_limit_updates_shared_provider_backoff(monkeypatch):
     edits, completions = _patch_common(monkeypatch)
     provider_updates = []
-
-    class FakePanelRateLimit(Exception):
-        retry_after_seconds = 1200
 
     async def rate_limited(_origin, _token, _identifier):
         raise status_posts.PterodactylRateLimitError(1200)
