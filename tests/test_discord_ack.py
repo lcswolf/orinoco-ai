@@ -689,6 +689,8 @@ def test_status_post_commands_are_guild_scoped_and_check_customer_permissions():
 
     stop_source = ast.get_source_segment(source, stop)
     assert "list_discord_server_status_subscriptions" in stop_source
+    assert "discord_user_id=discord_id" in stop_source
+    assert "guild_id=str(interaction.guild_id)" in stop_source
     assert "disable_discord_server_status_subscription" in stop_source
     assert "str(item[\"guild_id\"])" not in stop_source
     assert "str(item[\"channel_id\"]) == str(interaction.channel_id)" in stop_source
