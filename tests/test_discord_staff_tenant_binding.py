@@ -92,3 +92,44 @@ def test_staff_grant_api_rejects_unknown_game_panel_customer_account(tmp_path, m
     assert response.status_code == 422
     assert "could not be verified" in response.json()["detail"]
     assert lookups == ["987654321"]
+
+
+def test_staff_grant_api_rejects_servers_outside_verified_customer_inventory(tmp_path, monkeypatch):
+    database = tmp_path / "staff-tenant-resource.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user(
+        "stafftenantadmin",
+        "a-long-admin-password-123",
+        role="admin",
+        database_path=database,
+    )
+    lookups: list[str] = []
+
+    async def verified_account(account_id: str):
+        lookups.append("account:" + account_id)
+        return {"id": account_id, "username": "verifiedcustomer"}
+
+    async def current_servers(account_id: str):
+        lookups.append("servers:" + account_id)
+        return ["server-owned-by-this-customer"]
+
+    monkeypatch.setattr(
+        "orinoco.hosting.application_api.get_application_user_identity",
+        verified_account,
+    )
+    monkeypatch.setattr(
+        "orinoco.hosting.application_api.list_application_user_server_identifiers",
+        current_servers,
+    )
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client)
+        response = client.post(
+            "/api/admin/discord/staff-grants",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=_payload("987654321"),
+        )
+
+    assert response.status_code == 422
+    assert "do not belong" in response.json()["detail"]
+    assert lookups == ["account:987654321", "servers:987654321"]
