@@ -4483,9 +4483,9 @@ def create_discord_staff_grant(
         raise ValueError("A grant reason is required.")
     if not isinstance(resource_ids, (list, tuple, set)):
         raise ValueError("Resource scope must be a collection of exact server IDs.")
-    resources = sorted(set(resource_ids))
-    if any(not isinstance(item, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", item) for item in resources):
+    if any(not isinstance(item, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", item) for item in resource_ids):
         raise ValueError("Invalid server resource identifier.")
+    resources = sorted(set(resource_ids))
     if scope == "all" and resources:
         raise ValueError("All-server grants must not carry a resource allowlist.")
     if scope in {"selected", "delegated"} and not resources:
@@ -4494,12 +4494,16 @@ def create_discord_staff_grant(
         raise ValueError("A staff grant cannot include more than 500 selected servers.")
     if not isinstance(capabilities, (list, tuple, set)):
         raise ValueError("Capabilities must be a collection.")
-    caps = sorted(set(capabilities))
-    if not caps or len(caps) > 32 or any(
+    if any(
         not isinstance(item, str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{1,63}", item)
-        for item in caps
+        for item in capabilities
     ):
         raise ValueError("At least one valid capability is required.")
+    caps = sorted(set(capabilities))
+    if not caps or len(caps) > 32:
+        raise ValueError("At least one valid capability is required.")
+    if isinstance(granted_by_admin_user_id, bool) or not isinstance(granted_by_admin_user_id, int) or granted_by_admin_user_id < 1:
+        raise ValueError("A valid granting administrator is required.")
     now = datetime.now(UTC)
     if expires_at is not None:
         if not isinstance(expires_at, datetime) or expires_at.tzinfo is None or expires_at.utcoffset() is None:
