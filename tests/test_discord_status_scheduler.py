@@ -118,3 +118,10 @@ def test_provider_retry_after_is_honoured_and_bounded_separately_from_discord():
     capped = compute_status_poll_decision(provider_retry_after_seconds=9000)
     assert capped.interval_seconds == 3600
     assert capped.reason == "provider_rate_limit"
+
+
+
+def test_long_running_support_work_slows_nonessential_status_polling():
+    decision = compute_status_poll_decision(support_processing_seconds=300)
+    assert decision.interval_seconds == HIGH_INTERVAL_SECONDS
+    assert decision.reason == "high_load"
