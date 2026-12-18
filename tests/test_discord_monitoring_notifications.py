@@ -460,3 +460,32 @@ def test_discord_notification_publisher_starts_and_stops_with_client(monkeypatch
         assert client.worker_task is None
 
     asyncio.run(scenario())
+
+
+
+def test_discord_status_post_setup_and_opt_out_commands_are_registered(monkeypatch):
+    import pytest
+
+    pytest.importorskip("discord")
+    from orinoco.discord import worker
+
+    settings = {
+        "discord.dm_support_enabled": False,
+        "discord.user_rate_limit": 5,
+        "discord.channel_rate_limit": 5,
+        "discord.ack_delay_seconds": 0.0,
+        "discord.ack_processing_message": "processing",
+        "discord.ack_queued_message": "queued",
+        "discord.ack_error_message": "error",
+        "discord.reassurance_enabled": False,
+        "discord.reassurance_delay_seconds": 30,
+        "discord.reassurance_message_en": "still working",
+        "discord.reassurance_message_cy": "dal yn gweithio",
+    }
+    monkeypatch.setattr(worker, "list_discord_channel_policies", lambda **_kwargs: [])
+    monkeypatch.setattr(worker, "get_runtime_setting", lambda key: settings[key])
+    client = worker.OrinocoDiscordClient()
+    client._register_commands()
+
+    assert client.tree.get_command("status_post") is not None
+    assert client.tree.get_command("status_post_off") is not None
