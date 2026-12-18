@@ -92,7 +92,7 @@ def test_staff_delegation_requires_explicit_capability_and_is_resource_bounded()
     )
     decision = evaluate_staff_delegation(
         grantor,
-        tenant_id="customer-1",
+        tenant_id="customer-42",
         target_role="staff",
         target_scope="delegated",
         resource_ids=frozenset({"server-a"}),
@@ -112,7 +112,7 @@ def test_staff_cannot_delegate_all_servers_or_escalate_resource_capability_or_ro
         capabilities=frozenset({"support.ask", "staff.delegate"}),
     )
     base = {
-        "tenant_id": "customer-1",
+        "tenant_id": "customer-42",
         "target_role": "staff",
         "target_scope": "delegated",
         "resource_ids": frozenset({"server-a"}),
@@ -142,7 +142,7 @@ def test_staff_delegation_is_tenant_bounded_and_denies_revoked_or_expired_granto
         capabilities=frozenset({"support.ask", "staff.delegate"}),
     )
     args = {
-        "tenant_id": "customer-1",
+        "tenant_id": "customer-42",
         "target_role": "staff",
         "target_scope": "selected",
         "resource_ids": frozenset({"server-z"}),
@@ -170,7 +170,7 @@ def test_staff_without_delegation_capability_cannot_create_sub_grants():
     )
     decision = evaluate_staff_delegation(
         grantor,
-        tenant_id="customer-1",
+        tenant_id="customer-42",
         target_role="staff",
         target_scope="selected",
         resource_ids=frozenset({"server-a"}),
