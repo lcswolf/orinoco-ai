@@ -1,6 +1,8 @@
 """Tests for approved local support knowledge fast-path answers."""
 from orinoco.game_knowledge.knowledge_base import (
     lookup_approved_answer,
+    list_entries,
+    mark_entry_verified,
     normalize_question,
     retrieve_approved_context,
     upsert_entry,
@@ -573,3 +575,114 @@ def test_unavailable_knowledge_storage_falls_through_without_blocking_chat(tmp_p
         "total_lookups": 0,
         "updated_at": 0,
     }
+
+
+def test_volatile_knowledge_requires_verification_and_expires_until_reverified(tmp_path):
+    db = tmp_path / "knowledge.sqlite3"
+    upsert_entry(
+        "minecraft.latest_version",
+        question_variants=["What is the latest Minecraft Java server version?"],
+        answer="The latest version is 1.21.10.",
+        category="game_versions",
+        language="en",
+        source_url="https://docs.example.org/minecraft-versions",
+        approved=True,
+        freshness_class="volatile",
+        ttl_seconds=300,
+        database_path=db,
+        now=100,
+    )
+
+    question = "What is the latest Minecraft Java server version?"
+    assert lookup_approved_answer(question, language="en", database_path=db, now=101) is None
+    review = list_entries(database_path=db, status="review")
+    assert len(review) == 1
+    assert review[0]["review_needed"] is True
+    assert review[0]["freshness_class"] == "volatile"
+
+    assert mark_entry_verified("minecraft.latest_version", database_path=db, now=120) == 120
+    assert lookup_approved_answer(question, language="en", database_path=db, now=121) is not None
+    assert lookup_approved_answer(question, language="en", database_path=db, now=421) is None
+
+    expired = list_entries(database_path=db, status="expired")
+    assert len(expired) == 1
+    assert expired[0]["stale"] is True
+    assert expired[0]["review_needed"] is True
+
+    assert mark_entry_verified("minecraft.latest_version", database_path=db, now=430) == 430
+    assert lookup_approved_answer(question, language="en", database_path=db, now=431) is not None
+
+
+def test_editing_volatile_knowledge_invalidates_verification_until_reviewed(tmp_path):
+    db = tmp_path / "knowledge.sqlite3"
+    args = dict(
+        entry_id="rust.latest_version",
+        question_variants=["What is the latest Rust server version?"],
+        category="game_versions",
+        language="en",
+        source_url="https://docs.example.org/rust-versions",
+        approved=True,
+        freshness_class="volatile",
+        ttl_seconds=600,
+        database_path=db,
+    )
+    upsert_entry(answer="Rust version 1.2.", now=100, **args)
+    mark_entry_verified("rust.latest_version", database_path=db, now=110)
+    assert lookup_approved_answer(
+        "What is the latest Rust server version?", language="en", database_path=db, now=111
+    ) is not None
+
+    upsert_entry(answer="Rust version 1.3.", now=120, **args)
+    assert lookup_approved_answer(
+        "What is the latest Rust server version?", language="en", database_path=db, now=121
+    ) is None
+    assert list_entries(database_path=db, status="review")[0]["review_needed"] is True
+    mark_entry_verified("rust.latest_version", database_path=db, now=130)
+    answer = lookup_approved_answer(
+        "What is the latest Rust server version?", language="en", database_path=db, now=131
+    )
+    assert "1.3" in answer
+
+
+def test_volatile_knowledge_requires_bounded_expiry(tmp_path):
+    import pytest
+
+    with pytest.raises(ValueError, match="Volatile knowledge requires"):
+        upsert_entry(
+            "rust.latest_version",
+            question_variants=["What is the latest Rust server version?"],
+            answer="Rust version 1.3.",
+            category="game_versions",
+            language="en",
+            source_url="https://docs.example.org/rust-versions",
+            approved=True,
+            freshness_class="volatile",
+            database_path=tmp_path / "knowledge.sqlite3",
+            now=100,
+        )
+
+
+def test_legacy_knowledge_table_adds_freshness_columns_without_data_loss(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "legacy-knowledge.sqlite3"
+    with sqlite3.connect(db) as connection:
+        connection.execute(
+            """CREATE TABLE support_knowledge_entries (
+                entry_id TEXT PRIMARY KEY, category TEXT NOT NULL, language TEXT NOT NULL,
+                answer TEXT NOT NULL, source_url TEXT NOT NULL, source_title TEXT NOT NULL,
+                approved INTEGER NOT NULL, enabled INTEGER NOT NULL, expires_at REAL,
+                updated_at REAL NOT NULL
+            )"""
+        )
+        connection.execute(
+            """INSERT INTO support_knowledge_entries VALUES
+            ('legacy.entry', 'support', 'en', 'Existing answer.', 'https://docs.example.org',
+             'Legacy source', 1, 1, NULL, 100)"""
+        )
+    from orinoco.game_knowledge.knowledge_base import list_entries
+
+    entries = list_entries(database_path=db)
+    assert entries[0]["entry_id"] == "legacy.entry"
+    assert entries[0]["freshness_class"] == "static"
+    assert entries[0]["ttl_seconds"] is None
