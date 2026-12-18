@@ -1253,7 +1253,12 @@ async function loadAdminHealth() {
             metrics.push("Last attempt: " + Math.floor(component.last_attempt_age_seconds / 3600) + "h ago");
           }
         } else {
-          if (Number.isInteger(component.cpu_count)) metrics.push("CPU allocation: " + component.cpu_count);
+          if (Number.isFinite(component.cpu_capacity)) {
+            metrics.push("CPU allocation: " + component.cpu_capacity.toFixed(2).replace(/\.?0+$/, "") + " cores");
+          } else if (Number.isInteger(component.cpu_count)) metrics.push("CPU allocation: " + component.cpu_count);
+          if (Number.isFinite(component.cpu_usage_percent)) {
+            metrics.push("CPU usage: " + component.cpu_usage_percent.toFixed(1) + "%");
+          }
           if (Number.isFinite(component.memory_current_bytes) && Number.isFinite(component.memory_limit_bytes)) {
             const memory = "Memory: " + formatHealthBytes(component.memory_current_bytes) +
               " / " + formatHealthBytes(component.memory_limit_bytes);
