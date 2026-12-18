@@ -139,7 +139,7 @@ def test_inconclusive_status_displays_last_confirmed_state_as_stale():
         unavailable_reason="The Game Panel is temporarily unavailable.",
         now=now,
     )
-    assert "Current check:** Temporarily unavailable" in body
+    assert "**Current Panel check:** Temporarily unavailable" in body
     assert "Last confirmed Panel process state: Running (stale)" in body
     assert "Last confirmed Panel check: <t:" in body
     assert "This is not being treated as a stopped result." in body
