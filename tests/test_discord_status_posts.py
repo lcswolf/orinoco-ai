@@ -106,3 +106,69 @@ def test_missing_queue_heartbeat_does_not_break_status_scheduler(monkeypatch):
 
     monkeypatch.setattr(status_posts, "read_heartbeat", unavailable)
     assert not status_posts.should_defer_status_work()
+
+
+
+def test_status_message_shows_last_successful_check_for_confirmed_online_state():
+    now = datetime(2026, 12, 18, tzinfo=UTC)
+    body = status_posts.format_status_post_message(
+        "Minecraft",
+        success=True,
+        state="online",
+        last_success_state="unknown",
+        last_success_at=None,
+        unavailable_reason="unavailable",
+        now=now,
+    )
+    assert "**Status:** Online" in body
+    assert "Last successful check: <t:" in body
+
+
+def test_inconclusive_status_displays_last_confirmed_state_as_stale():
+    now = datetime(2026, 12, 18, tzinfo=UTC)
+    last_success = (now - timedelta(minutes=12)).isoformat()
+    body = status_posts.format_status_post_message(
+        "Minecraft",
+        success=False,
+        state="inconclusive",
+        last_success_state="online",
+        last_success_at=last_success,
+        unavailable_reason="The Game Panel is temporarily unavailable.",
+        now=now,
+    )
+    assert "Current check:** Temporarily unavailable" in body
+    assert "Last confirmed status: Online (stale)" in body
+    assert "Last successful check: <t:" in body
+    assert "This is not being treated as an offline result." in body
+    assert "**Status:** Offline" not in body
+
+
+def test_first_inconclusive_status_does_not_invent_a_last_success():
+    now = datetime(2026, 12, 18, tzinfo=UTC)
+    body = status_posts.format_status_post_message(
+        "Minecraft",
+        success=False,
+        state="inconclusive",
+        last_success_state="unknown",
+        last_success_at=None,
+        unavailable_reason="No confirmed status was returned.",
+        now=now,
+    )
+    assert "Last successful check: not yet available" in body
+    assert "Temporarily unavailable" in body
+    assert "Offline" not in body
+
+
+def test_status_message_neutralises_mentions_and_control_characters():
+    now = datetime(2026, 12, 18, tzinfo=UTC)
+    body = status_posts.format_status_post_message(
+        "@everyone\nServer",
+        success=True,
+        state="online",
+        last_success_state="unknown",
+        last_success_at=None,
+        unavailable_reason="unavailable",
+        now=now,
+    )
+    assert "@everyone" not in body
+    assert "\nServer" in body
