@@ -2740,6 +2740,16 @@ def unlink_discord_account(
     """Revoke a user's Discord link immediately without deleting Orinoco data."""
     now = datetime.now(UTC).isoformat()
     with _database(database_path) as connection:
+        connection.execute(
+            """
+            DELETE FROM hosting_monitoring_capacity_leases
+            WHERE lease_token IN (
+                SELECT lease_token FROM discord_server_status_subscriptions
+                WHERE user_id = ? AND lease_token IS NOT NULL
+            )
+            """,
+            (user_id,),
+        )
         cursor = connection.execute(
             "DELETE FROM discord_account_links WHERE user_id = ?",
             (user_id,),
