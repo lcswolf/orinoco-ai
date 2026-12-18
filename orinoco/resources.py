@@ -183,15 +183,21 @@ def _memory_values(root: Path) -> tuple[int | None, int | None]:
 
 
 
-def get_cpu_capacity(cgroup_root: Path = CGROUP_ROOT) -> float:
+def get_cpu_capacity(
+    cgroup_root: Path = CGROUP_ROOT,
+    *,
+    host_cpu_count: int | None = None,
+    affinity_cpu_count: int | None = None,
+) -> float:
     """Return effective CPU capacity, preserving fractional cgroup quotas."""
-    limits = [float(max(1, os.cpu_count() or 1))]
-    try:
-        affinity_count = len(os.sched_getaffinity(0))
-    except (AttributeError, OSError):
-        affinity_count = None
-    if affinity_count:
-        limits.append(float(affinity_count))
+    limits = [float(max(1, host_cpu_count or os.cpu_count() or 1))]
+    if affinity_cpu_count is None:
+        try:
+            affinity_cpu_count = len(os.sched_getaffinity(0))
+        except (AttributeError, OSError):
+            affinity_cpu_count = None
+    if affinity_cpu_count:
+        limits.append(float(affinity_cpu_count))
 
     cpuset_text = _read(cgroup_root / "cpuset.cpus.effective")
     if cpuset_text is None:
