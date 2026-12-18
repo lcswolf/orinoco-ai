@@ -59,3 +59,11 @@ def test_welsh_help_includes_welsh_category_labels_and_examples():
     assert "**Cyfrif**" in result
     assert "**Gweinyddwyr**" in result
     assert "Enghraifft:" in result
+
+
+
+def test_help_hides_unknown_commands_by_default():
+    result = format_public_command_help([command("future-admin", "Privileged administration"), command("link", "Link account")])
+    assert "/future-admin" not in result
+    assert "Privileged administration" not in result
+    assert "/link" in result
