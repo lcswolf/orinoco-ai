@@ -1405,3 +1405,124 @@ async def update_server_setup_request(
         )}
     except ServerSetupRequestError as exc:
         raise HTTPException(status_code=404 if "not be found" in str(exc) else 422, detail=str(exc)) from None
+
+
+class SupportKnowledgeEntryRequest(BaseModel):
+    """Bounded administrator-authored support answer and provenance."""
+    question_variants: list[str] = Field(min_length=1, max_length=20)
+    answer: str = Field(min_length=1, max_length=6000)
+    category: str = Field(min_length=1, max_length=40)
+    language: str
+    source_url: str = Field(min_length=1, max_length=2048)
+    source_title: str = Field(default="", max_length=200)
+    approved: bool = False
+    enabled: bool = True
+    ttl_seconds: int | None = Field(default=None, ge=60, le=31536000)
+
+
+class SupportKnowledgeStateRequest(BaseModel):
+    """Explicit approval and publication-state changes."""
+    approved: bool | None = None
+    enabled: bool | None = None
+
+
+@router.get("/knowledge")
+async def list_support_knowledge(
+    request: Request,
+    status_filter: str = Query(default="all", alias="status"),
+    category: str | None = None,
+    language: str | None = None,
+    limit: int = Query(default=100, ge=1, le=200),
+) -> dict[str, object]:
+    """List bounded shared support knowledge for administrators only."""
+    _require_admin(request)
+    from orinoco.game_knowledge.knowledge_base import list_entries
+    try:
+        return {"entries": list_entries(
+            database_path=get_database_path(), status=status_filter,
+            category=category, language=language, limit=limit,
+        )}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="Support knowledge is temporarily unavailable.") from None
+
+
+@router.put("/knowledge/{entry_id}")
+async def save_support_knowledge(
+    entry_id: str,
+    payload: SupportKnowledgeEntryRequest,
+    request: Request,
+) -> dict[str, object]:
+    """Create or update a shared answer after admin and CSRF validation."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.game_knowledge.knowledge_base import upsert_entry, list_entries
+    try:
+        upsert_entry(
+            entry_id,
+            question_variants=payload.question_variants,
+            answer=payload.answer,
+            category=payload.category,
+            language=payload.language,
+            source_url=payload.source_url,
+            source_title=payload.source_title,
+            approved=payload.approved,
+            enabled=payload.enabled,
+            ttl_seconds=payload.ttl_seconds,
+            database_path=get_database_path(),
+        )
+        entries = list_entries(database_path=get_database_path(), limit=200)
+        saved = next((item for item in entries if item["entry_id"] == entry_id), None)
+        if saved is None:
+            raise HTTPException(status_code=500, detail="Saved support knowledge could not be read back.")
+        return {"entry": saved}
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=409, detail="A question variant is already assigned to another knowledge entry.") from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="Support knowledge is temporarily unavailable.") from None
+
+
+@router.patch("/knowledge/{entry_id}/state")
+async def update_support_knowledge_state(
+    entry_id: str,
+    payload: SupportKnowledgeStateRequest,
+    request: Request,
+) -> dict[str, bool]:
+    """Approve, unapprove, enable or disable one shared knowledge entry."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.game_knowledge.knowledge_base import set_entry_state
+    try:
+        updated = set_entry_state(
+            entry_id, approved=payload.approved, enabled=payload.enabled,
+            database_path=get_database_path(),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="Support knowledge is temporarily unavailable.") from None
+    if not updated:
+        raise HTTPException(status_code=404, detail="Support knowledge entry not found.")
+    return {"updated": True}
+
+
+@router.delete("/knowledge/{entry_id}")
+async def remove_support_knowledge(entry_id: str, request: Request) -> dict[str, bool]:
+    """Delete one shared knowledge entry and its exact-match variants."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.game_knowledge.knowledge_base import delete_entry
+    try:
+        deleted = delete_entry(entry_id, database_path=get_database_path())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="Support knowledge is temporarily unavailable.") from None
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Support knowledge entry not found.")
+    return {"deleted": True}
