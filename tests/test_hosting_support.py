@@ -886,6 +886,19 @@ def test_pterodactyl_startup_log_reader_uses_one_allowlisted_bounded_text_file(m
             calls.append((method, url, kwargs))
             return Response()
 
+    async def list_log(_origin, _token, endpoint):
+        assert endpoint == "/api/client/servers/owned123/files/list?directory=%2Flogs"
+        return {"data": [{
+            "attributes": {
+                "name": "latest.log",
+                "is_file": True,
+                "is_symlink": False,
+                "mimetype": "text/plain",
+                "size": 4096,
+            }
+        }]}
+
+    monkeypatch.setattr(adapter, "_request_json", list_log)
     monkeypatch.setattr(adapter.httpx, "AsyncClient", Client)
     result = asyncio.run(adapter.get_server_file_contents(
         "https://panel.example.test", "ptlc_test", "owned123", "/logs/latest.log"
@@ -956,6 +969,36 @@ def test_pterodactyl_startup_log_reader_rejects_non_text_response(monkeypatch):
 
     monkeypatch.setattr(adapter.httpx, "AsyncClient", Client)
     with pytest.raises(PterodactylError, match="non-text"):
+        asyncio.run(adapter.get_server_file_contents(
+            "https://panel.example.test", "ptlc_test", "owned123", "/logs/latest.log"
+        ))
+
+
+
+def test_pterodactyl_startup_log_reader_rejects_symlinks_before_reading(monkeypatch):
+    import asyncio
+
+    import orinoco.hosting.pterodactyl as adapter
+    from orinoco.hosting.pterodactyl import PterodactylError
+
+    async def list_log(_origin, _token, _endpoint):
+        return {"data": [{
+            "attributes": {
+                "name": "latest.log",
+                "is_file": True,
+                "is_symlink": True,
+                "mimetype": "text/plain",
+                "size": 512,
+            }
+        }]}
+
+    class NoReadClient:
+        def __init__(self, **_kwargs):
+            raise AssertionError("file contents must not be requested for a symlink")
+
+    monkeypatch.setattr(adapter, "_request_json", list_log)
+    monkeypatch.setattr(adapter.httpx, "AsyncClient", NoReadClient)
+    with pytest.raises(PterodactylError, match="regular text file"):
         asyncio.run(adapter.get_server_file_contents(
             "https://panel.example.test", "ptlc_test", "owned123", "/logs/latest.log"
         ))
