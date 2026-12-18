@@ -468,6 +468,7 @@ async def refresh_status_message(
             subscription_id=subscription_id,
             discord_user_id=discord_user_id,
             guild_id=guild_id,
+            lease_token=lease_token,
             reason="The status channel or message was deleted, or Orinoco lost permission to edit it.",
         )
         return
