@@ -392,3 +392,63 @@ def test_discord_status_post_commands_are_registered(monkeypatch):
 
     assert client.tree.get_command("status_post") is not None
     assert client.tree.get_command("status_post_off") is not None
+
+
+
+def test_status_post_commands_are_guild_scoped_and_check_customer_permissions():
+    import ast
+    from pathlib import Path
+
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    commands = {
+        node.name: node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef)
+        and node.name in {"status_post", "status_post_off"}
+    }
+    assert set(commands) == {"status_post", "status_post_off"}
+
+    setup = commands["status_post"]
+    stop = commands["status_post_off"]
+    for node in (setup, stop):
+        decorators = [ast.unparse(item) for item in node.decorator_list]
+        assert "app_commands.guild_only()" in decorators
+
+    setup_source = ast.get_source_segment(source, setup)
+    assert "discord.status_posts_enabled" in setup_source
+    assert "acquire_hosting_monitoring_capacity_lease" in setup_source
+    assert "release_hosting_monitoring_capacity_lease" in setup_source
+    assert "update_hosting_monitoring_provider_state" in setup_source
+    assert "PterodactylRateLimitError" in setup_source
+    assert "lease_seconds=180" in setup_source
+    assert "finally:" in setup_source
+    assert "permissions.view_channel" in setup_source
+    assert "permissions.send_messages" in setup_source
+    assert "permissions.read_message_history" in setup_source
+    assert "list_accessible_servers(current_origin, token)" in setup_source
+    assert 'sanitize_status_server_name(target.get("name"))' in setup_source
+    assert "enable_discord_server_status_subscription" in setup_source
+    assert "set_discord_server_status_message" in setup_source
+    assert "allowed_mentions=discord.AllowedMentions.none()" in setup_source
+    assert "await post.delete()" in setup_source
+    assert "Nothing was posted" in setup_source
+
+    stop_source = ast.get_source_segment(source, stop)
+    assert "list_discord_server_status_subscriptions" in stop_source
+    assert "discord_user_id=discord_id" in stop_source
+    assert "guild_id=str(interaction.guild_id)" in stop_source
+    assert "disable_discord_server_status_subscription" in stop_source
+    assert 'str(item["guild_id"])' not in stop_source
+    assert 'str(item["channel_id"]) == str(interaction.channel_id)' in stop_source
+    assert 'str(item["server_identifier"]) == server_identifier' in stop_source
+    assert "discord.status_posts_enabled" not in stop_source
+
+
+def test_status_post_worker_task_is_cancelled_on_shutdown():
+    from pathlib import Path
+
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    close = source[source.index("    async def close(self)"):source.index("    async def _discord_server_status_loop")]
+    assert "background_tasks.append(self.status_post_task)" in close
+    assert "self.status_post_task = None" in close
