@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from orinoco.game_servers.contracts import ServerStatus
 from orinoco.game_servers.evidence import ServerEvidence
+from orinoco.game_servers.version_evidence import extract_reported_game_version
 
 
 def evidence_from_minecraft_java_status(
@@ -34,7 +35,7 @@ def evidence_from_minecraft_java_status(
     ):
         return ()
 
-    return (
+    facts = [
         ServerEvidence(
             kind="live_protocol",
             value="Minecraft Java",
@@ -42,7 +43,17 @@ def evidence_from_minecraft_java_status(
             observed_at=status.checked_at,
             confidence=0.99,
         ),
-    )
+    ]
+    reported_version = extract_reported_game_version(status.version)
+    if reported_version:
+        facts.append(ServerEvidence(
+            kind="reported_version",
+            value=reported_version,
+            source="live_status",
+            observed_at=status.checked_at,
+            confidence=0.55,
+        ))
+    return tuple(facts)
 
 
 def evidence_from_minecraft_bedrock_status(status: object, *, expected_server_id: str) -> tuple[ServerEvidence, ...]:
@@ -58,10 +69,20 @@ def evidence_from_minecraft_bedrock_status(status: object, *, expected_server_id
         or status.state.casefold().strip() != "online"
     ):
         return ()
-    return (ServerEvidence(
+    facts = [ServerEvidence(
         kind="live_protocol", value="Minecraft Bedrock", source="live_status",
         observed_at=status.checked_at, confidence=0.99,
-    ),)
+    )]
+    reported_version = extract_reported_game_version(status.version)
+    if reported_version:
+        facts.append(ServerEvidence(
+            kind="reported_version",
+            value=reported_version,
+            source="live_status",
+            observed_at=status.checked_at,
+            confidence=0.55,
+        ))
+    return tuple(facts)
 
 
 def evidence_from_rust_a2s_status(status: object, *, expected_server_id: str) -> tuple[ServerEvidence, ...]:
