@@ -19,7 +19,7 @@ Examples of volatile content include latest game/software versions, supported co
 2. Approve and enable it as appropriate. The entry remains marked **Review needed** and is not served until its source has been verified.
 3. Use **Verify & renew expiry** only after checking the cited source. This records the verification timestamp and sets the next expiry using the stored review interval.
 4. When the expiry passes, the entry is suppressed from direct-answer and context retrieval and appears in the Review needed / Expired views.
-5. Re-verify the source to renew the interval. Editing the answer, source URL or source title invalidates the prior verification; the edited volatile entry is suppressed until checked again.
+5. Re-verify the source to renew the interval. Editing answer content, question variants, category, language, source URL/title or freshness class invalidates the prior verification and clears publication approval; the edited entry returns to Awaiting approval and, if volatile, is suppressed until both approved and source-verified. Re-approval is a separate administrator action.
 
 Static entries can also be marked verified for provenance, but verification does not create an expiry for a static entry.
 
