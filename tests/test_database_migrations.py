@@ -362,3 +362,32 @@ def test_schema_v27_adds_durable_discord_delivery_state(tmp_path):
         "discord_next_delivery_at",
     } <= columns
     assert legacy == ("Legacy alert", 0, "")
+
+
+
+def test_schema_v29_adds_guild_status_subscription_table(tmp_path):
+    database = tmp_path / "schema-v29-discord-status.sqlite3"
+    initialise_database(database)
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP INDEX IF EXISTS idx_discord_server_status_due")
+        connection.execute("DROP INDEX IF EXISTS idx_discord_server_status_guild")
+        connection.execute("DROP INDEX IF EXISTS idx_discord_server_status_owner")
+        connection.execute("DROP TABLE IF EXISTS discord_server_status_subscriptions")
+        connection.execute("PRAGMA user_version = 29")
+
+    initialise_database(database)
+
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {
+            row[1] for row in connection.execute(
+                "PRAGMA table_info(discord_server_status_subscriptions)"
+            )
+        }
+    assert version == 30
+    assert {
+        "guild_id", "channel_id", "discord_user_id", "user_id",
+        "panel_account_id", "server_identifier", "message_id",
+        "enabled", "next_due_at", "last_success_at", "last_state",
+        "lease_token", "lease_until",
+    } <= columns
