@@ -607,6 +607,7 @@ def test_worker_can_disable_only_its_current_unexpired_lease(tmp_path):
         discord_user_id="12345678901234567",
         guild_id="22345678901234567",
         expected_lease_token=claim["lease_token"],
+        now=claim_now,
         database_path=database,
     )
     current = list_discord_server_status_subscriptions(
