@@ -90,3 +90,64 @@ def evaluate_staff_grant(
             return StaffAccessDecision(False, "resource_not_granted")
         return StaffAccessDecision(True, f"authorized_{grant.scope}_resource")
     return StaffAccessDecision(False, "unknown_scope")
+
+
+def evaluate_staff_delegation(
+    grantor: StaffGrant | None,
+    *,
+    tenant_id: str,
+    target_role: str,
+    target_scope: str,
+    resource_ids: frozenset[str],
+    capabilities: frozenset[str],
+    now: datetime | None = None,
+) -> StaffAccessDecision:
+    """Ensure a staff grantor can delegate only a strict subset of current authority.
+
+    Staff delegation is always resource-specific and can never create an
+    installation-wide or tenant-wide grant. Role labels do not confer authority;
+    this path only permits the Staff label to avoid implying role escalation.
+    """
+    if grantor is None:
+        return StaffAccessDecision(False, "grantor_missing")
+    if not isinstance(tenant_id, str) or not tenant_id.strip():
+        return StaffAccessDecision(False, "tenant_missing")
+    if grantor.tenant_id != tenant_id:
+        return StaffAccessDecision(False, "tenant_mismatch")
+    if grantor.revoked_at is not None:
+        return StaffAccessDecision(False, "grantor_revoked")
+    instant = now or datetime.now(UTC)
+    if not isinstance(instant, datetime) or instant.tzinfo is None or instant.utcoffset() is None:
+        return StaffAccessDecision(False, "invalid_evaluation_time")
+    if grantor.expires_at is not None:
+        if grantor.expires_at.tzinfo is None or grantor.expires_at.utcoffset() is None:
+            return StaffAccessDecision(False, "invalid_grantor_expiry")
+        if grantor.expires_at <= instant:
+            return StaffAccessDecision(False, "grantor_expired")
+    if "staff.delegate" not in grantor.capabilities:
+        return StaffAccessDecision(False, "delegation_capability_missing")
+    if target_role != "staff":
+        return StaffAccessDecision(False, "role_escalation_denied")
+    if target_scope not in {"selected", "delegated"}:
+        return StaffAccessDecision(False, "delegated_scope_must_be_resource_scoped")
+    if not isinstance(resource_ids, frozenset) or not resource_ids:
+        return StaffAccessDecision(False, "empty_resource_scope")
+    if any(not isinstance(item, str) or not item.strip() for item in resource_ids):
+        return StaffAccessDecision(False, "invalid_resource_scope")
+    if not isinstance(capabilities, frozenset) or not capabilities:
+        return StaffAccessDecision(False, "empty_capability_scope")
+    if any(not isinstance(item, str) or not item.strip() for item in capabilities):
+        return StaffAccessDecision(False, "invalid_capability_scope")
+    if not capabilities.issubset(grantor.capabilities):
+        return StaffAccessDecision(False, "capability_escalation_denied")
+    if grantor.scope == "all":
+        if grantor.resource_ids:
+            return StaffAccessDecision(False, "grantor_all_scope_malformed")
+    elif grantor.scope in {"selected", "delegated"}:
+        if not grantor.resource_ids:
+            return StaffAccessDecision(False, "grantor_resource_scope_empty")
+        if not resource_ids.issubset(grantor.resource_ids):
+            return StaffAccessDecision(False, "resource_escalation_denied")
+    else:
+        return StaffAccessDecision(False, "grantor_scope_invalid")
+    return StaffAccessDecision(True, "delegation_within_grantor_authority")
