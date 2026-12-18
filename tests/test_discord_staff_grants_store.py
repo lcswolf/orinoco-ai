@@ -26,7 +26,7 @@ def _admin(tmp_path):
 def _create(database, admin, **overrides):
     values = {
         "discord_user_id": "123456789012345678",
-        "tenant_id": "customer-42",
+        "tenant_id": "42",
         "scope": "selected",
         "resource_ids": ["server-a", "server-b"],
         "capabilities": ["support.ask", "server.status"],
@@ -58,7 +58,7 @@ def test_admin_can_create_list_and_revoke_grant_with_audit(tmp_path):
     grant = _create(database, admin)
 
     assert grant["discord_user_id"] == "123456789012345678"
-    assert grant["tenant_id"] == "customer-42"
+    assert grant["tenant_id"] == "42"
     assert grant["role"] == "staff"
     assert grant["resource_ids"] == ["server-a", "server-b"]
     assert len(list_discord_staff_grants(database_path=database)) == 1
@@ -139,7 +139,7 @@ def test_duplicate_revocation_is_idempotent_and_wrong_tenant_filter_is_empty(tmp
     database, admin = _admin(tmp_path)
     grant = _create(database, admin)
     assert list_discord_staff_grants(
-        tenant_id="another-customer", database_path=database
+        tenant_id="999", database_path=database
     ) == []
     assert revoke_discord_staff_grant(
         str(grant["grant_id"]),
