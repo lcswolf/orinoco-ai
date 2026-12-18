@@ -1144,6 +1144,18 @@ async function loadAdminAlerts() {
   }
 }
 
+function formatHealthBytes(value) {
+  if (!Number.isFinite(value) || value < 0) return "";
+  const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
+  let scaled = value;
+  let unit = 0;
+  while (scaled >= 1024 && unit < units.length - 1) {
+    scaled /= 1024;
+    unit += 1;
+  }
+  return scaled.toFixed(unit === 0 ? 0 : 1) + " " + units[unit];
+}
+
 async function loadAdminHealth() {
   const overall = document.getElementById("admin-health-overall");
   const components = document.getElementById("admin-health-components");
@@ -1188,6 +1200,7 @@ async function loadAdminHealth() {
       "worker.backup_scheduler": "Backup scheduler",
       backup_cycle: "Automatic backup cycle",
       "worker.hosting_monitoring": "Hosting monitor",
+      resources: "Container resources",
     };
     const componentStates = {
       healthy: "Healthy",
@@ -1224,13 +1237,13 @@ async function loadAdminHealth() {
           row.append(stableLabel);
         }
       }
-      if (component.name === "worker.discord_queue" || component.name === "backup_cycle") {
+      if (component.name === "worker.discord_queue" || component.name === "backup_cycle" || component.name === "resources") {
         const metrics = [];
         if (component.name === "worker.discord_queue") {
           if (Number.isFinite(component.queue_depth)) metrics.push("Queue: " + component.queue_depth);
           if (Number.isFinite(component.oldest_wait_seconds)) metrics.push("Oldest wait: " + Math.round(component.oldest_wait_seconds) + "s");
           if (Number.isFinite(component.processing_seconds)) metrics.push("Active request: " + Math.round(component.processing_seconds) + "s");
-        } else {
+        } else if (component.name === "backup_cycle") {
           if (Number.isFinite(component.last_success_age_seconds)) {
             metrics.push("Last successful backup: " + Math.floor(component.last_success_age_seconds / 3600) + "h ago");
           } else {
@@ -1238,6 +1251,16 @@ async function loadAdminHealth() {
           }
           if (Number.isFinite(component.last_attempt_age_seconds)) {
             metrics.push("Last attempt: " + Math.floor(component.last_attempt_age_seconds / 3600) + "h ago");
+          }
+        } else {
+          if (Number.isInteger(component.cpu_count)) metrics.push("CPU allocation: " + component.cpu_count);
+          if (Number.isFinite(component.memory_current_bytes) && Number.isFinite(component.memory_limit_bytes)) {
+            const memory = "Memory: " + formatHealthBytes(component.memory_current_bytes) +
+              " / " + formatHealthBytes(component.memory_limit_bytes);
+            const available = Number.isFinite(component.memory_available_bytes)
+              ? " (" + formatHealthBytes(component.memory_available_bytes) + " available)"
+              : "";
+            metrics.push(memory + available);
           }
         }
         if (metrics.length) {
