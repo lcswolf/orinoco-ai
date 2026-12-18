@@ -322,7 +322,7 @@ def test_ask_orinoco_short_circuits_simple_status_before_model_generation():
     assert refresh < short_circuit < model
     direct = modal[short_circuit:model]
     assert "fresh_status_summary" in direct
-    assert "I couldn't retrieve a fresh live status" in direct
+    assert "_format_simple_status_answer(fresh_status)" in direct
     assert "response_delivery_attempted = True" in direct
     assert "await modal_interaction.followup.send(" in direct
     assert "return" in direct
