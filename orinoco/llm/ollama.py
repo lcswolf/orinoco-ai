@@ -193,10 +193,11 @@ def _truncate_utf8(value: str, maximum_bytes: int, *, keep_end: bool = False) ->
 def _fit_messages_to_context(
     messages: list[dict[str, str]],
     context_length: int,
+    output_reserve: int = _OUTPUT_TOKEN_RESERVE,
 ) -> list[dict[str, str]]:
     """Keep system/latest messages and trim older history/reference data to a safe budget."""
     prompt_budget = int(
-        (context_length - _OUTPUT_TOKEN_RESERVE - _CONTEXT_OVERHEAD_TOKENS)
+        (context_length - output_reserve - _CONTEXT_OVERHEAD_TOKENS)
         * _ESTIMATED_BYTES_PER_TOKEN
     )
     if len(messages) == 1 and messages[0]["role"] == "system":
@@ -363,9 +364,14 @@ class OllamaClient:
         if effort not in _GENERATION_BUDGETS:
             raise ValueError("effort must be quick, standard, deep or expert")
         token_budget, timeout_budget = _GENERATION_BUDGETS[effort]
+        # Keep output reservations proportional to the configured context so
+        # even the Expert cap remains safe on smaller supported model contexts.
+        token_budget = min(token_budget, max(128, self.context_length // 3))
         if _draft_retry:
             token_budget, timeout_budget = 384, 90.0
-        fitted_messages = _fit_messages_to_context(safe_messages, self.context_length)
+        fitted_messages = _fit_messages_to_context(
+            safe_messages, self.context_length, output_reserve=token_budget
+        )
         cpu_sample = self.cpu_controller.begin_request()
         request_threads = self.cpu_controller.threads
         started = time.perf_counter()
