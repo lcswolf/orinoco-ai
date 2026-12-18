@@ -1614,9 +1614,20 @@ function resetSupportKnowledgeForm() {
   if (!supportKnowledgeForm) return;
   supportKnowledgeForm.reset();
   document.getElementById("support-knowledge-id").readOnly = false;
+  document.getElementById("support-knowledge-approved").disabled = false;
   document.getElementById("support-knowledge-form-heading").textContent = "Add a support answer";
   document.getElementById("support-knowledge-save").textContent = "Save support answer";
 }
+function updateSupportKnowledgeFreshnessState() {
+  const freshness = document.getElementById("support-knowledge-freshness");
+  const clearExpiry = document.getElementById("support-knowledge-clear-expiry");
+  if (!freshness || !clearExpiry) return;
+  const volatile = freshness.value === "volatile";
+  clearExpiry.disabled = volatile;
+  if (volatile) clearExpiry.checked = false;
+}
+document.getElementById("support-knowledge-freshness")?.addEventListener("change", updateSupportKnowledgeFreshnessState);
+
 function editSupportKnowledgeEntry(entry) {
   document.getElementById("support-knowledge-id").value = entry.entry_id || "";
   document.getElementById("support-knowledge-id").readOnly = true;
@@ -1627,10 +1638,18 @@ function editSupportKnowledgeEntry(entry) {
   document.getElementById("support-knowledge-source-url").value = entry.source_url || "";
   document.getElementById("support-knowledge-source-title").value = entry.source_title || "";
   const expiry = Number(entry.expires_at);
-  document.getElementById("support-knowledge-ttl").value = Number.isFinite(expiry) && expiry > Date.now() / 1000
-    ? String(Math.max(60, Math.ceil(expiry - Date.now() / 1000))) : "";
+  const freshnessClass = entry.freshness_class || "static";
+  document.getElementById("support-knowledge-ttl").value = freshnessClass === "volatile" && Number.isInteger(entry.ttl_seconds)
+    ? String(entry.ttl_seconds)
+    : (Number.isFinite(expiry) && expiry > Date.now() / 1000
+      ? String(Math.max(60, Math.ceil(expiry - Date.now() / 1000))) : "");
   document.getElementById("support-knowledge-clear-expiry").checked = false;
-  document.getElementById("support-knowledge-approved").checked = Boolean(entry.approved);
+  document.getElementById("support-knowledge-freshness").value = freshnessClass;
+  updateSupportKnowledgeFreshnessState();
+  // Editing is not a publication action. Require a separate review/approval
+  // after content or provenance changes; the backend enforces this too.
+  document.getElementById("support-knowledge-approved").checked = false;
+  document.getElementById("support-knowledge-approved").disabled = true;
   document.getElementById("support-knowledge-enabled").checked = Boolean(entry.enabled);
   document.getElementById("support-knowledge-form-heading").textContent = "Edit " + (entry.entry_id || "support answer");
   document.getElementById("support-knowledge-save").textContent = "Update support answer";
@@ -1660,7 +1679,8 @@ async function loadSupportKnowledgeMetrics() {
     });
     const metrics = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(metrics.detail || "Knowledge metrics are unavailable.");
-    document.getElementById("support-knowledge-served").textContent = String(metrics.approved_answers_served ?? 0);
+    document.getElementById("support-knowledge-served").textContent = String(metrics.model_calls_avoided ?? metrics.approved_answers_served ?? 0);
+    document.getElementById("support-knowledge-context").textContent = String(metrics.context_hits ?? 0);
     document.getElementById("support-knowledge-exact").textContent = String(metrics.exact_hits ?? 0);
     document.getElementById("support-knowledge-lexical").textContent = String(metrics.lexical_hits ?? 0);
     document.getElementById("support-knowledge-misses").textContent = String(metrics.misses ?? 0);
@@ -1681,9 +1701,11 @@ async function loadAdminSupportKnowledge() {
     const filter = document.getElementById("support-knowledge-filter").value;
     const category = document.getElementById("support-knowledge-category-filter").value.trim();
     const language = document.getElementById("support-knowledge-language-filter").value;
+    const search = document.getElementById("support-knowledge-search").value.trim();
     const params = new URLSearchParams({ status: filter, limit: "200" });
     if (category) params.set("category", category);
     if (language) params.set("language", language);
+    if (search) params.set("search", search);
     const payload = await supportKnowledgeRequest("/api/admin/knowledge?" + params.toString());
     if (requestSequence !== supportKnowledgeRequestSequence) return;
     const entries = Array.isArray(payload.entries) ? payload.entries : [];
@@ -1696,7 +1718,7 @@ async function loadAdminSupportKnowledge() {
       card.dataset.search = [entry.entry_id, entry.category, entry.answer, entry.source_url, entry.source_title, ...(entry.question_variants || [])].join(" ").toLocaleLowerCase();
       const heading = document.createElement("strong"); heading.textContent = entry.entry_id + " · " + entry.category;
       const state = document.createElement("p"); state.className = "settings-description";
-      state.textContent = (entry.approved ? "Approved" : "Awaiting approval") + " · " + (entry.enabled ? "Enabled" : "Disabled") + " · " + (entry.stale ? "Expired / stale" : "Fresh") + " · " + String(entry.language || "").toUpperCase();
+      state.textContent = (entry.approved ? "Approved" : "Awaiting approval") + " · " + (entry.enabled ? "Enabled" : "Disabled") + " · " + (entry.freshness_class === "volatile" ? "Volatile" : "Static") + " · " + (entry.review_needed ? "Review needed" : (entry.stale ? "Expired / stale" : "Fresh")) + " · " + String(entry.language || "").toUpperCase();
       const updated = document.createElement("p"); updated.className = "settings-description";
       const updatedAt = Number(entry.updated_at);
       updated.textContent = Number.isFinite(updatedAt) && updatedAt > 0
@@ -1716,7 +1738,7 @@ async function loadAdminSupportKnowledge() {
       const edit = document.createElement("button"); edit.type = "button"; edit.className = "document-refresh"; edit.textContent = "Edit";
       edit.addEventListener("click", () => editSupportKnowledgeEntry(entry)); actions.append(edit);
       const verify = document.createElement("button"); verify.type = "button";
-      verify.className = "document-refresh"; verify.textContent = "Mark source verified";
+      verify.className = "document-refresh"; verify.textContent = entry.freshness_class === "volatile" ? "Verify & renew expiry" : "Mark source verified";
       verify.addEventListener("click", async () => {
         verify.disabled = true;
         try {
@@ -1773,6 +1795,7 @@ if (supportKnowledgeForm) {
         approved: document.getElementById("support-knowledge-approved").checked,
         enabled: document.getElementById("support-knowledge-enabled").checked,
         clear_expiry: document.getElementById("support-knowledge-clear-expiry").checked,
+        freshness_class: document.getElementById("support-knowledge-freshness").value,
       };
       if (ttlValue) payload.ttl_seconds = Number(ttlValue);
       await supportKnowledgeRequest("/api/admin/knowledge/" + encodeURIComponent(entryId), { method: "PUT", body: JSON.stringify(payload) });
@@ -1785,11 +1808,13 @@ document.getElementById("support-knowledge-refresh")?.addEventListener("click", 
 document.getElementById("support-knowledge-filter")?.addEventListener("change", loadAdminSupportKnowledge);
 document.getElementById("support-knowledge-category-filter")?.addEventListener("change", loadAdminSupportKnowledge);
 document.getElementById("support-knowledge-language-filter")?.addEventListener("change", loadAdminSupportKnowledge);
-document.getElementById("support-knowledge-search")?.addEventListener("input", event => {
-  const query = event.target.value.trim().toLocaleLowerCase();
-  supportKnowledgeList.querySelectorAll(".support-knowledge-item").forEach(card => {
-    card.hidden = Boolean(query) && !card.dataset.search.includes(query);
-  });
+let supportKnowledgeSearchTimer = null;
+document.getElementById("support-knowledge-search")?.addEventListener("input", () => {
+  if (supportKnowledgeSearchTimer !== null) clearTimeout(supportKnowledgeSearchTimer);
+  supportKnowledgeSearchTimer = setTimeout(() => {
+    supportKnowledgeSearchTimer = null;
+    loadAdminSupportKnowledge();
+  }, 250);
 });
 document.getElementById("support-knowledge-reset")?.addEventListener("click", resetSupportKnowledgeForm);
 
