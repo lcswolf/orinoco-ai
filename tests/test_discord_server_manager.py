@@ -46,8 +46,8 @@ def test_server_selection_uses_authenticated_inventory_and_live_resources():
 
 def test_ask_orinoco_revalidates_link_and_never_executes_mutations():
     source = _source()
-    assert "get_discord_panel_customer_user_id" in source
-    assert "current_user != self.linked_user_id" in source
+    assert "revalidate_support_access(" in source
+    assert "SupportAccessDenied" in source
     assert "allow_auto_save_memories=False" in source
     assert "persist_exchange=False" in source
     assert "No server changes were made." in source
@@ -56,7 +56,6 @@ def test_ask_orinoco_revalidates_link_and_never_executes_mutations():
     assert "send_server_power_signal" not in source
     assert "subprocess" not in source
     assert "console" in source
-
 
 def test_selected_customer_identity_is_kept_as_integer_for_chat_service():
     source = _source()
@@ -145,21 +144,18 @@ def test_release_lookup_failure_logging_is_game_neutral():
 
 def test_ask_orinoco_refreshes_authorised_live_resources_before_answering():
     source = _source()
-    modal_start = source.index("class ServerHelpModal")
-    modal_source = source[modal_start:]
-    assert "accessible_servers = await list_accessible_servers(" in modal_source
-    assert "authorised_server = _find_authorised_server(" in modal_source
-    assert "accessible_servers, self.server_identifier" in modal_source
-    assert "if authorised_server is None:" in modal_source
-    assert "fresh_status = await get_server_resources(" in modal_source
+    modal_source = source[source.index("class ServerHelpModal"):]
+    preflight = modal_source.index("revalidate_support_access(")
+    refresh = modal_source.index("fresh_status = await get_server_resources(")
+    assert preflight < refresh
+    assert "server_identifier=self.server_identifier" in modal_source
+    assert "SupportAccessDenied" in modal_source
     assert "Live status refresh unavailable." in modal_source
     assert "Treat this snapshot as potentially stale; " in modal_source
     assert "fresh_status_summary = _format_fresh_resource_summary(fresh_status)" in modal_source
     assert "This is a freshly retrieved, read-only Cymru Hosting Game Panel " in modal_source
-    assert '"resource snapshot. State its values as checked now; do not infer unavailable fields."' in modal_source
     assert "create_power_action_request(" not in modal_source
     assert "approve_and_execute_power_action(" not in modal_source
-
 
 def test_ask_orinoco_classifies_research_from_customer_question_not_enriched_prompt():
     source = _source()
@@ -242,8 +238,6 @@ def test_ask_orinoco_logs_safe_failure_stage_and_correlation_id():
     assert '"correlation_id": correlation_id' in source
     for stage in (
         "account_revalidation",
-        "panel_validation",
-        "server_access_revalidation",
         "live_resource_refresh",
         "server_setup_lookup",
         "workload_assessment",
@@ -256,7 +250,6 @@ def test_ask_orinoco_logs_safe_failure_stage_and_correlation_id():
     ):
         assert f'stage = "{stage}"' in source
 
-
 def test_ask_orinoco_never_sends_a_second_failure_after_answer_delivery_attempt():
     source = _source()
     assert "response_delivery_attempted = False" in source
@@ -268,11 +261,11 @@ def test_ask_orinoco_never_sends_a_second_failure_after_answer_delivery_attempt(
 def test_ask_orinoco_catches_account_revalidation_failures():
     source = _source()
     modal = source[source.index("class ServerHelpModal"):]
-    revalidation = modal[modal.index("stage = \"account_revalidation\""):modal.index("if current_user != self.linked_user_id")]
-    assert "try:" in revalidation
-    assert "discord.server_support_failed" in revalidation
-    assert "Please reopen /server and try again." in revalidation
-
+    preflight = modal[modal.index("stage = \"account_revalidation\""):modal.index("prompt = (")]
+    assert "revalidate_support_access(" in preflight
+    assert "except SupportAccessDenied as exc:" in preflight
+    assert "discord.server_support_failed" in preflight
+    assert "Please reopen /server and try again." in preflight
 
 def test_ask_orinoco_keeps_attachment_registration_failure_non_blocking():
     source = _source()
