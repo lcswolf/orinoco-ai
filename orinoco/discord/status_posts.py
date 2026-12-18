@@ -36,6 +36,14 @@ from orinoco.resources import detect_resources
 logger = logging.getLogger("orinoco.discord.status_posts")
 
 
+def sanitize_status_server_name(server_name: object) -> str:
+    """Bound a server-controlled name and remove line/control injection."""
+    raw_name = re.sub(
+        r"[\x00-\x1f\x7f]+", " ", str(server_name or "Game server")
+    ).strip()[:100]
+    return raw_name or "Game server"
+
+
 async def _lease_is_current(subscription_id: int, token: str) -> bool:
     return await asyncio.to_thread(
         discord_server_status_lease_is_current,
@@ -257,9 +265,7 @@ def format_status_post_message(
     now: datetime,
 ) -> str:
     """Render the confirmed Game Panel process state without claiming protocol reachability."""
-    raw_name = re.sub(
-        r"[\x00-\x1f\x7f]+", " ", str(server_name or "Game server")
-    ).strip()[:100] or "Game server"
+    raw_name = sanitize_status_server_name(server_name)
     name = discord.utils.escape_mentions(discord.utils.escape_markdown(raw_name))
     if success:
         if state not in {"online", "offline"}:
