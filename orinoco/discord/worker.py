@@ -845,7 +845,12 @@ class OrinocoDiscordClient(discord.Client):
                     str(account["panel_account_id"]),
                     database_path=get_database_path(),
                 )
-                if current_user != user_id or current_account is None:
+                if (
+                    current_user != user_id
+                    or current_account is None
+                    or str(current_account["panel_origin"]) != current_origin
+                    or str(current_account["encrypted_token"]) != str(account["encrypted_token"])
+                ):
                     await interaction.followup.send(
                         "Your linked Game Panel account changed during setup. Nothing was posted; please try again.",
                         ephemeral=True,
