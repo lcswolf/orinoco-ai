@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from orinoco.resources import detect_resources, parse_cpuset, read_cpu_usage_usec, resolve_ai_threads
+from orinoco.resources import detect_resources, get_cpu_capacity, parse_cpuset, read_cpu_usage_usec, resolve_ai_threads
 
 
 def _write(root: Path, relative: str, value: str) -> None:
@@ -186,3 +186,13 @@ def test_cpu_usage_counter_is_unknown_when_missing_or_malformed(tmp_path: Path) 
     assert read_cpu_usage_usec(tmp_path) is None
     _write(tmp_path, "cpu.stat", "usage_usec invalid\n")
     assert read_cpu_usage_usec(tmp_path) is None
+
+
+
+def test_cpu_capacity_preserves_fractional_cgroup_quota(tmp_path: Path) -> None:
+    _write(tmp_path, "cpu.max", "150000 100000")
+    assert get_cpu_capacity(
+        tmp_path,
+        host_cpu_count=8,
+        affinity_cpu_count=8,
+    ) == 1.5
