@@ -16,6 +16,7 @@ from orinoco.db import (
     get_discord_panel_account,
     get_discord_panel_customer_user_id,
 )
+from orinoco.discord.status_scheduler import compute_status_poll_decision
 from orinoco.hosting.credentials import decrypt_client_token
 from orinoco.hosting.pterodactyl import (
     PterodactylError,
@@ -193,11 +194,12 @@ async def refresh_status_message(
 
     failures = int(subscription.get("failure_count") or 0)
     stable = int(subscription.get("stable_successes") or 0)
-    if success:
-        stable += 1
-        interval = 300 if stable < 3 else 600 if stable < 6 else 900 if stable < 10 else 1800
-    else:
-        interval = min(3600, 300 * (2 ** min(failures + 1, 3)))
+    decision = compute_status_poll_decision(
+        current_interval_seconds=int(subscription.get("effective_interval_seconds") or 300),
+        provider_consecutive_failures=0 if success else failures + 1,
+        stable_successes=stable + 1 if success else 0,
+    )
+    interval = decision.interval_seconds
 
     await asyncio.to_thread(
         complete_discord_server_status_check,
