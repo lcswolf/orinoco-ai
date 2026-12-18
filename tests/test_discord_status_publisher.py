@@ -71,7 +71,7 @@ def test_refresh_edits_only_the_stored_message_and_records_online(monkeypatch):
     assert edits[0][:3] == (
         SUBSCRIPTION["guild_id"], SUBSCRIPTION["channel_id"], SUBSCRIPTION["message_id"]
     )
-    assert "Online" in edits[0][3]
+    assert "**Game Panel process:** Running" in edits[0][3]
     assert len(completions) == 1
     assert completions[0]["state"] == "online"
     assert completions[0]["success"] is True
@@ -87,7 +87,7 @@ def test_provider_failure_is_inconclusive_and_never_reported_as_offline(monkeypa
     asyncio.run(status_posts.refresh_status_message(object(), dict(SUBSCRIPTION)))
 
     assert "Temporarily unavailable" in edits[0][3]
-    assert "not being treated as an offline result" in edits[0][3]
+    assert "not being treated as a stopped result" in edits[0][3]
     assert completions[0]["state"] == "inconclusive"
     assert completions[0]["success"] is False
     assert completions[0]["effective_interval_seconds"] == 600
