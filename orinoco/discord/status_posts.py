@@ -18,7 +18,6 @@ from orinoco.db import (
     get_discord_panel_account,
     get_discord_panel_customer_user_id,
 )
-from orinoco.discord.status_scheduler import compute_status_poll_decision
 from orinoco.hosting.credentials import decrypt_client_token
 from orinoco.hosting.pterodactyl import (
     PterodactylAuthenticationError,
