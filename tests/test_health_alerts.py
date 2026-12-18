@@ -78,3 +78,12 @@ def test_health_alert_mapping_uses_only_fixed_catalogue_components(tmp_path: Pat
     assert keys == {"storage.unavailable", "scheduler.degraded", "discord.unavailable"}
     assert "private-customer" not in str(list_operational_alerts(database_path=database))
     assert "must not be stored" not in str(list_operational_alerts(database_path=database))
+
+
+def test_malformed_status_values_are_ignored_without_writing_alerts(tmp_path: Path):
+    database = tmp_path / "orinoco.sqlite3"
+    initialise_database(database)
+    malformed = _observation("web", "fail")
+    malformed["status"] = ["fail"]
+    sync_health_alerts([malformed], database_path=database)
+    assert list_operational_alerts(database_path=database) == []
