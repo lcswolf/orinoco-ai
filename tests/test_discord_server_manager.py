@@ -125,8 +125,9 @@ def test_ask_orinoco_uses_verified_bedrock_release_for_bedrock_workloads():
     source = _source()
     assert 'verified_bedrock_workload = (' in source
     assert 'assessment.workload == "minecraft_bedrock"' in source
-    assert "refresh_bedrock_release_intelligence(" in source
-    assert "format_bedrock_release_summary(" in source
+    assert "refresh_bedrock_release_intelligence," in source
+    assert "format_bedrock_release_summary," in source
+    assert "build_verified_release_reference(" in source
     assert "is_bedrock_release_request(customer_question)" in source
     assert "Keep client and dedicated-server package versions separate." in source
     assert "Never infer a server package version from the client version." in source
