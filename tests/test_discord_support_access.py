@@ -21,7 +21,10 @@ def _account():
     }
 
 
-_UNSET = object()\n\n\ndef _dependencies(*, linked_user=42, account=_UNSET, origin=None, token=None, inventory=_UNSET):
+_UNSET = object()
+
+
+def _dependencies(*, linked_user=42, account=_UNSET, origin=None, token=None, inventory=_UNSET):
     calls = []
     async def list_servers(actual_origin, actual_token):
         calls.append(("inventory", actual_origin, actual_token))
