@@ -192,6 +192,22 @@ def resolve_update_strategy(
         not isinstance(egg_uuid, str) or not _EGG_UUID_RE.fullmatch(egg_uuid)
     ):
         return StrategyResolution("unknown", None, "The selected setup profile identity is invalid.")
+    if installation_method == "pterodactyl_egg":
+        authenticated_egg_ids = {
+            fact.value.casefold()
+            for fact in assessment.evidence
+            if fact.kind == "egg_uuid" and fact.source == "pterodactyl_egg"
+        }
+        if (
+            egg_uuid is None
+            or len(authenticated_egg_ids) != 1
+            or egg_uuid.casefold() not in authenticated_egg_ids
+        ):
+            return StrategyResolution(
+                "unverified",
+                None,
+                "The selected setup profile is not corroborated by the authenticated Game Panel evidence.",
+            )
 
     items = tuple(islice(strategies, 257))
     if len(items) > 256 or any(not isinstance(item, UpdateStrategy) for item in items):
