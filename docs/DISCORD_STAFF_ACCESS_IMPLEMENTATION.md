@@ -9,6 +9,7 @@ The first administrative grant-management layer is implemented in the current fe
 - Orinoco Admin exposes CSRF-protected list, create, revoke and audit APIs.
 - The Discord settings area includes a staff-grant form and a review/revoke list.
 - A separate `/staff_servers` command provides read-only staff server discovery. It filters grants by immutable Discord user ID, excludes revoked/expired grants, resolves each tenant through the operator API, fetches current owner-scoped server inventory and applies the policy evaluator before showing exact server IDs. Guild responses are ephemeral; the command is hidden from public `/help`.
+- Staff discovery decisions are appended to a dedicated, bounded SQLite audit journal with Discord actor ID, guild ID, command, capability, tenant, exact disclosed server ID, outcome and a fixed reason code. The Admin API exposes the content-free event stream to Orinoco administrators only.
 
 **Important: `/staff_servers` is discovery only, not server administration.** It performs no status, console, power, configuration or other server operation. No privileged mutation command is enabled. The policy evaluator is not yet wired into every future privileged slash command, modal, button, context menu or deferred interaction. Do not treat a saved grant as proof that the user can safely administer anything until that enforcement work and staging acceptance are complete.
 
@@ -36,11 +37,12 @@ The tenant ID is constrained to a numeric Game Panel account ID at the Admin req
 
 ## Remaining work before live use
 
-1. Add staff-authorised read-only status and support actions, each with a fresh policy check at the command and every deferred/modal/component continuation; keep mutation commands disabled until shared approval and execution-time checks are wired.
-2. Re-resolve the tenant/customer account and exact server inventory immediately before each provider operation.
-3. Wire the existing pure grantor-authority evaluator into grant creation for staff delegation; staff must never increase their own capabilities or resource scope.
-4. Add safe owner bootstrap/recovery, grant editing, revocation propagation and complete actor/guild/resource audit context.
-5. Test cross-customer isolation, Discord guild-owner mismatch, role/name spoofing, expiry, revocation, stale component interactions and concurrent grant changes.
-6. Complete disposable staging with at least two guilds and multiple Discord identities before considering release.
+1. Determine and implement a safe live-status provider for staff. The operator Application API currently verifies tenant ownership and lists servers, but does not provide the Client API resource snapshot. Do not reuse customer Client API credentials or assume Application API inventory contains live CPU/memory/state.
+2. Add staff-authorised read-only status and support actions only after that provider boundary is verified, with fresh policy checks at the command and every deferred/modal/component continuation; keep mutation commands disabled until shared approval and execution-time checks are wired.
+3. Re-resolve the tenant/customer account and exact server inventory immediately before each provider operation.
+4. Wire the existing pure grantor-authority evaluator into grant creation for staff delegation; staff must never increase their own capabilities or resource scope.
+5. Add safe owner bootstrap/recovery, grant editing and revocation propagation; the initial staff discovery actor/guild/resource audit is now persisted and admin-readable.
+6. Test cross-customer isolation, Discord guild-owner mismatch, role/name spoofing, expiry, revocation, stale component interactions and concurrent grant changes.
+7. Complete disposable staging with at least two guilds and multiple Discord identities before considering release.
 
 No live customer Game Panel or Discord guild should be used for automated tests. Customer-server mutations remain separately governed by the shared approval engine and current execution-time permission checks.
