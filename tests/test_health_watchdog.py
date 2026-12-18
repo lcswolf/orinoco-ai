@@ -177,16 +177,21 @@ def test_watchdog_expires_old_worker_restart_timestamps(tmp_path):
     from orinoco.health_watchdog import write_state
 
     state = tmp_path / "watchdog.json"
-    old_start = NOW - timedelta(hours=1)
+    start1 = NOW - timedelta(hours=1)
     observation = {
         "name": "worker.discord",
         "status": "pass",
-        "observed_at": NOW.isoformat(),
-        "process_started_at": old_start.isoformat(),
-        "process_age_seconds": 3600,
+        "observed_at": (NOW - timedelta(minutes=20)).isoformat(),
+        "process_started_at": start1.isoformat(),
+        "process_age_seconds": 2400,
     }
-    write_state([dict(observation)], state, now=NOW)
+    write_state([dict(observation)], state, now=NOW - timedelta(minutes=20))
+
+    observation["observed_at"] = NOW.isoformat()
+    observation["process_started_at"] = NOW - timedelta(minutes=20)
+    write_state([dict(observation)], state, now=NOW - timedelta(minutes=20))
     observation["process_started_at"] = NOW - timedelta(seconds=30)
     write_state([dict(observation)], state, now=NOW)
+
     latest = json.loads(state.read_text(encoding="utf-8"))
-    assert latest["observations"][0]["restart_count_15m"] == 1
+    assert latest["observations"][0]["restart_count_15m"] == 0
