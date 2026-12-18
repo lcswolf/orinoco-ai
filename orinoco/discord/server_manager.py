@@ -35,7 +35,7 @@ from orinoco.game_servers.evidence import (
 )
 from orinoco.game_servers.version_evidence import parse_minecraft_java_startup_version
 from orinoco.discord.routes import discord_integration_enabled
-from orinoco.discord.support_access import SupportAccessDenied, revalidate_support_access
+from orinoco.discord.support_access import SupportAccessDenied, revalidate_support_access, same_support_access
 from orinoco.discord.support_status import refresh_support_status
 from orinoco.discord.support_generation import generate_support_answer
 from orinoco.discord.support_delivery import deliver_support_answer
@@ -921,7 +921,7 @@ def register_server_manager(client: discord.Client) -> None:
                     # customer-specific context reaches local inference.
                     stage = "server_access_revalidation"
                     try:
-                        await revalidate_support_access(
+                        final_support_access = await revalidate_support_access(
                             discord_user_id=str(self.owner_id),
                             expected_linked_user_id=self.linked_user_id,
                             server_identifier=self.server_identifier,
@@ -933,6 +933,8 @@ def register_server_manager(client: discord.Client) -> None:
                             decrypt_token=decrypt_client_token,
                             list_servers=list_accessible_servers,
                         )
+                        if not same_support_access(support_access, final_support_access):
+                            raise SupportAccessDenied("panel_account_changed_during_support")
                     except SupportAccessDenied as access_exc:
                         logger.warning(
                             "Ask Orinoco access changed before model use (%s).",
