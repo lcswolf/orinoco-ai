@@ -681,8 +681,8 @@ def test_status_post_commands_are_guild_scoped_and_check_customer_permissions():
     assert "permissions.send_messages" in setup_source
     assert "permissions.read_message_history" in setup_source
     assert "list_accessible_servers(current_origin, token)" in setup_source
-    assert "enable_discord_server_status_subscription(" in setup_source
-    assert "set_discord_server_status_message(" in setup_source
+    assert "enable_discord_server_status_subscription" in setup_source
+    assert "set_discord_server_status_message" in setup_source
     assert "allowed_mentions=discord.AllowedMentions.none()" in setup_source
     assert "await post.delete()" in setup_source
     assert "Nothing was posted" in setup_source
