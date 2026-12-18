@@ -101,6 +101,8 @@ def test_tenant_and_exact_server_ids_are_validated(tmp_path):
     database, admin = _admin(tmp_path)
     with pytest.raises(ValueError, match="tenant"):
         _create(database, admin, tenant_id="../other")
+    with pytest.raises(ValueError, match="numeric Game Panel"):
+        _create(database, admin, tenant_id="customer-42")
     with pytest.raises(ValueError, match="resource"):
         _create(database, admin, resource_ids=["server/a"])
 
