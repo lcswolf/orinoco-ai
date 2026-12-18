@@ -793,6 +793,13 @@ def register_server_manager(client: discord.Client) -> None:
                     if is_current_information_request(customer_question):
                         stage = "release_intelligence_lookup"
                         try:
+                            from orinoco.discord.support_releases import (
+                                build_verified_release_reference,
+                            )
+
+                            release_language = (
+                                "cy" if detect_message_language(customer_question) == "cy" else "en"
+                            )
                             if verified_java_workload:
                                 from orinoco.game_version_intelligence import (
                                     format_java_release_summary,
@@ -800,22 +807,21 @@ def register_server_manager(client: discord.Client) -> None:
                                     refresh_java_release_intelligence,
                                 )
 
-                                if is_java_release_request(customer_question):
-                                    release_data = await refresh_java_release_intelligence(
-                                        database_path=get_database_path()
-                                    )
-                                    java_release_reference = (
-                                        "Verified upstream Minecraft Java release metadata "
-                                        f"(checked at {release_data['checked_at']}):\n"
-                                        + format_java_release_summary(
-                                            release_data,
-                                            language="cy" if detect_message_language(customer_question) == "cy" else "en",
-                                        )
-                                        + "\nSources: "
-                                        + ", ".join(release_data["sources"])
-                                        + ". Treat these provider fields as authoritative. "
+                                java_release_reference = await build_verified_release_reference(
+                                    is_request=is_java_release_request,
+                                    refresh=refresh_java_release_intelligence,
+                                    format_summary=format_java_release_summary,
+                                    database_path=get_database_path(),
+                                    question=customer_question,
+                                    language=release_language,
+                                    title="Verified upstream Minecraft Java release metadata",
+                                    source_label="Sources",
+                                    source_field="sources",
+                                    safety_instruction=(
+                                        "Treat these provider fields as authoritative. "
                                         "Do not substitute a model-memory version or claim an update."
-                                    )
+                                    ),
+                                )
                             elif verified_bedrock_workload:
                                 from orinoco.bedrock_version_intelligence import (
                                     format_bedrock_release_summary,
@@ -823,23 +829,22 @@ def register_server_manager(client: discord.Client) -> None:
                                 )
                                 from orinoco.discord.game_versions import is_bedrock_release_request
 
-                                if is_bedrock_release_request(customer_question):
-                                    release_data = await refresh_bedrock_release_intelligence(
-                                        database_path=get_database_path()
-                                    )
-                                    bedrock_release_reference = (
-                                        "Verified official Minecraft Bedrock release metadata "
-                                        f"(checked at {release_data['checked_at']}):\n"
-                                        + format_bedrock_release_summary(
-                                            release_data,
-                                            language="cy" if detect_message_language(customer_question) == "cy" else "en",
-                                        )
-                                        + "\nSources: "
-                                        + ", ".join(release_data["sources"])
-                                        + ". Keep client and dedicated-server package versions separate. "
+                                bedrock_release_reference = await build_verified_release_reference(
+                                    is_request=is_bedrock_release_request,
+                                    refresh=refresh_bedrock_release_intelligence,
+                                    format_summary=format_bedrock_release_summary,
+                                    database_path=get_database_path(),
+                                    question=customer_question,
+                                    language=release_language,
+                                    title="Verified official Minecraft Bedrock release metadata",
+                                    source_label="Sources",
+                                    source_field="sources",
+                                    safety_instruction=(
+                                        "Keep client and dedicated-server package versions separate. "
                                         "Never infer a server package version from the client version. "
                                         "Never infer one from the other or claim an update."
-                                    )
+                                    ),
+                                )
                             elif verified_rust_workload:
                                 from orinoco.rust_release_context import (
                                     format_rust_release_summary,
@@ -847,17 +852,21 @@ def register_server_manager(client: discord.Client) -> None:
                                     refresh_rust_release_intelligence,
                                 )
 
-                                if is_rust_release_request(customer_question):
-                                    release_data = await refresh_rust_release_intelligence(
-                                        database_path=get_database_path()
-                                    )
-                                    rust_release_reference = (
-                                        "Verified official Rust release/news metadata "
-                                        f"(checked at {release_data['checked_at']}):\n"
-                                        + format_rust_release_summary(release_data)
-                                        + "\nSource: " + release_data["source"]
-                                        + ". Do not invent a dotted game version or claim an update."
-                                    )
+                                rust_release_reference = await build_verified_release_reference(
+                                    is_request=is_rust_release_request,
+                                    refresh=refresh_rust_release_intelligence,
+                                    format_summary=format_rust_release_summary,
+                                    database_path=get_database_path(),
+                                    question=customer_question,
+                                    language=release_language,
+                                    title="Verified official Rust release/news metadata",
+                                    source_label="Source",
+                                    source_field="source",
+                                    safety_instruction=(
+                                        "Do not invent a dotted game version or claim an update."
+                                    ),
+                                    formatter_accepts_language=False,
+                                )
                         except Exception as exc:
                             logger.warning(
                                 "Discord game release lookup was unavailable (%s)",
