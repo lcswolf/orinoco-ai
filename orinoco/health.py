@@ -75,6 +75,20 @@ def aggregate_health(
             "status": state,
             "observed_at": timestamp.isoformat() if timestamp is not None else "",
         }
+        if name.startswith("worker."):
+            process_started = _parse_timestamp(item.get("process_started_at"))
+            process_age = item.get("process_age_seconds")
+            if (
+                process_started is not None
+                and process_started <= current
+                and timestamp is not None
+                and process_started <= timestamp
+                and isinstance(process_age, int)
+                and not isinstance(process_age, bool)
+                and 0 <= process_age <= 365 * 24 * 60 * 60
+            ):
+                component["process_started_at"] = process_started.isoformat()
+                component["process_age_seconds"] = process_age
         if name == "worker.discord_queue":
             for key in ("queue_depth", "oldest_wait_seconds", "processing_seconds"):
                 value = item.get(key)
