@@ -63,13 +63,13 @@ def test_staff_server_listing_filters_exact_actor_and_live_server_scope(monkeypa
             "tenant_id": "42",
             "username": "customer42",
             "servers": ["server-a"],
-            "capabilities": ["server.status", "support.ask"],
+            "capabilities": ["support.ask"],
         },
         {
             "tenant_id": "84",
             "username": "customer84",
             "servers": ["server-c"],
-            "capabilities": ["server.status", "support.ask"],
+            "capabilities": ["support.ask"],
         },
     ]
 
