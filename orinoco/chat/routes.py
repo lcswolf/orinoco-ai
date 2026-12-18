@@ -25,7 +25,10 @@ from orinoco.db import (
     list_conversations,
 )
 from orinoco.llm.ollama import OllamaClient, OllamaContextError, OllamaError
-from orinoco.llm.runtime import generation_capacity, generation_lock
+from orinoco.llm.runtime import (
+    generation_capacity, generation_lock,
+    register_generation_slot, release_generation_slot,
+)
 from orinoco.research.searxng import SearXNGClient
 from orinoco.chat.memory import extract_memory_candidates, save_automatic_memories as _save_automatic_memories
 from orinoco.chat.turn import run_chat_turn
@@ -108,9 +111,11 @@ async def _reserve_generation_slot() -> AsyncIterator[None]:
             detail="Orinoco is busy with other requests. Please wait a moment and try again.",
             headers={"Retry-After": "5"},
         ) from exc
+    register_generation_slot()
     try:
         yield
     finally:
+        release_generation_slot()
         generation_capacity.release()
 
 
