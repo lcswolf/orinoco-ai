@@ -192,6 +192,23 @@ def test_aggregate_health_preserves_only_bounded_discord_queue_metrics():
     assert "message" not in component
     assert "user_id" not in component
 
+
+def test_aggregate_health_preserves_only_backup_cycle_ages():
+    observation = health_observation("backup_cycle")
+    observation.update({
+        "last_success_age_seconds": 3600,
+        "last_attempt_age_seconds": 120,
+        "last_error": "PRIVATE_ERROR",
+        "backup_path": "/private/path",
+    })
+    component = aggregate_health([observation], now=NOW)["components"][0]
+    assert component["last_success_age_seconds"] == 3600
+    assert component["last_attempt_age_seconds"] == 120
+    assert "last_error" not in component
+    assert "backup_path" not in component
+
+
+
 def test_aggregate_health_distinguishes_degraded_and_unhealthy():
     assert aggregate_health([health_observation(status="warning")], now=NOW)["status"] == "degraded"
     assert aggregate_health([health_observation(status="fail")], now=NOW)["status"] == "unhealthy"
