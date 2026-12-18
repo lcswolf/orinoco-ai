@@ -3998,7 +3998,7 @@ def enable_discord_server_status_subscription(
     if not isinstance(server_name, str):
         server_name = ""
     server_name = re.sub(r"[\x00-\x1f\x7f]+", " ", server_name).strip()[:100]
-    if initial_state not in {"unknown", "online", "offline", "inconclusive"}:
+    if not isinstance(initial_state, str) or initial_state not in {"unknown", "online", "offline", "inconclusive"}:
         raise ValueError("Invalid initial server status.")
     if initial_latency_ms is not None and (
         isinstance(initial_latency_ms, bool)
