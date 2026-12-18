@@ -284,3 +284,30 @@ def test_support_knowledge_metrics_schema_contains_only_aggregate_fields(tmp_pat
 
     assert columns == ["metric_key", "count", "updated_at"]
     assert rows == [("exact_hit", 1)]
+
+
+def test_admin_search_matches_questions_answers_sources_and_is_case_insensitive(tmp_path):
+    from orinoco.game_knowledge.knowledge_base import list_entries
+
+    db = tmp_path / "knowledge-search.sqlite3"
+    upsert_entry(
+        "minecraft.restart",
+        question_variants=["How do I restart my Minecraft server?"],
+        answer="Use the Restart control in the Game Panel.",
+        category="game_panel", language="en",
+        source_url="https://docs.example.org/minecraft/restart",
+        source_title="Minecraft restart guide", approved=True, database_path=db,
+    )
+    upsert_entry(
+        "rust.plugins",
+        question_variants=["How do I install Rust plugins?"],
+        answer="Use the approved plugin guide.",
+        category="rust", language="en",
+        source_url="https://docs.example.org/rust/plugins",
+        source_title="Rust plugin documentation", approved=True, database_path=db,
+    )
+
+    assert [item["entry_id"] for item in list_entries(database_path=db, search="MINECRAFT")] == ["minecraft.restart"]
+    assert [item["entry_id"] for item in list_entries(database_path=db, search="approved plugin guide")] == ["rust.plugins"]
+    assert [item["entry_id"] for item in list_entries(database_path=db, search="install Rust plugins")] == ["rust.plugins"]
+    assert list_entries(database_path=db, search="no matching content") == []
