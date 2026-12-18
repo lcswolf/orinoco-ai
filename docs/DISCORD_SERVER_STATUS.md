@@ -1,6 +1,6 @@
 # Discord server status posts
 
-**Status: adaptive cadence foundation plus the first durable persistence slice; setup commands and Discord publication are not yet wired.**
+**Status: opt-in setup/stop commands, durable leases and a single-message publisher are implemented behind an operator-disabled feature flag; staging acceptance is still outstanding.**
 
 ## Goal
 
@@ -60,16 +60,28 @@ the Discord identity cascades its records, and unlinking the relevant Panel
 account disables its status posts.
 
 The persistence layer now includes durable due-item claiming and lease
-completion. Claims are globally bounded, allow at most one active lease per
+completion. A supervised Discord worker task claims at most one due status post
+per cycle, revalidates the linked customer, Panel account and exact server
+inventory, then edits only the stored message. It never creates replacement
+messages during routine refreshes. Claims are globally bounded, allow at most one active lease per
 customer, require an existing message target and active linked accounts, and
 use expiring random lease tokens. A completion is accepted only while its exact
 lease remains current; successful online/offline observations update freshness,
 while failed queries are stored as inconclusive rather than offline.
 
-This slice does not start a polling loop, create Discord messages, or change a
-guild. The next phases must add the setup/disable UX, scheduler/worker integration,
-permission rechecks before each publication, and the one-message publisher
-before the feature can be enabled.
+The feature flag `discord.status_posts_enabled` defaults to false. Customers
+must explicitly run `/status_post` in a standard text channel using a server
+identifier from their private `/servers` list; `/status_post_off` revokes their
+own post in that channel. Setup verifies the exact linked account and server,
+checks the bot's channel permissions, and rolls back partial setup. The worker
+rechecks ownership and inventory before every refresh and treats failed provider
+checks as inconclusive rather than offline.
+
+Remaining work before rollout: pressure-aware deferral using live resource and
+support-queue measurements, stale-message/permission-loss handling, full fake
+Discord/Panel integration coverage, and staging acceptance in a dedicated test
+guild with a disposable server. No production guild or customer server has been
+used.
 
 ## Status data and rendering
 
