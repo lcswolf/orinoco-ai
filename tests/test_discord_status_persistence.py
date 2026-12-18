@@ -484,3 +484,57 @@ def test_initial_successful_status_is_recorded_as_last_success(tmp_path):
     assert subscription["last_checked_at"] is not None
     assert subscription["last_latency_ms"] == 125
     assert subscription["stable_successes"] == 1
+
+
+
+def test_one_customer_can_configure_two_guilds_without_cross_guild_revocation(tmp_path):
+    database = tmp_path / "guild-isolation.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="multi_guild_owner",
+        discord_user_id="12345678901234567", panel_account_id="123",
+    )
+    first = enable_discord_server_status_subscription(
+        discord_user_id="12345678901234567",
+        user_id=user.id,
+        guild_id="22345678901234567",
+        channel_id="32345678901234567",
+        panel_account_id="123",
+        server_identifier="server123",
+        database_path=database,
+    )
+    second = enable_discord_server_status_subscription(
+        discord_user_id="12345678901234567",
+        user_id=user.id,
+        guild_id="52345678901234567",
+        channel_id="62345678901234567",
+        panel_account_id="123",
+        server_identifier="server123",
+        database_path=database,
+    )
+
+    assert first["subscription_id"] != second["subscription_id"]
+    assert len(list_discord_server_status_subscriptions(
+        discord_user_id="12345678901234567",
+        guild_id="22345678901234567",
+        database_path=database,
+    )) == 1
+    assert len(list_discord_server_status_subscriptions(
+        discord_user_id="12345678901234567",
+        guild_id="52345678901234567",
+        database_path=database,
+    )) == 1
+
+    assert disable_discord_server_status_subscription(
+        subscription_id=first["subscription_id"],
+        discord_user_id="12345678901234567",
+        guild_id="22345678901234567",
+        database_path=database,
+    )
+    remaining = list_discord_server_status_subscriptions(
+        discord_user_id="12345678901234567",
+        guild_id="52345678901234567",
+        database_path=database,
+    )
+    assert len(remaining) == 1
+    assert remaining[0]["enabled"] == 1
