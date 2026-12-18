@@ -350,8 +350,8 @@ def mark_entry_verified(
         if cursor.rowcount == 0:
             cursor = connection.execute(
                 "INSERT INTO support_knowledge_verifications(entry_id, verified_at) "
-                "SELECT entry_id, ?, ? FROM support_knowledge_entries WHERE entry_id = ?",
-                (timestamp, entry_id, entry_id),
+                "SELECT entry_id, ? FROM support_knowledge_entries WHERE entry_id = ?",
+                (timestamp, entry_id),
             )
         return timestamp if cursor.rowcount == 1 else None
 
