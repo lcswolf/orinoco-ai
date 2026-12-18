@@ -375,3 +375,100 @@ def test_cpu_sampler_uses_fractional_cpu_quota(monkeypatch):
 
     assert sampler.sample(cpu_capacity=1.5, monotonic_now=10.0) is None
     assert sampler.sample(cpu_capacity=1.5, monotonic_now=11.0) == 100.0
+
+
+def test_watchdog_persists_allowlisted_ten_minute_resource_history(tmp_path):
+    from orinoco.health_watchdog import read_health_state
+
+    state = tmp_path / "watchdog.json"
+    first = {
+        "name": "resources",
+        "status": "pass",
+        "observed_at": NOW.isoformat(),
+        "cpu_usage_percent": 42.5,
+        "cpu_capacity": 1.5,
+        "memory_current_bytes": 1024,
+        "memory_limit_bytes": 4096,
+        "memory_available_bytes": 3072,
+        "private_detail": "must-not-be-stored",
+    }
+    write_state([first], state)
+    five_minutes = dict(first, observed_at=(NOW + timedelta(minutes=5)).isoformat(), cpu_usage_percent=80.0)
+    write_state([five_minutes], state)
+    ten_minutes = dict(first, observed_at=(NOW + timedelta(minutes=10)).isoformat(), cpu_usage_percent=65.0)
+    write_state([ten_minutes], state)
+
+    payload = json.loads(state.read_text(encoding="utf-8"))
+    history = payload["resource_history"]
+    assert len(history) == 2
+    assert history[0]["cpu_usage_percent"] == 42.5
+    assert history[1]["cpu_usage_percent"] == 65.0
+    assert "private_detail" not in str(history)
+
+    report = read_health_state(state, now=NOW + timedelta(minutes=10))
+    assert len(report["resource_history"]) == 2
+
+
+def test_resource_history_is_bounded_to_24_hours_and_144_points(tmp_path):
+    from orinoco.health_watchdog import _append_resource_history
+
+    history = []
+    for index in range(160):
+        timestamp = NOW + timedelta(minutes=10 * index)
+        history.append({
+            "observed_at": timestamp.isoformat(),
+            "cpu_usage_percent": float(index % 100),
+            "cpu_capacity": 1.0,
+        })
+    bounded = _append_resource_history(history, None)
+    assert len(bounded) <= 144
+    assert all(set(item) <= {"observed_at", "cpu_usage_percent", "cpu_capacity", "memory_current_bytes", "memory_limit_bytes", "memory_available_bytes"} for item in bounded)
+
+
+def test_resource_history_discards_future_samples_when_clock_moves_backwards():
+    from orinoco.health_watchdog import _append_resource_history
+
+    future = {
+        "observed_at": (NOW + timedelta(hours=1)).isoformat(),
+        "cpu_usage_percent": 90.0,
+    }
+    current = {
+        "observed_at": NOW.isoformat(),
+        "cpu_usage_percent": 25.0,
+    }
+    result = _append_resource_history([future], current)
+    assert result == [current]
+
+
+def test_full_resource_history_stays_within_private_state_size_limit(tmp_path):
+    state = tmp_path / "watchdog.json"
+    for index in range(144):
+        timestamp = NOW - timedelta(minutes=10 * (143 - index))
+        observation = {
+            "name": "resources",
+            "status": "pass",
+            "observed_at": timestamp.isoformat(),
+            "cpu_usage_percent": float(index % 100),
+            "cpu_capacity": 1.5,
+            "memory_current_bytes": 2 * 1024 * 1024 * 1024,
+            "memory_limit_bytes": 6 * 1024 * 1024 * 1024,
+            "memory_available_bytes": 4 * 1024 * 1024 * 1024,
+        }
+        write_state([observation], state)
+    assert state.stat().st_size <= 32 * 1024
+    assert state.stat().st_mode & 0o777 == 0o600
+
+
+def test_resource_history_is_empty_when_all_samples_are_older_than_24_hours(tmp_path):
+    from orinoco.health_watchdog import read_health_state
+
+    state = tmp_path / "watchdog.json"
+    old = NOW - timedelta(hours=25)
+    write_state([{
+        "name": "resources",
+        "status": "pass",
+        "observed_at": old.isoformat(),
+        "cpu_usage_percent": 50.0,
+    }], state)
+    report = read_health_state(state, now=NOW)
+    assert report["resource_history"] == []
