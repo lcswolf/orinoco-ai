@@ -214,7 +214,7 @@ def read_expected_heartbeats(
     now: datetime | None = None,
     directory: Path | None = None,
     environ: dict[str, str] | None = None,
-) -> list[dict[str, str]]:
+) -> list[dict[str, Any]]:
     """Read configured worker heartbeats, including unknown when one is missing."""
     return [
         read_heartbeat(component, now=now, directory=directory)
