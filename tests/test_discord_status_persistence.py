@@ -363,3 +363,51 @@ def test_expired_status_lease_cannot_overwrite_a_newer_observation(tmp_path):
         now=NOW.replace(minute=1),
         database_path=database,
     )
+
+
+
+def test_reenabling_status_post_resets_stale_observations_but_keeps_message_id(tmp_path):
+    database = tmp_path / "reenable.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="statusowner", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    subscription = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, subscription, "42345678901234567")
+    claim = claim_due_discord_server_status_subscriptions(
+        now=NOW, database_path=database
+    )[0]
+    assert complete_discord_server_status_check(
+        subscription_id=claim["subscription_id"],
+        lease_token=claim["lease_token"],
+        state="online",
+        success=True,
+        effective_interval_seconds=900,
+        latency_ms=250,
+        now=NOW,
+        database_path=database,
+    )
+    assert disable_discord_server_status_subscription(
+        subscription_id=subscription["subscription_id"],
+        discord_user_id="12345678901234567",
+        guild_id="22345678901234567",
+        database_path=database,
+    )
+
+    reenabled = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    assert reenabled["enabled"] == 1
+    assert reenabled["message_id"] == "42345678901234567"
+    assert reenabled["last_state"] == "unknown"
+    assert reenabled["last_success_at"] is None
+    assert reenabled["last_checked_at"] is None
+    assert reenabled["effective_interval_seconds"] == 300
+    assert reenabled["last_latency_ms"] is None
+    assert reenabled["failure_count"] == 0
+    assert reenabled["stable_successes"] == 0
