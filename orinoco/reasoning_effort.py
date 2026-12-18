@@ -51,7 +51,8 @@ def _base_effort(message: str) -> tuple[int, str]:
         or len(message) >= 2400
     ):
         return 2, "diagnostic_or_long_input"
-    if len(message.strip()) <= 160 and message.count("?") <= 1:
+    support_markers = ("server", "minecraft", "rust", "plugin", "mod", "install", "configure", "troubleshoot", "not working", "wont start", "cannot start", "crash", "error", "failed")
+    if len(message.strip()) <= 40 and not any(marker in text for marker in support_markers):
         return 0, "short_request"
     return 1, "routine_support"
 
