@@ -646,7 +646,6 @@ def test_run_chat_turn_supplies_approved_knowledge_as_untrusted_context(tmp_path
             conversation_id=None,
             web_search=False,
             database_path=database,
-            persist_exchange=False,
             lock=asyncio.Lock(),
         )
 
@@ -657,3 +656,16 @@ def test_run_chat_turn_supplies_approved_knowledge_as_untrusted_context(tmp_path
         "url": "https://docs.example.org/restart",
         "source_type": "knowledge",
     }]
+    from orinoco.db import get_conversation
+    conversation = get_conversation(
+        user.id, result.conversation_id, database_path=database
+    )
+    assert conversation is not None
+    assert [item["content"] for item in conversation["messages"]] == [
+        message,
+        result.answer,
+    ]
+    assert all(
+        "Approved local support knowledge" not in item["content"]
+        for item in conversation["messages"]
+    )
