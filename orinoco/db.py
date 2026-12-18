@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 30
+CURRENT_SCHEMA_VERSION = 31
 
 
 class MemoryLimitExceeded(ValueError):
@@ -827,6 +827,31 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_discord_staff_grant_events "
             "ON discord_staff_grant_events(grant_id, event_id)"
+        )
+        # v31 records privileged Discord staff access checks without secrets or message content.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS discord_staff_access_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                discord_user_id TEXT NOT NULL CHECK (length(discord_user_id) BETWEEN 1 AND 20),
+                guild_id TEXT CHECK (guild_id IS NULL OR length(guild_id) BETWEEN 1 AND 20),
+                command_name TEXT NOT NULL CHECK (length(command_name) BETWEEN 1 AND 64),
+                capability TEXT NOT NULL CHECK (length(capability) BETWEEN 1 AND 64),
+                tenant_id TEXT CHECK (tenant_id IS NULL OR length(tenant_id) BETWEEN 1 AND 20),
+                server_identifier TEXT CHECK (server_identifier IS NULL OR length(server_identifier) BETWEEN 1 AND 64),
+                outcome TEXT NOT NULL CHECK (outcome IN ('allowed', 'denied', 'error')),
+                reason_code TEXT NOT NULL CHECK (length(reason_code) BETWEEN 1 AND 80),
+                occurred_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_staff_access_actor "
+            "ON discord_staff_access_events(discord_user_id, occurred_at DESC)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_staff_access_tenant "
+            "ON discord_staff_access_events(tenant_id, occurred_at DESC)"
         )
         # v27 shares bounded, privacy-safe inference measurements between workers.
         # v29 adds the selected generation budget without storing prompts or replies.
@@ -4685,3 +4710,98 @@ def list_discord_staff_grant_events(
         }
         for row in reversed(rows)
     ]
+
+
+def record_discord_staff_access_event(
+    *,
+    discord_user_id: str,
+    guild_id: str | None,
+    command_name: str,
+    capability: str,
+    tenant_id: str | None = None,
+    server_identifier: str | None = None,
+    outcome: str,
+    reason_code: str,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> int:
+    """Append a bounded, content-free audit event for one Discord staff access check."""
+    if not isinstance(discord_user_id, str) or not re.fullmatch(r"[0-9]{1,20}", discord_user_id):
+        raise ValueError("Invalid Discord staff actor identifier.")
+    if guild_id is not None and (
+        not isinstance(guild_id, str) or not re.fullmatch(r"[0-9]{1,20}", guild_id)
+    ):
+        raise ValueError("Invalid Discord guild identifier.")
+    if not isinstance(command_name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", command_name):
+        raise ValueError("Invalid Discord staff command name.")
+    if not isinstance(capability, str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", capability):
+        raise ValueError("Invalid Discord staff capability.")
+    if tenant_id is not None and (
+        not isinstance(tenant_id, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", tenant_id)
+    ):
+        raise ValueError("Invalid Discord staff tenant identifier.")
+    if server_identifier is not None and (
+        not isinstance(server_identifier, str)
+        or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", server_identifier)
+    ):
+        raise ValueError("Invalid Discord staff server identifier.")
+    if outcome not in {"allowed", "denied", "error"}:
+        raise ValueError("Invalid Discord staff access outcome.")
+    if not isinstance(reason_code, str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{0,79}", reason_code):
+        raise ValueError("Invalid Discord staff access reason code.")
+    occurred_at = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            """
+            INSERT INTO discord_staff_access_events (
+                discord_user_id, guild_id, command_name, capability,
+                tenant_id, server_identifier, outcome, reason_code, occurred_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                discord_user_id, guild_id, command_name, capability,
+                tenant_id, server_identifier, outcome, reason_code, occurred_at,
+            ),
+        )
+        connection.execute(
+            """
+            DELETE FROM discord_staff_access_events
+            WHERE event_id NOT IN (
+                SELECT event_id FROM discord_staff_access_events
+                ORDER BY event_id DESC LIMIT 10000
+            )
+            """
+        )
+        return int(cursor.lastrowid)
+
+
+def list_discord_staff_access_events(
+    *,
+    discord_user_id: str | None = None,
+    tenant_id: str | None = None,
+    limit: int = 100,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[dict[str, object]]:
+    """Return bounded, non-secret Discord staff access audit events."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+        raise ValueError("Discord staff audit limit must be between 1 and 500.")
+    clauses: list[str] = []
+    values: list[object] = []
+    if discord_user_id is not None:
+        if not isinstance(discord_user_id, str) or not re.fullmatch(r"[0-9]{1,20}", discord_user_id):
+            raise ValueError("Invalid Discord staff actor identifier.")
+        clauses.append("discord_user_id = ?")
+        values.append(discord_user_id)
+    if tenant_id is not None:
+        if not isinstance(tenant_id, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", tenant_id):
+            raise ValueError("Invalid Discord staff tenant identifier.")
+        clauses.append("tenant_id = ?")
+        values.append(tenant_id)
+    where = "WHERE " + " AND ".join(clauses) if clauses else ""
+    with _database(database_path) as connection:
+        rows = connection.execute(
+            "SELECT event_id, discord_user_id, guild_id, command_name, capability, "
+            "tenant_id, server_identifier, outcome, reason_code, occurred_at "
+            f"FROM discord_staff_access_events {where} ORDER BY event_id DESC LIMIT ?",
+            (*values, limit),
+        ).fetchall()
+    return [dict(row) for row in rows]
