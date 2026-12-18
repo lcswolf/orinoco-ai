@@ -178,7 +178,7 @@ async def _disable_and_notify(
     discord_user_id: str,
     guild_id: str,
     reason: str,
-    lease_token: str | None = None,
+    lease_token: str,
     channel_id: str | None = None,
     message_id: str | None = None,
     server_name: str = "Game server",
