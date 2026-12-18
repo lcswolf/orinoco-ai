@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from orinoco.resources import detect_resources, parse_cpuset, resolve_ai_threads
+from orinoco.resources import detect_resources, get_cpu_capacity, parse_cpuset, read_cpu_usage_usec, resolve_ai_threads
 
 
 def _write(root: Path, relative: str, value: str) -> None:
@@ -169,3 +169,94 @@ def test_detects_nested_cgroup_v1_memory_controller_mount(tmp_path: Path) -> Non
     assert profile.memory_limit_bytes == 6 * 1024**3
     assert profile.memory_current_bytes == 1536 * 1024**2
     assert profile.memory_available_bytes == (6 * 1024**3) - (1536 * 1024**2)
+
+
+def test_reads_cgroup_v2_cpu_usage_counter(tmp_path: Path) -> None:
+    _write(tmp_path, "cpu.stat", "usage_usec 1234567\nuser_usec 900000\nsystem_usec 334567\n")
+    assert read_cpu_usage_usec(tmp_path) == 1234567
+
+
+def test_reads_cgroup_v1_cpuacct_nanoseconds_as_microseconds(tmp_path: Path) -> None:
+    _write(tmp_path, "cpuacct/cpuacct.usage", "9876543210")
+    assert read_cpu_usage_usec(tmp_path) == 9876543
+
+
+def test_cpu_usage_counter_is_unknown_when_missing_or_malformed(tmp_path: Path) -> None:
+    assert read_cpu_usage_usec(
+        tmp_path,
+        proc_cgroup_path=tmp_path / "missing-proc-cgroup",
+        mountinfo_path=tmp_path / "missing-mountinfo",
+    ) is None
+    _write(tmp_path, "cpu.stat", "usage_usec invalid\n")
+    assert read_cpu_usage_usec(
+        tmp_path,
+        proc_cgroup_path=tmp_path / "missing-proc-cgroup",
+        mountinfo_path=tmp_path / "missing-mountinfo",
+    ) is None
+
+
+
+def test_cpu_capacity_preserves_fractional_cgroup_quota(tmp_path: Path) -> None:
+    _write(tmp_path, "cpu.max", "150000 100000")
+    assert get_cpu_capacity(
+        tmp_path,
+        host_cpu_count=8,
+        affinity_cpu_count=8,
+    ) == 1.5
+
+
+
+def test_reads_nested_cgroup_v2_cpu_accounting_and_quota(tmp_path: Path) -> None:
+    cgroup_root = tmp_path / "cgroup-root"
+    cgroup_root.mkdir()
+    mountpoint = tmp_path / "mounted-cgroup2"
+    nested = mountpoint / "tenant" / "orinoco"
+    _write(nested, "cpu.stat", "usage_usec 7654321\n")
+    _write(nested, "cpu.max", "150000 100000")
+    proc_cgroup = tmp_path / "proc-cgroup"
+    proc_cgroup.write_text("0::/tenant/orinoco\n", encoding="ascii")
+    mountinfo = tmp_path / "mountinfo"
+    mountinfo.write_text(
+        f"29 23 0:26 / {mountpoint} rw,nosuid - cgroup2 cgroup rw\n",
+        encoding="ascii",
+    )
+
+    assert read_cpu_usage_usec(
+        cgroup_root, proc_cgroup_path=proc_cgroup, mountinfo_path=mountinfo
+    ) == 7654321
+    assert get_cpu_capacity(
+        cgroup_root,
+        host_cpu_count=8,
+        affinity_cpu_count=8,
+        proc_cgroup_path=proc_cgroup,
+        mountinfo_path=mountinfo,
+    ) == 1.5
+
+
+def test_reads_separate_nested_cgroup_v1_cpu_and_cpuacct_mounts(tmp_path: Path) -> None:
+    cgroup_root = tmp_path / "cgroup-root"
+    cgroup_root.mkdir()
+    cpu_mount = tmp_path / "mounted-cpu"
+    acct_mount = tmp_path / "mounted-cpuacct"
+    _write(cpu_mount / "slice" / "orinoco", "cpu.cfs_quota_us", "250000")
+    _write(cpu_mount / "slice" / "orinoco", "cpu.cfs_period_us", "100000")
+    _write(acct_mount / "slice" / "orinoco", "cpuacct.usage", "9876543210")
+    proc_cgroup = tmp_path / "proc-cgroup"
+    proc_cgroup.write_text("2:cpu,cpuacct:/slice/orinoco\n", encoding="ascii")
+    mountinfo = tmp_path / "mountinfo"
+    mountinfo.write_text(
+        f"30 23 0:28 / {cpu_mount} rw,nosuid - cgroup cgroup rw,cpu\n"
+        f"31 23 0:29 / {acct_mount} rw,nosuid - cgroup cgroup rw,cpuacct\n",
+        encoding="ascii",
+    )
+
+    assert read_cpu_usage_usec(
+        cgroup_root, proc_cgroup_path=proc_cgroup, mountinfo_path=mountinfo
+    ) == 9876543
+    assert get_cpu_capacity(
+        cgroup_root,
+        host_cpu_count=8,
+        affinity_cpu_count=8,
+        proc_cgroup_path=proc_cgroup,
+        mountinfo_path=mountinfo,
+    ) == 2.5
