@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 29
+CURRENT_SCHEMA_VERSION = 30
 
 
 class MemoryLimitExceeded(ValueError):
@@ -811,54 +811,55 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             "CREATE INDEX IF NOT EXISTS idx_performance_samples_time "
             "ON performance_samples(timestamp DESC, id DESC)"
         )
-        # Guild-scoped, customer-consented Discord status posts; additive v30 migration.
-        """
-                    CREATE TABLE IF NOT EXISTS discord_server_status_subscriptions (
-                        subscription_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        guild_id TEXT NOT NULL CHECK (length(guild_id) BETWEEN 17 AND 20),
-                        channel_id TEXT NOT NULL CHECK (length(channel_id) BETWEEN 17 AND 20),
-                        discord_user_id TEXT NOT NULL
-                            REFERENCES discord_account_links(discord_user_id) ON DELETE CASCADE,
-                        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                        panel_account_id TEXT NOT NULL CHECK (length(panel_account_id) BETWEEN 1 AND 20),
-                        server_identifier TEXT NOT NULL CHECK (length(server_identifier) BETWEEN 1 AND 64),
-                        server_name TEXT NOT NULL DEFAULT '' CHECK (length(server_name) <= 100),
-                        message_id TEXT CHECK (message_id IS NULL OR length(message_id) BETWEEN 17 AND 20),
-                        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
-                        interval_seconds INTEGER NOT NULL DEFAULT 300 CHECK (interval_seconds = 300),
-                        effective_interval_seconds INTEGER NOT NULL DEFAULT 300
-                            CHECK (effective_interval_seconds BETWEEN 300 AND 3600),
-                        next_due_at TEXT NOT NULL,
-                        last_checked_at TEXT,
-                        last_claimed_at TEXT,
-                        last_success_at TEXT,
-                        last_success_state TEXT NOT NULL DEFAULT 'unknown'
-                            CHECK (last_success_state IN ('unknown', 'online', 'offline')),
-                        last_state TEXT NOT NULL DEFAULT 'unknown'
-                            CHECK (last_state IN ('unknown', 'online', 'offline', 'inconclusive')),
-                        failure_count INTEGER NOT NULL DEFAULT 0 CHECK (failure_count BETWEEN 0 AND 1000),
-                        stable_successes INTEGER NOT NULL DEFAULT 0 CHECK (stable_successes BETWEEN 0 AND 1000),
-                        lease_token TEXT,
-                        lease_until TEXT,
-                        last_latency_ms INTEGER CHECK (last_latency_ms IS NULL OR last_latency_ms BETWEEN 0 AND 3600000),
-                        created_at TEXT NOT NULL,
-                        updated_at TEXT NOT NULL,
-                        UNIQUE(guild_id, channel_id, discord_user_id, panel_account_id, server_identifier)
-                    )
-                    """
-                )
-                connection.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_discord_server_status_due "
-                    "ON discord_server_status_subscriptions(enabled, next_due_at, lease_until)"
-                )
-                connection.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_discord_server_status_guild "
-                    "ON discord_server_status_subscriptions(guild_id, channel_id, enabled)"
-                )
-                connection.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_discord_server_status_owner "
-                    "ON discord_server_status_subscriptions(discord_user_id, user_id, guild_id)"
-                )
+        # v30 adds durable, guild-scoped, customer-consented Discord status posts.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS discord_server_status_subscriptions (
+                subscription_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                guild_id TEXT NOT NULL CHECK (length(guild_id) BETWEEN 17 AND 20),
+                channel_id TEXT NOT NULL CHECK (length(channel_id) BETWEEN 17 AND 20),
+                discord_user_id TEXT NOT NULL
+                    REFERENCES discord_account_links(discord_user_id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                panel_account_id TEXT NOT NULL CHECK (length(panel_account_id) BETWEEN 1 AND 20),
+                server_identifier TEXT NOT NULL CHECK (length(server_identifier) BETWEEN 1 AND 64),
+                server_name TEXT NOT NULL DEFAULT '' CHECK (length(server_name) <= 100),
+                message_id TEXT CHECK (message_id IS NULL OR length(message_id) BETWEEN 17 AND 20),
+                enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+                interval_seconds INTEGER NOT NULL DEFAULT 300 CHECK (interval_seconds = 300),
+                effective_interval_seconds INTEGER NOT NULL DEFAULT 300
+                    CHECK (effective_interval_seconds BETWEEN 300 AND 3600),
+                next_due_at TEXT NOT NULL,
+                last_checked_at TEXT,
+                last_claimed_at TEXT,
+                last_success_at TEXT,
+                last_success_state TEXT NOT NULL DEFAULT 'unknown'
+                    CHECK (last_success_state IN ('unknown', 'online', 'offline')),
+                last_state TEXT NOT NULL DEFAULT 'unknown'
+                    CHECK (last_state IN ('unknown', 'online', 'offline', 'inconclusive')),
+                failure_count INTEGER NOT NULL DEFAULT 0 CHECK (failure_count BETWEEN 0 AND 1000),
+                stable_successes INTEGER NOT NULL DEFAULT 0 CHECK (stable_successes BETWEEN 0 AND 1000),
+                lease_token TEXT,
+                lease_until TEXT,
+                last_latency_ms INTEGER CHECK (last_latency_ms IS NULL OR last_latency_ms BETWEEN 0 AND 3600000),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(guild_id, channel_id, discord_user_id, panel_account_id, server_identifier)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_server_status_due "
+            "ON discord_server_status_subscriptions(enabled, next_due_at, lease_until)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_server_status_guild "
+            "ON discord_server_status_subscriptions(guild_id, channel_id, enabled)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_server_status_owner "
+            "ON discord_server_status_subscriptions(discord_user_id, user_id, guild_id)"
+        )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
     try:
