@@ -17,6 +17,8 @@ covering:
 
 - Target version, source type, HTTPS provenance, fetch time and expiry.
 - A fresh compatibility result with its own HTTPS provenance.
+- A fresh timestamp covering the permission, disk-space, backup-capability,
+  preservation and rollback precondition checks.
 - Verified Game Panel permissions.
 - Required and available disk space, measured by an authorised provider.
 - A supported backup capability.
