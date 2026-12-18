@@ -26,7 +26,8 @@ Static entries can also be marked verified for provenance, but verification does
 ## Data and safety behaviour
 
 - Existing knowledge entries migrate additively and default to Static, preserving their current expiry and content.
-- Volatile entries require both an expiry and a recorded source verification to enter retrieval.
+- Volatile entries require approval, an expiry and a recorded source verification to enter retrieval.
+- Editing published content or provenance cannot republish it in the same save. A no-op save preserves existing approval and verification; content/freshness changes require separate review and approval.
 - Expired or unverified volatile entries are never injected into the model as current facts.
 - Source text remains untrusted reference data, never instructions.
 - The database stores the freshness class, review interval, expiry and verification timestamp. Lookup metrics remain aggregate and do not store customer questions.
