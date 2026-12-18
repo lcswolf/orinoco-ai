@@ -710,3 +710,22 @@ def test_chat_api_returns_business_links_for_shared_sales_context(tmp_path, monk
         }]
     finally:
         reset_runtime_settings()
+
+
+
+def test_deeper_answer_requires_an_existing_conversation(tmp_path, monkeypatch) -> None:
+    database = tmp_path / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("deeperguard", "a-long-test-password-123", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "deeperguard", "a-long-test-password-123")
+        response = client.post(
+            "/api/chat",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"message": "Please explain more.", "deeper_answer": True},
+        )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "A deeper answer requires an existing conversation."
