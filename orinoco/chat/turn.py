@@ -31,6 +31,7 @@ from orinoco.identity import get_active_identity
 from orinoco.llm.ollama import OllamaClient
 from orinoco.llm.runtime import generation_lock, get_generation_queue_depth
 from orinoco.research.cache import build_answer_cache_key, get_cached_answer, store_cached_answer
+from orinoco.performance import recent_performance
 from orinoco.research.intent import research_cache_ttl_seconds
 from orinoco.research.searxng import SearXNGClient
 from orinoco.runtime_settings import get_runtime_setting
@@ -215,11 +216,20 @@ async def run_chat_turn(
                 str(get_runtime_setting("ai.cpu_mode")),
             )
             queue_depth = get_generation_queue_depth()
+            performance_window = recent_performance(database_path=database_path)
+            average_latency_ms = performance_window.get("average_reply_ms")
+            recent_latency_seconds = (
+                float(average_latency_ms) / 1000.0
+                if isinstance(average_latency_ms, (int, float))
+                and not isinstance(average_latency_ms, bool)
+                else None
+            )
             effort = select_reasoning_effort(
                 message,
                 maximum_effort=str(get_runtime_setting("ai.reasoning_max_effort")),
                 cpu_pressure_percent=cpu_controller.last_cpu_percent,
                 queue_depth=queue_depth,
+                recent_latency_seconds=recent_latency_seconds,
                 requested_effort=requested_effort,
             )
             answer, saved_memories = await generate_chat_answer(
