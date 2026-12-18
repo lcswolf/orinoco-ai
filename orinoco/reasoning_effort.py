@@ -64,6 +64,7 @@ def select_reasoning_effort(
     cpu_pressure_percent: float | None = None,
     queue_depth: int = 0,
     recent_latency_seconds: float | None = None,
+    requested_effort: str | None = None,
 ) -> EffortDecision:
     """Select a bounded effort level without an additional model/classifier call.
 
@@ -76,6 +77,10 @@ def select_reasoning_effort(
         raise ValueError("queue_depth must be a non-negative integer")
     maximum_index = _normalise_level(maximum_effort, field="maximum_effort")
     selected, reason = _base_effort(message)
+    if requested_effort is not None:
+        requested_index = _normalise_level(requested_effort, field="requested_effort")
+        selected = max(selected, requested_index)
+        reason = "customer_requested_deeper_answer" if requested_index > 0 else reason
     selected = min(selected, maximum_index)
 
     downgrades = 0
