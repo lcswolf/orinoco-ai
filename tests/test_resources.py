@@ -208,13 +208,13 @@ def test_reads_nested_cgroup_v2_cpu_accounting_and_quota(tmp_path: Path) -> None
     cgroup_root.mkdir()
     mountpoint = tmp_path / "mounted-cgroup2"
     nested = mountpoint / "tenant" / "orinoco"
-    _write(nested, "cpu.stat", "usage_usec 7654321\\n")
+    _write(nested, "cpu.stat", "usage_usec 7654321\n")
     _write(nested, "cpu.max", "150000 100000")
     proc_cgroup = tmp_path / "proc-cgroup"
-    proc_cgroup.write_text("0::/tenant/orinoco\\n", encoding="ascii")
+    proc_cgroup.write_text("0::/tenant/orinoco\n", encoding="ascii")
     mountinfo = tmp_path / "mountinfo"
     mountinfo.write_text(
-        f"29 23 0:26 / {mountpoint} rw,nosuid - cgroup2 cgroup rw\\n",
+        f"29 23 0:26 / {mountpoint} rw,nosuid - cgroup2 cgroup rw\n",
         encoding="ascii",
     )
 
@@ -239,11 +239,11 @@ def test_reads_separate_nested_cgroup_v1_cpu_and_cpuacct_mounts(tmp_path: Path) 
     _write(cpu_mount / "slice" / "orinoco", "cpu.cfs_period_us", "100000")
     _write(acct_mount / "slice" / "orinoco", "cpuacct.usage", "9876543210")
     proc_cgroup = tmp_path / "proc-cgroup"
-    proc_cgroup.write_text("2:cpu,cpuacct:/slice/orinoco\\n", encoding="ascii")
+    proc_cgroup.write_text("2:cpu,cpuacct:/slice/orinoco\n", encoding="ascii")
     mountinfo = tmp_path / "mountinfo"
     mountinfo.write_text(
-        f"30 23 0:28 / {cpu_mount} rw,nosuid - cgroup cgroup rw,cpu\\n"
-        f"31 23 0:29 / {acct_mount} rw,nosuid - cgroup cgroup rw,cpuacct\\n",
+        f"30 23 0:28 / {cpu_mount} rw,nosuid - cgroup cgroup rw,cpu\n"
+        f"31 23 0:29 / {acct_mount} rw,nosuid - cgroup cgroup rw,cpuacct\n",
         encoding="ascii",
     )
 
