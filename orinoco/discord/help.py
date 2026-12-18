@@ -39,6 +39,7 @@ def register_public_help_command(client: Any) -> None:
     async def help_command(interaction: Any) -> None:
         from orinoco.chat.context import detect_message_language
 
-        language = detect_message_language(str(getattr(interaction, "locale", "") or ""))
+        locale = str(getattr(interaction, "locale", "") or "").casefold()
+        language = "cy" if locale.startswith("cy") else detect_message_language(locale)
         response = format_public_command_help(tree.get_commands(), language=language)
         await interaction.response.send_message(response, ephemeral=True)
