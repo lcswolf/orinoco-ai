@@ -310,11 +310,11 @@ def test_ask_orinoco_short_circuits_simple_status_before_model_generation():
     modal = source[source.index("class ServerHelpModal"):]
     refresh = modal.index("refresh_support_status(")
     short_circuit = modal.index("if is_simple_status_request(customer_question):")
-    model = modal.index("turn = await run_chat_turn(")
+    model = modal.index("turn = await generate_support_answer(")
     assert refresh < short_circuit < model
     direct = modal[short_circuit:model]
     assert "fresh_status_summary" in direct
     assert "I couldn't retrieve a fresh live status" in direct
     assert "response_delivery_attempted = True" in direct
-    assert "await modal_interaction.followup.send(" in direct
+    assert "await deliver_support_answer(" in direct
     assert "return" in direct
