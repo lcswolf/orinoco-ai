@@ -243,6 +243,8 @@ def test_support_knowledge_admin_screen_shows_verification_metadata(tmp_path, mo
     assert script.status_code == 200
     assert "Last verified:" in script.text
     assert "Mark source verified" in script.text
+    assert "Verify &amp; renew expiry" in script.text or "Verify & renew expiry" in script.text
+    assert "Review needed" in page.text
 
 
 def test_admin_volatile_knowledge_requires_review_before_serving(tmp_path, monkeypatch):
