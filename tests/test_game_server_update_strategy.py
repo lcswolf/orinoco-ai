@@ -62,6 +62,7 @@ def test_exact_reviewed_strategy_can_be_resolved_without_executing_it():
 def test_reported_version_hint_is_not_accepted_as_verified_installed_version():
     assessment = assess_workload((
         ServerEvidence("egg_name", "Minecraft Java Paper", "pterodactyl_egg", NOW),
+        ServerEvidence("egg_uuid", EGG, "pterodactyl_egg", NOW),
         ServerEvidence("live_protocol", "Minecraft Java", "live_status", NOW),
         ServerEvidence("software", "Paper", "trusted_metadata", NOW),
         ServerEvidence("reported_version", "1.21.4", "server_log", NOW, 0.65),
