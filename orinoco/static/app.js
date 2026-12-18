@@ -1684,6 +1684,8 @@ async function loadAdminSupportKnowledge() {
     const params = new URLSearchParams({ status: filter, limit: "200" });
     if (category) params.set("category", category);
     if (language) params.set("language", language);
+    const search = document.getElementById("support-knowledge-search").value.trim();
+    if (search) params.set("search", search);
     const payload = await supportKnowledgeRequest("/api/admin/knowledge?" + params.toString());
     if (requestSequence !== supportKnowledgeRequestSequence) return;
     const entries = Array.isArray(payload.entries) ? payload.entries : [];
@@ -1785,12 +1787,7 @@ document.getElementById("support-knowledge-refresh")?.addEventListener("click", 
 document.getElementById("support-knowledge-filter")?.addEventListener("change", loadAdminSupportKnowledge);
 document.getElementById("support-knowledge-category-filter")?.addEventListener("change", loadAdminSupportKnowledge);
 document.getElementById("support-knowledge-language-filter")?.addEventListener("change", loadAdminSupportKnowledge);
-document.getElementById("support-knowledge-search")?.addEventListener("input", event => {
-  const query = event.target.value.trim().toLocaleLowerCase();
-  supportKnowledgeList.querySelectorAll(".support-knowledge-item").forEach(card => {
-    card.hidden = Boolean(query) && !card.dataset.search.includes(query);
-  });
-});
+document.getElementById("support-knowledge-search")?.addEventListener("input", loadAdminSupportKnowledge);
 document.getElementById("support-knowledge-reset")?.addEventListener("click", resetSupportKnowledgeForm);
 
 
