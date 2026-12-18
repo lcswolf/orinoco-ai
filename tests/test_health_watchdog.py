@@ -190,7 +190,7 @@ def test_watchdog_expires_old_worker_restart_timestamps(tmp_path):
     observation["observed_at"] = NOW.isoformat()
     observation["process_started_at"] = NOW - timedelta(minutes=20)
     write_state([dict(observation)], state, now=NOW - timedelta(minutes=20))
-    observation["process_started_at"] = NOW - timedelta(seconds=30)
+    observation["process_age_seconds"] = 1200
     write_state([dict(observation)], state, now=NOW)
 
     latest = json.loads(state.read_text(encoding="utf-8"))
