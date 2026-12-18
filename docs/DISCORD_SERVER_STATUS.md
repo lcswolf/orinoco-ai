@@ -1,108 +1,61 @@
 # Discord server status posts
 
-**Status: opt-in setup/stop commands, durable leases and a single-message publisher are implemented behind an operator-disabled feature flag; staging acceptance is still outstanding.**
+**Status: opt-in setup/stop commands, durable guild-scoped leases and a single-message publisher are implemented behind an operator-disabled feature flag. Full protocol integration, fake-provider acceptance tests and staging acceptance remain outstanding.**
 
 ## Goal
 
-Let a customer configure a channel in their own Discord guild where Orinoco maintains a single status message for the game server(s) they have explicitly linked and authorised. Support chat and status publishing are separate concerns: a status refresh must never enter the LLM conversation queue.
+Let a customer publish a status message in a Discord guild for a game server they have explicitly linked and authorised. Status refreshes run in a dedicated supervised task and never enter the LLM conversation queue.
 
 ## Agreed defaults
 
 - Five minutes (300 seconds) is the normal refresh target.
-- One existing Discord message is edited in place; routine refreshes do not create new messages.
-- The message includes the current status, supported game-specific statistics, and the time of the last successful check.
-- Old observations are visibly marked stale. A timeout or failed query is inconclusive, not proof that a server is offline.
-- Customer support work has priority over status refreshes.
-- The feature is optional and operator-disabled by default until the complete workflow is ready.
+- One existing Discord message is edited in place; routine refreshes never create replacement messages.
+- The current implementation publishes the Game Panel's normalised running/offline state. Game-specific player counts, map and protocol versions are omitted until their approved adapters are integrated.
+- The message shows the last successful check. When a later check is inconclusive, the last confirmed state is visibly marked stale; an API timeout is never treated as offline.
+- Customer support work has priority. Status work is deferred during critical CPU/memory pressure or a severely aged support queue.
+- The feature is optional and operator-disabled by default.
 
-## Multi-guild isolation
+## Multi-guild isolation and consent
 
-Persist a status configuration keyed by Discord guild and status channel, with the Discord message ID, linked Orinoco customer ID, Pterodactyl server identifier, enabled state, and scheduling/freshness metadata. Enforce uniqueness and ownership in the database, not only in Discord command handlers.
+A customer runs `/status_post` in the text channel where they want the message. The command requires a linked customer account, revalidates the exact linked Panel account and server inventory, checks that the bot can view/send/read message history in that channel, and asks the customer to explicitly opt in by creating the post. `/status_post_off` revokes only that customer's post in the current channel.
 
-A guild administrator may select the status channel, but that alone does not grant access to a game server. The linked customer must explicitly select a server from their authenticated Pterodactyl inventory and confirm that its minimal status information may be published to that guild. Revalidate account activity, current Panel origin, credential, accessible server inventory, guild configuration, and bot channel permissions before each publication. Unlinking an account, losing server access, disabling the configuration, or removing the bot must stop future updates.
+The database record is scoped to one Discord guild, channel, linked Discord customer, exact Panel account and server identifier. A channel selection does not grant access to a server: the server must be present in the customer's currently authenticated Panel inventory. The worker revalidates the Discord-to-Orinoco link, Panel account, current Panel origin, credential and exact server inventory before every refresh.
 
-Never publish credentials, allocation IPs, internal addresses, raw provider payloads, or data belonging to another customer. Only normalized, allow-listed fields are eligible for the status embed.
+Unlinking a Discord identity cascades its status records. Unlinking the relevant Panel account disables its posts and clears leases. Losing server access or Panel authentication also disables the post and privately notifies the customer. If the channel/message is deleted or the bot loses permission to edit it, the post is disabled and the customer is privately notified. Routine refreshes never create a replacement message.
+
+Never publish credentials, allocation IPs, internal addresses, raw provider payloads, or data belonging to another customer. Server names are bounded, control characters and mentions are neutralised, and all bot messages use disabled mention parsing.
 
 ## Polling and workload adaptation
 
-Use one durable, globally bounded scheduler/lease queue. Do not create one timer or polling task per guild. Stagger due times across guilds and servers; enforce a configurable global concurrency ceiling and customer fairness.
+Use one durable global claim/lease queue, not a timer or polling task per guild. Initial due times are deterministically staggered. Claims are globally bounded, allow at most one active lease per customer, and require an existing message target and active linked accounts. Lease tokens expire; completion is accepted only while the exact lease is still current.
 
-The new pure policy in `orinoco/discord/status_scheduler.py` establishes:
+The pure policy in `orinoco/discord/status_scheduler.py` establishes:
 - Normal target: 300 seconds.
 - Moderate pressure: 480 seconds.
 - High pressure: 600 seconds.
 - Critical resource pressure or repeated provider failures: 900 seconds.
-- Respect Discord `Retry-After`, bounded to one hour.
+- Respect Discord/provider `Retry-After`, bounded to one hour.
 - Require three stable observations before returning to the five-minute target.
 
-The scheduler integration must measure effective cgroup CPU and memory pressure, Discord support queue depth/age, provider latency/failures, and Discord rate-limit responses. When critical pressure occurs, status work is the first workload deferred; it must not consume support-worker capacity. Record the reason for deferral with low-cardinality structured events, without customer identifiers or secrets.
+The worker samples effective CPU load, cgroup memory pressure and the Discord support queue heartbeat. Critical CPU/memory pressure or a severely aged support queue defers status work before claiming due items. The selected cadence also accounts for support queue depth/age, provider failures and rate limits. Low-cardinality events and a dedicated heartbeat expose cadence/defer reasons without customer identifiers or secrets.
 
-The existing `hosting_monitoring_worker` already has durable leases, customer fairness, provider back-off and resource-aware scheduling. Before integrating, assess how to extend/reuse those primitives for guild status work without changing the semantics of the existing customer-opted-in Pterodactyl monitoring feature. Its current 10-minute minimum is not the Discord status cadence and must not be silently changed.
+The existing customer-opted-in `hosting_monitoring_worker` remains separate, including its 10-minute minimum and its own lease/capacity semantics. Discord status posts do not alter that worker or its cadence.
 
 ## Persistence boundary
 
-The first persistence slice uses a dedicated `discord_server_status_subscriptions`
-table. It is deliberately separate from `hosting_monitoring_subscriptions`:
-the latter remains the customer-consented Panel resource monitor with its own
-10-minute minimum and scheduler semantics.
+The dedicated `discord_server_status_subscriptions` table is separate from `hosting_monitoring_subscriptions`. It stores only guild/channel/customer/Panel-account/server ownership, message ID, consent state, base/effective intervals, due/freshness timestamps, last confirmed state, bounded failure counters and expiring lease metadata. No Panel token, allocation address or raw provider response is stored.
 
-Each status-post record is scoped to one Discord guild, channel, linked Discord
-customer, exact linked Panel account and server identifier. It stores only the
-message ID, consent/enabled state, due/freshness fields, adaptive interval,
-bounded failure counters and a future worker lease. No Panel token, allocation
-address or raw provider response is stored in this table.
+Database opt-in checks the active Orinoco account, Discord-to-Orinoco link and exact linked Panel account. The command additionally revalidates the selected server against the authenticated Panel inventory before creating the message. Opt-out clears the lease immediately. Re-enabling resets stale observations while retaining the existing message ID.
 
-Database opt-in checks the active Orinoco account, the Discord-to-Orinoco link
-and the exact linked Panel account. The command/publisher must additionally
-revalidate the selected server against the authenticated Panel inventory before
-calling the persistence helper. Opt-out clears the lease immediately; unlinking
-the Discord identity cascades its records, and unlinking the relevant Panel
-account disables its status posts.
+The supervised Discord worker claims due records in a single loop, revalidates ownership and server inventory, and edits only the stored message. Successful online/offline observations update last-success state and timestamp. Failed checks are stored as inconclusive, retain the last successful state, and increase the adaptive interval. A deleted target or lost permissions disables the record rather than repeatedly trying to create new messages.
 
-The persistence layer now includes durable due-item claiming and lease
-completion. A supervised Discord worker task claims at most one due status post
-per cycle, revalidates the linked customer, Panel account and exact server
-inventory, then edits only the stored message. It never creates replacement
-messages during routine refreshes. Claims are globally bounded, allow at most one active lease per
-customer, require an existing message target and active linked accounts, and
-use expiring random lease tokens. A completion is accepted only while its exact
-lease remains current; successful online/offline observations update freshness,
-while failed queries are stored as inconclusive rather than offline.
+The `discord.status_posts_enabled` feature flag defaults to false. Setup and stop commands remain available only when Discord, hosting support and the status-post feature are enabled; opt-out remains possible through the command while the worker is stopped.
 
-The feature flag `discord.status_posts_enabled` defaults to false. Customers
-must explicitly run `/status_post` in a standard text channel using a server
-identifier from their private `/servers` list; `/status_post_off` revokes their
-own post in that channel. Setup verifies the exact linked account and server,
-checks the bot's channel permissions, and rolls back partial setup. The worker
-rechecks ownership and inventory before every refresh and treats failed provider
-checks as inconclusive rather than offline.
+## Remaining work before rollout
 
-Remaining work before rollout: pressure-aware deferral using live resource and
-support-queue measurements, stale-message/permission-loss handling, full fake
-Discord/Panel integration coverage, and staging acceptance in a dedicated test
-guild with a disposable server. No production guild or customer server has been
-used.
+- Integrate approved Minecraft Java/Bedrock protocol adapters so supported player counts/capacity can be shown; add other games only through their approved adapters.
+- Consider a bounded embed presentation after protocol fields and sanitisation are covered by tests. Current messages are deliberately plain text.
+- Add full fake Discord/Panel integration tests for multi-guild isolation, permissions, queue pressure, rate limits, deleted messages/channels, shutdown and customer unlink.
+- Run acceptance against a dedicated staging guild and disposable server only after automated checks pass.
 
-## Status data and rendering
-
-Use the existing approved read-only game protocol adapters and Pterodactyl resource API. Do not create a second arbitrary network-query path. Each game adapter declares which fields are genuinely available; omit unsupported fields rather than infer them. Remote-controlled strings must be bounded and sanitised before Discord rendering.
-
-Suggested common fields:
-- Online / offline / unknown (with inconclusive distinct from offline).
-- Player count and capacity, only where the protocol provides them.
-- Game/version or map only where trusted evidence supports it.
-- Last successful check and freshness.
-- A short explanation when stale, rate-limited, or temporarily unavailable.
-
-Use Discord embeds with bounded text and safe mention settings (no accidental @everyone or role pings). On permission loss or a deleted message, disable or flag the configuration and notify the configuring administrator privately where possible; do not repeatedly create replacement messages without consent.
-
-## Delivery phases
-
-1. **Foundation (current):** pure adaptive cadence policy and unit tests.
-2. **Persistence:** guild-scoped configuration, durable leases, fairness, ownership and opt-out tests.
-3. **Setup UX:** guild-only setup/disable commands with permission checks and explicit customer/server consent.
-4. **Publisher:** one-message edit/update, sanitised embeds, freshness and failure states.
-5. **Integration tests:** fake Discord and Panel providers only; test multiple guilds, tenant isolation, queue pressure, retries, deleted channels/messages, permissions and shutdown.
-6. **Rollout:** feature flag off by default; test against a dedicated staging guild and disposable server only after automated checks pass.
-
-No production guild, customer game server, beta release, deployment, or merge is part of this development slice.
+No production guild, customer game server, beta release or deployment has been used. This issue explicitly requires separate approval before merge.
