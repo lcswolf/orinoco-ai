@@ -182,6 +182,39 @@ def _memory_values(root: Path) -> tuple[int | None, int | None]:
 
 
 
+
+def get_cpu_capacity(cgroup_root: Path = CGROUP_ROOT) -> float:
+    """Return effective CPU capacity, preserving fractional cgroup quotas."""
+    limits = [float(max(1, os.cpu_count() or 1))]
+    try:
+        affinity_count = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        affinity_count = None
+    if affinity_count:
+        limits.append(float(affinity_count))
+
+    cpuset_text = _read(cgroup_root / "cpuset.cpus.effective")
+    if cpuset_text is None:
+        cpuset_text = _read(cgroup_root / "cpuset" / "cpuset.cpus")
+    cpuset_count = parse_cpuset(cpuset_text) if cpuset_text is not None else None
+    if cpuset_count is not None:
+        limits.append(float(cpuset_count))
+
+    quota_fields = (_read(cgroup_root / "cpu.max") or "").split()
+    if len(quota_fields) == 2 and quota_fields[0] != "max":
+        quota = _positive_int(quota_fields[0])
+        period = _positive_int(quota_fields[1])
+        if quota is not None and period is not None:
+            limits.append(quota / period)
+    else:
+        quota = _read(cgroup_root / "cpu" / "cpu.cfs_quota_us")
+        period = _positive_int(_read(cgroup_root / "cpu" / "cpu.cfs_period_us"))
+        if quota is not None and quota.isdigit() and int(quota) > 0 and period is not None:
+            limits.append(int(quota) / period)
+    return max(0.01, min(limits))
+
+
+
 def read_cpu_usage_usec(cgroup_root: Path = CGROUP_ROOT) -> int | None:
     """Read cumulative cgroup CPU time in microseconds (v2 or v1).
 
