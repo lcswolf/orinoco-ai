@@ -88,3 +88,41 @@ def test_generation_service_skips_memory_saving_when_disabled():
     assert answer == "A local answer."
     assert memories == []
     assert client.closed is True
+
+
+
+def test_generation_service_forwards_effort_to_ollama_client():
+    from orinoco.llm.ollama import OllamaClient
+
+    class CapturingOllamaClient(OllamaClient):
+        def __init__(self):
+            self.effort = None
+            self.last_metrics = None
+            self.closed = False
+
+        async def chat(self, messages, *, effort="standard"):
+            self.effort = effort
+            return "A deeper local answer."
+
+        async def aclose(self):
+            self.closed = True
+
+    client = CapturingOllamaClient()
+
+    async def exercise():
+        return await generate_chat_answer(
+            [{"role": "user", "content": "Explain this"}],
+            user_id=7,
+            history=[],
+            latest="Explain this",
+            auto_save_memories=False,
+            memory_saver=lambda *_args: asyncio.sleep(0, result=[]),
+            client_factory=lambda: client,
+            effort="deep",
+        )
+
+    answer, memories = asyncio.run(exercise())
+    assert answer == "A deeper local answer."
+    assert memories == []
+    assert client.effort == "deep"
+    assert client.closed is True
