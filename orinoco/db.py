@@ -3189,6 +3189,7 @@ def disable_hosting_monitoring_subscription(
         raise ValueError("Invalid server identifier.")
     now = datetime.now(UTC).isoformat()
     with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
             """
             SELECT lease_token FROM hosting_monitoring_subscriptions
@@ -4198,6 +4199,7 @@ def disable_discord_server_status_subscription(
         raise ValueError("A timezone-aware revocation time is required.")
     now_text = current.astimezone(UTC).isoformat()
     with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         if expected_lease_token is not None:
             if not isinstance(expected_lease_token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{20,128}", expected_lease_token):
                 raise ValueError("Invalid status lease token.")
@@ -4250,6 +4252,7 @@ def disable_discord_server_status_for_panel_account(
     discord_user_id = _validate_discord_snowflake(discord_user_id)
     panel_account_id = _validate_panel_account_id(panel_account_id)
     with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         tokens = [
             str(row["lease_token"])
             for row in connection.execute(
