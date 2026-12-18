@@ -95,7 +95,11 @@ from orinoco.discord.credentials import get_discord_bot_token
 from orinoco.logging_config import configure_logging
 
 from orinoco.discord.server_manager import register_server_manager
-from orinoco.discord.status_posts import refresh_status_message, should_defer_status_work
+from orinoco.discord.status_posts import (
+    refresh_status_message,
+    sanitize_status_server_name,
+    should_defer_status_work,
+)
 from orinoco.discord.game_versions import build_discord_game_version_context
 
 from orinoco.discord.runtime_status import (
@@ -863,10 +867,7 @@ class OrinocoDiscordClient(discord.Client):
                     )
                     return
                 now = datetime.now(UTC)
-                server_name = re.sub(
-                    r"[\x00-\x1f\x7f]+", " ",
-                    str(target.get("name") or "Game server"),
-                ).strip()[:100] or "Game server"
+                server_name = sanitize_status_server_name(target.get("name"))
                 clean_name = discord.utils.escape_mentions(
                     discord.utils.escape_markdown(server_name)
                 )
