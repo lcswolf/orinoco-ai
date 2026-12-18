@@ -10,12 +10,15 @@ from orinoco.db import (
     create_user,
     claim_due_discord_server_status_subscriptions,
     complete_discord_server_status_check,
+    disable_hosting_monitoring_subscription,
     disable_discord_server_status_subscription,
     discord_server_status_lease_is_current,
     enable_discord_server_status_subscription,
+    enable_hosting_monitoring_subscription,
     initialise_database,
     list_discord_server_status_subscriptions,
     set_discord_server_status_message,
+    save_hosting_client_credential,
     unlink_discord_panel_account,
 )
 
@@ -846,3 +849,69 @@ def test_discord_status_claim_honours_shared_panel_retry_after(tmp_path):
     assert claim_due_discord_server_status_subscriptions(
         now=NOW, database_path=database
     ) == []
+
+
+
+def test_disabling_customer_monitoring_does_not_release_discord_status_capacity(tmp_path):
+    database = tmp_path / "separate-capacity-leases.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="sharedcapacity", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    status = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, status, "42345678901234567")
+    status_claim = claim_due_discord_server_status_subscriptions(
+        now=NOW, database_path=database
+    )[0]
+
+    save_hosting_client_credential(
+        user.id,
+        "https://panel.example.test",
+        "encrypted-monitoring-token",
+        database_path=database,
+    )
+    enable_hosting_monitoring_subscription(
+        user.id, "server123", "Test server", database_path=database
+    )
+    monitor_token = "monitor-capacity-lease-token-12345"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """
+            UPDATE hosting_monitoring_subscriptions
+            SET lease_token = ?, lease_until = ?
+            WHERE user_id = ? AND server_identifier = ?
+            """,
+            (
+                monitor_token,
+                (NOW + timedelta(seconds=120)).isoformat(),
+                user.id,
+                "server123",
+            ),
+        )
+        connection.execute(
+            """
+            INSERT INTO hosting_monitoring_capacity_leases (
+                lease_token, lease_kind, user_id, server_identifier, lease_until, created_at
+            ) VALUES (?, 'scheduled', ?, ?, ?, ?)
+            """,
+            (
+                monitor_token, user.id, "server123",
+                (NOW + timedelta(seconds=120)).isoformat(), NOW.isoformat(),
+            ),
+        )
+
+    assert disable_hosting_monitoring_subscription(
+        user.id, "server123", database_path=database
+    )
+    with sqlite3.connect(database) as connection:
+        tokens = {
+            row[0] for row in connection.execute(
+                "SELECT lease_token FROM hosting_monitoring_capacity_leases"
+            )
+        }
+    assert status_claim["lease_token"] in tokens
+    assert monitor_token not in tokens
