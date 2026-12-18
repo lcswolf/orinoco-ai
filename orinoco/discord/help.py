@@ -8,9 +8,14 @@ from typing import Any
 
 def format_public_command_help(commands: Iterable[Any], *, language: str = "en") -> str:
     """Render registered customer-facing commands without exposing staff-only entries."""
+    public_names = {
+        "help", "link", "accounts", "select_account", "servers", "share_servers",
+        "unlink", "approve_action", "reject_action", "status", "server",
+    }
     public_commands = [
         command for command in commands
-        if getattr(command, "extras", {}).get("public_help", True) is not False
+        if str(getattr(command, "qualified_name", command.name)) in public_names
+        and (getattr(command, "extras", None) or {}).get("public_help", True) is not False
     ]
     public_commands.sort(key=lambda command: str(getattr(command, "qualified_name", command.name)).casefold())
     categories = {
