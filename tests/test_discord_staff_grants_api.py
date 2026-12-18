@@ -28,6 +28,16 @@ def test_admin_can_create_list_and_revoke_discord_staff_grant(tmp_path, monkeypa
         role="admin", database_path=database,
     )
 
+    async def verified_account(account_id: str):
+        assert account_id == "42"
+        return {"id": account_id, "username": "verifiedcustomer"}
+
+    async def current_servers(account_id: str):
+        assert account_id == "42"
+        return ["server-a", "server-b"]
+
+    monkeypatch.setattr("orinoco.hosting.application_api.get_application_user_identity", verified_account)
+    monkeypatch.setattr("orinoco.hosting.application_api.list_application_user_server_identifiers", current_servers)
     with TestClient(app, base_url="https://testserver") as client:
         _sign_in(client, "staffadmin", "a-long-admin-password-123")
         created = client.post(
@@ -35,7 +45,7 @@ def test_admin_can_create_list_and_revoke_discord_staff_grant(tmp_path, monkeypa
             headers={"X-CSRF-Token": _csrf(client)},
             json={
                 "discord_user_id": "123456789012345678",
-                "tenant_id": "customer-42",
+                "tenant_id": "42",
                 "role": "staff",
                 "scope": "selected",
                 "resource_ids": ["server-a", "server-b"],
@@ -47,7 +57,7 @@ def test_admin_can_create_list_and_revoke_discord_staff_grant(tmp_path, monkeypa
         assert created.status_code == 201
         grant = created.json()["grant"]
         assert grant["discord_user_id"] == "123456789012345678"
-        assert grant["tenant_id"] == "customer-42"
+        assert grant["tenant_id"] == "42"
         assert grant["role"] == "staff"
         assert grant["resource_ids"] == ["server-a", "server-b"]
 
@@ -90,7 +100,7 @@ def test_discord_staff_grant_api_requires_admin_and_csrf(tmp_path, monkeypatch):
             "/api/admin/discord/staff-grants",
             json={
                 "discord_user_id": "123456789012345678",
-                "tenant_id": "customer-42",
+                "tenant_id": "42",
                 "scope": "all",
                 "capabilities": ["support.ask"],
                 "reason": "No auth.",
@@ -111,6 +121,10 @@ def test_discord_staff_grant_api_rejects_invalid_scope_atomically(tmp_path, monk
         role="admin", database_path=database,
     )
 
+    async def verified_account(account_id: str):
+        return {"id": account_id, "username": "verifiedcustomer"}
+
+    monkeypatch.setattr("orinoco.hosting.application_api.get_application_user_identity", verified_account)
     with TestClient(app, base_url="https://testserver") as client:
         _sign_in(client, "staffadmin", "a-long-admin-password-123")
         response = client.post(
@@ -118,7 +132,7 @@ def test_discord_staff_grant_api_rejects_invalid_scope_atomically(tmp_path, monk
             headers={"X-CSRF-Token": _csrf(client)},
             json={
                 "discord_user_id": "123456789012345678",
-                "tenant_id": "customer-42",
+                "tenant_id": "42",
                 "scope": "all",
                 "resource_ids": ["server-a"],
                 "capabilities": ["support.ask"],
