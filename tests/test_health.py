@@ -381,3 +381,16 @@ def test_health_aggregation_allows_only_bounded_cpu_utilisation():
     assert component["cpu_usage_percent"] == 73.4
     assert component["cpu_capacity"] == 1.5
     assert "cpu_usage_detail" not in component
+
+
+def test_admin_health_ui_includes_24_hour_resource_history():
+    from pathlib import Path
+
+    html = Path("orinoco/static/index.html").read_text(encoding="utf-8")
+    script = Path("orinoco/static/app.js").read_text(encoding="utf-8")
+    styles = Path("orinoco/static/app.css").read_text(encoding="utf-8")
+    assert 'id="admin-health-history"' in html
+    assert "resource_history" in script
+    assert "CPU utilisation" in script
+    assert "Memory utilisation" in script
+    assert "admin-health-history-bars" in styles
