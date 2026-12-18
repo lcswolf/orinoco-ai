@@ -117,6 +117,7 @@ def test_discord_support_uses_only_verified_workload_assessment():
     assert "Workload assessment: unknown." in source
     assert "bounded read-only classification only" in source
     assert "Treat server-reported protocol or startup-log versions only as unverified hints" in source
+    assert "never call the server outdated from these hints alone" in source
     assert "type(exc).__name__" in source
     assert "exc_info=True" not in source
 
