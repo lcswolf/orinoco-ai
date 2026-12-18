@@ -195,3 +195,40 @@ def test_watchdog_uses_pterodactyl_assigned_web_port(monkeypatch):
 def test_watchdog_falls_back_for_invalid_web_port(monkeypatch):
     monkeypatch.setenv("SERVER_PORT", "not-a-port")
     assert _default_base_url() == "http://127.0.0.1:8000"
+
+
+
+def test_cpu_sampler_calculates_percent_of_allocated_capacity(monkeypatch):
+    from orinoco.health_watchdog import _CpuUsageSampler
+
+    readings = iter([1_000_000, 5_000_000])
+    monkeypatch.setattr("orinoco.health_watchdog.read_cpu_usage_usec", lambda: next(readings))
+    sampler = _CpuUsageSampler()
+
+    assert sampler.sample(cpu_count=2, monotonic_now=10.0) is None
+    assert sampler.sample(cpu_count=2, monotonic_now=12.0) == 100.0
+
+
+def test_cpu_sampler_rejects_counter_resets_and_invalid_intervals(monkeypatch):
+    from orinoco.health_watchdog import _CpuUsageSampler
+
+    readings = iter([5_000_000, 4_000_000, 8_000_000, 10_000_000])
+    monkeypatch.setattr("orinoco.health_watchdog.read_cpu_usage_usec", lambda: next(readings))
+    sampler = _CpuUsageSampler()
+
+    assert sampler.sample(cpu_count=1, monotonic_now=10.0) is None
+    assert sampler.sample(cpu_count=1, monotonic_now=20.0) is None
+    assert sampler.sample(cpu_count=1, monotonic_now=21.0) is None
+    assert sampler.sample(cpu_count=1, monotonic_now=22.0) == 100.0
+
+
+def test_cpu_sampler_returns_unknown_when_counter_is_unavailable(monkeypatch):
+    from orinoco.health_watchdog import _CpuUsageSampler
+
+    readings = iter([None, 2_000_000, 3_000_000])
+    monkeypatch.setattr("orinoco.health_watchdog.read_cpu_usage_usec", lambda: next(readings))
+    sampler = _CpuUsageSampler()
+
+    assert sampler.sample(cpu_count=2, monotonic_now=10.0) is None
+    assert sampler.sample(cpu_count=2, monotonic_now=20.0) is None
+    assert sampler.sample(cpu_count=2, monotonic_now=21.0) == 50.0
