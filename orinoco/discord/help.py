@@ -24,6 +24,19 @@ def format_public_command_help(commands: Iterable[Any], *, language: str = "en")
         "Server actions": {"approve_action", "reject_action"},
     }
     labels = {"Account": "Cyfrif", "Servers": "Gweinyddwyr", "Server actions": "Camau gweinydd"} if language == "cy" else {}
+    welsh_descriptions = {
+        "help": "Dangos gorchmynion cyhoeddus Orinoco",
+        "link": "Cysylltu cyfrif Game Panel a hunaniaeth Discord",
+        "accounts": "Rhestru cyfrifon Game Panel cysylltiedig",
+        "select_account": "Dewis cyfrif Game Panel gweithredol",
+        "servers": "Rhestru gweinyddion sydd ar gael i gyfrif gweithredol",
+        "server": "Agor rheolwr gweinydd preifat",
+        "share_servers": "Rhagolwg a dewis rhannu enwau gweinyddion",
+        "unlink": "Datgysylltu cyfrif Game Panel",
+        "approve_action": "Cadarnhau cais gweithredu gweinydd arfaethedig",
+        "reject_action": "Canslo cais gweithredu gweinydd",
+        "status": "Gwirio cysylltiadau cyfrif Game Panel",
+    }
     examples = {
         "link": "/link", "accounts": "/accounts",
         "select_account": "/select_account username:<username-from-accounts>",
@@ -56,7 +69,7 @@ def format_public_command_help(commands: Iterable[Any], *, language: str = "en")
         for command in entries:
             name = str(getattr(command, "qualified_name", command.name))
             description = str(getattr(command, "description", "") or "").strip()
-            detail = description or ("Gorchymyn Orinoco" if language == "cy" else "Orinoco command")
+            detail = (welsh_descriptions.get(name, "Gorchymyn Orinoco") if language == "cy" else description or "Orinoco command")
             lines.append("• **/" + name + "** — " + detail)
             if name in examples:
                 lines.append("  _" + example_label + ":_ `" + examples[name] + "`")
