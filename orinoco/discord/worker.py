@@ -834,7 +834,7 @@ class OrinocoDiscordClient(discord.Client):
                     return
                 now = datetime.now(UTC)
                 server_name = re.sub(
-                    r"[\\x00-\\x1f\\x7f]+", " ",
+                    r"[\x00-\x1f\x7f]+", " ",
                     str(target.get("name") or "Game server"),
                 ).strip()[:100] or "Game server"
                 clean_name = discord.utils.escape_mentions(
