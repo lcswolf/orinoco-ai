@@ -136,7 +136,7 @@ def upsert_entry(
         raise ValueError("Approval and enabled flags must be boolean.")
     if not isinstance(clear_expiry, bool):
         raise ValueError("clear_expiry must be boolean.")
-    if freshness_class is not None and freshness_class not in {"static", "volatile"}:
+    if freshness_class is not None and (not isinstance(freshness_class, str) or freshness_class not in {"static", "volatile"}):
         raise ValueError("Knowledge freshness must be static or volatile.")
     if clear_expiry and ttl_seconds is not None:
         raise ValueError("Choose a new expiry or explicitly remove expiry, not both.")
@@ -245,6 +245,7 @@ def _rank_approved_variants(
                   ON verification.entry_id = e.entry_id
                 WHERE e.approved = 1 AND e.enabled = 1
                   AND (e.expires_at IS NULL OR e.expires_at > ?)
+                  AND (e.freshness_class = 'static' OR verification.verified_at IS NOT NULL)
                   AND e.language IN (?, 'both')
                 LIMIT ?""",
                 (now, language, _MAX_ENTRIES * _MAX_VARIANTS),
