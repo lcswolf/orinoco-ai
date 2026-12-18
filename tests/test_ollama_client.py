@@ -220,8 +220,8 @@ def test_client_rejects_oversized_context_before_network_call() -> None:
         try:
             with pytest.raises(OllamaContextError):
                 await client.chat([
-                    {"role": "system", "content": "S" * 1000},
-                    {"role": "user", "content": "U" * 1000},
+                    {"role": "system", "content": "S" * 1200},
+                    {"role": "user", "content": "U" * 1200},
                 ])
         finally:
             await client.aclose()
@@ -591,7 +591,7 @@ def test_draft_retry_drops_old_history_and_reference_context() -> None:
 def test_draft_retry_context_overflow_has_specific_safe_error(caplog) -> None:
     """If even the compact retry cannot fit, report that exact failure stage."""
     calls = 0
-    system_text = "S" * 1400
+    system_text = "S" * 1900
     user_text = "U" * 100
 
     def handler(_: httpx.Request) -> httpx.Response:
