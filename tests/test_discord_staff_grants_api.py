@@ -2,7 +2,11 @@
 
 from fastapi.testclient import TestClient
 
-from orinoco.db import create_user, initialise_database
+from orinoco.db import (
+    create_user,
+    initialise_database,
+    record_discord_staff_access_event,
+)
 from orinoco.main import app
 
 
@@ -82,6 +86,24 @@ def test_admin_can_create_list_and_revoke_discord_staff_grant(tmp_path, monkeypa
         assert audit.status_code == 200
         assert [item["event_type"] for item in audit.json()["events"]] == ["created", "revoked"]
 
+        record_discord_staff_access_event(
+            discord_user_id="123456789012345678",
+            guild_id="987654321098765432",
+            command_name="staff_servers",
+            capability="server.discovery",
+            tenant_id="42",
+            server_identifier="server-a",
+            outcome="allowed",
+            reason_code="live_grant_and_owner_match",
+            database_path=database,
+        )
+        access_audit = client.get(
+            "/api/admin/discord/staff-access-events?discord_user_id=123456789012345678"
+        )
+        assert access_audit.status_code == 200
+        assert access_audit.json()["events"][0]["guild_id"] == "987654321098765432"
+        assert access_audit.json()["events"][0]["server_identifier"] == "server-a"
+
 
 def test_discord_staff_grant_api_requires_admin_and_csrf(tmp_path, monkeypatch):
     database = tmp_path / "discord-staff.sqlite3"
@@ -96,6 +118,7 @@ def test_discord_staff_grant_api_requires_admin_and_csrf(tmp_path, monkeypatch):
         anonymous = client.get("/api/admin/discord/staff-grants")
         _sign_in(client, "ordinaryuser", "a-long-user-password-456")
         ordinary = client.get("/api/admin/discord/staff-grants")
+        ordinary_access_audit = client.get("/api/admin/discord/staff-access-events")
         no_csrf = client.post(
             "/api/admin/discord/staff-grants",
             json={
@@ -109,6 +132,7 @@ def test_discord_staff_grant_api_requires_admin_and_csrf(tmp_path, monkeypatch):
 
     assert anonymous.status_code in {401, 403}
     assert ordinary.status_code == 403
+    assert ordinary_access_audit.status_code == 403
     assert no_csrf.status_code == 403
 
 
