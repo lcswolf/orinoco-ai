@@ -328,7 +328,7 @@ def test_simple_status_answer_uses_only_fresh_panel_state():
         "current_state": "running",
         "resources": {"cpu_absolute": 12.5, "memory_bytes": 1024 * 1024 * 256},
     })
-    assert answer == "Fresh Game Panel status:\\nStatus: Running; CPU: 12.5%; Memory: 256 MiB"
+    assert answer == "Fresh Game Panel status:\nStatus: Running; CPU: 12.5%; Memory: 256 MiB"
 
 
 def test_simple_status_answer_does_not_present_missing_or_malformed_state_as_current():
@@ -346,14 +346,14 @@ def test_simple_status_answer_ignores_invalid_resource_metrics():
         "current_state": "running",
         "resources": {"cpu_absolute": float("nan"), "memory_bytes": -1},
     })
-    assert answer == "Fresh Game Panel status:\\nStatus: Running"
+    assert answer == "Fresh Game Panel status:\nStatus: Running"
 
 
 def test_ask_orinoco_revalidates_access_after_release_research_and_before_model_use():
     source = _source()
     modal = source[source.index("class ServerHelpModal"):]
     release_lookup = modal.index('stage = "release_intelligence_lookup"')
-    final_preflight = modal.rindex("await revalidate_support_access(")
+    final_preflight = modal.rindex('stage = "server_access_revalidation"')
     model_generation = modal.index("turn = await generate_support_answer(")
     assert release_lookup < final_preflight < model_generation
     guarded = modal[final_preflight:model_generation]
