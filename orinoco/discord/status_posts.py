@@ -66,15 +66,19 @@ async def _record_shared_panel_provider_state(**kwargs: object) -> None:
 
 async def _customer_is_guild_member(
     client: discord.Client, guild_id: str, discord_user_id: str
-) -> bool:
-    """Require the consenting customer to remain a member of the target guild."""
+) -> bool | None:
+    """Return false only for confirmed absence; permission failures are inconclusive."""
     try:
         guild = client.get_guild(int(guild_id))
         if guild is None:
             guild = await client.fetch_guild(int(guild_id))
         await guild.fetch_member(int(discord_user_id))
-    except (discord.NotFound, discord.Forbidden):
+    except discord.NotFound:
         return False
+    except discord.Forbidden:
+        # Missing member intent or a temporary Discord permission change must
+        # not be misread as proof that the customer left the guild.
+        return None
     return True
 
 
@@ -324,6 +328,12 @@ async def refresh_status_message(
             "Discord status-post guild membership check unavailable (%s).",
             type(exc).__name__,
             extra={"event_code": "discord.status_post_membership_check_unavailable"},
+        )
+        return
+    if customer_is_member is None:
+        logger.info(
+            "Discord status-post membership could not be verified; keeping the subscription paused for this cycle.",
+            extra={"event_code": "discord.status_post_membership_inconclusive"},
         )
         return
     if not customer_is_member:
