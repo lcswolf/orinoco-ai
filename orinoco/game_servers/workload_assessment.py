@@ -31,8 +31,9 @@ def assess_minecraft_java_workload(
     rechecked ownership and operator endpoint approval. Missing status is normal
     when no approved endpoint exists; it contributes no live evidence.
 
-    Server-controlled status version/display fields are never promoted to
-    game/software version evidence.
+    A numeric version token may be retained separately as server-reported
+    evidence. It is not trusted installed-version evidence and cannot select
+    an update target.
     """
     facts = list(evidence_from_pterodactyl_egg(egg, observed_at=observed_at))
     if status is not None:
