@@ -967,6 +967,18 @@ def test_pterodactyl_startup_log_reader_rejects_non_text_response(monkeypatch):
         def stream(self, *_args, **_kwargs):
             return Response()
 
+    async def list_log(_origin, _token, _endpoint):
+        return {"data": [{
+            "attributes": {
+                "name": "latest.log",
+                "is_file": True,
+                "is_symlink": False,
+                "mimetype": "text/plain",
+                "size": 128,
+            }
+        }]}
+
+    monkeypatch.setattr(adapter, "_request_json", list_log)
     monkeypatch.setattr(adapter.httpx, "AsyncClient", Client)
     with pytest.raises(PterodactylError, match="non-text"):
         asyncio.run(adapter.get_server_file_contents(
