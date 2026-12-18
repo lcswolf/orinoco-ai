@@ -114,6 +114,18 @@ def aggregate_health(
                     and 0 <= value <= 86400
                 ):
                     component[key] = value
+        if name == "resources":
+            cpu_count = item.get("cpu_count")
+            if isinstance(cpu_count, int) and not isinstance(cpu_count, bool) and 1 <= cpu_count <= 4096:
+                component["cpu_count"] = cpu_count
+            for key in ("memory_limit_bytes", "memory_current_bytes", "memory_available_bytes"):
+                value = item.get(key)
+                if (
+                    isinstance(value, int)
+                    and not isinstance(value, bool)
+                    and 0 <= value <= (1 << 60)
+                ):
+                    component[key] = value
         components.append(component)
 
     states = {item["status"] for item in components}
