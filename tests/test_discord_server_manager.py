@@ -358,6 +358,7 @@ def test_ask_orinoco_revalidates_access_after_release_research_and_before_model_
     assert release_lookup < final_preflight < model_generation
     guarded = modal[final_preflight:model_generation]
     assert "await revalidate_support_access(" in guarded
+    assert "same_support_access(support_access, final_support_access)" in guarded
     assert "expected_linked_user_id=self.linked_user_id" in guarded
     assert "server_identifier=self.server_identifier" in guarded
     assert "except SupportAccessDenied as access_exc:" in guarded
