@@ -141,7 +141,7 @@ Record the exact source SHA, immutable image tag and digest, Egg revision, Panel
 Discord-native Panel linking and subsequent credential/runtime diagnostics fixes are merged. The current main commit and CI status are recorded in Section 1. Run acceptance only against a newly published immutable beta built from reviewed main; CI does not prove real Panel/Discord behaviour. Never use a real customer account or a production Panel for this rehearsal. Customer power actions are disabled by default and must remain disabled on production until every action test below passes.
 
 - [ ] Enable the Discord and Hosting Support modules only on the disposable Orinoco server and configure the administrator-owned HTTPS Panel origin.
-- [ ] Save the operator-owned Application API key in Admin → Integration credentials. Confirm it is write-only in the UI and is used only for `GET /api/application/users/{id}` identity verification.
+- [ ] Save the operator-owned Application API key in Admin → Integration credentials. Confirm it is write-only in the UI and is used only for read-only `GET /api/application/users/{id}` identity verification and owner-filtered `GET /api/application/servers` inventory checks. The key therefore needs the corresponding user-read and server-read permissions.
 - [ ] Create two synthetic Panel customer accounts with different server access and two disposable Discord identities. In each identity's private DM, run `/link` and enter that customer's Panel username and own Client API key in the modal. Never enter either key in ordinary chat, a public channel, the web UI, GitHub or logs.
 - [ ] Ask each user to list their servers. Confirm inventory is limited to servers returned by that user's Client API credential.
 - [ ] Ask for status and resource usage for a uniquely named server. Confirm the live snapshot comes from the allowlisted read-only Client API resource endpoint and includes only the selected server's state, resource measurements and configured limits.
@@ -157,3 +157,24 @@ Discord-native Panel linking and subsequent credential/runtime diagnostics fixes
 - [ ] Confirm provider-controlled server names and fields are treated as untrusted reference data, not instructions.
 
 Record each result as Pass / Fail / Not tested. Do not claim customer-facing readiness from mocked tests or CI alone; real Panel and Discord staging acceptance is required. Only confirmed start/stop/restart operations are supported behind the administrator setting; file, backup, reinstall, destructive kill, host/node metrics and configuration-write operations remain unavailable.
+
+
+## 10. Discord community staff grants and read-only server discovery (implementation in progress)
+
+The separate `/staff_servers` command is read-only. It does not expose live status, console, power controls, configuration editing or any server mutation. Test only with synthetic Game Panel accounts, disposable Discord identities and a non-production Panel. The customer-owned `/server` command must remain unchanged.
+
+- [ ] Configure the operator-owned Application API key with only the read permissions required for customer identity lookup and owner-filtered server inventory. Confirm no write permissions are granted for this feature.
+- [ ] Create two synthetic Game Panel customer accounts with distinct server inventories and at least two disposable Discord identities.
+- [ ] From Admin → Discord, create a selected-server grant for Discord identity A on customer account A, selecting only one exact server identifier.
+- [ ] Run `/staff_servers` as identity A in a disposable guild. Confirm the response is ephemeral and contains only the selected server identifier, tenant username/account ID and granted capability labels.
+- [ ] Run `/staff_servers` as identity B and confirm identity A's grant and servers are not visible.
+- [ ] Grant identity A explicit all-server scope for customer account A. Confirm the current inventory for account A is listed, and no server from account B appears.
+- [ ] Add a new synthetic server to account A after the grant. Confirm all-server scope reflects the new current inventory, while selected-server scope does not silently expand.
+- [ ] Transfer or remove a selected server from account A and confirm the next invocation no longer lists it.
+- [ ] Revoke a grant and confirm the next invocation immediately removes its resources. Repeat with an expired grant.
+- [ ] Change or revoke the operator Application API key and confirm lookup failure returns no server list, never cached or guessed access.
+- [ ] Confirm the command is hidden from public `/help`, and its guild response is ephemeral. Confirm the DM response remains private to the invoking user.
+- [ ] Confirm the customer-owned `/server` command continues to use only the invoking customer's linked Client API credential and is unaffected by staff grants.
+- [ ] Confirm no staff command can request status, console, power, configuration, file, backup, reinstall or other operations in this milestone. Any future action must repeat actor, grant, tenant and exact resource checks at execution time.
+
+Record each result as Pass / Fail / Not tested with the source SHA and synthetic account identifiers only. Do not paste credentials or customer data into test evidence. Do not use production guilds or customer servers.
