@@ -98,7 +98,7 @@ async def send_help_reference(interaction: Any, response: str) -> None:
     except Exception:
         await interaction.response.send_message(
             "I couldn't send you a DM. Please enable direct messages from this server "
-            "and run /help again. Here's the guide privately in this interaction:\\n\\n"
+            "and run /help again. Here's the guide privately in this interaction:\n\n"
             + response,
             ephemeral=True,
         )
