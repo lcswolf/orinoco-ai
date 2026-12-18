@@ -2140,11 +2140,11 @@ def _sync_discord_panel_credential(
         (user_id, panel_origin, encrypted_token, now),
     )
     _invalidate_account_approvals(connection, user_id, "credential_revoked")
+    _release_hosting_monitoring_capacity_leases(connection, user_id)
     connection.execute(
         "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
         (now, user_id),
     )
-    _release_hosting_monitoring_capacity_leases(connection, user_id)
 
 
 def save_discord_panel_account(
@@ -3037,6 +3037,7 @@ def save_hosting_client_credential(
         raise HostingCredentialError("Invalid hosting credential data.")
     now = datetime.now(UTC).isoformat()
     with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         account = connection.execute(
             "SELECT active FROM users WHERE id = ?", (user_id,)
         ).fetchone()
@@ -3055,11 +3056,11 @@ def save_hosting_client_credential(
             (user_id, panel_origin, encrypted_token, now),
         )
         _invalidate_account_approvals(connection, user_id, "credential_revoked")
+        _release_hosting_monitoring_capacity_leases(connection, user_id)
         connection.execute(
             "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
             (now, user_id),
         )
-        _release_hosting_monitoring_capacity_leases(connection, user_id)
 
 
 def get_hosting_client_credential(
@@ -3094,17 +3095,18 @@ def delete_hosting_client_credential(
 ) -> bool:
     """Revoke Orinoco's use of one customer's stored Panel credential."""
     with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         cursor = connection.execute(
             "DELETE FROM hosting_client_credentials WHERE user_id = ?",
             (user_id,),
         )
         if cursor.rowcount:
             _invalidate_account_approvals(connection, user_id, "credential_revoked")
+            _release_hosting_monitoring_capacity_leases(connection, user_id)
             connection.execute(
                 "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
                 (datetime.now(UTC).isoformat(), user_id),
             )
-            _release_hosting_monitoring_capacity_leases(connection, user_id)
     return cursor.rowcount == 1
 
 
@@ -4023,6 +4025,8 @@ def disable_all_hosting_monitoring_subscriptions(
     """Revoke all monitoring consent when a customer disconnects their Panel account."""
     now = datetime.now(UTC).isoformat()
     with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        _release_hosting_monitoring_capacity_leases(connection, user_id)
         cursor = connection.execute(
             """
             UPDATE hosting_monitoring_subscriptions
@@ -4031,7 +4035,6 @@ def disable_all_hosting_monitoring_subscriptions(
             """,
             (now, user_id),
         )
-        _release_hosting_monitoring_capacity_leases(connection, user_id)
     return cursor.rowcount
 
 
