@@ -325,3 +325,123 @@ def test_ask_orinoco_short_circuits_simple_status_before_model_generation():
     assert "response_delivery_attempted = True" in direct
     assert "await modal_interaction.followup.send(" in direct
     assert "return" in direct
+
+
+
+def test_final_access_revalidation_accepts_only_the_same_linked_customer_account_and_server(monkeypatch):
+    import asyncio
+    from orinoco.discord import server_manager
+
+    monkeypatch.setattr(server_manager, "get_database_path", lambda: Path("/tmp/server-manager.sqlite"))
+    monkeypatch.setattr(server_manager, "get_discord_panel_customer_user_id", lambda *_a, **_k: 17)
+    monkeypatch.setattr(server_manager, "get_discord_panel_account", lambda *_a, **_k: {
+        "panel_account_id": "42",
+        "panel_origin": "https://panel.example.test",
+        "encrypted_token": "same-ciphertext",
+    })
+    monkeypatch.setattr(server_manager, "configured_panel_origin", lambda: "https://panel.example.test")
+    monkeypatch.setattr(server_manager, "decrypt_client_token", lambda _value: "ptlc_same")
+    calls = []
+
+    async def inventory(origin, token):
+        calls.append((origin, token))
+        return [{"identifier": "server-123"}]
+
+    monkeypatch.setattr(server_manager, "list_accessible_servers", inventory)
+
+    assert asyncio.run(server_manager._revalidate_customer_server_access(
+        discord_user_id="12345678901234567",
+        linked_user_id=17,
+        panel_account_id="42",
+        panel_origin="https://panel.example.test",
+        encrypted_token="same-ciphertext",
+        server_identifier="server-123",
+    ))
+    assert calls == [("https://panel.example.test", "ptlc_same")]
+
+
+def test_final_access_revalidation_rejects_relinked_customer_before_panel_lookup(monkeypatch):
+    import asyncio
+    from orinoco.discord import server_manager
+
+    monkeypatch.setattr(server_manager, "get_database_path", lambda: Path("/tmp/server-manager.sqlite"))
+    monkeypatch.setattr(server_manager, "get_discord_panel_customer_user_id", lambda *_a, **_k: 18)
+
+    def forbidden(*_a, **_k):
+        raise AssertionError("a different linked customer must not trigger a Panel lookup")
+
+    monkeypatch.setattr(server_manager, "get_discord_panel_account", forbidden)
+    assert not asyncio.run(server_manager._revalidate_customer_server_access(
+        discord_user_id="12345678901234567",
+        linked_user_id=17,
+        panel_account_id="42",
+        panel_origin="https://panel.example.test",
+        encrypted_token="same-ciphertext",
+        server_identifier="server-123",
+    ))
+
+
+def test_final_access_revalidation_rejects_rotated_or_unlinked_panel_credential(monkeypatch):
+    import asyncio
+    from orinoco.discord import server_manager
+
+    monkeypatch.setattr(server_manager, "get_database_path", lambda: Path("/tmp/server-manager.sqlite"))
+    monkeypatch.setattr(server_manager, "get_discord_panel_customer_user_id", lambda *_a, **_k: 17)
+    monkeypatch.setattr(server_manager, "get_discord_panel_account", lambda *_a, **_k: {
+        "panel_account_id": "42",
+        "panel_origin": "https://panel.example.test",
+        "encrypted_token": "new-ciphertext",
+    })
+    monkeypatch.setattr(
+        server_manager, "configured_panel_origin",
+        lambda: "https://panel.example.test",
+    )
+
+    assert not asyncio.run(server_manager._revalidate_customer_server_access(
+        discord_user_id="12345678901234567",
+        linked_user_id=17,
+        panel_account_id="42",
+        panel_origin="https://panel.example.test",
+        encrypted_token="old-ciphertext",
+        server_identifier="server-123",
+    ))
+
+
+def test_final_access_revalidation_rejects_server_removed_from_inventory(monkeypatch):
+    import asyncio
+    from orinoco.discord import server_manager
+
+    monkeypatch.setattr(server_manager, "get_database_path", lambda: Path("/tmp/server-manager.sqlite"))
+    monkeypatch.setattr(server_manager, "get_discord_panel_customer_user_id", lambda *_a, **_k: 17)
+    monkeypatch.setattr(server_manager, "get_discord_panel_account", lambda *_a, **_k: {
+        "panel_account_id": "42",
+        "panel_origin": "https://panel.example.test",
+        "encrypted_token": "same-ciphertext",
+    })
+    monkeypatch.setattr(server_manager, "configured_panel_origin", lambda: "https://panel.example.test")
+    monkeypatch.setattr(server_manager, "decrypt_client_token", lambda _value: "ptlc_same")
+
+    async def inventory(_origin, _token):
+        return [{"identifier": "another-server"}]
+
+    monkeypatch.setattr(server_manager, "list_accessible_servers", inventory)
+    assert not asyncio.run(server_manager._revalidate_customer_server_access(
+        discord_user_id="12345678901234567",
+        linked_user_id=17,
+        panel_account_id="42",
+        panel_origin="https://panel.example.test",
+        encrypted_token="same-ciphertext",
+        server_identifier="server-123",
+    ))
+
+
+def test_final_access_revalidation_happens_after_research_and_before_model_generation():
+    source = _source()
+    modal = source[source.index("class ServerHelpModal"):]
+    release = modal.index('stage = "release_intelligence_lookup"')
+    revalidation = modal.index("still_authorised = await _revalidate_customer_server_access(")
+    model = modal.index("turn = await run_chat_turn(")
+    assert release < revalidation < model
+    guarded = modal[revalidation:model]
+    assert "if not still_authorised:" in guarded
+    assert "return" in guarded
