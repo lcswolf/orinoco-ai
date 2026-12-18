@@ -8,6 +8,8 @@ import pytest
 from orinoco.db import (
     DiscordPanelAccountError,
     create_user,
+    claim_due_discord_server_status_subscriptions,
+    complete_discord_server_status_check,
     disable_discord_server_status_subscription,
     enable_discord_server_status_subscription,
     initialise_database,
@@ -184,3 +186,180 @@ def test_status_post_input_validation_rejects_untrusted_identifiers(tmp_path):
             database, user_id=user.id, discord_user_id="12345678901234567",
             panel_account_id="123", server_identifier="../other-server",
         )
+
+
+NOW = datetime(2026, 12, 18, 0, 0, tzinfo=UTC)
+
+
+def _make_due_with_message(database, subscription, message_id):
+    assert set_discord_server_status_message(
+        subscription_id=subscription["subscription_id"],
+        discord_user_id=str(subscription["discord_user_id"]),
+        guild_id=str(subscription["guild_id"]),
+        message_id=message_id,
+        database_path=database,
+    )
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """
+            UPDATE discord_server_status_subscriptions
+            SET next_due_at = ?
+            WHERE subscription_id = ?
+            """,
+            (NOW.isoformat(), subscription["subscription_id"]),
+        )
+
+
+def test_due_status_claims_are_globally_bounded_and_fair_per_customer(tmp_path):
+    database = tmp_path / "claims.sqlite3"
+    initialise_database(database)
+    first = _seed_discord_panel_account(
+        database, username="firstowner", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    second = _seed_discord_panel_account(
+        database, username="secondowner", discord_user_id="52345678901234567",
+        panel_account_id="456",
+    )
+    first_one = _enable(
+        database, user_id=first.id, discord_user_id="12345678901234567",
+        panel_account_id="123", server_identifier="server001",
+    )
+    first_two = _enable(
+        database, user_id=first.id, discord_user_id="12345678901234567",
+        panel_account_id="123", server_identifier="server002",
+    )
+    second_one = _enable(
+        database, user_id=second.id, discord_user_id="52345678901234567",
+        panel_account_id="456", server_identifier="server003",
+    )
+    _make_due_with_message(database, first_one, "42345678901234567")
+    _make_due_with_message(database, first_two, "42345678901234568")
+    _make_due_with_message(database, second_one, "42345678901234569")
+
+    claims = claim_due_discord_server_status_subscriptions(
+        now=NOW, limit=4, max_concurrency=2, database_path=database
+    )
+    assert len(claims) == 2
+    assert len({item["user_id"] for item in claims}) == 2
+    assert all(item["lease_token"] for item in claims)
+    assert claim_due_discord_server_status_subscriptions(
+        now=NOW, limit=4, max_concurrency=2, database_path=database
+    ) == []
+
+
+def test_status_check_completion_updates_freshness_and_rejects_stale_lease(tmp_path):
+    database = tmp_path / "completion.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="statusowner", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    subscription = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, subscription, "42345678901234567")
+    claim = claim_due_discord_server_status_subscriptions(
+        now=NOW, database_path=database
+    )[0]
+
+    assert complete_discord_server_status_check(
+        subscription_id=claim["subscription_id"],
+        lease_token=claim["lease_token"],
+        state="online",
+        success=True,
+        effective_interval_seconds=480,
+        latency_ms=123,
+        now=NOW,
+        database_path=database,
+    )
+    assert not complete_discord_server_status_check(
+        subscription_id=claim["subscription_id"],
+        lease_token=claim["lease_token"],
+        state="online",
+        success=True,
+        effective_interval_seconds=480,
+        latency_ms=123,
+        now=NOW,
+        database_path=database,
+    )
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            """
+            SELECT last_state, failure_count, stable_successes,
+                   effective_interval_seconds, last_latency_ms,
+                   last_success_at, lease_token, lease_until
+            FROM discord_server_status_subscriptions
+            WHERE subscription_id = ?
+            """,
+            (subscription["subscription_id"],),
+        ).fetchone()
+    assert row == (
+        "online", 0, 1, 480, 123, NOW.isoformat(), None, None
+    )
+
+
+def test_inconclusive_status_completion_increments_failure_and_does_not_claim_offline(tmp_path):
+    database = tmp_path / "inconclusive.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="statusowner", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    subscription = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, subscription, "42345678901234567")
+    claim = claim_due_discord_server_status_subscriptions(
+        now=NOW, database_path=database
+    )[0]
+
+    assert complete_discord_server_status_check(
+        subscription_id=claim["subscription_id"],
+        lease_token=claim["lease_token"],
+        state="inconclusive",
+        success=False,
+        effective_interval_seconds=900,
+        now=NOW,
+        database_path=database,
+    )
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            """
+            SELECT last_state, failure_count, stable_successes,
+                   last_success_at, effective_interval_seconds
+            FROM discord_server_status_subscriptions
+            WHERE subscription_id = ?
+            """,
+            (subscription["subscription_id"],),
+        ).fetchone()
+    assert row == ("inconclusive", 1, 0, None, 900)
+
+
+def test_expired_status_lease_cannot_overwrite_a_newer_observation(tmp_path):
+    database = tmp_path / "expired-lease.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="statusowner", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    subscription = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, subscription, "42345678901234567")
+    claim = claim_due_discord_server_status_subscriptions(
+        now=NOW, lease_seconds=30, database_path=database
+    )[0]
+
+    assert not complete_discord_server_status_check(
+        subscription_id=claim["subscription_id"],
+        lease_token=claim["lease_token"],
+        state="online",
+        success=True,
+        effective_interval_seconds=300,
+        now=NOW.replace(minute=1),
+        database_path=database,
+    )
