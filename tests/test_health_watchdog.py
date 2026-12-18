@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -188,7 +189,7 @@ def test_watchdog_expires_old_worker_restart_timestamps(tmp_path):
     write_state([dict(observation)], state, now=NOW - timedelta(minutes=20))
 
     observation["observed_at"] = NOW.isoformat()
-    observation["process_started_at"] = NOW - timedelta(minutes=20)
+    observation["process_started_at"] = (NOW - timedelta(minutes=20)).isoformat()
     write_state([dict(observation)], state, now=NOW - timedelta(minutes=20))
     observation["process_age_seconds"] = 1200
     write_state([dict(observation)], state, now=NOW)
