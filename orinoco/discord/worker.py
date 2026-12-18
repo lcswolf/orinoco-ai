@@ -828,6 +828,12 @@ class OrinocoDiscordClient(discord.Client):
                     initial = await get_server_resources(current_origin, token, server_identifier)
                     if initial.get("current_state") in {"running", "offline"}:
                         current_state = str(initial["current_state"])
+                except PterodactylAuthenticationError:
+                    await interaction.followup.send(
+                        "The linked Game Panel key cannot read this server's status. Nothing was posted; check the account permissions and try again.",
+                        ephemeral=True,
+                    )
+                    return
                 except Exception as exc:
                     logger.info(
                         "Initial Discord status-post check unavailable (%s).",
