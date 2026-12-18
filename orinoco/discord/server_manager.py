@@ -36,6 +36,7 @@ from orinoco.game_servers.evidence import (
 from orinoco.game_servers.version_evidence import parse_minecraft_java_startup_version
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.discord.support_access import SupportAccessDenied, revalidate_support_access
+from orinoco.discord.support_status import refresh_support_status
 from orinoco.discord.support_attachments import register_pending_support_upload
 from orinoco.knowledge_sources import build_knowledge_reference
 from orinoco.hosting.power_actions import (
@@ -564,28 +565,23 @@ def register_server_manager(client: discord.Client) -> None:
                     # The menu snapshot can be several minutes old. Fetch a fresh
                     # read-only Client API resource snapshot at the point of the
                     # customer's question; this does not invoke any power action.
-                    fresh_status = None
                     customer_question = str(self.request.value).strip()
                     stage = "live_resource_refresh"
-                    try:
-                        fresh_status = await get_server_resources(
-                            current_origin, current_token, self.server_identifier
-                        )
-                    except Exception as exc:
-                        # Access to the selected server was just revalidated above.
-                        # A transient resource-endpoint failure should not discard the
-                        # customer's support question; retain the menu snapshot as stale.
+                    refresh = await refresh_support_status(
+                        panel_origin=current_origin,
+                        client_token=current_token,
+                        server_identifier=self.server_identifier,
+                        stale_snapshot=self.status_summary,
+                        refresh_resources=get_server_resources,
+                        format_summary=_format_fresh_resource_summary,
+                    )
+                    fresh_status = refresh.status
+                    fresh_status_summary = refresh.summary
+                    if refresh.error_type:
                         logger.info(
                             "Discord live resource refresh unavailable (%s).",
-                            type(exc).__name__,
+                            refresh.error_type,
                         )
-                        fresh_status_summary = (
-                            "Live status refresh unavailable. Last verified menu snapshot: "
-                            f"{self.status_summary}. Treat this snapshot as potentially stale; "
-                            "do not present it as current."
-                        )
-                    else:
-                        fresh_status_summary = _format_fresh_resource_summary(fresh_status)
                     if is_simple_status_request(customer_question):
                         if isinstance(fresh_status, dict):
                             state = fresh_status.get("current_state")
