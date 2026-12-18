@@ -940,7 +940,7 @@ def test_generic_panel_credential_cleanup_preserves_status_and_inflight_on_deman
             """
             INSERT INTO hosting_monitoring_capacity_leases (
                 lease_token, lease_kind, user_id, server_identifier, lease_until, created_at
-            ) VALUES ('on-demand-capacity-token', 'on_demand', ?, ?, ?, ?)
+            ) VALUES ('on-demand-capacity-lease-token-123456', 'on_demand', ?, ?, ?, ?)
             """,
             (
                 user.id, "server456",
@@ -960,7 +960,7 @@ def test_generic_panel_credential_cleanup_preserves_status_and_inflight_on_deman
             (claim["lease_token"],),
         ).fetchone() is not None
         assert connection.execute(
-            "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = 'on-demand-capacity-token'"
+            "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = 'on-demand-capacity-lease-token-123456'"
         ).fetchone() is not None
 
     assert delete_hosting_client_credential(user.id, database_path=database)
@@ -970,15 +970,15 @@ def test_generic_panel_credential_cleanup_preserves_status_and_inflight_on_deman
             (claim["lease_token"],),
         ).fetchone() is not None
         assert connection.execute(
-            "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = 'on-demand-capacity-token'"
+            "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = 'on-demand-capacity-lease-token-123456'"
         ).fetchone() is not None
 
     assert release_hosting_monitoring_capacity_lease(
-        "on-demand-capacity-token", database_path=database
+        "on-demand-capacity-lease-token-123456", database_path=database
     )
     with sqlite3.connect(database) as connection:
         assert connection.execute(
-            "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = 'on-demand-capacity-token'"
+            "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = 'on-demand-capacity-lease-token-123456'"
         ).fetchone() is None
         assert connection.execute(
             "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = ?",
