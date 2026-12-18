@@ -41,6 +41,7 @@ from orinoco.discord.support_generation import generate_support_answer
 from orinoco.discord.support_delivery import deliver_support_answer
 from orinoco.discord.support_setup import lookup_support_setup
 from orinoco.discord.support_attachments import register_pending_support_upload
+from orinoco.discord.support_uploads import register_support_upload
 from orinoco.knowledge_sources import build_knowledge_reference
 from orinoco.hosting.power_actions import (
     PowerActionError,
@@ -607,7 +608,8 @@ def register_server_manager(client: discord.Client) -> None:
                         upload_guidance = ""
                         stage = "support_upload_registration"
                         try:
-                            register_pending_support_upload(
+                            register_support_upload(
+                                register=register_pending_support_upload,
                                 discord_user_id=str(self.owner_id),
                                 linked_user_id=self.linked_user_id,
                                 server_name=self.server_name,
@@ -923,7 +925,8 @@ def register_server_manager(client: discord.Client) -> None:
                     upload_guidance = ""
                     stage = "support_upload_registration"
                     try:
-                        register_pending_support_upload(
+                        register_support_upload(
+                            register=register_pending_support_upload,
                             discord_user_id=str(self.owner_id),
                             linked_user_id=self.linked_user_id,
                             server_name=self.server_name,
