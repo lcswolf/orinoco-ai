@@ -206,7 +206,7 @@ def test_cpu_sampler_calculates_percent_of_allocated_capacity(monkeypatch):
     sampler = _CpuUsageSampler()
 
     assert sampler.sample(cpu_capacity=2.0, monotonic_now=10.0) is None
-    assert sampler.sample(cpu_count=2, monotonic_now=12.0) == 100.0
+    assert sampler.sample(cpu_capacity=2.0, monotonic_now=12.0) == 100.0
 
 
 def test_cpu_sampler_rejects_counter_resets_and_invalid_intervals(monkeypatch):
@@ -217,7 +217,7 @@ def test_cpu_sampler_rejects_counter_resets_and_invalid_intervals(monkeypatch):
     sampler = _CpuUsageSampler()
 
     assert sampler.sample(cpu_capacity=1.0, monotonic_now=10.0) is None
-    assert sampler.sample(cpu_count=1, monotonic_now=20.0) is None
+    assert sampler.sample(cpu_capacity=1.0, monotonic_now=20.0) is None
     assert sampler.sample(cpu_count=1, monotonic_now=20.5) is None
     assert sampler.sample(cpu_count=1, monotonic_now=21.5) == 100.0
 
