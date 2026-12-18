@@ -100,7 +100,7 @@ def test_server_manager_support_is_workload_neutral_and_uses_verified_snapshot()
 
 def test_discord_support_uses_only_verified_workload_assessment():
     source = _source()
-    assert "build_pterodactyl_game_server_status_service(" in source
+    assert "service_factory=build_pterodactyl_game_server_status_service" in source
     assert "status_service.assess_workload(" in source
     assert "authenticated_user_id=self.linked_user_id" in source
     assert "server_id=self.server_identifier" in source
