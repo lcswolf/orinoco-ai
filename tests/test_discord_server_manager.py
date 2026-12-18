@@ -6,6 +6,7 @@ from pathlib import Path
 from orinoco.discord.server_manager import (
     _find_authorised_server,
     _format_fresh_resource_summary,
+    is_simple_status_request,
 )
 
 SOURCE_PATH = Path("orinoco/discord/server_manager.py")
@@ -229,3 +230,95 @@ def test_fresh_resource_summary_ignores_boolean_negative_and_string_metrics():
         },
     })
     assert summary == "Status: Running"
+
+
+def test_ask_orinoco_logs_safe_failure_stage_and_correlation_id():
+    source = _source()
+    assert "correlation_id = uuid.uuid4().hex[:12]" in source
+    assert '"event_code": "discord.server_support_failed"' in source
+    assert '"correlation_id": correlation_id' in source
+    for stage in (
+        "account_revalidation",
+        "panel_validation",
+        "server_access_revalidation",
+        "live_resource_refresh",
+        "server_setup_lookup",
+        "workload_assessment",
+        "hosting_reference_build",
+        "knowledge_reference_build",
+        "release_intelligence_lookup",
+        "model_generation",
+        "discord_delivery",
+        "support_upload_registration",
+    ):
+        assert f'stage = "{stage}"' in source
+
+
+def test_ask_orinoco_never_sends_a_second_failure_after_answer_delivery_attempt():
+    source = _source()
+    assert "response_delivery_attempted = False" in source
+    assert "response_delivery_attempted = True" in source
+    assert "if not response_delivery_attempted:" in source
+    assert "potentially contradictory response" in source
+
+
+def test_ask_orinoco_catches_account_revalidation_failures():
+    source = _source()
+    modal = source[source.index("class ServerHelpModal"):]
+    revalidation = modal[modal.index("stage = \"account_revalidation\""):modal.index("if current_user != self.linked_user_id")]
+    assert "try:" in revalidation
+    assert "discord.server_support_failed" in revalidation
+    assert "Please reopen /server and try again." in revalidation
+
+
+def test_ask_orinoco_keeps_attachment_registration_failure_non_blocking():
+    source = _source()
+    modal = source[source.index("class ServerHelpModal"):]
+    registration = modal[modal.index('stage = "support_upload_registration"'):modal.index('stage = "discord_delivery"')]
+    assert "try:" in registration
+    assert "except Exception as upload_exc:" in registration
+    assert "discord.server_support_upload_registration_failed" in registration
+    assert "upload_guidance =" in registration
+    assert "send it in this DM within 10 minutes" in registration
+
+
+def test_ask_orinoco_support_response_uses_real_line_breaks():
+    source = _source()
+    assert r'"\n\nIf you have a small text log' in source
+    assert r'answer + upload_guidance + "\n\nNo server changes were made."' in source
+
+
+def test_simple_status_questions_are_answered_from_fresh_panel_snapshot():
+    for question in (
+        "tell me the server status",
+        "is it running?",
+        "is the server online?",
+        "is the server offline?",
+        "Beth yw statws y gweinydd?",
+        "Ydy'r gweinydd yn rhedeg?",
+        "Ydy'r gweinydd ar-lein?",
+    ):
+        assert is_simple_status_request(question), question
+
+    for question in (
+        "what is the latest Minecraft version?",
+        "how do I install a plugin?",
+        "please restart my server",
+        "hello there",
+    ):
+        assert not is_simple_status_request(question), question
+
+
+def test_ask_orinoco_short_circuits_simple_status_before_model_generation():
+    source = _source()
+    modal = source[source.index("class ServerHelpModal"):]
+    refresh = modal.index("fresh_status = await get_server_resources(")
+    short_circuit = modal.index("if is_simple_status_request(customer_question):")
+    model = modal.index("turn = await run_chat_turn(")
+    assert refresh < short_circuit < model
+    direct = modal[short_circuit:model]
+    assert "fresh_status_summary" in direct
+    assert "I couldn't retrieve a fresh live status" in direct
+    assert "response_delivery_attempted = True" in direct
+    assert "await modal_interaction.followup.send(" in direct
+    assert "return" in direct
