@@ -292,3 +292,33 @@ def test_forbidden_membership_lookup_is_inconclusive_not_customer_departure(monk
         Client(), "22345678901234567", "12345678901234567"
     ))
     assert result is None
+
+
+
+def test_lost_channel_edit_permission_disables_status_post(monkeypatch):
+    edits, completions = _patch_common(monkeypatch)
+    disabled = []
+
+    class FakeForbidden(Exception):
+        pass
+
+    async def resources(_origin, _token, _identifier):
+        return {"current_state": "running", "resources": {}}
+
+    async def forbidden_edit(*_args, **_kwargs):
+        raise FakeForbidden("missing channel permission")
+
+    async def stop(_client, **kwargs):
+        disabled.append(kwargs)
+
+    monkeypatch.setattr(status_posts, "get_server_resources", resources)
+    monkeypatch.setattr(status_posts, "_edit_existing_message", forbidden_edit)
+    monkeypatch.setattr(status_posts, "_disable_and_notify", stop)
+    monkeypatch.setattr(status_posts.discord, "Forbidden", FakeForbidden)
+
+    asyncio.run(status_posts.refresh_status_message(object(), dict(SUBSCRIPTION)))
+
+    assert len(disabled) == 1
+    assert disabled[0]["lease_token"] == SUBSCRIPTION["lease_token"]
+    assert completions == []
+    assert edits == []
