@@ -270,3 +270,5 @@ be used as an update target. Conflicting or malformed version labels are omitted
 The verified `game_version` and `software_version` evidence fields remain
 reserved for trusted sources or future bounded file/metadata inspection.
 
+
+The read-only Game Panel adapter now supports a single fixed startup-log path (`/logs/latest.log`) for Minecraft Java version questions. It reads at most the first 16 KiB as UTF-8 text, never accepts a caller-supplied path, and extracts only recognised startup lines. This remains low-confidence server-controlled evidence; conflicting protocol/log values are omitted and no update is offered from this hint alone.
