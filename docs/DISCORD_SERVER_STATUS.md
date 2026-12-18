@@ -59,10 +59,17 @@ calling the persistence helper. Opt-out clears the lease immediately; unlinking
 the Discord identity cascades its records, and unlinking the relevant Panel
 account disables its status posts.
 
-This slice does not start polling, create Discord messages, or change a guild.
-The next phases must add the setup/disable UX, durable claim/complete worker
-operations, permission rechecks, and the one-message publisher before the
-feature can be enabled.
+The persistence layer now includes durable due-item claiming and lease
+completion. Claims are globally bounded, allow at most one active lease per
+customer, require an existing message target and active linked accounts, and
+use expiring random lease tokens. A completion is accepted only while its exact
+lease remains current; successful online/offline observations update freshness,
+while failed queries are stored as inconclusive rather than offline.
+
+This slice does not start a polling loop, create Discord messages, or change a
+guild. The next phases must add the setup/disable UX, scheduler/worker integration,
+permission rechecks before each publication, and the one-message publisher
+before the feature can be enabled.
 
 ## Status data and rendering
 
