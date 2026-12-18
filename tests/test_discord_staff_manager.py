@@ -25,6 +25,7 @@ def _grant(**changes):
 
 def test_staff_server_listing_filters_exact_actor_and_live_server_scope(monkeypatch):
     calls = []
+    audit_events = []
 
     def grants(**kwargs):
         calls.append(kwargs)
@@ -42,6 +43,7 @@ def test_staff_server_listing_filters_exact_actor_and_live_server_scope(monkeypa
 
     monkeypatch.setattr(staff_manager, "list_discord_staff_grants", grants)
     monkeypatch.setattr(staff_manager, "get_database_path", lambda: "test.sqlite3")
+    monkeypatch.setattr(staff_manager, "record_discord_staff_access_event", lambda **kwargs: audit_events.append(kwargs))
     monkeypatch.setattr(staff_manager, "get_application_user_identity", identity)
     monkeypatch.setattr(staff_manager, "list_application_user_server_identifiers", servers)
 
@@ -53,6 +55,8 @@ def test_staff_server_listing_filters_exact_actor_and_live_server_scope(monkeypa
         "limit": 500,
         "database_path": "test.sqlite3",
     }]
+    assert [event["server_identifier"] for event in audit_events] == ["server-a", "server-c"]
+    assert all(event["discord_user_id"] == "123456789012345678" for event in audit_events)
     assert result == [
         {
             "tenant_id": "42",
@@ -81,6 +85,7 @@ def test_staff_server_listing_does_not_show_servers_after_tenant_verification_fa
         lambda **_kwargs: [_grant()],
     )
     monkeypatch.setattr(staff_manager, "get_database_path", lambda: "test.sqlite3")
+    monkeypatch.setattr(staff_manager, "record_discord_staff_access_event", lambda **_kwargs: None)
     monkeypatch.setattr(staff_manager, "get_application_user_identity", identity)
     monkeypatch.setattr(
         staff_manager, "list_application_user_server_identifiers", unexpected_servers
