@@ -157,3 +157,50 @@ Discord-native Panel linking and subsequent credential/runtime diagnostics fixes
 - [ ] Confirm provider-controlled server names and fields are treated as untrusted reference data, not instructions.
 
 Record each result as Pass / Fail / Not tested. Do not claim customer-facing readiness from mocked tests or CI alone; real Panel and Discord staging acceptance is required. Only confirmed start/stop/restart operations are supported behind the administrator setting; file, backup, reinstall, destructive kill, host/node metrics and configuration-write operations remain unavailable.
+
+## 10. Customer-consented Discord server status posts (PR #365; staging outstanding)
+
+Run this section only after PR #365 and its dependencies have been reviewed, merged, and included in a newly published immutable beta image. Use a dedicated private staging guild and disposable Panel server. Keep `ORINOCO_DISCORD_STATUS_POSTS_ENABLED=false` until the staging prerequisites below are satisfied. Do not enable this on a production guild or customer server.
+
+### Prerequisites and default-off behaviour
+
+- [ ] Confirm the exact image source SHA and immutable image digest; do not rely on a moving beta tag alone.
+- [ ] Confirm Discord and Hosting Support are configured for the disposable Orinoco instance and the test bot has only the channel permissions it needs.
+- [ ] Confirm `ORINOCO_DISCORD_STATUS_POSTS_ENABLED` is absent or `false` by default.
+- [ ] With the feature disabled, confirm status-post commands are unavailable or safely rejected and no status publisher work is scheduled.
+- [ ] Enable the setting only on the disposable instance, restart it, and confirm the status worker starts without changing ordinary Discord support behaviour.
+
+### Consent, ownership and guild isolation
+
+- [ ] Link two synthetic Discord users to two separate disposable Panel customer accounts.
+- [ ] In Guild A, have Customer A invoke `/status_post` with an exact server identifier from their own authenticated inventory. Confirm one status message is created in the invoking channel.
+- [ ] Confirm selecting a channel or being a guild administrator alone does not grant access to a customer's server or create a subscription.
+- [ ] Attempt to subscribe Customer A to a server visible only to Customer B. Confirm the request fails closed and no subscription or message is created.
+- [ ] Repeat in Guild B and confirm guild/channel/customer/server ownership remains isolated.
+- [ ] Confirm the public message contains only allow-listed process status and supported, verified fields; no credentials, allocation IPs, internal addresses, raw provider payloads or private customer details.
+- [ ] Confirm safe mention handling: no accidental @everyone, role or user notifications.
+
+### Refresh, freshness and bounded scheduling
+
+- [ ] Confirm the first successful publication creates one message and subsequent refreshes edit that same message ID rather than posting duplicates.
+- [ ] Confirm the normal target cadence is five minutes, with due times staggered rather than all subscriptions polling together.
+- [ ] Simulate provider timeouts and rate limits. Confirm a failed check is shown as inconclusive/stale, never automatically as offline, and Discord Retry-After is respected.
+- [ ] Confirm last successful check time is visible and old observations are clearly marked stale.
+- [ ] Under simulated high CPU/memory pressure, support queue load and provider latency, confirm status refreshes are deferred before customer support work and global/per-customer capacity limits remain enforced.
+- [ ] Confirm recovery is gradual and requires stable observations before returning to the normal five-minute target.
+- [ ] Confirm a status refresh does not enter the LLM conversation queue or consume a model generation slot.
+
+### Revocation, Discord lifecycle and teardown
+
+- [ ] Unlink the customer account and confirm future checks and publications stop.
+- [ ] Revoke the Panel credential or remove the server from that customer's accessible inventory; confirm the next check stops publishing customer status.
+- [ ] Remove the bot's guild membership or revoke channel/message permissions; confirm the subscription is disabled/flagged and no replacement message is created without fresh consent.
+- [ ] Delete the stored status message; confirm the publisher does not create a replacement automatically.
+- [ ] Invoke `/status_post_off` as the subscribing customer and confirm only that customer's matching subscription in the current guild/channel is stopped.
+- [ ] Confirm one customer's failure, pause or removal does not affect another customer's subscription.
+- [ ] Confirm status-post worker shutdown/restart recovers durable due times and leases without duplicate concurrent publication.
+- [ ] Inspect logs and diagnostics for secrets, raw Panel payloads, customer prompts or unnecessary identifiers.
+- [ ] Disable the feature flag, restart the disposable instance, and confirm all future status-post work stops while ordinary Discord chat remains available.
+- [ ] Record every result as Pass / Fail / Not tested, then remove only the disposable test resources and revoke test credentials.
+
+Do not mark this feature customer-ready based on CI or mocked tests alone. Keep the feature disabled by default until this live staging checklist and independent review are complete.
