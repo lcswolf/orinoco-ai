@@ -10,7 +10,7 @@ Let a customer publish a status message in a Discord guild for a game server the
 
 - Five minutes (300 seconds) is the normal refresh target.
 - One existing Discord message is edited in place; routine refreshes never create replacement messages.
-- The current implementation publishes the Game Panel's normalised running/offline state. Game-specific player counts, map and protocol versions are omitted until their approved adapters are integrated.
+- The current implementation publishes the Game Panel's normalised running/stopped process state. It does not claim that the game protocol is reachable. Game-specific player counts, map and protocol versions are omitted until their approved adapters are integrated.
 - The message shows the last successful check. When a later check is inconclusive, the last confirmed state is visibly marked stale; an API timeout is never treated as offline.
 - Customer support work has priority. Status work is deferred during critical CPU/memory pressure or a severely aged support queue.
 - The feature is optional and operator-disabled by default.
