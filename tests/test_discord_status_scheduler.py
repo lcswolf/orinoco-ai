@@ -125,3 +125,14 @@ def test_long_running_support_work_slows_nonessential_status_polling():
     decision = compute_status_poll_decision(support_processing_seconds=300)
     assert decision.interval_seconds == HIGH_INTERVAL_SECONDS
     assert decision.reason == "high_load"
+
+
+
+def test_prolonged_support_processing_delays_status_refresh():
+    moderate = compute_status_poll_decision(support_processing_seconds=120)
+    assert moderate.interval_seconds == MODERATE_INTERVAL_SECONDS
+    assert moderate.reason == "moderate_load"
+
+    high = compute_status_poll_decision(support_processing_seconds=300)
+    assert high.interval_seconds == HIGH_INTERVAL_SECONDS
+    assert high.reason == "high_load"
