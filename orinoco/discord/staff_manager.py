@@ -29,6 +29,7 @@ from orinoco.hosting.pterodactyl import PterodactylError
 from orinoco.runtime_settings import get_runtime_setting
 
 logger = logging.getLogger(__name__)
+_DISCOVERY_CAPABILITIES = frozenset({"server.status", "support.ask"})
 
 
 def _parse_expiry(value: object) -> datetime | None:
@@ -113,7 +114,7 @@ async def build_staff_server_listing(
                 revoked_at=None,
             )
             for server_id in current_ids:
-                for capability in grant.capabilities:
+                for capability in grant.capabilities.intersection(_DISCOVERY_CAPABILITIES):
                     decision = evaluate_staff_grant(
                         grant,
                         discord_user_id=discord_user_id,
