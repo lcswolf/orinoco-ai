@@ -45,6 +45,20 @@ async def _lease_is_current(subscription_id: int, token: str) -> bool:
     )
 
 
+async def _customer_is_guild_member(
+    client: discord.Client, guild_id: str, discord_user_id: str
+) -> bool:
+    """Require the consenting customer to remain a member of the target guild."""
+    guild = client.get_guild(int(guild_id))
+    if guild is None:
+        guild = await client.fetch_guild(int(guild_id))
+    try:
+        await guild.fetch_member(int(discord_user_id))
+    except discord.NotFound:
+        return False
+    return True
+
+
 async def _edit_existing_message(
     client: discord.Client,
     guild_id: str,
@@ -235,6 +249,29 @@ async def refresh_status_message(
     server_identifier = str(subscription["server_identifier"])
 
     if not await _lease_is_current(subscription_id, lease_token):
+        return
+
+    try:
+        customer_is_member = await _customer_is_guild_member(
+            client, guild_id, discord_user_id
+        )
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        logger.info(
+            "Discord status-post guild membership check unavailable (%s).",
+            type(exc).__name__,
+            extra={"event_code": "discord.status_post_membership_check_unavailable"},
+        )
+        return
+    if not customer_is_member:
+        await _disable_and_notify(
+            client,
+            subscription_id=subscription_id,
+            discord_user_id=discord_user_id,
+            guild_id=guild_id,
+            reason="You are no longer a member of the Discord guild where this status post was created.",
+        )
         return
 
     linked_user_id = await asyncio.to_thread(
