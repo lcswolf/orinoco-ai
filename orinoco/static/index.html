@@ -590,7 +590,9 @@
             </form>
             <div class="document-section-heading"><h4>Authorised Discord identities</h4><button class="document-refresh" id="discord-staff-refresh" type="button">Refresh grants</button></div>
             <div class="user-list" id="discord-staff-grant-list" aria-live="polite">Loading staff grants…</div>
-            <p class="admin-card-footnote">This management interface records and audits grants. Discord privileged commands remain unavailable to staff until the separate interaction-enforcement work is complete.</p>
+            <div class="document-section-heading"><h4>Recent staff access activity</h4><button class="document-refresh" id="discord-staff-audit-refresh" type="button">Refresh activity</button></div>
+            <div class="user-list" id="discord-staff-access-audit" aria-live="polite">Loading staff access activity…</div>
+            <p class="admin-card-footnote">This management interface records and audits staff grants and command access. The current Discord staff command is read-only server discovery; live status and server administration remain unavailable until their separate provider and interaction-enforcement checks are complete.</p>
           </section>
           <p class="settings-description">Discord is default-deny. Add a guild and channel ID to allow the bot there. Mention-only is the default; natural participation requires Message Content Intent enabled in Discord’s Developer Portal.</p>
           <form class="settings-form" id="discord-channel-form">
