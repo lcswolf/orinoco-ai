@@ -272,3 +272,24 @@ def test_panel_rate_limit_updates_shared_provider_backoff(monkeypatch):
     assert len(provider_updates) == 1
     assert provider_updates[0]["failed"] is True
     assert provider_updates[0]["retry_after_until"] > datetime.now(UTC)
+
+
+
+def test_forbidden_membership_lookup_is_inconclusive_not_customer_departure(monkeypatch):
+    class Forbidden(Exception):
+        pass
+
+    monkeypatch.setattr(status_posts.discord, "Forbidden", Forbidden)
+
+    class Guild:
+        async def fetch_member(self, _member_id):
+            raise Forbidden("missing permission")
+
+    class Client:
+        def get_guild(self, _guild_id):
+            return Guild()
+
+    result = asyncio.run(status_posts._customer_is_guild_member(
+        Client(), "22345678901234567", "12345678901234567"
+    ))
+    assert result is None
