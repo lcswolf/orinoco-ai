@@ -21,13 +21,13 @@ def _account():
     }
 
 
-def _dependencies(*, linked_user=42, account=None, origin=None, token=None, inventory=None):
+_UNSET = object()\n\n\ndef _dependencies(*, linked_user=42, account=_UNSET, origin=None, token=None, inventory=_UNSET):
     calls = []
     async def list_servers(actual_origin, actual_token):
         calls.append(("inventory", actual_origin, actual_token))
         if isinstance(inventory, Exception):
             raise inventory
-        return inventory if inventory is not None else [{"identifier": "server-abc"}]
+        return [{"identifier": "server-abc"}] if inventory is _UNSET else inventory
 
     return {
         "calls": calls,
