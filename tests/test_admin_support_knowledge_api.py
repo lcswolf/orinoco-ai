@@ -245,6 +245,9 @@ def test_support_knowledge_admin_screen_shows_verification_metadata(tmp_path, mo
     assert "Mark source verified" in script.text
     assert "Verify &amp; renew expiry" in script.text or "Verify & renew expiry" in script.text
     assert "Review needed" in page.text
+    assert "Saving changes to an existing answer returns it to Awaiting approval" in page.text
+    assert "Approve and publish immediately (new entries only)" in page.text
+    assert "support-knowledge-approved").disabled = true" in script.text
 
 
 def test_admin_volatile_knowledge_requires_review_before_serving(tmp_path, monkeypatch):
