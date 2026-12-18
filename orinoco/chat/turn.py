@@ -273,7 +273,7 @@ async def run_chat_turn(
                     max(1, len(context.messages) - 1),
                     {"role": "user", "content": reference_message},
                 )
-                for entry in knowledge_entries:
+                for entry in reference_payload:
                     source_url = entry.get("source_url")
                     if isinstance(source_url, str) and source_url.startswith("https://"):
                         source = {
