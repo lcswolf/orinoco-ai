@@ -407,6 +407,7 @@ def test_discord_notification_publisher_starts_and_stops_with_client(monkeypatch
         monkeypatch.setattr(worker, "list_discord_channel_policies", lambda **_kwargs: [])
         settings = {
             "discord.dm_support_enabled": False,
+            "discord.status_posts_enabled": False,
             "discord.user_rate_limit": 5,
             "discord.channel_rate_limit": 5,
             "discord.ack_delay_seconds": 0.0,
@@ -427,6 +428,7 @@ def test_discord_notification_publisher_starts_and_stops_with_client(monkeypatch
         monkeypatch.setattr(worker.OrinocoDiscordClient, "_queue_worker", lambda _self: idle())
         monkeypatch.setattr(worker.OrinocoDiscordClient, "_heartbeat_loop", lambda _self: idle())
         monkeypatch.setattr(worker.OrinocoDiscordClient, "_hosting_notification_loop", lambda _self: idle())
+        monkeypatch.setattr(worker.OrinocoDiscordClient, "_discord_server_status_loop", lambda _self: idle())
         monkeypatch.setattr(worker.OrinocoDiscordClient, "_register_commands", lambda _self: None)
 
         async def sync():
@@ -439,16 +441,21 @@ def test_discord_notification_publisher_starts_and_stops_with_client(monkeypatch
         await client.setup_hook()
         assert client.notification_task is not None
         assert not client.notification_task.done()
+        assert client.status_post_task is not None
+        assert not client.status_post_task.done()
 
         notification_task = client.notification_task
+        status_post_task = client.status_post_task
         heartbeat_task = client.heartbeat_task
         queue_task = client.worker_task
         await client.close()
 
         assert notification_task.cancelled()
+        assert status_post_task.cancelled()
         assert heartbeat_task.cancelled()
         assert queue_task.cancelled()
         assert client.notification_task is None
+        assert client.status_post_task is None
         assert client.heartbeat_task is None
         assert client.worker_task is None
 
