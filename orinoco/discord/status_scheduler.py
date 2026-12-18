@@ -32,15 +32,18 @@ def compute_status_poll_decision(
     memory_pressure_ratio: float = 0.0,
     support_queue_depth: int = 0,
     support_queue_oldest_seconds: int = 0,
+    support_processing_seconds: int = 0,
     discord_retry_after_seconds: int = 0,
+    provider_retry_after_seconds: int = 0,
+    provider_latency_ms: int = 0,
     provider_consecutive_failures: int = 0,
     stable_successes: int = 0,
 ) -> StatusPollDecision:
     """Choose a five-minute target and back off when Orinoco or providers are busy.
 
-    Recovery is intentionally hysteretic: a slower interval is retained until
-    three consecutive healthy observations have been recorded. A Discord
-    Retry-After value is always honoured and bounded to one hour.
+    Provider and Discord Retry-After values are tracked independently, both
+    bounded to one hour. Recovery is hysteretic: a slower interval is retained
+    until three consecutive healthy observations have been recorded.
     """
     if current_interval_seconds is not None and (
         isinstance(current_interval_seconds, bool)
@@ -56,14 +59,21 @@ def compute_status_poll_decision(
     counters = (
         support_queue_depth,
         support_queue_oldest_seconds,
+        support_processing_seconds,
         discord_retry_after_seconds,
+        provider_retry_after_seconds,
+        provider_latency_ms,
         provider_consecutive_failures,
         stable_successes,
     )
     if any(isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in counters):
-        raise ValueError("Scheduler counters must be non-negative integers.")
+        raise ValueError("Scheduler counters and durations must be non-negative integers.")
 
     current = current_interval_seconds or BASE_INTERVAL_SECONDS
+
+    if provider_retry_after_seconds:
+        target = min(MAX_RETRY_INTERVAL_SECONDS, max(BASE_INTERVAL_SECONDS, provider_retry_after_seconds))
+        return StatusPollDecision(max(current, target), "provider_rate_limit")
 
     if discord_retry_after_seconds:
         target = min(MAX_RETRY_INTERVAL_SECONDS, max(BASE_INTERVAL_SECONDS, discord_retry_after_seconds))
@@ -85,6 +95,8 @@ def compute_status_poll_decision(
         or support_queue_depth >= 8
         or support_queue_oldest_seconds >= 300
         or provider_consecutive_failures >= 1
+        or provider_latency_ms >= 5000
+        or support_processing_seconds >= 300
     ):
         return StatusPollDecision(max(current, HIGH_INTERVAL_SECONDS), "high_load")
 
@@ -93,6 +105,8 @@ def compute_status_poll_decision(
         or memory_pressure_ratio >= 0.75
         or support_queue_depth >= 3
         or support_queue_oldest_seconds >= 60
+        or provider_latency_ms >= 2000
+        or support_processing_seconds >= 120
     ):
         return StatusPollDecision(max(current, MODERATE_INTERVAL_SECONDS), "moderate_load")
 
