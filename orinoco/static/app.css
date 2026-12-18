@@ -823,3 +823,16 @@ h1 em { color: #8bd9bd; font-style: normal; }
 .deeper-answer-action { display: inline-flex; align-items: center; min-height: 34px; margin-top: 12px; padding: 7px 11px; border: 1px solid rgba(160,199,139,.28); border-radius: 8px; background: rgba(160,199,139,.08); color: #c7d8b0; font-size: 11px; cursor: pointer; }
 .deeper-answer-action:hover:not(:disabled) { background: rgba(160,199,139,.15); }
 .deeper-answer-action:disabled { opacity: .55; cursor: wait; }
+
+
+.support-knowledge-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem; margin:.8rem 0; }
+.support-knowledge-toolbar label { color:var(--muted,#aab4bb); font-size:.85rem; }
+.support-knowledge-toolbar select { min-width:12rem; }
+.support-knowledge-item { display:grid; gap:.45rem; }
+.support-knowledge-item > strong { overflow-wrap:anywhere; }
+.support-knowledge-answer-preview { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.5; }
+.support-knowledge-item a { color:var(--accent,#a0c78b); overflow-wrap:anywhere; font-size:.82rem; }
+.support-knowledge-form { margin-top:1.5rem; padding-top:1.2rem; border-top:1px solid rgba(139,164,177,.18); }
+.support-knowledge-form h4 { margin:0; }
+.support-knowledge-check { display:flex; align-items:center; gap:.55rem; }
+.support-knowledge-check input { width:auto; }

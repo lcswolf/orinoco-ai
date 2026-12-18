@@ -1286,12 +1286,143 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     if (panelId === "admin-discord-tools") { await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); }
     if (panelId === "admin-identity-tools") await loadAdminIdentity();
     if (panelId === "admin-persona-tools") await loadAdminPersona();
+    if (panelId === "admin-support-knowledge") await loadAdminSupportKnowledge();
     if (target.id === "admin-diagnostics") target.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 });
 document.getElementById("admin-module-refresh").addEventListener("click", loadAdminModules);
 document.getElementById("admin-health-refresh").addEventListener("click", loadAdminHealth);
 document.getElementById("admin-alerts-refresh").addEventListener("click", loadAdminAlerts);
+
+const supportKnowledgeList = document.getElementById("support-knowledge-list");
+const supportKnowledgeFeedback = document.getElementById("support-knowledge-feedback");
+const supportKnowledgeForm = document.getElementById("support-knowledge-form");
+
+function supportKnowledgeMessage(message, isError = false) {
+  if (!supportKnowledgeFeedback) return;
+  supportKnowledgeFeedback.textContent = message;
+  supportKnowledgeFeedback.className = isError ? "settings-feedback error" : "settings-feedback";
+  supportKnowledgeFeedback.hidden = false;
+}
+function resetSupportKnowledgeForm() {
+  if (!supportKnowledgeForm) return;
+  supportKnowledgeForm.reset();
+  document.getElementById("support-knowledge-id").readOnly = false;
+  document.getElementById("support-knowledge-form-heading").textContent = "Add a support answer";
+  document.getElementById("support-knowledge-save").textContent = "Save support answer";
+}
+function editSupportKnowledgeEntry(entry) {
+  document.getElementById("support-knowledge-id").value = entry.entry_id || "";
+  document.getElementById("support-knowledge-id").readOnly = true;
+  document.getElementById("support-knowledge-questions").value = (entry.question_variants || []).join("\n");
+  document.getElementById("support-knowledge-category").value = entry.category || "";
+  document.getElementById("support-knowledge-language").value = entry.language || "en";
+  document.getElementById("support-knowledge-answer").value = entry.answer || "";
+  document.getElementById("support-knowledge-source-url").value = entry.source_url || "";
+  document.getElementById("support-knowledge-source-title").value = entry.source_title || "";
+  const expiry = Number(entry.expires_at);
+  document.getElementById("support-knowledge-ttl").value = Number.isFinite(expiry) && expiry > Date.now() / 1000
+    ? String(Math.max(60, Math.ceil(expiry - Date.now() / 1000))) : "";
+  document.getElementById("support-knowledge-clear-expiry").checked = false;
+  document.getElementById("support-knowledge-approved").checked = Boolean(entry.approved);
+  document.getElementById("support-knowledge-enabled").checked = Boolean(entry.enabled);
+  document.getElementById("support-knowledge-form-heading").textContent = "Edit " + (entry.entry_id || "support answer");
+  document.getElementById("support-knowledge-save").textContent = "Update support answer";
+  supportKnowledgeForm.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+async function supportKnowledgeRequest(url, options = {}) {
+  const csrf = await getCsrfToken();
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      Accept: "application/json",
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(options.method && options.method !== "GET" ? { "X-CSRF-Token": csrf } : {}),
+      ...(options.headers || {}),
+    },
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.detail || "The support knowledge request failed.");
+  return payload;
+}
+async function loadAdminSupportKnowledge() {
+  if (!supportKnowledgeList || !currentUser || currentUser.role !== "admin") return;
+  supportKnowledgeList.replaceChildren();
+  supportKnowledgeMessage("Loading shared support knowledge…");
+  try {
+    const filter = document.getElementById("support-knowledge-filter").value;
+    const payload = await supportKnowledgeRequest("/api/admin/knowledge?status=" + encodeURIComponent(filter));
+    const entries = Array.isArray(payload.entries) ? payload.entries : [];
+    if (!entries.length) {
+      const empty = document.createElement("p"); empty.className = "admin-health-empty";
+      empty.textContent = "No entries match this filter."; supportKnowledgeList.append(empty);
+    }
+    for (const entry of entries) {
+      const card = document.createElement("article"); card.className = "admin-user support-knowledge-item";
+      const heading = document.createElement("strong"); heading.textContent = entry.entry_id + " · " + entry.category;
+      const state = document.createElement("p"); state.className = "settings-description";
+      state.textContent = (entry.approved ? "Approved" : "Awaiting approval") + " · " + (entry.enabled ? "Enabled" : "Disabled") + " · " + (entry.stale ? "Expired / stale" : "Fresh") + " · " + String(entry.language || "").toUpperCase();
+      const questions = document.createElement("p"); questions.className = "settings-description";
+      questions.textContent = "Questions: " + (entry.question_variants || []).join(" · ");
+      const answer = document.createElement("p"); answer.className = "support-knowledge-answer-preview"; answer.textContent = entry.answer || "";
+      const source = document.createElement("a"); source.href = entry.source_url; source.target = "_blank"; source.rel = "noopener noreferrer";
+      source.textContent = (entry.source_title || "Source") + " · " + entry.source_url;
+      const actions = document.createElement("div"); actions.className = "settings-actions";
+      const edit = document.createElement("button"); edit.type = "button"; edit.className = "document-refresh"; edit.textContent = "Edit";
+      edit.addEventListener("click", () => editSupportKnowledgeEntry(entry)); actions.append(edit);
+      if (!entry.approved) {
+        const approve = document.createElement("button"); approve.type = "button"; approve.className = "document-refresh"; approve.textContent = "Approve";
+        approve.addEventListener("click", () => changeSupportKnowledgeState(entry.entry_id, { approved: true })); actions.append(approve);
+      }
+      const toggle = document.createElement("button"); toggle.type = "button"; toggle.className = "document-refresh";
+      toggle.textContent = entry.enabled ? "Disable" : "Enable";
+      toggle.addEventListener("click", () => changeSupportKnowledgeState(entry.entry_id, { enabled: !entry.enabled }));
+      const remove = document.createElement("button"); remove.type = "button"; remove.className = "dialog-cancel"; remove.textContent = "Delete";
+      remove.addEventListener("click", async () => {
+        if (!window.confirm("Delete this shared support answer and its question variants?")) return;
+        try { await supportKnowledgeRequest("/api/admin/knowledge/" + encodeURIComponent(entry.entry_id), { method: "DELETE" }); await loadAdminSupportKnowledge(); }
+        catch (error) { supportKnowledgeMessage(error.message || "Could not delete this entry.", true); }
+      });
+      actions.append(toggle, remove); card.append(heading, state, questions, answer, source, actions); supportKnowledgeList.append(card);
+    }
+    supportKnowledgeMessage(entries.length + " support knowledge entr" + (entries.length === 1 ? "y" : "ies") + " loaded.");
+  } catch (error) { supportKnowledgeMessage(error.message || "Could not load support knowledge.", true); }
+}
+async function changeSupportKnowledgeState(entryId, changes) {
+  try {
+    await supportKnowledgeRequest("/api/admin/knowledge/" + encodeURIComponent(entryId) + "/state", { method: "PATCH", body: JSON.stringify(changes) });
+    await loadAdminSupportKnowledge();
+  } catch (error) { supportKnowledgeMessage(error.message || "Could not update this entry.", true); }
+}
+if (supportKnowledgeForm) {
+  supportKnowledgeForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = document.getElementById("support-knowledge-save"); button.disabled = true;
+    try {
+      const entryId = document.getElementById("support-knowledge-id").value.trim();
+      const variants = document.getElementById("support-knowledge-questions").value.split("\n").map(value => value.trim()).filter(Boolean);
+      const ttlValue = document.getElementById("support-knowledge-ttl").value.trim();
+      const payload = {
+        question_variants: variants, answer: document.getElementById("support-knowledge-answer").value,
+        category: document.getElementById("support-knowledge-category").value.trim(),
+        language: document.getElementById("support-knowledge-language").value,
+        source_url: document.getElementById("support-knowledge-source-url").value.trim(),
+        source_title: document.getElementById("support-knowledge-source-title").value.trim(),
+        approved: document.getElementById("support-knowledge-approved").checked,
+        enabled: document.getElementById("support-knowledge-enabled").checked,
+        clear_expiry: document.getElementById("support-knowledge-clear-expiry").checked,
+      };
+      if (ttlValue) payload.ttl_seconds = Number(ttlValue);
+      await supportKnowledgeRequest("/api/admin/knowledge/" + encodeURIComponent(entryId), { method: "PUT", body: JSON.stringify(payload) });
+      resetSupportKnowledgeForm(); await loadAdminSupportKnowledge(); supportKnowledgeMessage("Support answer saved successfully.");
+    } catch (error) { supportKnowledgeMessage(error.message || "Could not save this support answer.", true); }
+    finally { button.disabled = false; }
+  });
+}
+document.getElementById("support-knowledge-refresh")?.addEventListener("click", loadAdminSupportKnowledge);
+document.getElementById("support-knowledge-filter")?.addEventListener("change", loadAdminSupportKnowledge);
+document.getElementById("support-knowledge-reset")?.addEventListener("click", resetSupportKnowledgeForm);
+
 
 // Administrator-managed trusted public knowledge sources.
 // Administrator Egg Manager: browse the cached official catalogue and review snapshots.
