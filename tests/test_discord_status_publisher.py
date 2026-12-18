@@ -129,3 +129,56 @@ def test_customer_leaving_guild_revokes_status_post_before_panel_lookup(monkeypa
     assert len(disabled) == 1
     assert disabled[0]["subscription_id"] == SUBSCRIPTION["subscription_id"]
     assert "no longer a member" in disabled[0]["reason"]
+
+
+
+def test_deleted_status_message_disables_subscription_and_notifies(monkeypatch):
+    edits, completions = _patch_common(monkeypatch)
+    disabled = []
+
+    class FakeNotFound(Exception):
+        pass
+
+    async def resources(_origin, _token, _identifier):
+        return {"current_state": "running", "resources": {}}
+
+    async def missing_message(*_args, **_kwargs):
+        raise FakeNotFound("message deleted")
+
+    async def stop(_client, **kwargs):
+        disabled.append(kwargs)
+
+    monkeypatch.setattr(status_posts, "get_server_resources", resources)
+    monkeypatch.setattr(status_posts, "_edit_existing_message", missing_message)
+    monkeypatch.setattr(status_posts, "_disable_and_notify", stop)
+    monkeypatch.setattr(status_posts.discord, "NotFound", FakeNotFound)
+
+    asyncio.run(status_posts.refresh_status_message(object(), dict(SUBSCRIPTION)))
+
+    assert disabled
+    assert disabled[0]["subscription_id"] == SUBSCRIPTION["subscription_id"]
+    assert completions == []
+
+
+def test_discord_retry_after_is_respected_by_adaptive_status_cadence(monkeypatch):
+    edits, completions = _patch_common(monkeypatch)
+
+    class FakeRateLimited(Exception):
+        status = 429
+        retry_after = 1800
+
+    async def resources(_origin, _token, _identifier):
+        return {"current_state": "running", "resources": {}}
+
+    async def rate_limited(*_args, **_kwargs):
+        raise FakeRateLimited("rate limited")
+
+    monkeypatch.setattr(status_posts, "get_server_resources", resources)
+    monkeypatch.setattr(status_posts, "_edit_existing_message", rate_limited)
+    monkeypatch.setattr(status_posts.discord, "HTTPException", FakeRateLimited)
+
+    asyncio.run(status_posts.refresh_status_message(object(), dict(SUBSCRIPTION)))
+
+    assert completions[0]["state"] == "inconclusive"
+    assert completions[0]["success"] is False
+    assert completions[0]["effective_interval_seconds"] == 1800
