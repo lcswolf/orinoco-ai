@@ -109,5 +109,5 @@ def test_customer_deeper_answer_cannot_exceed_admin_maximum_or_pressure_limits()
         cpu_pressure_percent=97,
     )
     assert capped.level == "standard"
-    assert pressured.level == "standard"
+    assert pressured.level == "quick"
     assert pressured.downgraded is True
