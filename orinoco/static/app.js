@@ -1568,10 +1568,30 @@ async function supportKnowledgeRequest(url, options = {}) {
   if (!response.ok) throw new Error(payload.detail || "The support knowledge request failed.");
   return payload;
 }
+async function loadSupportKnowledgeMetrics() {
+  const panel = document.getElementById("support-knowledge-metrics");
+  if (!panel || !currentUser || currentUser.role !== "admin") return;
+  try {
+    const response = await fetch("/api/admin/knowledge/metrics", {
+      headers: { Accept: "application/json" }, cache: "no-store",
+    });
+    const metrics = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(metrics.detail || "Knowledge metrics are unavailable.");
+    document.getElementById("support-knowledge-served").textContent = String(metrics.approved_answers_served ?? 0);
+    document.getElementById("support-knowledge-exact").textContent = String(metrics.exact_hits ?? 0);
+    document.getElementById("support-knowledge-lexical").textContent = String(metrics.lexical_hits ?? 0);
+    document.getElementById("support-knowledge-misses").textContent = String(metrics.misses ?? 0);
+    panel.setAttribute("aria-label", "Aggregate support knowledge lookup metrics");
+  } catch {
+    panel.querySelectorAll("strong").forEach(value => { value.textContent = "—"; });
+  }
+}
+
 async function loadAdminSupportKnowledge() {
   if (!supportKnowledgeList || !currentUser || currentUser.role !== "admin") return;
   supportKnowledgeList.replaceChildren();
   supportKnowledgeMessage("Loading shared support knowledge…");
+  void loadSupportKnowledgeMetrics();
   try {
     const filter = document.getElementById("support-knowledge-filter").value;
     const payload = await supportKnowledgeRequest("/api/admin/knowledge?status=" + encodeURIComponent(filter));
