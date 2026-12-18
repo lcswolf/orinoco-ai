@@ -1,0 +1,43 @@
+# Discord community staff access
+
+## Implementation status
+
+The first administrative grant-management layer is implemented in the current feature branch:
+
+- A fail-closed policy evaluator checks immutable Discord user ID, tenant, exact server resource, capability, expiry and revocation.
+- SQLite schema v30 stores explicit grants and non-secret created/revoked audit events.
+- Orinoco Admin exposes CSRF-protected list, create, revoke and audit APIs.
+- The Discord settings area includes a staff-grant form and a review/revoke list.
+
+**Important: this does not yet enable privileged Discord commands.** The policy evaluator and grant records are not yet called by every privileged slash command, modal, button, context menu or deferred interaction. Do not treat a saved grant as proof that the user can safely administer anything until that enforcement work and staging acceptance are complete.
+
+## Grant model
+
+Every grant is scoped to one explicit tenant/customer account and one immutable Discord user ID. Usernames, tags, nicknames, guild ownership and Discord roles are display/context only; they never authorise Orinoco access.
+
+Role labels are Owner, Admin and Staff. They are descriptive labels; the actual authority comes from the explicit capability list and resource scope. A role label alone never grants an operation.
+
+Scopes:
+
+- **All servers:** explicit administrator grant for every server within the selected tenant only. It must not contain a resource allowlist.
+- **Selected servers:** exact, non-empty server ID allowlist.
+- **Delegated servers:** exact, non-empty server ID allowlist for grants delegated under a future verified grantor-authority flow.
+
+The policy denies missing, malformed, expired, revoked, actor-mismatched, tenant-mismatched, capability-mismatched and resource-mismatched grants. All-server scope never crosses the selected tenant boundary.
+
+## Current Admin controls
+
+The Discord settings area can create grants with a Discord ID, tenant/account ID, role label, scope, capabilities, reason and optional expiry. It can list active and revoked grants, show lifecycle audit and revoke a grant. Only active Orinoco web administrators can create or revoke records; state-changing requests require CSRF validation.
+
+The current tenant ID is supplied explicitly by the Orinoco administrator. Before live command enforcement is enabled, the executor must resolve that identifier against the authenticated Game Panel customer account and current server inventory. A stored string is not proof of customer ownership.
+
+## Remaining work before live use
+
+1. Integrate a fresh policy check into every privileged Discord entry point and every deferred/modal/component continuation.
+2. Re-resolve the tenant/customer account and exact server inventory immediately before each provider operation.
+3. Add grantor-authority checks for staff delegation; staff must never increase their own capabilities or resource scope.
+4. Add safe owner bootstrap/recovery, grant editing, revocation propagation and complete actor/guild/resource audit context.
+5. Test cross-customer isolation, Discord guild-owner mismatch, role/name spoofing, expiry, revocation, stale component interactions and concurrent grant changes.
+6. Complete disposable staging with at least two guilds and multiple Discord identities before considering release.
+
+No live customer Game Panel or Discord guild should be used for automated tests. Customer-server mutations remain separately governed by the shared approval engine and current execution-time permission checks.
