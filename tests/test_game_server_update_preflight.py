@@ -123,6 +123,15 @@ def test_manually_constructed_match_cannot_bypass_strategy_safety_gates():
     assert result.reason.startswith("The selected strategy")
 
 
+def test_malformed_strategy_record_cannot_pass_preflight():
+    malformed_match = StrategyResolution(
+        "matched", "not-a-strategy", "Manually constructed invalid resolution."
+    )
+    result = assess_update_preflight(malformed_match, _evidence(), now=NOW)
+    assert result.status == "blocked"
+    assert result.reason == "The selected strategy record is invalid."
+
+
 def test_unmatched_strategy_never_passes_preflight():
     result = assess_update_preflight(
         resolve_update_strategy(
