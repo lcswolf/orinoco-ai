@@ -146,13 +146,13 @@ def test_ask_orinoco_refreshes_authorised_live_resources_before_answering():
     source = _source()
     modal_source = source[source.index("class ServerHelpModal"):]
     preflight = modal_source.index("revalidate_support_access(")
-    refresh = modal_source.index("fresh_status = await get_server_resources(")
+    refresh = modal_source.index("refresh_support_status(")
     assert preflight < refresh
     assert "server_identifier=self.server_identifier" in modal_source
     assert "SupportAccessDenied" in modal_source
-    assert "Live status refresh unavailable." in modal_source
-    assert "Treat this snapshot as potentially stale; " in modal_source
-    assert "fresh_status_summary = _format_fresh_resource_summary(fresh_status)" in modal_source
+    assert "fresh_status = refresh.status" in modal_source
+    assert "fresh_status_summary = refresh.summary" in modal_source
+    assert "if refresh.error_type:" in modal_source
     assert "This is a freshly retrieved, read-only Cymru Hosting Game Panel " in modal_source
     assert "create_power_action_request(" not in modal_source
     assert "approve_and_execute_power_action(" not in modal_source
@@ -308,7 +308,7 @@ def test_simple_status_questions_are_answered_from_fresh_panel_snapshot():
 def test_ask_orinoco_short_circuits_simple_status_before_model_generation():
     source = _source()
     modal = source[source.index("class ServerHelpModal"):]
-    refresh = modal.index("fresh_status = await get_server_resources(")
+    refresh = modal.index("refresh_support_status(")
     short_circuit = modal.index("if is_simple_status_request(customer_question):")
     model = modal.index("turn = await run_chat_turn(")
     assert refresh < short_circuit < model
