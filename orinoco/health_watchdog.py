@@ -342,7 +342,7 @@ def _append_resource_history(
             continue
         if parsed.tzinfo is None or parsed.utcoffset() is None:
             continue
-        cleaned = _history_sample([{"name": "resources", **item}])
+        cleaned = _history_sample([{**item, "name": "resources"}])
         if cleaned is not None:
             history.append(cleaned)
     history.sort(key=lambda item: datetime.fromisoformat(item["observed_at"]).timestamp())
