@@ -6,7 +6,6 @@ import asyncio
 import hashlib
 import logging
 import re
-import time
 from datetime import UTC, datetime
 from collections import OrderedDict
 from typing import Any
@@ -231,6 +230,7 @@ class OrinocoDiscordClient(discord.Client):
                 ):
                     claims = await asyncio.to_thread(
                         claim_due_discord_server_status_subscriptions,
+                        lease_seconds=300,
                         limit=1,
                         max_concurrency=1,
                         database_path=get_database_path(),
