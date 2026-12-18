@@ -100,25 +100,26 @@ def register_staff_manager(client: discord.Client) -> None:
                 ephemeral=True,
             )
             return
-        await interaction.response.defer(ephemeral=True, thinking=True)
+        private_response = interaction.guild is not None
+        await interaction.response.defer(ephemeral=private_response, thinking=True)
         try:
             groups = await build_staff_server_listing(str(interaction.user.id))
         except (ApplicationAPIConfigurationError, PterodactylError):
             await interaction.followup.send(
                 "I couldn't verify your current staff access against the Game Panel. No server access was provided; please try again later.",
-                ephemeral=True,
+                ephemeral=private_response,
             )
             return
         except Exception:
             await interaction.followup.send(
                 "I couldn't safely load your staff server list. No server access was provided; please contact an administrator.",
-                ephemeral=True,
+                ephemeral=private_response,
             )
             return
         if not groups:
             await interaction.followup.send(
                 "You don't currently have any active Orinoco staff server assignments.",
-                ephemeral=True,
+                ephemeral=private_response,
             )
             return
         lines = ["**Your current Orinoco staff server assignments**"]
@@ -127,4 +128,7 @@ def register_staff_manager(client: discord.Client) -> None:
             lines.extend(f"• `{server_id}`" for server_id in group["servers"])
             lines.append("Capabilities: " + ", ".join(group["capabilities"]))
         message = "\n".join(lines)
-        await interaction.followup.send(message[:1900], ephemeral=True)
+        await interaction.followup.send(message[:1900], ephemeral=private_response)
+    
+    # Keep privileged staff discovery out of the public /help catalogue.
+    staff_servers.extras["public_help"] = False
