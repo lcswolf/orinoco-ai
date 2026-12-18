@@ -298,7 +298,8 @@ async def refresh_status_message(
     state = "inconclusive"
     success = False
     latency_ms = None
-    retry_after_seconds = 0
+    provider_retry_after_seconds = 0
+    discord_retry_after_seconds = 0
     unavailable_reason = "Orinoco couldn't verify the current server status."
     try:
         current_origin = configured_panel_origin()
@@ -380,7 +381,7 @@ async def refresh_status_message(
         )
         return
     except PterodactylRateLimitError as exc:
-        retry_after_seconds = max(1, min(3600, int(exc.retry_after_seconds or 60)))
+        provider_retry_after_seconds = max(1, min(3600, int(exc.retry_after_seconds or 60)))
         unavailable_reason = "The Game Panel is rate-limiting status checks."
     except Exception as exc:
         logger.info(
@@ -437,7 +438,7 @@ async def refresh_status_message(
         state = "inconclusive"
         latency_ms = None
         if exc.status == 429:
-            retry_after_seconds = max(1, min(3600, int(getattr(exc, "retry_after", 60) or 60)))
+            discord_retry_after_seconds = max(1, min(3600, int(getattr(exc, "retry_after", 60) or 60)))
 
     metrics = _scheduler_metrics()
     failures = int(subscription.get("failure_count") or 0)
@@ -448,7 +449,8 @@ async def refresh_status_message(
         memory_pressure_ratio=float(metrics["memory_pressure_ratio"]),
         support_queue_depth=int(metrics["support_queue_depth"]),
         support_queue_oldest_seconds=int(metrics["support_queue_oldest_seconds"]),
-        discord_retry_after_seconds=retry_after_seconds,
+        discord_retry_after_seconds=discord_retry_after_seconds,
+        provider_retry_after_seconds=provider_retry_after_seconds,
         provider_latency_ms=int(latency_ms or subscription.get("last_latency_ms") or 0),
         provider_consecutive_failures=0 if success else failures + 1,
         stable_successes=stable + 1 if success else 0,
