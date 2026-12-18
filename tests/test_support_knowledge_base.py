@@ -95,3 +95,61 @@ def test_invalid_sources_and_unbounded_values_are_rejected(tmp_path):
             approved=True,
             database_path=db,
         )
+
+
+def test_chat_turn_uses_approved_knowledge_before_local_inference(tmp_path, monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from orinoco.chat import turn as chat_turn
+    from orinoco.chat.turn import run_chat_turn
+    from orinoco.db import create_user, initialise_database
+
+    database = tmp_path / "chat-knowledge.sqlite3"
+    initialise_database(database)
+    user = create_user("knowledge-user", "a-long-test-password-123", database_path=database)
+    upsert_entry(
+        "gamepanel.restart",
+        question_variants=["How do I restart a game server using the panel?"],
+        answer="Open the server and select Restart.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/restart",
+        approved=True,
+        database_path=database,
+    )
+
+    async def fake_context(**_kwargs):
+        return SimpleNamespace(
+            preferences={"language": "en", "auto_save_memories": True},
+            answer_cache_eligible=False,
+            web_sources=[],
+            business_sources=[],
+            history=[],
+            messages=[{"role": "system", "content": "test"}],
+        )
+
+    monkeypatch.setattr(chat_turn, "build_chat_context", fake_context)
+    monkeypatch.setattr(
+        chat_turn, "get_active_identity",
+        lambda **_kwargs: {"organisation": "Cymru Hosting"},
+    )
+
+    class UnexpectedClient:
+        def __init__(self):
+            raise AssertionError("Approved local knowledge must bypass inference")
+
+    async def exercise():
+        return await run_chat_turn(
+            user_id=user.id,
+            message="How do I restart a game server using the panel?",
+            conversation_id=None,
+            web_search=False,
+            database_path=database,
+            client_factory=UnexpectedClient,
+            lock=asyncio.Lock(),
+        )
+
+    result = asyncio.run(exercise())
+    assert result.answer.startswith("Open the server and select Restart.")
+    assert "https://docs.example.org/restart" in result.answer
