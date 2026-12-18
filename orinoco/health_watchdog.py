@@ -218,6 +218,14 @@ def main() -> None:
         try:
             observations = collect_observations(base_url=base_url)
             write_state(observations)
+            try:
+                from orinoco.db import get_database_path
+                from orinoco.health_alerts import sync_health_alerts
+
+                sync_health_alerts(observations, database_path=get_database_path())
+            except Exception as exc:
+                # Alert persistence must not stop health collection or expose DB details.
+                print(f"Orinoco health alert sync failed ({type(exc).__name__})", flush=True)
             summary = aggregate_health(observations)
             print(
                 f"Orinoco health watchdog: {summary['status']} "
