@@ -14,8 +14,10 @@ Orinoco now has a lightweight watchdog process supervised separately from the Fa
   - **Model readiness:** the local `/readyz` endpoint reports whether the configured Ollama model is ready. A missing/unavailable model is degraded rather than a web-process failure.
   - **Database:** a read-only SQLite `quick_check(1)`; it never creates, migrates or writes to the database.
   - **Disk headroom:** warns below 512 MiB free or when usage cannot be checked.
+  - **Container resources:** reports cgroup CPU allocation and, where available, memory limit/current/available bytes. Memory headroom warns below the greater of 256 MiB or 10% of the configured limit; unavailable cgroup memory figures are omitted rather than guessed.
 - State is written atomically with owner-only permissions to `/tmp/orinoco-health-watchdog.json` by default. The path can be changed with `ORINOCO_HEALTH_STATE_PATH`.
 - The administrator-only `GET /api/admin/health` endpoint returns the latest state through the existing freshness-aware aggregator. Missing, malformed or older-than-90-second observations become unknown; old successful checks are never presented as current.
+- The admin health panel displays CPU allocation and memory use/headroom when those bounded values are available.
 - Watchdog console output contains only the overall state and check count. It does not log prompts, replies, customer content, credentials, exception messages or raw provider responses.
 - Fixed watchdog component transitions are reconciled with the existing administrator operational-alert centre. Degraded and failed states open warning/critical alerts; healthy observations recover them. Repeated polls do not create duplicate events or inflate occurrence counts. Unknown or unmapped observations leave existing alert state unchanged.
 - Alert reconciliation uses only fixed component/code identifiers and status values. It does not store observation summaries, customer identifiers, prompts, replies or raw diagnostic metadata. If the alert database is unavailable, health collection continues and only a safe error type is logged.
