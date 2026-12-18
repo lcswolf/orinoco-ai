@@ -704,9 +704,15 @@ def register_server_manager(client: discord.Client) -> None:
                                         "; server software: " + assessment.software
                                         if assessment.software else ""
                                     )
+                                    + (
+                                        "; server-reported game version (unverified): "
+                                        + assessment.reported_game_version
+                                        if assessment.reported_game_version else ""
+                                    )
                                     + ". This classification requires matching "
                                     "authenticated game server setup profile and approved live-protocol evidence. "
-                                    "No game or software version has been verified."
+                                    "A server-reported version is unverified and must never be treated as the installed version or an update target. "
+                                    "No authoritative game or software version has been verified."
                                 )
                             else:
                                 workload_reference = (
