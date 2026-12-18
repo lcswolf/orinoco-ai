@@ -1,0 +1,188 @@
+"""Tests for fail-closed update strategy resolution."""
+from datetime import UTC, datetime
+
+import pytest
+
+from orinoco.game_servers.evidence import ServerEvidence, assess_workload
+from orinoco.game_servers.update_strategy import (
+    UpdateStrategy,
+    resolve_update_strategy,
+)
+
+NOW = datetime(2026, 12, 18, tzinfo=UTC)
+EGG = "12345678-1234-1234-1234-123456789abc"
+
+
+def _assessment(*, game_version="1.21.4", software_version="1.21.4-R0.1", confidence=0.95):
+    return assess_workload((
+        ServerEvidence("workload", "game_server", "operator", NOW, confidence),
+        ServerEvidence("software", "Paper", "trusted_metadata", NOW, confidence),
+        ServerEvidence("game_version", game_version, "trusted_metadata", NOW, confidence),
+        ServerEvidence("software_version", software_version, "trusted_metadata", NOW, confidence),
+    ))
+
+
+def _strategy(**overrides):
+    values = {
+        "strategy_id": "paper_egg_reinstall",
+        "workload": "minecraft_java",
+        "software": "Paper",
+        "installation_method": "pterodactyl_egg",
+        "kind": "egg_reinstall",
+        "source_url": "https://docs.papermc.io/paper/",
+        "egg_uuid": EGG,
+        "enabled": True,
+        "reviewed": True,
+        "preservation_verified": True,
+        "backup_verified": True,
+        "rollback_verified": True,
+    }
+    values.update(overrides)
+    return UpdateStrategy(**values)
+
+
+def test_exact_reviewed_strategy_can_be_resolved_without_executing_it():
+    strategy = _strategy()
+    result = resolve_update_strategy(
+        _assessment(),
+        installation_method="pterodactyl_egg",
+        egg_uuid=EGG,
+        strategies=[strategy],
+    )
+    assert result.status == "matched"
+    assert result.strategy is strategy
+    assert result.reason.startswith("A reviewed strategy")
+
+
+def test_reported_version_hint_is_not_accepted_as_verified_installed_version():
+    assessment = assess_workload((
+        ServerEvidence("workload", "game_server", "operator", NOW),
+        ServerEvidence("software", "Paper", "trusted_metadata", NOW),
+        ServerEvidence("reported_version", "1.21.4", "server_log", NOW, 0.65),
+    ))
+    result = resolve_update_strategy(
+        assessment,
+        installation_method="pterodactyl_egg",
+        egg_uuid=EGG,
+        strategies=[_strategy()],
+    )
+    assert result.status == "unverified"
+    assert result.strategy is None
+
+
+def test_unknown_workload_never_resolves_a_strategy():
+    assessment = assess_workload(())
+    result = resolve_update_strategy(
+        assessment,
+        installation_method="pterodactyl_egg",
+        egg_uuid=EGG,
+        strategies=[_strategy()],
+    )
+    assert result.status == "unknown"
+    assert result.strategy is None
+
+
+def test_unverified_game_version_never_resolves_a_strategy():
+    result = resolve_update_strategy(
+        _assessment(game_version=None),
+        installation_method="pterodactyl_egg",
+        egg_uuid=EGG,
+        strategies=[_strategy()],
+    )
+    assert result.status == "unverified"
+    assert result.strategy is None
+
+
+def test_exact_installation_method_is_required():
+    result = resolve_update_strategy(
+        _assessment(),
+        installation_method="manual_files",
+        egg_uuid=EGG,
+        strategies=[_strategy()],
+    )
+    assert result.status == "unsupported"
+
+
+def test_egg_bound_strategy_does_not_match_another_or_unknown_egg():
+    strategy = _strategy()
+    for selected_egg in (None, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"):
+        result = resolve_update_strategy(
+            _assessment(),
+            installation_method="pterodactyl_egg",
+            egg_uuid=selected_egg,
+            strategies=[strategy],
+        )
+        assert result.status == "unsupported"
+
+
+@pytest.mark.parametrize(
+    "gate",
+    ["enabled", "reviewed", "preservation_verified", "backup_verified", "rollback_verified"],
+)
+def test_each_administrator_safety_gate_is_mandatory(gate):
+    result = resolve_update_strategy(
+        _assessment(),
+        installation_method="pterodactyl_egg",
+        egg_uuid=EGG,
+        strategies=[_strategy(**{gate: False})],
+    )
+    assert result.status == "unverified"
+    assert result.strategy is None
+
+
+def test_required_server_software_build_must_be_verified():
+    strategy = _strategy(requires_software_version=True)
+    result = resolve_update_strategy(
+        _assessment(software_version=None),
+        installation_method="pterodactyl_egg",
+        egg_uuid=EGG,
+        strategies=[strategy],
+    )
+    assert result.status == "unverified"
+
+
+def test_multiple_exact_matches_are_ambiguous():
+    result = resolve_update_strategy(
+        _assessment(),
+        installation_method="pterodactyl_egg",
+        egg_uuid=EGG,
+        strategies=[_strategy(), _strategy(strategy_id="paper_egg_reinstall_alt")],
+    )
+    assert result.status == "ambiguous"
+    assert result.strategy is None
+
+
+def test_egg_reinstall_must_be_bound_to_exact_profile():
+    result = resolve_update_strategy(
+        _assessment(),
+        installation_method="pterodactyl_egg",
+        egg_uuid=EGG,
+        strategies=[_strategy(egg_uuid=None)],
+    )
+    assert result.status == "unverified"
+
+
+def test_registry_rejects_unsafe_or_malformed_source_and_identity():
+    with pytest.raises(ValueError):
+        _strategy(source_url="http://docs.example.com/")
+    with pytest.raises(ValueError):
+        _strategy(source_url="https://user:pass@docs.example.com/")
+    with pytest.raises(ValueError):
+        _strategy(strategy_id="../unsafe")
+
+
+def test_registry_is_bounded_and_requires_typed_entries():
+    with pytest.raises(ValueError):
+        resolve_update_strategy(
+            _assessment(),
+            installation_method="pterodactyl_egg",
+            egg_uuid=EGG,
+            strategies=[_strategy()] * 257,
+        )
+    with pytest.raises(ValueError):
+        resolve_update_strategy(
+            _assessment(),
+            installation_method="pterodactyl_egg",
+            egg_uuid=EGG,
+            strategies=[object()],
+        )
