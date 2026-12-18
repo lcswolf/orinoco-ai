@@ -30,6 +30,9 @@ async def build_verified_release_reference(
         return None
 
     release_data = await refresh(database_path=database_path)
+    to_dict = getattr(release_data, "to_dict", None)
+    if not isinstance(release_data, Mapping) and callable(to_dict):
+        release_data = to_dict()
     if not isinstance(release_data, Mapping):
         raise ValueError("Release provider returned an invalid record")
 
