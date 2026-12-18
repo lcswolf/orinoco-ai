@@ -19,6 +19,7 @@ from orinoco.game_servers.minecraft_java import (
     MinecraftJavaStatusClient,
 )
 from orinoco.game_servers.registry import AdapterSpec
+from orinoco.game_servers.version_evidence import extract_reported_game_version
 
 EndpointResolver = Callable[[ServerReference], Awaitable[ApprovedGameEndpoint]]
 
@@ -74,4 +75,5 @@ class MinecraftJavaAdapter:
             checked_at=datetime.now(timezone.utc),
             players_online=status.players_online,
             players_max=status.players_max,
+            version=extract_reported_game_version(status.version),
         )
