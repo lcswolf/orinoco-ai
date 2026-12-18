@@ -59,7 +59,7 @@ async def build_verified_release_reference(
         raise ValueError("Release formatter returned an empty summary")
 
     return (
-        f"{title} (checked at {checked_at}):\\n"
-        f"{summary}\\n"
+        f"{title} (checked at {checked_at}):\n"
+        f"{summary}\n"
         f"{source_label}: {source_text}. {safety_instruction}"
     )
