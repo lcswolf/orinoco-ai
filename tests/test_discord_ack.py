@@ -679,6 +679,8 @@ def test_status_post_commands_are_guild_scoped_and_check_customer_permissions():
     assert "discord.status_posts_enabled" in setup_source
     assert "acquire_hosting_monitoring_capacity_lease" in setup_source
     assert "release_hosting_monitoring_capacity_lease" in setup_source
+    assert "update_hosting_monitoring_provider_state" in setup_source
+    assert "PterodactylRateLimitError" in setup_source
     assert "lease_seconds=180" in setup_source
     assert "finally:" in setup_source
     assert "permissions.view_channel" in setup_source
