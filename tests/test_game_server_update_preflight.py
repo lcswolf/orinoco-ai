@@ -1,5 +1,4 @@
 """Tests for read-only game-server update preflight."""
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
