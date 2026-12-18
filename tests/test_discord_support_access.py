@@ -10,7 +10,7 @@ from orinoco.discord.support_access import (
 )
 
 
-def _run_sync(function, *args, **kwargs):
+async def _run_sync(function, *args, **kwargs):
     return function(*args, **kwargs)
 
 
