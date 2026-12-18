@@ -857,3 +857,8 @@ h1 em { color: #8bd9bd; font-style: normal; }
 .update-approval-decline { min-height: 43px; padding: 0 15px; border: 1px solid rgba(229,141,127,.28); border-radius: 9px; background: rgba(229,141,127,.06); color: #e7a092; font-size: 11px; font-weight: 650; }
 .update-approval-actions button:disabled { opacity: .5; cursor: wait; }
 @media (max-width: 560px) { .update-approval-fields { grid-template-columns: 1fr; } .update-approval-actions { display: grid; grid-template-columns: 1fr; } .update-approval-actions button { width: 100%; } }
+
+.support-knowledge-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .6rem; margin: 1rem 0; }
+.support-knowledge-metrics > div { display: grid; gap: .25rem; min-width: 0; padding: .8rem; border: 1px solid rgba(139, 164, 177, .16); border-radius: 9px; background: rgba(5, 13, 20, .2); }
+.support-knowledge-metrics strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.support-knowledge-metrics span { color: var(--muted, #aab4bb); font-size: .75rem; }
