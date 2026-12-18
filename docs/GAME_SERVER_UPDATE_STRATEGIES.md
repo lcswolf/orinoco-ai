@@ -30,7 +30,7 @@ preservation, backup and rollback verification gates are true. Strategies that
 require a server-software build must also have a verified installed build.
 Pterodactyl reinstall strategies must always be bound to an exact Egg UUID.
 
-The source URL is a public HTTPS reference only. The registry never fetches or
+The source URL is an HTTPS reference only. The registry never fetches or
 executes it. Egg install scripts, downloaded software, commands and workflows
 are never run as part of strategy selection.
 
