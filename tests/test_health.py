@@ -30,6 +30,7 @@ def test_admin_health_ui_includes_container_resource_metrics():
     assert 'resources: "Container resources"' in script.text
     assert "CPU allocation:" in script.text
     assert "CPU usage:" in script.text
+    assert "CPU allocation:" in script.text
     assert "Memory:" in script.text
     assert "formatHealthBytes" in script.text
 
@@ -293,8 +294,10 @@ def test_health_aggregation_allows_only_bounded_cpu_utilisation():
         "status": "pass",
         "observed_at": datetime(2026, 12, 1, 12, tzinfo=timezone.utc).isoformat(),
         "cpu_usage_percent": 73.4,
+        "cpu_capacity": 1.5,
         "cpu_usage_detail": "private",
     }
     component = aggregate_health([observation], now=datetime(2026, 12, 1, 12, tzinfo=timezone.utc))["components"][0]
     assert component["cpu_usage_percent"] == 73.4
+    assert component["cpu_capacity"] == 1.5
     assert "cpu_usage_detail" not in component
