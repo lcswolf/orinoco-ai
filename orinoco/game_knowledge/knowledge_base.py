@@ -109,8 +109,33 @@ def upsert_entry(
     timestamp = time.time() if now is None else float(now)
     with closing(_database(database_path)) as connection, connection:
         existing = connection.execute(
-            "SELECT expires_at FROM support_knowledge_entries WHERE entry_id = ?", (entry_id,)
+            """SELECT category, language, answer, source_url, source_title,
+                      approved, enabled, expires_at
+               FROM support_knowledge_entries WHERE entry_id = ?""",
+            (entry_id,),
         ).fetchone()
+        existing_variants = (
+            {
+                str(row[0]) for row in connection.execute(
+                    "SELECT normalized_question FROM support_knowledge_variants WHERE entry_id = ?",
+                    (entry_id,),
+                ).fetchall()
+            }
+            if existing is not None else set()
+        )
+        content_changed = existing is not None and (
+            existing[0] != category
+            or existing[1] != language
+            or existing[2] != answer.strip()
+            or existing[3] != source_url[:2048]
+            or existing[4] != source_title[:200]
+            or existing_variants != set(variants)
+        )
+        # A content/provenance edit invalidates both human source verification
+        # and publication approval. Re-approval is a separate explicit action.
+        effective_approved = bool(approved) and not (
+            existing is not None and bool(existing[5]) and content_changed
+        )
         if ttl_seconds is not None:
             expires_at = timestamp + ttl_seconds
         elif clear_expiry or existing is None:
@@ -118,7 +143,7 @@ def upsert_entry(
         else:
             # Editing an entry without touching its expiry must not silently
             # turn a time-limited answer into a permanent shared answer.
-            expires_at = existing[0]
+            expires_at = existing[7]
         connection.execute(
             """INSERT INTO support_knowledge_entries
             (entry_id, category, language, answer, source_url, source_title,
@@ -131,7 +156,7 @@ def upsert_entry(
               enabled=excluded.enabled, expires_at=excluded.expires_at,
               updated_at=excluded.updated_at""",
             (entry_id, category, language, answer.strip(), source_url[:2048],
-             source_title[:200], int(approved), int(enabled), expires_at, timestamp),
+             source_title[:200], int(effective_approved), int(enabled), expires_at, timestamp),
         )
         connection.execute(
             "DELETE FROM support_knowledge_variants WHERE entry_id = ?", (entry_id,)
