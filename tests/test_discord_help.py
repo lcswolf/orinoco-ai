@@ -59,6 +59,8 @@ def test_welsh_help_includes_welsh_category_labels_and_examples():
     assert "**Cyfrif**" in result
     assert "**Gweinyddwyr**" in result
     assert "Enghraifft:" in result
+    assert "Agor rheolwr gweinydd preifat" in result
+    assert "Open your private server manager" not in result
 
 
 
