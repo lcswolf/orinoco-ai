@@ -147,7 +147,7 @@ async def run_chat_turn(
     additional_public_system_guidance: str | None = None,
     allow_auto_save_memories: bool = True,
     persist_exchange: bool = True,
-    deeper_answer: bool = False,
+    requested_effort: str | None = None,
 ) -> ChatTurnResult:
     """Build private context and generate a reply, optionally persisting the exchange.
 
@@ -220,7 +220,7 @@ async def run_chat_turn(
                 maximum_effort=str(get_runtime_setting("ai.reasoning_max_effort")),
                 cpu_pressure_percent=cpu_controller.last_cpu_percent,
                 queue_depth=queue_depth,
-                requested_effort="deep" if deeper_answer else None,
+                requested_effort=requested_effort,
             )
             answer, saved_memories = await generate_chat_answer(
                 context.messages,
