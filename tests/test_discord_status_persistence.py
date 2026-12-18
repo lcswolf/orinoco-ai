@@ -822,3 +822,27 @@ def test_status_opt_out_releases_the_shared_panel_capacity_lease(tmp_path):
             "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = ?",
             (claim["lease_token"],),
         ).fetchone() is None
+
+
+
+def test_discord_status_claim_honours_shared_panel_retry_after(tmp_path):
+    database = tmp_path / "shared-provider-backoff.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="backoffowner", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    subscription = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, subscription, "42345678901234567")
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE hosting_monitoring_provider_state SET retry_after_until = ? WHERE id = 1",
+            ((NOW + timedelta(minutes=10)).isoformat(),),
+        )
+
+    assert claim_due_discord_server_status_subscriptions(
+        now=NOW, database_path=database
+    ) == []
