@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS support_knowledge_entries (
     approved INTEGER NOT NULL CHECK (approved IN (0, 1)),
     enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
     expires_at REAL,
+    freshness_class TEXT NOT NULL DEFAULT 'static',
+    ttl_seconds INTEGER,
     updated_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS support_knowledge_variants (
@@ -59,6 +61,11 @@ def _database(path: Path) -> sqlite3.Connection:
     connection = sqlite3.connect(path, timeout=2.0)
     connection.execute("PRAGMA foreign_keys = ON")
     connection.executescript(_SCHEMA)
+    entry_columns = {row[1] for row in connection.execute("PRAGMA table_info(support_knowledge_entries)")}
+    if "freshness_class" not in entry_columns:
+        connection.execute("ALTER TABLE support_knowledge_entries ADD COLUMN freshness_class TEXT NOT NULL DEFAULT 'static'")
+    if "ttl_seconds" not in entry_columns:
+        connection.execute("ALTER TABLE support_knowledge_entries ADD COLUMN ttl_seconds INTEGER")
     metric_schema = connection.execute(
         "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'support_knowledge_metrics'"
     ).fetchone()
@@ -104,6 +111,7 @@ def upsert_entry(
     enabled: bool = True,
     ttl_seconds: int | None = None,
     clear_expiry: bool = False,
+    freshness_class: str | None = None,
     database_path: Path,
     now: float | None = None,
 ) -> None:
@@ -128,6 +136,8 @@ def upsert_entry(
         raise ValueError("Approval and enabled flags must be boolean.")
     if not isinstance(clear_expiry, bool):
         raise ValueError("clear_expiry must be boolean.")
+    if freshness_class is not None and freshness_class not in {"static", "volatile"}:
+        raise ValueError("Knowledge freshness must be static or volatile.")
     if clear_expiry and ttl_seconds is not None:
         raise ValueError("Choose a new expiry or explicitly remove expiry, not both.")
     if ttl_seconds is not None and (
@@ -138,29 +148,40 @@ def upsert_entry(
     timestamp = time.time() if now is None else float(now)
     with closing(_database(database_path)) as connection, connection:
         existing = connection.execute(
-            "SELECT expires_at FROM support_knowledge_entries WHERE entry_id = ?", (entry_id,)
+            "SELECT expires_at, freshness_class, ttl_seconds FROM support_knowledge_entries WHERE entry_id = ?",
+            (entry_id,),
         ).fetchone()
+        selected_freshness = freshness_class or (str(existing[1]) if existing else "static")
         if ttl_seconds is not None:
             expires_at = timestamp + ttl_seconds
-        elif clear_expiry or existing is None:
+            stored_ttl_seconds = ttl_seconds
+        elif clear_expiry:
             expires_at = None
-        else:
-            # Editing an entry without touching its expiry must not silently
-            # turn a time-limited answer into a permanent shared answer.
+            stored_ttl_seconds = None
+        elif existing is not None:
+            # Editing without changing expiry must not silently reset a review window.
             expires_at = existing[0]
+            stored_ttl_seconds = existing[2]
+        else:
+            expires_at = None
+            stored_ttl_seconds = None
+        if selected_freshness == "volatile" and (expires_at is None or stored_ttl_seconds is None):
+            raise ValueError("Volatile knowledge requires a bounded expiry and must be re-verified before renewal.")
         connection.execute(
             """INSERT INTO support_knowledge_entries
             (entry_id, category, language, answer, source_url, source_title,
-             approved, enabled, expires_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             approved, enabled, expires_at, freshness_class, ttl_seconds, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(entry_id) DO UPDATE SET
               category=excluded.category, language=excluded.language,
               answer=excluded.answer, source_url=excluded.source_url,
               source_title=excluded.source_title, approved=excluded.approved,
               enabled=excluded.enabled, expires_at=excluded.expires_at,
+              freshness_class=excluded.freshness_class, ttl_seconds=excluded.ttl_seconds,
               updated_at=excluded.updated_at""",
             (entry_id, category, language, answer.strip(), source_url[:2048],
-             source_title[:200], int(approved), int(enabled), expires_at, timestamp),
+             source_title[:200], int(approved), int(enabled), expires_at,
+             selected_freshness, stored_ttl_seconds, timestamp),
         )
         connection.execute(
             "DELETE FROM support_knowledge_variants WHERE entry_id = ?", (entry_id,)
@@ -466,6 +487,20 @@ def mark_entry_verified(
     if not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool) or timestamp <= 0:
         raise ValueError("Verification timestamp must be positive.")
     with closing(_database(database_path)) as connection, connection:
+        entry = connection.execute(
+            "SELECT freshness_class, ttl_seconds FROM support_knowledge_entries WHERE entry_id = ?",
+            (entry_id,),
+        ).fetchone()
+        if entry is None:
+            return None
+        if str(entry[0]) == "volatile":
+            ttl = entry[1]
+            if isinstance(ttl, bool) or not isinstance(ttl, int) or not 60 <= ttl <= 365 * 24 * 60 * 60:
+                raise ValueError("Volatile knowledge has no valid review interval.")
+            connection.execute(
+                "UPDATE support_knowledge_entries SET expires_at = ?, updated_at = ? WHERE entry_id = ?",
+                (timestamp + ttl, timestamp, entry_id),
+            )
         cursor = connection.execute(
             "UPDATE support_knowledge_verifications SET verified_at = ? WHERE entry_id = ?",
             (timestamp, entry_id),
@@ -488,7 +523,7 @@ def list_entries(
     limit: int = 100,
 ) -> list[dict[str, object]]:
     """Return bounded administrator-facing knowledge records and their variants."""
-    if status not in {"all", "pending", "approved", "disabled", "expired"}:
+    if status not in {"all", "pending", "approved", "disabled", "expired", "review"}:
         raise ValueError("Invalid knowledge status filter.")
     if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 200:
         raise ValueError("Knowledge list limit must be between 1 and 200.")
@@ -515,11 +550,15 @@ def list_entries(
     elif status == "expired":
         clauses.extend(["e.expires_at IS NOT NULL", "e.expires_at <= ?"])
         values.append(now)
+    elif status == "review":
+        clauses.extend(["e.freshness_class = 'volatile'", "(v.verified_at IS NULL OR e.expires_at IS NULL OR e.expires_at <= ?)"])
+        values.append(now)
     where = " WHERE " + " AND ".join(clauses) if clauses else ""
     with closing(_database(database_path)) as connection:
         rows = connection.execute(
             "SELECT e.entry_id, e.category, e.language, e.answer, e.source_url, "
-            "e.source_title, e.approved, e.enabled, e.expires_at, v.verified_at, e.updated_at "
+            "e.source_title, e.approved, e.enabled, e.expires_at, v.verified_at, e.updated_at, "
+            "e.freshness_class, e.ttl_seconds "
             "FROM support_knowledge_entries e "
             "LEFT JOIN support_knowledge_verifications v ON v.entry_id = e.entry_id" + where +
             " ORDER BY e.updated_at DESC, e.entry_id LIMIT ?",
@@ -537,8 +576,10 @@ def list_entries(
                 "answer": row[3], "source_url": row[4], "source_title": row[5],
                 "approved": bool(row[6]), "enabled": bool(row[7]),
                 "expires_at": row[8], "last_verified_at": row[9], "updated_at": row[10],
+                "freshness_class": row[11], "ttl_seconds": row[12],
                 "question_variants": [item[0] for item in variants],
                 "stale": row[8] is not None and row[8] <= now,
+                "review_needed": row[11] == "volatile" and (row[9] is None or row[8] is None or row[8] <= now),
             })
         return result
 
