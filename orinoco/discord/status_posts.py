@@ -242,8 +242,8 @@ async def refresh_status_message(
                 try:
                     await _edit_existing_message(
                         client, guild_id, channel_id, message_id,
-                        "**Cymru Hosting server status**\\n" + name
-                        + "\\nTracking stopped: this server is no longer visible to your linked Game Panel account.",
+                        "**Cymru Hosting server status**\n" + name
+                        + "\nTracking stopped: this server is no longer visible to your linked Game Panel account.",
                     )
                 except (discord.NotFound, discord.Forbidden):
                     pass
