@@ -1419,6 +1419,7 @@ class SupportKnowledgeEntryRequest(BaseModel):
     enabled: bool = True
     ttl_seconds: int | None = Field(default=None, ge=60, le=31536000)
     clear_expiry: bool = False
+    freshness_class: str | None = None
 
 
 class SupportKnowledgeStateRequest(BaseModel):
@@ -1497,6 +1498,7 @@ async def save_support_knowledge(
             enabled=payload.enabled,
             ttl_seconds=payload.ttl_seconds,
             clear_expiry=payload.clear_expiry,
+            freshness_class=payload.freshness_class,
             database_path=get_database_path(),
         )
         entries = list_entries(database_path=get_database_path(), limit=200)
