@@ -3,6 +3,7 @@ from orinoco.game_knowledge.knowledge_base import (
     lookup_approved_answer,
     list_entries,
     mark_entry_verified,
+    set_entry_state,
     normalize_question,
     retrieve_approved_context,
     upsert_entry,
@@ -638,6 +639,8 @@ def test_editing_volatile_knowledge_invalidates_verification_until_reviewed(tmp_
     ) is None
     assert list_entries(database_path=db, status="review")[0]["review_needed"] is True
     mark_entry_verified("rust.latest_version", database_path=db, now=130)
+    # Source verification and publication approval are separate administrator decisions.
+    assert set_entry_state("rust.latest_version", approved=True, database_path=db) is True
     answer = lookup_approved_answer(
         "What is the latest Rust server version?", language="en", database_path=db, now=131
     )
