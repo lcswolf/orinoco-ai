@@ -1,0 +1,98 @@
+"""Tests for the consent-based Discord status message publisher."""
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+
+from orinoco.discord import status_posts
+
+
+SUBSCRIPTION = {
+    "subscription_id": 7,
+    "lease_token": "a" * 32,
+    "discord_user_id": "12345678901234567",
+    "guild_id": "22345678901234567",
+    "channel_id": "32345678901234567",
+    "message_id": "42345678901234567",
+    "user_id": 9,
+    "panel_account_id": "123",
+    "server_identifier": "server123",
+    "server_name": "My Minecraft Server",
+    "failure_count": 0,
+    "stable_successes": 0,
+}
+
+
+def _patch_common(monkeypatch):
+    edits = []
+    completions = []
+    monkeypatch.setattr(status_posts, "get_database_path", lambda: Path("/tmp/status-test.sqlite"))
+    async def current(_subscription_id, _token):
+        return True
+    monkeypatch.setattr(status_posts, "_lease_is_current", current)
+    monkeypatch.setattr(status_posts, "get_discord_panel_customer_user_id", lambda *_a, **_k: 9)
+    monkeypatch.setattr(status_posts, "get_discord_panel_account", lambda *_a, **_k: {
+        "panel_origin": "https://panel.example.test",
+        "encrypted_token": "ciphertext",
+    })
+    monkeypatch.setattr(status_posts, "configured_panel_origin", lambda: "https://panel.example.test")
+    monkeypatch.setattr(status_posts, "decrypt_client_token", lambda _value: "ptlc_test")
+    async def inventory(_origin, _token):
+        return [{"identifier": "server123", "name": "My Minecraft Server"}]
+    monkeypatch.setattr(status_posts, "list_accessible_servers", inventory)
+    async def edit(_client, guild, channel, message, body):
+        edits.append((guild, channel, message, body))
+    monkeypatch.setattr(status_posts, "_edit_existing_message", edit)
+    def complete(**kwargs):
+        completions.append(kwargs)
+        return True
+    monkeypatch.setattr(status_posts, "complete_discord_server_status_check", complete)
+    return edits, completions
+
+
+def test_refresh_edits_only_the_stored_message_and_records_online(monkeypatch):
+    edits, completions = _patch_common(monkeypatch)
+    async def resources(_origin, _token, _identifier):
+        return {"current_state": "running", "resources": {}}
+    monkeypatch.setattr(status_posts, "get_server_resources", resources)
+
+    asyncio.run(status_posts.refresh_status_message(object(), dict(SUBSCRIPTION)))
+
+    assert len(edits) == 1
+    assert edits[0][:3] == (
+        SUBSCRIPTION["guild_id"], SUBSCRIPTION["channel_id"], SUBSCRIPTION["message_id"]
+    )
+    assert "Online" in edits[0][3]
+    assert len(completions) == 1
+    assert completions[0]["state"] == "online"
+    assert completions[0]["success"] is True
+    assert completions[0]["effective_interval_seconds"] == 300
+
+
+def test_provider_failure_is_inconclusive_and_never_reported_as_offline(monkeypatch):
+    edits, completions = _patch_common(monkeypatch)
+    async def resources(_origin, _token, _identifier):
+        raise RuntimeError("provider unavailable")
+    monkeypatch.setattr(status_posts, "get_server_resources", resources)
+
+    asyncio.run(status_posts.refresh_status_message(object(), dict(SUBSCRIPTION)))
+
+    assert "Temporarily unavailable" in edits[0][3]
+    assert "not being treated as an offline result" in edits[0][3]
+    assert completions[0]["state"] == "inconclusive"
+    assert completions[0]["success"] is False
+    assert completions[0]["effective_interval_seconds"] == 600
+
+
+def test_stale_lease_does_not_query_panel_or_edit_message(monkeypatch):
+    edits = []
+    async def stale(_subscription_id, _token):
+        return False
+    monkeypatch.setattr(status_posts, "_lease_is_current", stale)
+    async def forbidden(*_args, **_kwargs):
+        raise AssertionError("a stale lease must not access customer data")
+    monkeypatch.setattr(status_posts, "get_discord_panel_customer_user_id", forbidden)
+    monkeypatch.setattr(status_posts, "_edit_existing_message", forbidden)
+
+    asyncio.run(status_posts.refresh_status_message(object(), dict(SUBSCRIPTION)))
+
+    assert edits == []
