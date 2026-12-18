@@ -3160,14 +3160,15 @@ async function loadDiscordStaffGrants() {
 
 const discordStaffScope = document.getElementById("discord-staff-scope");
 const discordStaffResources = document.getElementById("discord-staff-resources");
+function updateDiscordStaffResourceState() {
+  if (!discordStaffScope || !discordStaffResources) return;
+  const all = discordStaffScope.value === "all";
+  discordStaffResources.disabled = all;
+  discordStaffResources.placeholder = all
+    ? "Not used for all-server scope"
+    : "Required for selected/delegated scope";
+}
 if (discordStaffScope && discordStaffResources) {
-  const updateDiscordStaffResourceState = () => {
-    const all = discordStaffScope.value === "all";
-    discordStaffResources.disabled = all;
-    discordStaffResources.placeholder = all
-      ? "Not used for all-server scope"
-      : "Required for selected/delegated scope";
-  };
   discordStaffScope.addEventListener("change", updateDiscordStaffResourceState);
   updateDiscordStaffResourceState();
 }
