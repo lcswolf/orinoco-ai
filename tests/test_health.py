@@ -285,3 +285,69 @@ def test_component_names_are_restricted_to_safe_identifiers():
     )
     assert result["status"] == "unknown"
     assert result["components"] == []
+
+
+
+def test_aggregate_health_preserves_bounded_worker_process_age_only():
+    observation = health_observation("worker.discord")
+    observation.update({
+        "process_started_at": (NOW - timedelta(seconds=30)).isoformat(),
+        "process_age_seconds": 30,
+        "restart_count": 999,
+        "command": "must-not-leak",
+    })
+    component = aggregate_health([observation], now=NOW)["components"][0]
+    assert component["process_age_seconds"] == 30
+    assert component["process_started_at"] == (NOW - timedelta(seconds=30)).isoformat()
+    assert "restart_count" not in component
+    assert "command" not in component
+
+
+def test_aggregate_health_rejects_invalid_worker_process_age():
+    observation = health_observation("worker.discord")
+    observation.update({
+        "process_started_at": (NOW + timedelta(seconds=1)).isoformat(),
+        "process_age_seconds": -1,
+    })
+    component = aggregate_health([observation], now=NOW)["components"][0]
+    assert "process_age_seconds" not in component
+    assert "process_started_at" not in component
+
+
+def test_admin_health_ui_displays_worker_process_uptime():
+    from pathlib import Path
+
+    script = Path("orinoco/static/app.js").read_text(encoding="utf-8")
+    assert "component.process_age_seconds" in script
+    assert "Current process uptime:" in script
+
+
+def test_aggregate_health_preserves_bounded_worker_restart_metrics():
+    observation = health_observation("worker.discord")
+    observation.update({
+        "process_started_at": (NOW - timedelta(seconds=600)).isoformat(),
+        "process_age_seconds": 600,
+        "restart_count_15m": 2,
+        "stable_seconds": 600,
+        "raw_restart_history": ["private"],
+    })
+    component = aggregate_health([observation], now=NOW)["components"][0]
+    assert component["restart_count_15m"] == 2
+    assert component["stable_seconds"] == 600
+    assert "raw_restart_history" not in component
+
+
+def test_stale_worker_observation_does_not_expose_old_process_metrics():
+    stale = NOW - timedelta(seconds=121)
+    observation = health_observation("worker.discord", observed_at=stale)
+    observation.update({
+        "process_started_at": (NOW - timedelta(hours=1)).isoformat(),
+        "process_age_seconds": 3600,
+        "restart_count_15m": 2,
+        "stable_seconds": 3600,
+    })
+    component = aggregate_health([observation], now=NOW)["components"][0]
+    assert component["status"] == "unknown"
+    assert "process_age_seconds" not in component
+    assert "restart_count_15m" not in component
+    assert "stable_seconds" not in component
