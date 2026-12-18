@@ -32,6 +32,7 @@ def compute_status_poll_decision(
     memory_pressure_ratio: float = 0.0,
     support_queue_depth: int = 0,
     support_queue_oldest_seconds: int = 0,
+    support_processing_seconds: int = 0,
     discord_retry_after_seconds: int = 0,
     provider_retry_after_seconds: int = 0,
     provider_latency_ms: int = 0,
@@ -58,6 +59,7 @@ def compute_status_poll_decision(
     counters = (
         support_queue_depth,
         support_queue_oldest_seconds,
+        support_processing_seconds,
         discord_retry_after_seconds,
         provider_retry_after_seconds,
         provider_latency_ms,
@@ -92,6 +94,7 @@ def compute_status_poll_decision(
         or memory_pressure_ratio >= 0.85
         or support_queue_depth >= 8
         or support_queue_oldest_seconds >= 300
+        or support_processing_seconds >= 300
         or provider_latency_ms >= 5000
         or provider_consecutive_failures >= 1
     ):
@@ -102,6 +105,7 @@ def compute_status_poll_decision(
         or memory_pressure_ratio >= 0.75
         or support_queue_depth >= 3
         or support_queue_oldest_seconds >= 60
+        or support_processing_seconds >= 120
         or provider_latency_ms >= 2000
     ):
         return StatusPollDecision(max(current, MODERATE_INTERVAL_SECONDS), "moderate_load")
