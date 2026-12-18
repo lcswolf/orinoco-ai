@@ -18,17 +18,17 @@ def _validated_record(metrics: dict[str, Any]) -> dict[str, Any]:
     allowed = (
         "timestamp", "model", "prompt_tokens", "reply_tokens", "prompt_eval_ms",
         "generation_ms", "total_model_ms", "wall_time_ms", "tokens_per_second",
-        "inference_threads", "cpu_percent", "cpu_count",
+        "inference_threads", "cpu_percent", "cpu_count", "effort", "generation_token_budget",
     )
     record: dict[str, Any] = {}
     for key in allowed:
         value = metrics.get(key)
-        if key in {"timestamp", "model"}:
+        if key in {"timestamp", "model", "effort"}:
             if isinstance(value, str):
                 record[key] = value[:100]
         elif value is None or (
             isinstance(value, (int, float)) and not isinstance(value, bool)
-            and 0 <= value <= (100 if key == "cpu_percent" else 64 if key == "inference_threads" else 256 if key == "cpu_count" else 10_000_000_000)
+            and 0 <= value <= (100 if key == "cpu_percent" else 64 if key == "inference_threads" else 256 if key == "cpu_count" else 1024 if key == "generation_token_budget" else 10_000_000_000)
             and (key not in {"inference_threads", "cpu_count"} or isinstance(value, int))
             and (key not in {"cpu_count", "inference_threads"} or value >= 1)
         ):
