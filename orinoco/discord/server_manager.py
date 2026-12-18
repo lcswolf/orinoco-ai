@@ -42,6 +42,10 @@ from orinoco.discord.support_delivery import deliver_support_answer
 from orinoco.discord.support_setup import lookup_support_setup
 from orinoco.discord.support_attachments import register_pending_support_upload
 from orinoco.discord.support_uploads import register_support_upload
+from orinoco.discord.support_references import (
+    build_hosting_support_reference,
+    build_knowledge_support_reference,
+)
 from orinoco.knowledge_sources import build_knowledge_reference
 from orinoco.hosting.power_actions import (
     PowerActionError,
@@ -768,14 +772,18 @@ def register_server_manager(client: discord.Client) -> None:
                             "Do not infer the game server setup profile from the server name, Docker image or customer wording."
                         )
                     stage = "hosting_reference_build"
-                    reference = await build_hosting_reference_section(
+                    reference = await build_hosting_support_reference(
+                        builder=build_hosting_reference_section,
                         user_id=self.linked_user_id,
                         message=prompt,
                         database_path=get_database_path(),
                     )
                     stage = "knowledge_reference_build"
-                    knowledge_reference = build_knowledge_reference(
-                        prompt, server_egg=server_egg, database_path=get_database_path()
+                    knowledge_reference = build_knowledge_support_reference(
+                        builder=build_knowledge_reference,
+                        message=prompt,
+                        server_setup=server_egg,
+                        database_path=get_database_path(),
                     )
                     references = [item for item in (reference, knowledge_reference) if item]
                     java_release_reference = None
