@@ -1,0 +1,112 @@
+"""Tests for the separate, read-only Discord staff server command."""
+import asyncio
+
+from orinoco.discord import staff_manager
+
+
+def _grant(**changes):
+    values = {
+        "grant_id": "grant-00000000000000000001",
+        "discord_user_id": "123456789012345678",
+        "tenant_id": "42",
+        "role": "staff",
+        "scope": "selected",
+        "resource_ids": ["server-a"],
+        "capabilities": ["server.status", "support.ask"],
+        "granted_by_admin_user_id": 1,
+        "reason": "Approved staff assignment",
+        "created_at": "2026-12-18T00:00:00+00:00",
+        "expires_at": None,
+        "revoked_at": None,
+    }
+    values.update(changes)
+    return values
+
+
+def test_staff_server_listing_filters_exact_actor_and_live_server_scope(monkeypatch):
+    calls = []
+
+    def grants(**kwargs):
+        calls.append(kwargs)
+        return [
+            _grant(),
+            _grant(grant_id="grant-00000000000000000002", tenant_id="84",
+                   scope="all", resource_ids=[]),
+        ]
+
+    async def identity(tenant_id):
+        return {"id": tenant_id, "username": "customer" + tenant_id}
+
+    async def servers(tenant_id):
+        return ["server-a", "server-b"] if tenant_id == "42" else ["server-c"]
+
+    monkeypatch.setattr(staff_manager, "list_discord_staff_grants", grants)
+    monkeypatch.setattr(staff_manager, "get_database_path", lambda: "test.sqlite3")
+    monkeypatch.setattr(staff_manager, "get_application_user_identity", identity)
+    monkeypatch.setattr(staff_manager, "list_application_user_server_identifiers", servers)
+
+    result = asyncio.run(staff_manager.build_staff_server_listing("123456789012345678"))
+
+    assert calls == [{
+        "discord_user_id": "123456789012345678",
+        "include_revoked": False,
+        "limit": 500,
+        "database_path": "test.sqlite3",
+    }]
+    assert result == [
+        {
+            "tenant_id": "42",
+            "username": "customer42",
+            "servers": ["server-a"],
+            "capabilities": ["server.status", "support.ask"],
+        },
+        {
+            "tenant_id": "84",
+            "username": "customer84",
+            "servers": ["server-c"],
+            "capabilities": ["server.status", "support.ask"],
+        },
+    ]
+
+
+def test_staff_server_listing_does_not_show_servers_after_tenant_verification_fails(monkeypatch):
+    async def identity(_tenant_id):
+        return None
+
+    async def unexpected_servers(_tenant_id):
+        raise AssertionError("Inventory must not be queried for an unverified account")
+
+    monkeypatch.setattr(
+        staff_manager, "list_discord_staff_grants",
+        lambda **_kwargs: [_grant()],
+    )
+    monkeypatch.setattr(staff_manager, "get_database_path", lambda: "test.sqlite3")
+    monkeypatch.setattr(staff_manager, "get_application_user_identity", identity)
+    monkeypatch.setattr(
+        staff_manager, "list_application_user_server_identifiers", unexpected_servers
+    )
+
+    assert asyncio.run(staff_manager.build_staff_server_listing("123456789012345678")) == []
+
+
+def test_staff_server_listing_fails_closed_when_live_inventory_is_unavailable(monkeypatch):
+    async def identity(tenant_id):
+        return {"id": tenant_id, "username": "customer"}
+
+    async def unavailable(_tenant_id):
+        raise RuntimeError("Panel unavailable")
+
+    monkeypatch.setattr(
+        staff_manager, "list_discord_staff_grants",
+        lambda **_kwargs: [_grant(scope="all", resource_ids=[])],
+    )
+    monkeypatch.setattr(staff_manager, "get_database_path", lambda: "test.sqlite3")
+    monkeypatch.setattr(staff_manager, "get_application_user_identity", identity)
+    monkeypatch.setattr(staff_manager, "list_application_user_server_identifiers", unavailable)
+
+    try:
+        asyncio.run(staff_manager.build_staff_server_listing("123456789012345678"))
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("Unavailable live inventory must not return an access list")
