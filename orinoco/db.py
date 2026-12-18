@@ -4147,6 +4147,7 @@ def disable_discord_server_status_subscription(
     discord_user_id: str,
     guild_id: str,
     expected_lease_token: str | None = None,
+    now: datetime | None = None,
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> bool:
     """Revoke consent; workers may revoke only the exact unexpired lease they own."""
@@ -4154,7 +4155,10 @@ def disable_discord_server_status_subscription(
     guild_id = _validate_discord_snowflake(guild_id)
     if isinstance(subscription_id, bool) or not isinstance(subscription_id, int) or subscription_id < 1:
         raise ValueError("Invalid status subscription.")
-    now_text = datetime.now(UTC).isoformat()
+    current = now or datetime.now(UTC)
+    if not isinstance(current, datetime) or current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("A timezone-aware revocation time is required.")
+    now_text = current.astimezone(UTC).isoformat()
     if expected_lease_token is not None:
         if not isinstance(expected_lease_token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{20,128}", expected_lease_token):
             raise ValueError("Invalid status lease token.")
