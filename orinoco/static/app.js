@@ -1701,9 +1701,11 @@ async function loadAdminSupportKnowledge() {
     const filter = document.getElementById("support-knowledge-filter").value;
     const category = document.getElementById("support-knowledge-category-filter").value.trim();
     const language = document.getElementById("support-knowledge-language-filter").value;
+    const search = document.getElementById("support-knowledge-search").value.trim();
     const params = new URLSearchParams({ status: filter, limit: "200" });
     if (category) params.set("category", category);
     if (language) params.set("language", language);
+    if (search) params.set("search", search);
     const payload = await supportKnowledgeRequest("/api/admin/knowledge?" + params.toString());
     if (requestSequence !== supportKnowledgeRequestSequence) return;
     const entries = Array.isArray(payload.entries) ? payload.entries : [];
@@ -1806,11 +1808,13 @@ document.getElementById("support-knowledge-refresh")?.addEventListener("click", 
 document.getElementById("support-knowledge-filter")?.addEventListener("change", loadAdminSupportKnowledge);
 document.getElementById("support-knowledge-category-filter")?.addEventListener("change", loadAdminSupportKnowledge);
 document.getElementById("support-knowledge-language-filter")?.addEventListener("change", loadAdminSupportKnowledge);
-document.getElementById("support-knowledge-search")?.addEventListener("input", event => {
-  const query = event.target.value.trim().toLocaleLowerCase();
-  supportKnowledgeList.querySelectorAll(".support-knowledge-item").forEach(card => {
-    card.hidden = Boolean(query) && !card.dataset.search.includes(query);
-  });
+let supportKnowledgeSearchTimer = null;
+document.getElementById("support-knowledge-search")?.addEventListener("input", () => {
+  if (supportKnowledgeSearchTimer !== null) clearTimeout(supportKnowledgeSearchTimer);
+  supportKnowledgeSearchTimer = setTimeout(() => {
+    supportKnowledgeSearchTimer = null;
+    loadAdminSupportKnowledge();
+  }, 250);
 });
 document.getElementById("support-knowledge-reset")?.addEventListener("click", resetSupportKnowledgeForm);
 
