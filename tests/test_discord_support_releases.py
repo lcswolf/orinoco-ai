@@ -126,3 +126,23 @@ def test_empty_formatted_summary_fails_closed():
         asyncio.run(build_verified_release_reference(
             **_kwargs(refresh=refresh, format_summary=lambda *args, **kwargs: " ")
         ))
+
+
+def test_java_release_dataclass_is_normalised_through_to_dict():
+    class JavaRelease:
+        def to_dict(self):
+            return {
+                "checked_at": "2026-12-18T12:00:00Z",
+                "sources": ("https://mojang.example/manifest",),
+                "release": "1.21.11",
+            }
+
+    async def refresh(**kwargs):
+        return JavaRelease()
+
+    result = asyncio.run(build_verified_release_reference(
+        **_kwargs(refresh=refresh)
+    ))
+
+    assert "release=1.21.11; language=cy" in result
+    assert "https://mojang.example/manifest" in result
