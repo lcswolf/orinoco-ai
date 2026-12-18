@@ -308,3 +308,37 @@ def test_resource_history_discards_future_samples_when_clock_moves_backwards():
     }
     result = _append_resource_history([future], current)
     assert result == [current]
+
+
+def test_full_resource_history_stays_within_private_state_size_limit(tmp_path):
+    state = tmp_path / "watchdog.json"
+    for index in range(144):
+        timestamp = NOW - timedelta(minutes=10 * (143 - index))
+        observation = {
+            "name": "resources",
+            "status": "pass",
+            "observed_at": timestamp.isoformat(),
+            "cpu_usage_percent": float(index % 100),
+            "cpu_capacity": 1.5,
+            "memory_current_bytes": 2 * 1024 * 1024 * 1024,
+            "memory_limit_bytes": 6 * 1024 * 1024 * 1024,
+            "memory_available_bytes": 4 * 1024 * 1024 * 1024,
+        }
+        write_state([observation], state)
+    assert state.stat().st_size <= 32 * 1024
+    assert state.stat().st_mode & 0o777 == 0o600
+
+
+def test_resource_history_is_empty_when_all_samples_are_older_than_24_hours(tmp_path):
+    from orinoco.health_watchdog import read_health_state
+
+    state = tmp_path / "watchdog.json"
+    old = NOW - timedelta(hours=25)
+    write_state([{
+        "name": "resources",
+        "status": "pass",
+        "observed_at": old.isoformat(),
+        "cpu_usage_percent": 50.0,
+    }], state)
+    report = read_health_state(state, now=NOW)
+    assert report["resource_history"] == []
