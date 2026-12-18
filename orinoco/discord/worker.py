@@ -955,7 +955,7 @@ class OrinocoDiscordClient(discord.Client):
                     except Exception:
                         try:
                             await post.edit(
-                                content="**Cymru Hosting server status**\\nTracking was not enabled. This message will not be updated.",
+                                content="**Cymru Hosting server status**\nTracking was not enabled. This message will not be updated.",
                                 allowed_mentions=discord.AllowedMentions.none(),
                             )
                         except Exception:
