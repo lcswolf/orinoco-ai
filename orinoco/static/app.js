@@ -1589,7 +1589,7 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     if (panelId === "admin-tools") { await loadAdminUsers(); await loadGameServerApprovals(); }
     if (panelId === "admin-credentials") await loadOperatorCredentialStatus();
     if (panelId === "admin-business-knowledge") { await loadBusinessWebsiteStatus(); await loadWhmcsCatalogueStatus(); }
-    if (panelId === "admin-discord-tools") { await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); await loadDiscordStaffGrants(); }
+    if (panelId === "admin-discord-tools") { await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); await loadDiscordStaffGrants(); await loadDiscordStaffAccessEvents(); }
     if (panelId === "admin-identity-tools") await loadAdminIdentity();
     if (panelId === "admin-persona-tools") await loadAdminPersona();
     if (panelId === "admin-support-knowledge") await loadAdminSupportKnowledge();
@@ -3218,6 +3218,52 @@ if (discordStaffGrantForm) {
   });
 }
 document.getElementById("discord-staff-refresh")?.addEventListener("click", loadDiscordStaffGrants);
+document.getElementById("discord-staff-audit-refresh")?.addEventListener("click", loadDiscordStaffAccessEvents);
+
+
+async function loadDiscordStaffAccessEvents() {
+  const list = document.getElementById("discord-staff-access-audit");
+  if (!list) return;
+  list.replaceChildren();
+  try {
+    const response = await fetch("/api/admin/discord/staff-access-events?limit=100", {
+      headers: { Accept: "application/json" }, cache: "no-store",
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.detail || "Could not load staff access activity.");
+    if (!result.events.length) {
+      const empty = document.createElement("p");
+      empty.className = "settings-description";
+      empty.textContent = "No Discord staff command access has been recorded yet.";
+      list.appendChild(empty);
+      return;
+    }
+    for (const event of result.events) {
+      const item = document.createElement("article");
+      item.className = "discord-channel-policy";
+      const heading = document.createElement("strong");
+      heading.textContent = event.outcome.toUpperCase() + " · " + event.command_name +
+        " · Discord " + event.discord_user_id;
+      const detail = document.createElement("p");
+      detail.className = "settings-description";
+      const target = event.server_identifier
+        ? "Server " + event.server_identifier
+        : (event.tenant_id ? "Game Panel account " + event.tenant_id : "No tenant resolved");
+      detail.textContent = "Guild " + (event.guild_id || "Direct message") + " · " +
+        target + " · " + event.capability + " · " + event.reason_code;
+      const time = document.createElement("p");
+      time.className = "settings-description";
+      time.textContent = new Date(event.occurred_at).toLocaleString();
+      item.append(heading, detail, time);
+      list.appendChild(item);
+    }
+  } catch (error) {
+    const failed = document.createElement("p");
+    failed.className = "settings-description";
+    failed.textContent = error.message || "Could not load staff access activity.";
+    list.appendChild(failed);
+  }
+}
 
 async function loadDiscordBotCredentialStatus() {
   const status = document.getElementById("discord-credential-status");
