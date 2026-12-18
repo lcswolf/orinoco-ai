@@ -4240,6 +4240,12 @@ def claim_due_discord_server_status_subscriptions(
               AND s.message_id IS NOT NULL
               AND s.next_due_at <= ?
               AND (s.lease_until IS NULL OR s.lease_until <= ?)
+              AND NOT EXISTS (
+                  SELECT 1 FROM discord_server_status_subscriptions active
+                  WHERE active.user_id = s.user_id
+                    AND active.enabled = 1
+                    AND active.lease_until > ?
+              )
             ORDER BY
               CASE WHEN s.last_claimed_at IS NULL THEN 0 ELSE 1 END,
               s.last_claimed_at ASC,
@@ -4247,7 +4253,7 @@ def claim_due_discord_server_status_subscriptions(
               s.subscription_id ASC
             LIMIT 256
             """,
-            (now_text, now_text),
+            (now_text, now_text, now_text),
         ).fetchall()
         for row in rows:
             user_id = int(row["user_id"])
@@ -4336,11 +4342,12 @@ def complete_discord_server_status_check(
                 lease_until = NULL,
                 updated_at = ?
             WHERE subscription_id = ? AND lease_token = ? AND enabled = 1
+              AND lease_until > ?
             """,
             (
                 now_text, int(success), now_text, state,
                 int(success), int(success), effective_interval_seconds,
-                next_due, latency_ms, now_text, subscription_id, lease_token,
+                next_due, latency_ms, now_text, subscription_id, lease_token, now_text,
             ),
         )
     return cursor.rowcount == 1
