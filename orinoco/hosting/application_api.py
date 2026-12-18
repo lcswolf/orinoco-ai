@@ -111,6 +111,67 @@ async def verify_application_user_identity(account_id: str, username: str) -> bo
     return identity is not None and identity["username"] == expected_username
 
 
+
+async def list_application_user_server_identifiers(account_id: str) -> list[str]:
+    """Return exact server identifiers currently owned by one verified Panel account."""
+    if await get_application_user_identity(account_id) is None:
+        return []
+    token = get_operator_secret("pterodactyl_application_api_key")
+    if not isinstance(token, str) or not token.startswith("ptla_") or len(token) > 512:
+        raise ApplicationAPIConfigurationError("The administrator Application API key is unavailable.")
+    origin = configured_operator_panel_origin()
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "Application/vnd.pterodactyl.v1+json",
+        "Content-Type": "application/json",
+    }
+    identifiers: set[str] = set()
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(10.0, connect=4.0),
+            trust_env=False,
+            follow_redirects=False,
+        ) as client:
+            for page in range(1, MAX_LIST_PAGES + 1):
+                path = f"/api/application/servers?filter[owner_id]={account_id}&per_page=100&page={page}"
+                async with client.stream("GET", origin + path, headers=headers) as response:
+                    if response.is_redirect:
+                        raise PterodactylError("The Panel redirected the administrator server inventory request.")
+                    if response.status_code in {401, 403}:
+                        raise ApplicationAPIConfigurationError(
+                            "The administrator Application API key was rejected or lacks server-read permission."
+                        )
+                    if response.status_code == 429:
+                        raise PterodactylError("The Panel is rate-limiting customer server inventory reads.")
+                    if response.status_code < 200 or response.status_code >= 300:
+                        raise PterodactylError("The Panel customer server inventory request failed.")
+                    body = bytearray()
+                    async for chunk in response.aiter_bytes():
+                        if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
+                            raise PterodactylError("The Panel server inventory response was too large.")
+                        body.extend(chunk)
+                try:
+                    payload = httpx.Response(200, content=bytes(body)).json()
+                except ValueError:
+                    raise PterodactylError("The Panel returned invalid customer server inventory JSON.") from None
+                records, total_pages = _safe_panel_list_attributes(payload, label="customer server")
+                for record in records:
+                    owner_id = record.get("owner_id")
+                    identifier = record.get("identifier")
+                    if str(owner_id) != account_id:
+                        continue
+                    if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
+                        raise PterodactylError("The Panel returned an invalid customer server identifier.")
+                    identifiers.add(identifier)
+                    if len(identifiers) > MAX_LIST_ITEMS:
+                        raise PterodactylError("The customer account has more servers than Orinoco can safely authorise.")
+                if page >= total_pages:
+                    return sorted(identifiers)
+    except (httpx.HTTPError, OSError):
+        raise PterodactylError("Orinoco could not reach the configured Game Panel.") from None
+    raise PterodactylError("The Panel customer server inventory exceeded the safe pagination limit.")
+
+
 def _safe_panel_list_attributes(payload: object, *, label: str) -> tuple[list[dict[str, object]], int]:
     """Validate one bounded paginated Application API list response."""
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
