@@ -138,7 +138,8 @@ def should_defer_status_work() -> bool:
     return bool(
         metrics["cpu_pressure_ratio"] >= 0.95
         or metrics["memory_pressure_ratio"] >= 0.95
-        or metrics["support_queue_oldest_seconds"] >= 1200
+        or metrics["support_queue_depth"] >= 8
+        or metrics["support_queue_oldest_seconds"] >= 300
     )
 
 
