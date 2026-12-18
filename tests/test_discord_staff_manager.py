@@ -110,3 +110,16 @@ def test_staff_server_listing_fails_closed_when_live_inventory_is_unavailable(mo
         pass
     else:
         raise AssertionError("Unavailable live inventory must not return an access list")
+
+
+def test_staff_command_is_separate_and_hidden_from_public_help():
+    import discord
+
+    client = discord.Client(intents=discord.Intents.none())
+    client.tree = discord.app_commands.CommandTree(client)
+    staff_manager.register_staff_manager(client)
+
+    command = client.tree.get_command("staff_servers")
+    assert command is not None
+    assert command.extras["public_help"] is False
+    assert client.tree.get_command("server") is None
