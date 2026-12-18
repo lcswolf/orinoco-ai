@@ -82,7 +82,11 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
         r"/api/client/servers/[A-Za-z0-9]{1,64}(?:/resources|\?include=egg)?",
         endpoint,
     )
-    if endpoint != "/api/client/account" and not server_list_endpoint and not server_endpoint:
+    server_logs_listing_endpoint = re.fullmatch(
+        r"/api/client/servers/[A-Za-z0-9]{1,64}/files/list\?directory=%2[Ff]logs",
+        endpoint,
+    )
+    if endpoint != "/api/client/account" and not server_list_endpoint and not server_endpoint and not server_logs_listing_endpoint:
         raise PterodactylError("That Game Panel operation is not available.")
     headers = {
         "Authorization": f"Bearer {token}",
@@ -151,6 +155,33 @@ async def get_server_file_contents(
         or parsed.fragment
     ):
         raise PterodactylError("The configured Game Panel URL must use HTTPS.")
+    listing = await _request_json(
+        origin, token,
+        f"/api/client/servers/{identifier}/files/list?directory=%2Flogs",
+    )
+    entries = listing.get("data")
+    if not isinstance(entries, list):
+        raise PterodactylError("The startup log file listing is invalid.")
+    matches = [
+        item.get("attributes")
+        for item in entries
+        if isinstance(item, dict)
+        and isinstance(item.get("attributes"), dict)
+        and item["attributes"].get("name") == "latest.log"
+    ]
+    if len(matches) != 1:
+        raise PterodactylError("The Minecraft startup log is not available.")
+    metadata = matches[0]
+    size = metadata.get("size")
+    if (
+        metadata.get("is_file") is not True
+        or metadata.get("is_symlink") is not False
+        or metadata.get("mimetype") != "text/plain"
+        or isinstance(size, bool)
+        or not isinstance(size, int)
+        or size < 0
+    ):
+        raise PterodactylError("The Minecraft startup log is not a regular text file.")
     endpoint = f"{origin}/api/client/servers/{identifier}/files/contents"
     headers = {
         "Authorization": f"Bearer {token}",
