@@ -167,7 +167,7 @@ def test_watchdog_tracks_worker_restart_window_and_stable_recovery(tmp_path):
     assert second["observations"][0]["stable_seconds"] == 120
 
     for minutes_ago in (1, 0):
-        observation["process_started_at"] = NOW - timedelta(minutes=minutes_ago)
+        observation["process_started_at"] = (NOW - timedelta(minutes=minutes_ago)).isoformat()
         write_state([dict(observation)], state, now=NOW)
     latest = json.loads(state.read_text(encoding="utf-8"))
     assert latest["observations"][0]["restart_count_15m"] == 3
