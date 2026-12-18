@@ -2092,7 +2092,7 @@ def _release_hosting_monitoring_capacity_leases(
     connection: sqlite3.Connection,
     user_id: int,
 ) -> int:
-    """Release customer-monitoring and on-demand leases, preserving Discord status reservations."""
+    """Release only scheduled monitoring leases, preserving other shared capacity reservations."""
     tokens = [
         str(row["lease_token"])
         for row in connection.execute(
@@ -2110,13 +2110,6 @@ def _release_hosting_monitoring_capacity_leases(
             (token,),
         )
         released += cursor.rowcount
-    # On-demand support work also uses the shared Panel capacity table; a
-    # credential change or Panel disconnect must revoke those reservations.
-    cursor = connection.execute(
-        "DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ? AND lease_kind = 'on_demand'",
-        (user_id,),
-    )
-    released += cursor.rowcount
     return released
 
 
