@@ -2,6 +2,7 @@
 from orinoco.game_knowledge.knowledge_base import (
     lookup_approved_answer,
     normalize_question,
+    retrieve_approved_context,
     upsert_entry,
 )
 
@@ -337,3 +338,85 @@ def test_support_knowledge_verification_table_is_created_for_existing_store(tmp_
             "SELECT name FROM sqlite_master WHERE type = 'table'"
         )}
     assert "support_knowledge_verifications" in tables
+
+
+def test_relevant_approved_passages_are_context_only_when_not_a_direct_match(tmp_path):
+    db = tmp_path / "knowledge-context.sqlite3"
+    upsert_entry(
+        "restart.active",
+        question_variants=["How do I restart my Minecraft server?"],
+        answer="Open Cymru Hosting Game Panel and select Restart.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/restart",
+        source_title="Game Panel restart guide",
+        approved=True,
+        database_path=db,
+        now=100,
+    )
+    upsert_entry(
+        "restart.pending",
+        question_variants=["How do I restart Minecraft server with console?"],
+        answer="Pending answer must not be retrieved.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/pending",
+        approved=False,
+        database_path=db,
+        now=100,
+    )
+    upsert_entry(
+        "restart.expired",
+        question_variants=["How do I restart Minecraft server from panel?"],
+        answer="Expired answer must not be retrieved.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/expired",
+        approved=True,
+        ttl_seconds=60,
+        database_path=db,
+        now=100,
+    )
+    upsert_entry(
+        "restart.disabled",
+        question_variants=["How do I restart Minecraft server remotely?"],
+        answer="Disabled answer must not be retrieved.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/disabled",
+        approved=True,
+        enabled=False,
+        database_path=db,
+        now=100,
+    )
+
+    question = "I need to restart my Minecraft server through the control panel today please"
+    assert lookup_approved_answer(question, language="en", database_path=db, now=200) is None
+    passages = retrieve_approved_context(question, language="en", database_path=db, now=200)
+
+    assert [item["entry_id"] for item in passages] == ["restart.active"]
+    assert passages[0]["source_url"] == "https://docs.example.org/restart"
+    assert passages[0]["score"] < 0.92
+
+
+def test_welsh_approved_knowledge_can_be_retrieved_as_context(tmp_path):
+    db = tmp_path / "knowledge-context-welsh.sqlite3"
+    upsert_entry(
+        "minecraft.ailgychwyn",
+        question_variants=["Sut mae ailgychwyn fy ngweinydd Minecraft?"],
+        answer="Agorwch Banel Gêm Cymru Hosting a dewiswch Ailgychwyn.",
+        category="game_panel",
+        language="cy",
+        source_url="https://docs.example.org/cy/restart",
+        approved=True,
+        database_path=db,
+    )
+
+    passages = retrieve_approved_context(
+        "Rwyf eisiau ailgychwyn gweinydd Minecraft trwy'r panel heddiw",
+        language="cy",
+        database_path=db,
+    )
+
+    assert len(passages) == 1
+    assert passages[0]["language"] == "cy"
