@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from orinoco.resources import detect_resources, parse_cpuset, resolve_ai_threads
+from orinoco.resources import detect_resources, parse_cpuset, read_cpu_usage_usec, resolve_ai_threads
 
 
 def _write(root: Path, relative: str, value: str) -> None:
@@ -169,3 +169,20 @@ def test_detects_nested_cgroup_v1_memory_controller_mount(tmp_path: Path) -> Non
     assert profile.memory_limit_bytes == 6 * 1024**3
     assert profile.memory_current_bytes == 1536 * 1024**2
     assert profile.memory_available_bytes == (6 * 1024**3) - (1536 * 1024**2)
+
+
+
+def test_reads_cgroup_v2_cpu_usage_counter(tmp_path: Path) -> None:
+    _write(tmp_path, "cpu.stat", "usage_usec 1234567\nuser_usec 900000\nsystem_usec 334567\n")
+    assert read_cpu_usage_usec(tmp_path) == 1234567
+
+
+def test_reads_cgroup_v1_cpuacct_nanoseconds_as_microseconds(tmp_path: Path) -> None:
+    _write(tmp_path, "cpuacct/cpuacct.usage", "9876543210")
+    assert read_cpu_usage_usec(tmp_path) == 9876543
+
+
+def test_cpu_usage_counter_is_unknown_when_missing_or_malformed(tmp_path: Path) -> None:
+    assert read_cpu_usage_usec(tmp_path) is None
+    _write(tmp_path, "cpu.stat", "usage_usec invalid\n")
+    assert read_cpu_usage_usec(tmp_path) is None
