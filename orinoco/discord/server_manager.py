@@ -84,6 +84,47 @@ def _find_authorised_server(
     return None
 
 
+async def _revalidate_customer_server_access(
+    *,
+    discord_user_id: str,
+    linked_user_id: int,
+    panel_account_id: str,
+    panel_origin: str,
+    encrypted_token: str,
+    server_identifier: str,
+) -> bool:
+    """Recheck the same linked customer, exact Panel credential and server before model use."""
+    database_path = get_database_path()
+    current_user = await asyncio.to_thread(
+        get_discord_panel_customer_user_id,
+        discord_user_id,
+        database_path=database_path,
+    )
+    if current_user != linked_user_id:
+        return False
+
+    current_record = await asyncio.to_thread(
+        get_discord_panel_account,
+        discord_user_id,
+        panel_account_id,
+        database_path=database_path,
+    )
+    if (
+        current_record is None
+        or str(current_record.get("panel_account_id", "")) != panel_account_id
+        or str(current_record.get("panel_origin", "")) != panel_origin
+        or str(current_record.get("encrypted_token", "")) != encrypted_token
+    ):
+        return False
+
+    current_origin = configured_panel_origin()
+    if current_origin != panel_origin:
+        return False
+    current_token = decrypt_client_token(str(current_record["encrypted_token"]))
+    accessible_servers = await list_accessible_servers(current_origin, current_token)
+    return _find_authorised_server(accessible_servers, server_identifier) is not None
+
+
 def _format_fresh_resource_summary(status: object) -> str:
     """Format only well-typed live Panel resource fields; tolerate partial payloads."""
     if not isinstance(status, dict):
@@ -900,6 +941,44 @@ def register_server_manager(client: discord.Client) -> None:
                                 "old information as current. Ask the customer to try again after the administrator "
                                 "refreshes the trusted source."
                             )
+                    # The Panel and knowledge/release lookups above may take long enough
+                    # for the customer to unlink, relink or lose access to this server.
+                    # Revalidate the same credential and exact server immediately before
+                    # customer-specific context is passed to local inference.
+                    stage = "server_access_revalidation"
+                    try:
+                        still_authorised = await _revalidate_customer_server_access(
+                            discord_user_id=str(self.owner_id),
+                            linked_user_id=self.linked_user_id,
+                            panel_account_id=str(current_record["panel_account_id"]),
+                            panel_origin=current_origin,
+                            encrypted_token=str(current_record["encrypted_token"]),
+                            server_identifier=self.server_identifier,
+                        )
+                    except Exception as access_exc:
+                        logger.warning(
+                            "Ask Orinoco could not revalidate server access before model use (%s).",
+                            type(access_exc).__name__,
+                            extra={
+                                "event_code": "discord.server_support_failed",
+                                "stage": stage,
+                                "correlation_id": correlation_id,
+                            },
+                        )
+                        await modal_interaction.followup.send(
+                            "I couldn't reverify your Game Panel access before preparing the answer. "
+                            "Please reopen /server and try again.",
+                            ephemeral=True,
+                        )
+                        return
+                    if not still_authorised:
+                        await modal_interaction.followup.send(
+                            "Your linked Game Panel account or server access changed while I was preparing "
+                            "the answer. Please reopen /server and try again.",
+                            ephemeral=True,
+                        )
+                        return
+
                     stage = "model_generation"
                     turn = await run_chat_turn(
                         user_id=self.linked_user_id,
