@@ -62,6 +62,7 @@ class UpdatePreflightEvidence:
     compatibility: CompatibilityStatus
     compatibility_source_url: str
     compatibility_checked_at: datetime
+    preconditions_checked_at: datetime
     permissions_verified: bool
     required_disk_bytes: int
     available_disk_bytes: int
@@ -94,8 +95,8 @@ class UpdatePreflightEvidence:
             raise ValueError("Compatibility status is invalid.")
         if not _valid_public_https_url(self.compatibility_source_url):
             raise ValueError("Compatibility provenance must be a public HTTPS reference.")
-        if not _aware(self.compatibility_checked_at):
-            raise ValueError("Compatibility timestamp must be timezone-aware.")
+        if not _aware(self.compatibility_checked_at) or not _aware(self.preconditions_checked_at):
+            raise ValueError("Compatibility and precondition timestamps must be timezone-aware.")
         for field_name in ("permissions_verified", "backup_capable",
                            "preservation_verified", "rollback_available"):
             if not isinstance(getattr(self, field_name), bool):
@@ -167,14 +168,15 @@ def assess_update_preflight(
     ):
         raise ValueError("The preflight freshness policy is invalid.")
 
-    timestamps = (evidence.target_fetched_at, evidence.compatibility_checked_at)
+    timestamps = (evidence.target_fetched_at, evidence.compatibility_checked_at,
+                  evidence.preconditions_checked_at)
     if any(
         stamp > current_time + timedelta(minutes=5)
         or current_time - stamp > max_evidence_age
         for stamp in timestamps
     ) or evidence.target_expires_at <= current_time:
         return UpdatePreflightResolution(
-            "stale", "Target release or compatibility evidence is stale or expired."
+            "stale", "Target release, compatibility or precondition evidence is stale or expired."
         )
 
     if evidence.compatibility == "unknown":
