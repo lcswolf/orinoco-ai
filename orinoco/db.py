@@ -2340,6 +2340,14 @@ def unlink_discord_panel_account(
             (discord_user_id,),
         ).fetchone()
         connection.execute(
+            """
+            UPDATE discord_server_status_subscriptions
+            SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
+            WHERE discord_user_id = ? AND panel_account_id = ? AND enabled = 1
+            """,
+            (now, discord_user_id, panel_account_id),
+        )
+        connection.execute(
             "DELETE FROM discord_pterodactyl_accounts WHERE discord_user_id = ? AND panel_account_id = ?",
             (discord_user_id, panel_account_id),
         )
@@ -2391,6 +2399,14 @@ def delete_discord_panel_account(
         ).fetchone()
         if row is None:
             return False
+        connection.execute(
+            """
+            UPDATE discord_server_status_subscriptions
+            SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
+            WHERE discord_user_id = ? AND panel_account_id = ? AND enabled = 1
+            """,
+            (now, discord_user_id, panel_account_id),
+        )
         connection.execute(
             "DELETE FROM discord_pterodactyl_accounts WHERE discord_user_id = ? AND panel_account_id = ?",
             (discord_user_id, panel_account_id),
@@ -4050,7 +4066,7 @@ def list_discord_server_status_subscriptions(
 ) -> list[dict[str, object]]:
     """List only the caller's own status posts in the specified guild."""
     discord_user_id = _validate_discord_snowflake(discord_user_id)
-    guild_id, _ = _validate_discord_channel_ids(guild_id, "12345678901234567")
+    guild_id = _validate_discord_snowflake(guild_id)
     with _database(database_path) as connection:
         rows = connection.execute(
             """
@@ -4078,7 +4094,7 @@ def set_discord_server_status_message(
 ) -> bool:
     """Attach the one Discord status message after it has been created by the publisher."""
     discord_user_id = _validate_discord_snowflake(discord_user_id)
-    guild_id, _ = _validate_discord_channel_ids(guild_id, "12345678901234567")
+    guild_id = _validate_discord_snowflake(guild_id)
     message_id = _validate_discord_snowflake(message_id)
     if isinstance(subscription_id, bool) or not isinstance(subscription_id, int) or subscription_id < 1:
         raise ValueError("Invalid status subscription.")
@@ -4103,7 +4119,7 @@ def disable_discord_server_status_subscription(
 ) -> bool:
     """Revoke only the caller's guild-scoped status-post consent and invalidate its lease."""
     discord_user_id = _validate_discord_snowflake(discord_user_id)
-    guild_id, _ = _validate_discord_channel_ids(guild_id, "12345678901234567")
+    guild_id = _validate_discord_snowflake(guild_id)
     if isinstance(subscription_id, bool) or not isinstance(subscription_id, int) or subscription_id < 1:
         raise ValueError("Invalid status subscription.")
     with _database(database_path) as connection:
