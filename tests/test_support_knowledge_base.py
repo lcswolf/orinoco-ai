@@ -385,7 +385,7 @@ def test_welsh_english_code_switched_question_matches_welsh_approved_variant(tmp
     )
 
     assert answer == (
-        "Defnyddia Restart yn y Game Panel.\\n\\n"
+        "Defnyddia Restart yn y Game Panel.\n\n"
         "Source: https://docs.example.org/cy/restart"
     )
 
