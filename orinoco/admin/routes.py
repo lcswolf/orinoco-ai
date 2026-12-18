@@ -1607,6 +1607,7 @@ async def create_discord_staff_grant_admin(
     from orinoco.hosting.application_api import (
         ApplicationAPIConfigurationError,
         get_application_user_identity,
+        list_application_user_server_identifiers,
     )
     from orinoco.hosting.pterodactyl import PterodactylError
     try:
@@ -1618,6 +1619,15 @@ async def create_discord_staff_grant_admin(
                 status_code=422,
                 detail="The selected Game Panel customer account could not be verified.",
             )
+        if payload.scope in {"selected", "delegated"}:
+            current_server_ids = set(
+                await list_application_user_server_identifiers(payload.tenant_id)
+            )
+            if not set(payload.resource_ids).issubset(current_server_ids):
+                raise HTTPException(
+                    status_code=422,
+                    detail="One or more selected servers do not belong to the verified Game Panel customer account.",
+                )
         grant = create_grant(
             discord_user_id=payload.discord_user_id,
             tenant_id=payload.tenant_id,
