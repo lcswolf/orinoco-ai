@@ -171,4 +171,5 @@ def test_status_message_neutralises_mentions_and_control_characters():
         now=now,
     )
     assert "@everyone" not in body
-    assert "\nServer" in body
+    assert "Server" in body
+    assert "\r" not in body
