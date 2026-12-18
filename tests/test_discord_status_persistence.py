@@ -616,3 +616,37 @@ def test_worker_can_disable_only_its_current_unexpired_lease(tmp_path):
         database_path=database,
     )
     assert current[0]["enabled"] == 0
+
+
+
+def test_worker_cannot_revoke_an_expired_status_lease(tmp_path):
+    database = tmp_path / "expired-revoke.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="statusowner", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    subscription = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, subscription, "42345678901234567")
+    claim_now = NOW
+    claim = claim_due_discord_server_status_subscriptions(
+        now=claim_now, lease_seconds=30, database_path=database
+    )[0]
+
+    assert not disable_discord_server_status_subscription(
+        subscription_id=subscription["subscription_id"],
+        discord_user_id="12345678901234567",
+        guild_id="22345678901234567",
+        expected_lease_token=claim["lease_token"],
+        now=claim_now + timedelta(seconds=31),
+        database_path=database,
+    )
+    current = list_discord_server_status_subscriptions(
+        discord_user_id="12345678901234567",
+        guild_id="22345678901234567",
+        database_path=database,
+    )
+    assert current[0]["enabled"] == 1
