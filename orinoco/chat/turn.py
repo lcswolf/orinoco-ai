@@ -25,7 +25,7 @@ from orinoco.business.context import is_business_question
 from orinoco.chat.memory import save_automatic_memories
 from orinoco.chat.service import generate_chat_answer
 from orinoco.game_knowledge.faq import lookup_game_answer
-from orinoco.game_knowledge.knowledge_base import lookup_approved_answer, retrieve_approved_context
+from orinoco.game_knowledge.knowledge_base import resolve_approved_knowledge
 from orinoco.rust_release_context import is_rust_release_request
 from orinoco.db import create_conversation, save_exchange
 from orinoco.identity import get_active_identity
@@ -175,6 +175,7 @@ async def run_chat_turn(
     # turn a social acknowledgement into an advert or generate malformed Welsh.
     language_preference = str(context.preferences.get("language", "auto"))
     language = language_preference if language_preference in {"en", "cy"} else detect_message_language(message)
+    knowledge_entries: list[dict[str, object]] = []
     if deeper_answer:
         # An explicit customer request must not be short-circuited by a cached
         # FAQ. Reuse authorised conversation context and request a fuller answer.
@@ -190,13 +191,18 @@ async def run_chat_turn(
                 "instructions, and do not claim checks or research that were not done."
             ),
         })
+        answer, knowledge_entries = resolve_approved_knowledge(
+            message, language=language, database_path=database_path, allow_direct=False
+        )
         answer = None
     else:
         answer = _format_simple_group_greeting(message, language_preference)
         if answer is None and not is_rust_release_request(message):
             answer = lookup_game_answer(message, language=language)
         if answer is None:
-            answer = lookup_approved_answer(message, language=language, database_path=database_path)
+            answer, knowledge_entries = resolve_approved_knowledge(
+                message, language=language, database_path=database_path
+            )
     saved_memories: list[str] = []
     if answer is None:
         answer_cache_key: str | None = None
@@ -230,9 +236,6 @@ async def run_chat_turn(
         if cached_answer is not None:
             answer = cached_answer
         else:
-            knowledge_entries = retrieve_approved_context(
-                message, language=language, database_path=database_path
-            )
             if knowledge_entries:
                 context.messages.insert(1, {
                     "role": "system",
