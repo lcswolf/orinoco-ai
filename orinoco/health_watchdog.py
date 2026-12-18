@@ -26,6 +26,9 @@ from orinoco.resources import get_cpu_capacity, get_resource_profile, read_cpu_u
 
 DEFAULT_STATE_PATH = Path("/tmp/orinoco-health-watchdog.json")
 MAX_STATE_BYTES = 32 * 1024
+HISTORY_INTERVAL_SECONDS = 600
+HISTORY_WINDOW_SECONDS = 24 * 60 * 60
+MAX_HISTORY_POINTS = 144
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -257,13 +260,116 @@ def collect_observations(
     return observations
 
 
+def _read_previous_history(target: Path) -> list[dict[str, Any]]:
+    """Read only the bounded resource-history list from an existing safe state file."""
+    try:
+        metadata = target.lstat()
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > MAX_STATE_BYTES:
+            return []
+        descriptor = os.open(
+            target,
+            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0),
+        )
+        try:
+            opened = os.fstat(descriptor)
+            if not stat.S_ISREG(opened.st_mode) or opened.st_size > MAX_STATE_BYTES:
+                return []
+            raw = os.read(descriptor, MAX_STATE_BYTES + 1)
+        finally:
+            os.close(descriptor)
+        if len(raw) > MAX_STATE_BYTES:
+            return []
+        payload = json.loads(raw.decode("utf-8"))
+        history = payload.get("resource_history") if isinstance(payload, dict) else None
+        if not isinstance(history, list):
+            return []
+        return history[-MAX_HISTORY_POINTS:]
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        return []
+
+
+def _history_sample(observations: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Extract a strictly allowlisted, numeric resource sample."""
+    resource = next(
+        (item for item in observations[:20] if isinstance(item, dict) and item.get("name") == "resources"),
+        None,
+    )
+    if resource is None:
+        return None
+    timestamp = resource.get("observed_at")
+    if not isinstance(timestamp, str) or len(timestamp) > 64:
+        return None
+    try:
+        parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    sample: dict[str, Any] = {"observed_at": parsed.astimezone(timezone.utc).isoformat()}
+    bounds = {
+        "cpu_usage_percent": (float, 0, 100),
+        "cpu_capacity": (float, 0.01, 4096),
+        "memory_current_bytes": (int, 0, 1 << 60),
+        "memory_limit_bytes": (int, 1, 1 << 60),
+        "memory_available_bytes": (int, 0, 1 << 60),
+    }
+    for key, (kind, lower, upper) in bounds.items():
+        value = resource.get(key)
+        if (
+            isinstance(value, kind)
+            and not isinstance(value, bool)
+            and lower <= value <= upper
+        ):
+            sample[key] = round(float(value), 2) if kind is float else value
+    return sample if len(sample) > 1 else None
+
+
+def _append_resource_history(
+    previous: list[dict[str, Any]],
+    sample: dict[str, Any] | None,
+) -> list[dict[str, Any]]:
+    """Keep one bounded sample per ten-minute interval for the last 24 hours."""
+    history: list[dict[str, Any]] = []
+    for item in previous[-MAX_HISTORY_POINTS:]:
+        if not isinstance(item, dict):
+            continue
+        timestamp = item.get("observed_at")
+        if not isinstance(timestamp, str) or len(timestamp) > 64:
+            continue
+        try:
+            parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            continue
+        cleaned = _history_sample([{"name": "resources", **item}])
+        if cleaned is not None:
+            history.append(cleaned)
+    if sample is not None:
+        sample_time = datetime.fromisoformat(sample["observed_at"])
+        last_time = datetime.fromisoformat(history[-1]["observed_at"]) if history else None
+        if last_time is None or (sample_time - last_time).total_seconds() >= HISTORY_INTERVAL_SECONDS:
+            history.append(sample)
+        cutoff = sample_time.timestamp() - HISTORY_WINDOW_SECONDS
+        history = [
+            item for item in history
+            if datetime.fromisoformat(item["observed_at"]).timestamp() >= cutoff
+        ]
+    return history[-MAX_HISTORY_POINTS:]
+
+
 def write_state(observations: list[dict[str, Any]], path: Path | None = None) -> None:
     """Atomically persist a small, owner-only state file without following symlinks."""
     target = path or _state_path()
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if target.is_symlink():
         raise OSError("Health state path must not be a symbolic link.")
-    payload = json.dumps({"observations": observations[:20]}, separators=(",", ":")).encode("utf-8")
+    sample = _history_sample(observations)
+    history = _append_resource_history(_read_previous_history(target), sample)
+    payload = json.dumps(
+        {"observations": observations[:20], "resource_history": history},
+        separators=(",", ":"),
+    ).encode("utf-8")
     if len(payload) > MAX_STATE_BYTES:
         raise ValueError("Health state exceeded its size limit.")
     descriptor, temporary_name = tempfile.mkstemp(prefix=".orinoco-health-", dir=target.parent)
@@ -306,7 +412,13 @@ def read_health_state(path: Path | None = None, *, now: datetime | None = None) 
         observations = payload.get("observations") if isinstance(payload, dict) else None
         if not isinstance(observations, list):
             observations = []
-        return aggregate_health(observations, now=now, max_age_seconds=90)
+        report = aggregate_health(observations, now=now, max_age_seconds=90)
+        history = payload.get("resource_history") if isinstance(payload, dict) else None
+        if isinstance(history, list):
+            report["resource_history"] = _append_resource_history(history, None)
+        else:
+            report["resource_history"] = []
+        return report
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
         return aggregate_health([], now=now)
 
