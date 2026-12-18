@@ -836,3 +836,24 @@ h1 em { color: #8bd9bd; font-style: normal; }
 .support-knowledge-form h4 { margin:0; }
 .support-knowledge-check { display:flex; align-items:center; gap:.55rem; }
 .support-knowledge-check input { width:auto; }
+
+/* Customer update proposal review */
+.nav-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: auto; padding: 0 5px; border-radius: 20px; background: rgba(160,199,139,.16); color: #c7d8b0; font-size: 10px; font-variant-numeric: tabular-nums; }
+.update-approval-list { display: grid; gap: 14px; }
+.update-approval-card { padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: rgba(13,23,31,.48); }
+.update-approval-heading h3 { margin: 0; color: #e2eee8; font-size: 15px; font-weight: 650; }
+.update-approval-version { margin: 8px 0 0; color: #9ed8c2; font-size: 13px; font-variant-numeric: tabular-nums; }
+.update-approval-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 17px; }
+.update-approval-field { display: grid; gap: 5px; min-width: 0; padding: 10px; border: 1px solid rgba(175,206,197,.09); border-radius: 8px; background: rgba(20,35,46,.6); }
+.update-approval-field strong { color: #8fa7a5; font-size: 9px; font-weight: 700; letter-spacing: .45px; text-transform: uppercase; }
+.update-approval-field span { color: #d1e0d9; font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
+.update-approval-sources { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 13px; }
+.update-approval-sources a { color: #9ed8c2; font-size: 10px; }
+.update-approval-card-note, .update-approval-safety-note { color: #8ea3a5; font-size: 10px; line-height: 1.65; }
+.update-approval-card-note { margin: 14px 0 0; }
+.update-approval-safety-note { margin: 20px 0; padding: 12px 14px; border-left: 2px solid rgba(160,199,139,.45); background: rgba(160,199,139,.04); }
+.update-approval-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 9px; margin-top: 15px; }
+.update-approval-actions .login-submit { min-width: 150px; margin: 0; padding: 0 16px; }
+.update-approval-decline { min-height: 43px; padding: 0 15px; border: 1px solid rgba(229,141,127,.28); border-radius: 9px; background: rgba(229,141,127,.06); color: #e7a092; font-size: 11px; font-weight: 650; }
+.update-approval-actions button:disabled { opacity: .5; cursor: wait; }
+@media (max-width: 560px) { .update-approval-fields { grid-template-columns: 1fr; } .update-approval-actions { display: grid; grid-template-columns: 1fr; } .update-approval-actions button { width: 100%; } }

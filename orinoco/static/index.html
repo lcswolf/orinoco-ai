@@ -26,6 +26,7 @@
         <a class="nav-link" id="memories-link" href="#memories"><span class="nav-icon" aria-hidden="true">◇</span> My memories</a>
         <a class="nav-link" id="documents-link" href="#documents"><span class="nav-icon" aria-hidden="true">▤</span> My documents</a>
         <a class="nav-link" id="research-link" href="#research"><span class="nav-icon" aria-hidden="true">⌕</span> Web research</a>
+        <a class="nav-link" id="update-approvals-link" href="#update-approvals" hidden><span class="nav-icon" aria-hidden="true">⇧</span> Server updates <span class="nav-count" id="update-approval-count" hidden></span></a>
         <a class="nav-link" id="admin-link" href="#admin" hidden><span class="nav-icon" aria-hidden="true">⚙</span> Admin dashboard</a>
       </nav>
       <div class="side-label recent-label">RECENT CHATS</div>
@@ -314,6 +315,22 @@
           </div>
           <div id="summary-text"></div>
         </article>
+      </section>
+      <section class="documents-view update-approvals-view" id="update-approvals-view" aria-labelledby="update-approvals-title" hidden>
+        <div class="documents-heading">
+          <div class="welcome-eyebrow"><span class="eyebrow-line"></span> YOUR GAME SERVERS</div>
+          <h1 id="update-approvals-title">Server update reviews</h1>
+          <p class="welcome-copy">Review proposed game-server updates before deciding. You will see the target version, compatibility information, what should be preserved, backup and rollback arrangements, and expected downtime.</p>
+        </div>
+        <section class="document-library" aria-labelledby="pending-update-approvals-heading">
+          <div class="document-section-heading">
+            <div><h2 id="pending-update-approvals-heading">Waiting for your decision</h2><p class="settings-description">Nothing changes on your server unless a separate, authorised update process is carried out.</p></div>
+            <button class="document-refresh" id="update-approvals-refresh" type="button">Refresh</button>
+          </div>
+          <p class="settings-feedback" id="update-approval-feedback" role="status" aria-live="polite" hidden></p>
+          <div class="update-approval-list" id="update-approval-list" aria-live="polite"><p class="conversation-empty">Loading update proposals…</p></div>
+        </section>
+        <p class="update-approval-safety-note">Approving records your consent to this exact proposal only. It does not create a backup, contact the Game Panel or start an update. Declining records your decision and makes no server changes.</p>
       </section>
       <footer class="footer"><span>ORINOCO</span><span>UK time · Made to be yours.</span></footer>
     </main>
