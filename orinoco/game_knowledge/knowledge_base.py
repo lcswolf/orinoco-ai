@@ -234,55 +234,6 @@ def _rank_approved_variants(
     )
 
 
-def _high_confidence_variant(
-    question: str,
-    *,
-    language: str,
-    database_path: Path,
-    now: float,
-) -> tuple[str, str] | None:
-    """Return one unambiguous near-identical approved answer without embeddings."""
-    ranked = _rank_approved_variants(
-        question, language=language, database_path=database_path, now=now
-    )
-    if not ranked or float(ranked[0]["score"]) < 0.92:
-        return None
-    # If two different approved entries are similarly plausible, do not guess.
-    if len(ranked) > 1 and float(ranked[0]["score"]) - float(ranked[1]["score"]) < 0.08:
-        return None
-    return str(ranked[0]["answer"]), str(ranked[0]["source_url"])
-
-
-def retrieve_approved_context(
-    question: str,
-    *,
-    language: str = "en",
-    database_path: Path,
-    now: float | None = None,
-    limit: int = 3,
-    minimum_score: float = 0.55,
-) -> list[dict[str, object]]:
-    """Return a few relevant approved passages for model synthesis, never direct answers."""
-    if language not in {"en", "cy"}:
-        return []
-    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 3:
-        raise ValueError("Knowledge context limit must be between 1 and 3.")
-    if (
-        not isinstance(minimum_score, (int, float))
-        or isinstance(minimum_score, bool)
-        or not 0.1 <= minimum_score <= 1.0
-    ):
-        raise ValueError("Knowledge context threshold must be between 0.1 and 1.0.")
-    timestamp = time.time() if now is None else float(now)
-    ranked = _rank_approved_variants(
-        question, language=language, database_path=database_path, now=timestamp
-    )
-    return [
-        item for item in ranked
-        if float(item["score"]) >= float(minimum_score)
-    ][:limit]
-
-
 def _record_lookup_metric(database_path: Path, metric: str, timestamp: float) -> None:
     """Persist an aggregate counter only; never store the question or account."""
     if metric not in {"exact_hit", "lexical_hit", "miss"}:
