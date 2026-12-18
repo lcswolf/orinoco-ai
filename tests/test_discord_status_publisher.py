@@ -26,6 +26,12 @@ def _patch_common(monkeypatch):
     edits = []
     completions = []
     monkeypatch.setattr(status_posts, "get_database_path", lambda: Path("/tmp/status-test.sqlite"))
+    monkeypatch.setattr(status_posts, "_scheduler_metrics", lambda: {
+        "cpu_pressure_ratio": 0.0,
+        "memory_pressure_ratio": 0.0,
+        "support_queue_depth": 0,
+        "support_queue_oldest_seconds": 0,
+    })
     async def current(_subscription_id, _token):
         return True
     monkeypatch.setattr(status_posts, "_lease_is_current", current)
