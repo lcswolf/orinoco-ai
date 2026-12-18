@@ -243,13 +243,116 @@ def collect_observations(
     return observations
 
 
-def write_state(observations: list[dict[str, Any]], path: Path | None = None) -> None:
-    """Atomically persist a small, owner-only state file without following symlinks."""
+def _read_previous_state(target: Path) -> dict[str, Any]:
+    """Read prior watchdog state without following links or trusting arbitrary fields."""
+    try:
+        metadata = target.lstat()
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > MAX_STATE_BYTES:
+            return {}
+        descriptor = os.open(
+            target,
+            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0),
+        )
+        try:
+            opened = os.fstat(descriptor)
+            if not stat.S_ISREG(opened.st_mode) or opened.st_size > MAX_STATE_BYTES:
+                return {}
+            raw = os.read(descriptor, MAX_STATE_BYTES + 1)
+        finally:
+            os.close(descriptor)
+        if len(raw) > MAX_STATE_BYTES:
+            return {}
+        payload = json.loads(raw.decode("utf-8"))
+        return payload if isinstance(payload, dict) else {}
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        return {}
+
+
+def _track_worker_processes(
+    observations: list[dict[str, Any]],
+    previous: dict[str, Any],
+    now: datetime,
+) -> dict[str, Any]:
+    """Track process identity changes in a bounded 15-minute restart window."""
+    prior_history = previous.get("worker_processes")
+    history = dict(prior_history) if isinstance(prior_history, dict) else {}
+    current = now.astimezone(timezone.utc)
+    for item in observations[:20]:
+        name = item.get("name")
+        if not isinstance(name, str) or not name.startswith("worker.") or len(name) > 64:
+            continue
+        started_raw = item.get("process_started_at")
+        if not isinstance(started_raw, str) or len(started_raw) > 64:
+            continue
+        try:
+            started = datetime.fromisoformat(started_raw.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if started.tzinfo is None or started.utcoffset() is None:
+            continue
+        started = started.astimezone(timezone.utc)
+        if started > current:
+            continue
+        prior = history.get(name)
+        prior_start = None
+        restart_times: list[str] = []
+        if isinstance(prior, dict):
+            raw_prior_start = prior.get("process_started_at")
+            if isinstance(raw_prior_start, str):
+                try:
+                    prior_start = datetime.fromisoformat(raw_prior_start.replace("Z", "+00:00"))
+                    if prior_start.tzinfo is not None:
+                        prior_start = prior_start.astimezone(timezone.utc)
+                    else:
+                        prior_start = None
+                except ValueError:
+                    prior_start = None
+            raw_times = prior.get("restart_timestamps")
+            if isinstance(raw_times, list):
+                restart_times = [value for value in raw_times[-32:] if isinstance(value, str) and len(value) <= 64]
+        if prior_start is not None and started > prior_start:
+            restart_times.append(current.isoformat())
+        cutoff = current.timestamp() - 900
+        valid_times: list[str] = []
+        for value in restart_times[-32:]:
+            try:
+                parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+                if parsed.tzinfo is not None and parsed.timestamp() >= cutoff and parsed <= current:
+                    valid_times.append(parsed.astimezone(timezone.utc).isoformat())
+            except ValueError:
+                continue
+        restart_count = len(valid_times)
+        item["restart_count_15m"] = restart_count
+        item["stable_seconds"] = max(0, int((current - started).total_seconds()))
+        if restart_count >= 3 and item.get("status") == "pass":
+            item["status"] = "warning"
+        history[name] = {
+            "process_started_at": started.isoformat(),
+            "restart_timestamps": valid_times[-32:],
+        }
+    return {name: value for name, value in list(history.items())[-10:] if isinstance(name, str) and isinstance(value, dict)}
+
+
+def write_state(
+    observations: list[dict[str, Any]],
+    path: Path | None = None,
+    *,
+    now: datetime | None = None,
+) -> None:
+    """Atomically persist health and bounded worker restart history."""
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("now must include a timezone.")
     target = path or _state_path()
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if target.is_symlink():
         raise OSError("Health state path must not be a symbolic link.")
-    payload = json.dumps({"observations": observations[:20]}, separators=(",", ":")).encode("utf-8")
+    previous = _read_previous_state(target)
+    worker_history = _track_worker_processes(observations, previous, current)
+    payload = json.dumps(
+        {"observations": observations[:20], "worker_processes": worker_history},
+        separators=(",", ":"),
+    ).encode("utf-8")
     if len(payload) > MAX_STATE_BYTES:
         raise ValueError("Health state exceeded its size limit.")
     descriptor, temporary_name = tempfile.mkstemp(prefix=".orinoco-health-", dir=target.parent)
