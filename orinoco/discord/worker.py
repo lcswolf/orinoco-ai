@@ -953,7 +953,13 @@ class OrinocoDiscordClient(discord.Client):
                     try:
                         await post.delete()
                     except Exception:
-                        pass
+                        try:
+                            await post.edit(
+                                content="**Cymru Hosting server status**\\nTracking was not enabled. This message will not be updated.",
+                                allowed_mentions=discord.AllowedMentions.none(),
+                            )
+                        except Exception:
+                            pass
                 logger.info(
                     "Discord status-post setup failed (%s).",
                     type(exc).__name__,
