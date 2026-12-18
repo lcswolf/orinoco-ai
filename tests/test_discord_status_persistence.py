@@ -78,6 +78,7 @@ def test_customer_can_opt_in_and_store_one_status_message_per_server(tmp_path):
     assert subscription["effective_interval_seconds"] == 300
     assert subscription["message_id"] is None
     assert subscription["last_state"] == "unknown"
+    assert subscription["last_success_state"] == "unknown"
     assert set_discord_server_status_message(
         subscription_id=subscription["subscription_id"],
         discord_user_id="12345678901234567",
@@ -288,7 +289,7 @@ def test_status_check_completion_updates_freshness_and_rejects_stale_lease(tmp_p
     with sqlite3.connect(database) as connection:
         row = connection.execute(
             """
-            SELECT last_state, failure_count, stable_successes,
+            SELECT last_state, last_success_state, failure_count, stable_successes,
                    effective_interval_seconds, last_latency_ms,
                    last_success_at, lease_token, lease_until
             FROM discord_server_status_subscriptions
@@ -297,7 +298,7 @@ def test_status_check_completion_updates_freshness_and_rejects_stale_lease(tmp_p
             (subscription["subscription_id"],),
         ).fetchone()
     assert row == (
-        "online", 0, 1, 480, 123, NOW.isoformat(), None, None
+        "online", "online", 0, 1, 480, 123, NOW.isoformat(), None, None
     )
 
 
@@ -329,14 +330,14 @@ def test_inconclusive_status_completion_increments_failure_and_does_not_claim_of
     with sqlite3.connect(database) as connection:
         row = connection.execute(
             """
-            SELECT last_state, failure_count, stable_successes,
+            SELECT last_state, last_success_state, failure_count, stable_successes,
                    last_success_at, effective_interval_seconds
             FROM discord_server_status_subscriptions
             WHERE subscription_id = ?
             """,
             (subscription["subscription_id"],),
         ).fetchone()
-    assert row == ("inconclusive", 1, 0, None, 900)
+    assert row == ("inconclusive", "unknown", 1, 0, None, 900)
 
 
 def test_expired_status_lease_cannot_overwrite_a_newer_observation(tmp_path):
@@ -406,6 +407,7 @@ def test_reenabling_status_post_resets_stale_observations_but_keeps_message_id(t
     assert reenabled["enabled"] == 1
     assert reenabled["message_id"] == "42345678901234567"
     assert reenabled["last_state"] == "unknown"
+    assert reenabled["last_success_state"] == "unknown"
     assert reenabled["last_success_at"] is None
     assert reenabled["last_checked_at"] is None
     assert reenabled["effective_interval_seconds"] == 300
@@ -455,3 +457,30 @@ def test_exact_status_lease_validation_rejects_expired_or_revoked_lease(tmp_path
         now=NOW,
         database_path=database,
     )
+
+
+
+def test_initial_successful_status_is_recorded_as_last_success(tmp_path):
+    database = tmp_path / "initial-success.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="statusowner", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    subscription = enable_discord_server_status_subscription(
+        discord_user_id="12345678901234567",
+        user_id=user.id,
+        guild_id="22345678901234567",
+        channel_id="32345678901234567",
+        panel_account_id="123",
+        server_identifier="server123",
+        initial_state="online",
+        initial_latency_ms=125,
+        database_path=database,
+    )
+    assert subscription["last_state"] == "online"
+    assert subscription["last_success_state"] == "online"
+    assert subscription["last_success_at"] is not None
+    assert subscription["last_checked_at"] is not None
+    assert subscription["last_latency_ms"] == 125
+    assert subscription["stable_successes"] == 1
