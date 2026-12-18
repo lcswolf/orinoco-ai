@@ -862,3 +862,6 @@ h1 em { color: #8bd9bd; font-style: normal; }
 .support-knowledge-metrics > div { display: grid; gap: .25rem; min-width: 0; padding: .8rem; border: 1px solid rgba(139, 164, 177, .16); border-radius: 9px; background: rgba(5, 13, 20, .2); }
 .support-knowledge-metrics strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .support-knowledge-metrics span { color: var(--muted, #aab4bb); font-size: .75rem; }
+
+.support-knowledge-toolbar input { min-width: 10rem; max-width: 18rem; }
+.support-knowledge-item[hidden] { display: none; }
