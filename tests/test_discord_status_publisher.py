@@ -221,4 +221,5 @@ def test_automatic_revocation_marks_public_status_stale_before_disabling(monkeyp
     assert "Tracking stopped" in edits[0][3]
     assert "last confirmed status may now be stale" in edits[0][3]
     assert len(disabled) == 1
+    assert disabled[0]["expected_lease_token"] == "a" * 32
     assert len(notices) == 1
