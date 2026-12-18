@@ -597,8 +597,9 @@ def test_worker_can_disable_only_its_current_unexpired_lease(tmp_path):
         panel_account_id="123",
     )
     _make_due_with_message(database, subscription, "42345678901234567")
+    claim_now = datetime.now(UTC)
     claim = claim_due_discord_server_status_subscriptions(
-        now=NOW, database_path=database
+        now=claim_now, database_path=database
     )[0]
 
     assert disable_discord_server_status_subscription(
