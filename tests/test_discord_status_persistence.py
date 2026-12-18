@@ -538,3 +538,79 @@ def test_one_customer_can_configure_two_guilds_without_cross_guild_revocation(tm
     )
     assert len(remaining) == 1
     assert remaining[0]["enabled"] == 1
+
+
+
+def test_stale_worker_cannot_disable_a_subscription_after_customer_reenables_it(tmp_path):
+    database = tmp_path / "stale-worker-revoke.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="statusowner", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    subscription = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, subscription, "42345678901234567")
+    claim = claim_due_discord_server_status_subscriptions(
+        now=NOW, database_path=database
+    )[0]
+
+    assert disable_discord_server_status_subscription(
+        subscription_id=subscription["subscription_id"],
+        discord_user_id="12345678901234567",
+        guild_id="22345678901234567",
+        database_path=database,
+    )
+    reenabled = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    assert reenabled["enabled"] == 1
+
+    assert not disable_discord_server_status_subscription(
+        subscription_id=subscription["subscription_id"],
+        discord_user_id="12345678901234567",
+        guild_id="22345678901234567",
+        expected_lease_token=claim["lease_token"],
+        database_path=database,
+    )
+    current = list_discord_server_status_subscriptions(
+        discord_user_id="12345678901234567",
+        guild_id="22345678901234567",
+        database_path=database,
+    )
+    assert len(current) == 1
+    assert current[0]["enabled"] == 1
+
+
+def test_worker_can_disable_only_its_current_unexpired_lease(tmp_path):
+    database = tmp_path / "lease-revoke.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="statusowner", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    subscription = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, subscription, "42345678901234567")
+    claim = claim_due_discord_server_status_subscriptions(
+        now=NOW, database_path=database
+    )[0]
+
+    assert disable_discord_server_status_subscription(
+        subscription_id=subscription["subscription_id"],
+        discord_user_id="12345678901234567",
+        guild_id="22345678901234567",
+        expected_lease_token=claim["lease_token"],
+        database_path=database,
+    )
+    current = list_discord_server_status_subscriptions(
+        discord_user_id="12345678901234567",
+        guild_id="22345678901234567",
+        database_path=database,
+    )
+    assert current[0]["enabled"] == 0
