@@ -130,6 +130,8 @@ def test_discord_worker_closes_owned_background_tasks_and_accounts_for_queued_it
     assert "async def close(self) -> None:" in source
     assert "background_tasks.extend(acknowledgement_tasks)" in source
     assert "background_tasks.append(self.worker_task)" in source
+    assert "background_tasks.append(self.status_post_task)" in source
+    assert "self.status_post_task = None" in source
     assert "await asyncio.gather(*background_tasks, return_exceptions=True)" in source
     assert "self.queue.get_nowait()" in source
     assert "self.queue.task_done()" in source
@@ -650,3 +652,45 @@ def test_discord_status_post_feature_is_operator_disabled_by_default():
     assert setting.default is False
     assert setting.kind == "boolean"
     assert setting.environment_name == "ORINOCO_DISCORD_STATUS_POSTS_ENABLED"
+
+
+
+def test_status_post_commands_are_guild_scoped_and_check_customer_permissions():
+    import ast
+    from pathlib import Path
+
+    source = Path("orinoco/discord/worker.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    commands = {
+        node.name: node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef)
+        and node.name in {"status_post", "status_post_off"}
+    }
+    assert set(commands) == {"status_post", "status_post_off"}
+
+    setup = commands["status_post"]
+    stop = commands["status_post_off"]
+    for node in (setup, stop):
+        decorators = [ast.unparse(item) for item in node.decorator_list]
+        assert "app_commands.guild_only()" in decorators
+
+    setup_source = ast.get_source_segment(source, setup)
+    assert "discord.status_posts_enabled" in setup_source
+    assert "permissions.view_channel" in setup_source
+    assert "permissions.send_messages" in setup_source
+    assert "permissions.read_message_history" in setup_source
+    assert "list_accessible_servers(current_origin, token)" in setup_source
+    assert "enable_discord_server_status_subscription(" in setup_source
+    assert "set_discord_server_status_message(" in setup_source
+    assert "allowed_mentions=discord.AllowedMentions.none()" in setup_source
+    assert "await post.delete()" in setup_source
+    assert "Nothing was posted" in setup_source
+
+    stop_source = ast.get_source_segment(source, stop)
+    assert "list_discord_server_status_subscriptions" in stop_source
+    assert "disable_discord_server_status_subscription" in stop_source
+    assert "str(item[\"guild_id\"])" not in stop_source
+    assert "str(item[\"channel_id\"]) == str(interaction.channel_id)" in stop_source
+    assert "str(item[\"server_identifier\"]) == server_identifier" in stop_source
+    assert "discord.status_posts_enabled" not in stop_source
