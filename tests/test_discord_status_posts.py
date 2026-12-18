@@ -124,7 +124,7 @@ def test_status_message_shows_last_successful_check_for_confirmed_online_state()
     )
     assert "**Game Panel process:** Running" in body
     assert "Online" not in body
-    assert "Last successful check: <t:" in body
+    assert "Last confirmed Panel check: <t:" in body
 
 
 def test_inconclusive_status_displays_last_confirmed_state_as_stale():
@@ -141,8 +141,8 @@ def test_inconclusive_status_displays_last_confirmed_state_as_stale():
     )
     assert "Current check:** Temporarily unavailable" in body
     assert "Last confirmed Panel process state: Running (stale)" in body
-    assert "Last successful check: <t:" in body
-    assert "This is not being treated as an offline result." in body
+    assert "Last confirmed Panel check: <t:" in body
+    assert "This is not being treated as a stopped result." in body
     assert "**Game Panel process:** Stopped" not in body
 
 
@@ -157,9 +157,9 @@ def test_first_inconclusive_status_does_not_invent_a_last_success():
         unavailable_reason="No confirmed status was returned.",
         now=now,
     )
-    assert "Last successful check: not yet available" in body
+    assert "Last confirmed Panel check: not yet available" in body
     assert "Temporarily unavailable" in body
-    assert "Offline" not in body
+    assert "Stopped" not in body
 
 
 def test_status_message_neutralises_mentions_and_control_characters():
