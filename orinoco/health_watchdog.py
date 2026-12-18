@@ -345,16 +345,17 @@ def _append_resource_history(
         cleaned = _history_sample([{"name": "resources", **item}])
         if cleaned is not None:
             history.append(cleaned)
+    history.sort(key=lambda item: datetime.fromisoformat(item["observed_at"]).timestamp())
     if sample is not None:
         sample_time = datetime.fromisoformat(sample["observed_at"])
-        last_time = datetime.fromisoformat(history[-1]["observed_at"]) if history else None
-        if last_time is None or (sample_time - last_time).total_seconds() >= HISTORY_INTERVAL_SECONDS:
-            history.append(sample)
         cutoff = sample_time.timestamp() - HISTORY_WINDOW_SECONDS
         history = [
             item for item in history
-            if datetime.fromisoformat(item["observed_at"]).timestamp() >= cutoff
+            if cutoff <= datetime.fromisoformat(item["observed_at"]).timestamp() <= sample_time.timestamp()
         ]
+        last_time = datetime.fromisoformat(history[-1]["observed_at"]) if history else None
+        if last_time is None or (sample_time - last_time).total_seconds() >= HISTORY_INTERVAL_SECONDS:
+            history.append(sample)
     return history[-MAX_HISTORY_POINTS:]
 
 
