@@ -811,6 +811,54 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             "CREATE INDEX IF NOT EXISTS idx_performance_samples_time "
             "ON performance_samples(timestamp DESC, id DESC)"
         )
+        # Guild-scoped, customer-consented Discord status posts; additive v30 migration.
+        """
+                    CREATE TABLE IF NOT EXISTS discord_server_status_subscriptions (
+                        subscription_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        guild_id TEXT NOT NULL CHECK (length(guild_id) BETWEEN 17 AND 20),
+                        channel_id TEXT NOT NULL CHECK (length(channel_id) BETWEEN 17 AND 20),
+                        discord_user_id TEXT NOT NULL
+                            REFERENCES discord_account_links(discord_user_id) ON DELETE CASCADE,
+                        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        panel_account_id TEXT NOT NULL CHECK (length(panel_account_id) BETWEEN 1 AND 20),
+                        server_identifier TEXT NOT NULL CHECK (length(server_identifier) BETWEEN 1 AND 64),
+                        server_name TEXT NOT NULL DEFAULT '' CHECK (length(server_name) <= 100),
+                        message_id TEXT CHECK (message_id IS NULL OR length(message_id) BETWEEN 17 AND 20),
+                        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+                        interval_seconds INTEGER NOT NULL DEFAULT 300 CHECK (interval_seconds = 300),
+                        effective_interval_seconds INTEGER NOT NULL DEFAULT 300
+                            CHECK (effective_interval_seconds BETWEEN 300 AND 3600),
+                        next_due_at TEXT NOT NULL,
+                        last_checked_at TEXT,
+                        last_claimed_at TEXT,
+                        last_success_at TEXT,
+                        last_success_state TEXT NOT NULL DEFAULT 'unknown'
+                            CHECK (last_success_state IN ('unknown', 'online', 'offline')),
+                        last_state TEXT NOT NULL DEFAULT 'unknown'
+                            CHECK (last_state IN ('unknown', 'online', 'offline', 'inconclusive')),
+                        failure_count INTEGER NOT NULL DEFAULT 0 CHECK (failure_count BETWEEN 0 AND 1000),
+                        stable_successes INTEGER NOT NULL DEFAULT 0 CHECK (stable_successes BETWEEN 0 AND 1000),
+                        lease_token TEXT,
+                        lease_until TEXT,
+                        last_latency_ms INTEGER CHECK (last_latency_ms IS NULL OR last_latency_ms BETWEEN 0 AND 3600000),
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        UNIQUE(guild_id, channel_id, discord_user_id, panel_account_id, server_identifier)
+                    )
+                    """
+                )
+                connection.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_discord_server_status_due "
+                    "ON discord_server_status_subscriptions(enabled, next_due_at, lease_until)"
+                )
+                connection.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_discord_server_status_guild "
+                    "ON discord_server_status_subscriptions(guild_id, channel_id, enabled)"
+                )
+                connection.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_discord_server_status_owner "
+                    "ON discord_server_status_subscriptions(discord_user_id, user_id, guild_id)"
+                )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
     try:
@@ -2304,6 +2352,23 @@ def unlink_discord_panel_account(
         ).fetchone()
         if row is None:
             return False
+        status_tokens = [
+            str(item["lease_token"]) for item in connection.execute(
+                "SELECT lease_token FROM discord_server_status_subscriptions "
+                "WHERE discord_user_id = ? AND panel_account_id = ? AND enabled = 1 AND lease_token IS NOT NULL",
+                (discord_user_id, panel_account_id),
+            ).fetchall()
+        ]
+        connection.execute(
+            "UPDATE discord_server_status_subscriptions SET enabled = 0, lease_token = NULL, "
+            "lease_until = NULL, updated_at = ? WHERE discord_user_id = ? AND panel_account_id = ? AND enabled = 1",
+            (now, discord_user_id, panel_account_id),
+        )
+        for token in status_tokens:
+            connection.execute(
+                "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_token = ? AND lease_kind = 'scheduled'",
+                (token,),
+            )
         guest = connection.execute(
             "SELECT user_id FROM discord_guest_accounts WHERE discord_user_id = ?",
             (discord_user_id,),
@@ -2360,6 +2425,23 @@ def delete_discord_panel_account(
         ).fetchone()
         if row is None:
             return False
+        status_tokens = [
+            str(item["lease_token"]) for item in connection.execute(
+                "SELECT lease_token FROM discord_server_status_subscriptions "
+                "WHERE discord_user_id = ? AND panel_account_id = ? AND enabled = 1 AND lease_token IS NOT NULL",
+                (discord_user_id, panel_account_id),
+            ).fetchall()
+        ]
+        connection.execute(
+            "UPDATE discord_server_status_subscriptions SET enabled = 0, lease_token = NULL, "
+            "lease_until = NULL, updated_at = ? WHERE discord_user_id = ? AND panel_account_id = ? AND enabled = 1",
+            (datetime.now(UTC).isoformat(), discord_user_id, panel_account_id),
+        )
+        for token in status_tokens:
+            connection.execute(
+                "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_token = ? AND lease_kind = 'scheduled'",
+                (token,),
+            )
         connection.execute(
             "DELETE FROM discord_pterodactyl_accounts WHERE discord_user_id = ? AND panel_account_id = ?",
             (discord_user_id, panel_account_id),
@@ -4409,3 +4491,564 @@ def list_operational_alerts(
             item["acknowledged_by_user_id"] = int(ack["acknowledged_by_user_id"]) if ack else None
             item["acknowledged_at"] = str(ack["acknowledged_at"]) if ack else None
         return results
+
+
+# Durable Discord status-post persistence (introduced in schema v30).
+
+def enable_discord_server_status_subscription(
+    *,
+    discord_user_id: str,
+    user_id: int,
+    guild_id: str,
+    channel_id: str,
+    panel_account_id: str,
+    server_identifier: str,
+    server_name: str = "",
+    initial_state: str = "unknown",
+    initial_latency_ms: int | None = None,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object]:
+    """Persist one customer's explicit consent to publish a selected server in one guild."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    guild_id, channel_id = _validate_discord_channel_ids(guild_id, channel_id)
+    panel_account_id = _validate_panel_account_id(panel_account_id)
+    if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id < 1:
+        raise ValueError("A valid linked customer account is required.")
+    if not isinstance(server_identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", server_identifier):
+        raise ValueError("Invalid server identifier.")
+    if not isinstance(server_name, str):
+        server_name = ""
+    server_name = re.sub(r"[\x00-\x1f\x7f]+", " ", server_name).strip()[:100]
+    if not isinstance(initial_state, str) or initial_state not in {"unknown", "online", "offline", "inconclusive"}:
+        raise ValueError("Invalid initial server status.")
+    if initial_latency_ms is not None and (
+        isinstance(initial_latency_ms, bool)
+        or not isinstance(initial_latency_ms, int)
+        or not 0 <= initial_latency_ms <= 3600000
+    ):
+        raise ValueError("Initial status latency is outside the supported range.")
+    initial_success = initial_state in {"online", "offline"}
+    initial_checked_at = None if initial_state == "unknown" else datetime.now(UTC).isoformat()
+    initial_success_at = initial_checked_at if initial_success else None
+    initial_success_state = initial_state if initial_success else "unknown"
+    initial_stable_successes = 1 if initial_success else 0
+    initial_latency = initial_latency_ms if initial_success else None
+
+    now = datetime.now(UTC)
+    now_text = now.isoformat()
+    stagger = int.from_bytes(
+        hashlib.sha256(
+            f"{guild_id}:{channel_id}:{discord_user_id}:{panel_account_id}:{server_identifier}".encode("utf-8")
+        ).digest()[:4],
+        "big",
+    ) % 300
+    next_due = (now + timedelta(seconds=300 + stagger)).isoformat()
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        account = connection.execute(
+            """
+            SELECT u.active
+            FROM users u
+            JOIN discord_account_links l ON l.user_id = u.id
+            JOIN discord_pterodactyl_accounts p ON p.discord_user_id = l.discord_user_id
+            WHERE u.id = ? AND l.discord_user_id = ?
+              AND p.panel_account_id = ?
+            """,
+            (user_id, discord_user_id, panel_account_id),
+        ).fetchone()
+        if account is None or not bool(account["active"]):
+            raise DiscordPanelAccountError(
+                "The linked customer or Game Panel account is no longer available."
+            )
+        existing = connection.execute(
+            """
+            SELECT enabled FROM discord_server_status_subscriptions
+            WHERE guild_id = ? AND channel_id = ? AND discord_user_id = ?
+              AND panel_account_id = ? AND server_identifier = ?
+            """,
+            (guild_id, channel_id, discord_user_id, panel_account_id, server_identifier),
+        ).fetchone()
+        if existing is not None and bool(existing["enabled"]):
+            raise ValueError("A status post is already active for this server in this channel.")
+        connection.execute(
+            """
+            INSERT INTO discord_server_status_subscriptions (
+                guild_id, channel_id, discord_user_id, user_id, panel_account_id,
+                server_identifier, server_name, enabled, interval_seconds,
+                effective_interval_seconds, next_due_at, last_checked_at,
+                last_success_at, last_success_state, last_state, failure_count,
+                stable_successes, last_latency_ms, created_at, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1, 300, 300, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+            ON CONFLICT(guild_id, channel_id, discord_user_id, panel_account_id, server_identifier)
+            DO UPDATE SET
+                server_name = excluded.server_name,
+                enabled = 1,
+                next_due_at = excluded.next_due_at,
+                last_checked_at = excluded.last_checked_at,
+                last_claimed_at = NULL,
+                last_success_at = excluded.last_success_at,
+                last_success_state = excluded.last_success_state,
+                last_state = excluded.last_state,
+                effective_interval_seconds = 300,
+                lease_token = NULL,
+                lease_until = NULL,
+                last_latency_ms = excluded.last_latency_ms,
+                failure_count = 0,
+                stable_successes = excluded.stable_successes,
+                updated_at = excluded.updated_at
+            """,
+            (
+                guild_id, channel_id, discord_user_id, user_id, panel_account_id,
+                server_identifier, server_name, next_due, initial_checked_at,
+                initial_success_at, initial_success_state, initial_state,
+                initial_stable_successes, initial_latency, now_text, now_text,
+            ),
+        )
+        row = connection.execute(
+            """
+            SELECT subscription_id, guild_id, channel_id, discord_user_id, user_id,
+                   panel_account_id, server_identifier, server_name, message_id,
+                   enabled, interval_seconds, effective_interval_seconds, next_due_at,
+                   last_checked_at, last_success_at, last_success_state,
+                   last_state, failure_count, stable_successes, last_latency_ms
+            FROM discord_server_status_subscriptions
+            WHERE guild_id = ? AND channel_id = ? AND discord_user_id = ?
+              AND panel_account_id = ? AND server_identifier = ?
+            """,
+            (guild_id, channel_id, discord_user_id, panel_account_id, server_identifier),
+        ).fetchone()
+    return dict(row)
+
+def list_discord_server_status_subscriptions(
+    *,
+    discord_user_id: str,
+    guild_id: str,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[dict[str, object]]:
+    """List only the caller's own status posts in the specified guild."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    guild_id = _validate_discord_snowflake(guild_id)
+    with _database(database_path) as connection:
+        rows = connection.execute(
+            """
+            SELECT subscription_id, guild_id, channel_id, discord_user_id, user_id,
+                   panel_account_id, server_identifier, server_name, message_id,
+                   enabled, interval_seconds, effective_interval_seconds, next_due_at,
+                   last_checked_at, last_success_at, last_state, failure_count,
+                   stable_successes, last_latency_ms
+            FROM discord_server_status_subscriptions
+            WHERE discord_user_id = ? AND guild_id = ?
+            ORDER BY channel_id, server_name COLLATE NOCASE, server_identifier
+            """,
+            (discord_user_id, guild_id),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+def set_discord_server_status_message(
+    *,
+    subscription_id: int,
+    discord_user_id: str,
+    guild_id: str,
+    message_id: str,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Attach the one Discord status message after it has been created by the publisher."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    guild_id = _validate_discord_snowflake(guild_id)
+    message_id = _validate_discord_snowflake(message_id)
+    if isinstance(subscription_id, bool) or not isinstance(subscription_id, int) or subscription_id < 1:
+        raise ValueError("Invalid status subscription.")
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            """
+            UPDATE discord_server_status_subscriptions
+            SET message_id = ?, updated_at = ?
+            WHERE subscription_id = ? AND discord_user_id = ? AND guild_id = ? AND enabled = 1
+            """,
+            (message_id, datetime.now(UTC).isoformat(), subscription_id, discord_user_id, guild_id),
+        )
+    return cursor.rowcount == 1
+
+def disable_discord_server_status_subscription(
+    *,
+    subscription_id: int,
+    discord_user_id: str,
+    guild_id: str,
+    expected_lease_token: str | None = None,
+    now: datetime | None = None,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Revoke consent and release only the corresponding shared Panel capacity lease."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    guild_id = _validate_discord_snowflake(guild_id)
+    if isinstance(subscription_id, bool) or not isinstance(subscription_id, int) or subscription_id < 1:
+        raise ValueError("Invalid status subscription.")
+    current = now or datetime.now(UTC)
+    if not isinstance(current, datetime) or current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("A timezone-aware revocation time is required.")
+    now_text = current.astimezone(UTC).isoformat()
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        if expected_lease_token is not None:
+            if not isinstance(expected_lease_token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{20,128}", expected_lease_token):
+                raise ValueError("Invalid status lease token.")
+            cursor = connection.execute(
+                """
+                UPDATE discord_server_status_subscriptions
+                SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
+                WHERE subscription_id = ? AND discord_user_id = ? AND guild_id = ?
+                  AND enabled = 1 AND lease_token = ? AND lease_until > ?
+                """,
+                (now_text, subscription_id, discord_user_id, guild_id, expected_lease_token, now_text),
+            )
+            if cursor.rowcount == 1:
+                connection.execute(
+                    "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_token = ? AND lease_kind = 'scheduled'",
+                    (expected_lease_token,),
+                )
+        else:
+            row = connection.execute(
+                """
+                SELECT lease_token FROM discord_server_status_subscriptions
+                WHERE subscription_id = ? AND discord_user_id = ? AND guild_id = ? AND enabled = 1
+                """,
+                (subscription_id, discord_user_id, guild_id),
+            ).fetchone()
+            cursor = connection.execute(
+                """
+                UPDATE discord_server_status_subscriptions
+                SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
+                WHERE subscription_id = ? AND discord_user_id = ? AND guild_id = ? AND enabled = 1
+                """,
+                (now_text, subscription_id, discord_user_id, guild_id),
+            )
+            if cursor.rowcount == 1 and row is not None and row["lease_token"]:
+                connection.execute(
+                    "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_token = ? AND lease_kind = 'scheduled'",
+                    (str(row["lease_token"]),),
+                )
+    return cursor.rowcount == 1
+
+def disable_discord_server_status_for_panel_account(
+    discord_user_id: str,
+    panel_account_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> int:
+    """Stop guild status posts immediately when a customer unlinks a Panel account."""
+    discord_user_id = _validate_discord_snowflake(discord_user_id)
+    panel_account_id = _validate_panel_account_id(panel_account_id)
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        tokens = [
+            str(row["lease_token"])
+            for row in connection.execute(
+                """
+                SELECT lease_token FROM discord_server_status_subscriptions
+                WHERE discord_user_id = ? AND panel_account_id = ? AND enabled = 1
+                  AND lease_token IS NOT NULL
+                """,
+                (discord_user_id, panel_account_id),
+            ).fetchall()
+        ]
+        cursor = connection.execute(
+            """
+            UPDATE discord_server_status_subscriptions
+            SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
+            WHERE discord_user_id = ? AND panel_account_id = ? AND enabled = 1
+            """,
+            (datetime.now(UTC).isoformat(), discord_user_id, panel_account_id),
+        )
+        for token in tokens:
+            connection.execute(
+                "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_token = ? AND lease_kind = 'scheduled'",
+                (token,),
+            )
+    return cursor.rowcount
+
+def claim_due_discord_server_status_subscriptions(
+    *,
+    now: datetime | None = None,
+    lease_seconds: int = 90,
+    limit: int = 4,
+    max_concurrency: int = 2,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[dict[str, object]]:
+    """Claim a fair, globally bounded batch of due guild status posts."""
+    current = now or datetime.now(UTC)
+    if not isinstance(current, datetime) or current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("A timezone-aware claim time is required.")
+    if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 10 <= lease_seconds <= 300:
+        raise ValueError("Status lease duration must be between 10 and 300 seconds.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 32:
+        raise ValueError("Status claim limit must be between 1 and 32.")
+    if isinstance(max_concurrency, bool) or not isinstance(max_concurrency, int) or not 1 <= max_concurrency <= 8:
+        raise ValueError("Status concurrency must be between 1 and 8.")
+    now_text = current.astimezone(UTC).isoformat()
+    lease_until = (current.astimezone(UTC) + timedelta(seconds=lease_seconds)).isoformat()
+    claimed: list[dict[str, object]] = []
+
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        # A crash between opt-in and storing the first Discord message must
+        # not leave a permanently enabled, unpublishable subscription.
+        pending_setup_cutoff = (
+            current.astimezone(UTC) - timedelta(minutes=10)
+        ).isoformat()
+        connection.execute(
+            """
+            UPDATE discord_server_status_subscriptions
+            SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
+            WHERE enabled = 1 AND message_id IS NULL AND updated_at <= ?
+            """,
+            (now_text, pending_setup_cutoff),
+        )
+        # Release shared Panel capacity before revoking subscriptions whose
+        # Discord identity, active Orinoco account or Panel link has disappeared.
+        connection.execute(
+            """
+            DELETE FROM hosting_monitoring_capacity_leases
+            WHERE lease_token IN (
+                SELECT s.lease_token
+                FROM discord_server_status_subscriptions s
+                WHERE s.enabled = 1 AND s.lease_token IS NOT NULL AND (
+                    NOT EXISTS (
+                        SELECT 1 FROM users u
+                        JOIN discord_account_links l ON l.user_id = u.id
+                        WHERE u.id = s.user_id AND u.active = 1
+                          AND l.discord_user_id = s.discord_user_id
+                    )
+                    OR NOT EXISTS (
+                        SELECT 1 FROM discord_pterodactyl_accounts p
+                        WHERE p.discord_user_id = s.discord_user_id
+                          AND p.panel_account_id = s.panel_account_id
+                    )
+                )
+            )
+            """
+        )
+        connection.execute(
+            """
+            UPDATE discord_server_status_subscriptions
+            SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
+            WHERE enabled = 1 AND (
+                NOT EXISTS (
+                    SELECT 1
+                    FROM users u
+                    JOIN discord_account_links l ON l.user_id = u.id
+                    WHERE u.id = discord_server_status_subscriptions.user_id
+                      AND u.active = 1
+                      AND l.discord_user_id = discord_server_status_subscriptions.discord_user_id
+                )
+                OR NOT EXISTS (
+                    SELECT 1 FROM discord_pterodactyl_accounts p
+                    WHERE p.discord_user_id = discord_server_status_subscriptions.discord_user_id
+                      AND p.panel_account_id = discord_server_status_subscriptions.panel_account_id
+                )
+            )
+            """,
+            (now_text,),
+        )
+        connection.execute(
+            "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_until <= ?",
+            (now_text,),
+        )
+        provider = connection.execute(
+            "SELECT retry_after_until FROM hosting_monitoring_provider_state WHERE id = 1"
+        ).fetchone()
+        if provider is not None and provider["retry_after_until"]:
+            try:
+                retry_until = datetime.fromisoformat(str(provider["retry_after_until"]))
+            except ValueError:
+                retry_until = None
+            if retry_until is not None and retry_until.tzinfo is not None and retry_until > current.astimezone(UTC):
+                return []
+        active_count = connection.execute(
+            "SELECT COUNT(*) FROM hosting_monitoring_capacity_leases WHERE lease_until > ?",
+            (now_text,),
+        ).fetchone()[0]
+        slots = min(limit, max(0, max_concurrency - int(active_count or 0)))
+        if slots <= 0:
+            return []
+        active_users = {
+            int(row[0])
+            for row in connection.execute(
+                """
+                SELECT DISTINCT user_id FROM hosting_monitoring_capacity_leases
+                WHERE lease_until > ?
+                """,
+                (now_text,),
+            ).fetchall()
+        }
+        rows = connection.execute(
+            """
+            SELECT s.*
+            FROM discord_server_status_subscriptions s
+            JOIN users u ON u.id = s.user_id AND u.active = 1
+            JOIN discord_account_links l
+              ON l.discord_user_id = s.discord_user_id AND l.user_id = s.user_id
+            JOIN discord_pterodactyl_accounts p
+              ON p.discord_user_id = s.discord_user_id
+             AND p.panel_account_id = s.panel_account_id
+            WHERE s.enabled = 1
+              AND s.message_id IS NOT NULL
+              AND s.next_due_at <= ?
+              AND (s.lease_until IS NULL OR s.lease_until <= ?)
+              AND NOT EXISTS (
+                  SELECT 1 FROM hosting_monitoring_capacity_leases active
+                  WHERE active.user_id = s.user_id
+                    AND active.lease_until > ?
+              )
+            ORDER BY
+              CASE WHEN s.last_claimed_at IS NULL THEN 0 ELSE 1 END,
+              s.last_claimed_at ASC,
+              s.next_due_at ASC,
+              s.subscription_id ASC
+            LIMIT 256
+            """,
+            (now_text, now_text, now_text),
+        ).fetchall()
+        for row in rows:
+            user_id = int(row["user_id"])
+            if user_id in active_users:
+                continue
+            token = secrets.token_urlsafe(24)
+            cursor = connection.execute(
+                """
+                UPDATE discord_server_status_subscriptions
+                SET lease_token = ?, lease_until = ?, last_claimed_at = ?, updated_at = ?
+                WHERE subscription_id = ? AND enabled = 1
+                  AND (lease_until IS NULL OR lease_until <= ?)
+                """,
+                (
+                    token, lease_until, now_text, now_text,
+                    int(row["subscription_id"]), now_text,
+                ),
+            )
+            if cursor.rowcount != 1:
+                continue
+            connection.execute(
+                """
+                INSERT INTO hosting_monitoring_capacity_leases
+                    (lease_token, lease_kind, user_id, server_identifier, lease_until, created_at)
+                VALUES (?, 'scheduled', ?, ?, ?, ?)
+                """,
+                (token, user_id, str(row["server_identifier"]), lease_until, now_text),
+            )
+            item = dict(row)
+            item["lease_token"] = token
+            item["lease_until"] = lease_until
+            item["last_claimed_at"] = now_text
+            claimed.append(item)
+            active_users.add(user_id)
+            if len(claimed) >= slots:
+                break
+    return claimed
+
+def discord_server_status_lease_is_current(
+    *,
+    subscription_id: int,
+    lease_token: str,
+    now: datetime | None = None,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Return whether one exact status-post lease is still enabled and unexpired."""
+    if isinstance(subscription_id, bool) or not isinstance(subscription_id, int) or subscription_id < 1:
+        raise ValueError("Invalid status subscription.")
+    if not isinstance(lease_token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{20,128}", lease_token):
+        raise ValueError("Invalid status lease token.")
+    current = now or datetime.now(UTC)
+    if not isinstance(current, datetime) or current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("A timezone-aware lease check time is required.")
+    with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT 1 FROM discord_server_status_subscriptions s
+            JOIN hosting_monitoring_capacity_leases c
+              ON c.lease_token = s.lease_token AND c.lease_kind = 'scheduled'
+            WHERE s.subscription_id = ? AND s.lease_token = ?
+              AND s.enabled = 1 AND s.lease_until > ? AND c.lease_until > ?
+            """,
+            (subscription_id, lease_token, current.astimezone(UTC).isoformat(), current.astimezone(UTC).isoformat()),
+        ).fetchone()
+    return row is not None
+
+def complete_discord_server_status_check(
+    *,
+    subscription_id: int,
+    lease_token: str,
+    state: str,
+    success: bool,
+    effective_interval_seconds: int,
+    latency_ms: int | None = None,
+    now: datetime | None = None,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Complete one current lease and persist only normalised status/freshness data."""
+    if isinstance(subscription_id, bool) or not isinstance(subscription_id, int) or subscription_id < 1:
+        raise ValueError("Invalid status subscription.")
+    if not isinstance(lease_token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{20,128}", lease_token):
+        raise ValueError("Invalid status lease token.")
+    if not isinstance(success, bool):
+        raise ValueError("Status check success must be a boolean.")
+    if success and state not in {"online", "offline"}:
+        raise ValueError("A successful status check must be online or offline.")
+    if not success and state != "inconclusive":
+        raise ValueError("A failed status check must be marked inconclusive.")
+    if (
+        isinstance(effective_interval_seconds, bool)
+        or not isinstance(effective_interval_seconds, int)
+        or not 300 <= effective_interval_seconds <= 3600
+    ):
+        raise ValueError("Effective status interval must be between 300 and 3600 seconds.")
+    if latency_ms is not None and (
+        isinstance(latency_ms, bool)
+        or not isinstance(latency_ms, int)
+        or not 0 <= latency_ms <= 3600000
+    ):
+        raise ValueError("Status latency is outside the supported range.")
+    current = now or datetime.now(UTC)
+    if not isinstance(current, datetime) or current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("A timezone-aware completion time is required.")
+    now_text = current.astimezone(UTC).isoformat()
+    next_due = (
+        current.astimezone(UTC) + timedelta(seconds=effective_interval_seconds)
+    ).isoformat()
+    with _database(database_path) as connection:
+        cursor = connection.execute(
+            """
+            UPDATE discord_server_status_subscriptions
+            SET last_checked_at = ?,
+                last_success_at = CASE WHEN ? = 1 THEN ? ELSE last_success_at END,
+                last_success_state = CASE WHEN ? = 1 THEN ? ELSE last_success_state END,
+                last_state = ?,
+                failure_count = CASE WHEN ? = 1 THEN 0 ELSE MIN(failure_count + 1, 1000) END,
+                stable_successes = CASE WHEN ? = 1 THEN MIN(stable_successes + 1, 1000) ELSE 0 END,
+                effective_interval_seconds = ?,
+                next_due_at = ?,
+                last_latency_ms = ?,
+                lease_token = NULL,
+                lease_until = NULL,
+                updated_at = ?
+            WHERE subscription_id = ? AND lease_token = ? AND enabled = 1
+              AND lease_until > ?
+              AND EXISTS (
+                  SELECT 1 FROM hosting_monitoring_capacity_leases c
+                  WHERE c.lease_token = ? AND c.lease_kind = 'scheduled'
+                    AND c.lease_until > ?
+              )
+            """,
+            (
+                now_text, int(success), now_text, int(success), state, state,
+                int(success), int(success), effective_interval_seconds,
+                next_due, latency_ms, now_text, subscription_id, lease_token, now_text,
+                lease_token, now_text,
+            ),
+        )
+        if cursor.rowcount == 1:
+            connection.execute(
+                "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_token = ? AND lease_kind = 'scheduled'",
+                (lease_token,),
+            )
+    return cursor.rowcount == 1
