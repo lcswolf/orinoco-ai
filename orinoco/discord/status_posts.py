@@ -336,6 +336,12 @@ async def refresh_status_message(
                     )
                 except (discord.NotFound, discord.Forbidden):
                     pass
+                except Exception as exc:
+                    logger.info(
+                        "Discord status-post stop notice could not be edited (%s).",
+                        type(exc).__name__,
+                        extra={"event_code": "discord.status_post_stop_notice_unavailable"},
+                    )
             await _disable_and_notify(
                 client,
                 subscription_id=subscription_id,
