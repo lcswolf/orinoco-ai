@@ -168,6 +168,7 @@ def upsert_entry(
             or existing[2] != answer.strip()
             or existing[3] != source_url[:2048]
             or existing[4] != source_title[:200]
+            or (freshness_class is not None and existing[8] != freshness_class)
             or existing_variants != set(variants)
         )
         # A content/provenance edit must return a published entry to review.
@@ -217,10 +218,12 @@ def upsert_entry(
             "INSERT INTO support_knowledge_variants(normalized_question, entry_id) VALUES (?, ?)",
             [(variant, entry_id) for variant in variants],
         )
-        # Any content/source edit invalidates the previous human verification.
-        connection.execute(
-            "DELETE FROM support_knowledge_verifications WHERE entry_id = ?", (entry_id,)
-        )
+        # Content, provenance or freshness-class edits invalidate the previous
+        # human verification. A no-op or enabled/expiry-only save does not.
+        if content_changed:
+            connection.execute(
+                "DELETE FROM support_knowledge_verifications WHERE entry_id = ?", (entry_id,)
+            )
         # Bound the shared knowledge store. Oldest entries are pruned only when
         # capacity is exceeded; active approved entries are not silently evicted.
         count = int(connection.execute("SELECT COUNT(*) FROM support_knowledge_entries").fetchone()[0])
