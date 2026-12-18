@@ -24,3 +24,37 @@ def extract_reported_game_version(value: object) -> str | None:
     if len(versions) != 1:
         return None
     return next(iter(versions))
+
+
+_STARTUP_VERSION_PATTERNS = (
+    re.compile(
+        r"(?:Starting Minecraft server version|Starting minecraft server version)\s+"
+        r"((?:[0-9]{1,3}\.){1,3}[0-9]{1,4}(?:[-+][A-Za-z0-9.-]+)?)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"Loading Minecraft\s+"
+        r"((?:[0-9]{1,3}\.){1,3}[0-9]{1,4}(?:[-+][A-Za-z0-9.-]+)?)\s+with\s+"
+        r"(?:Fabric|Quilt)\s+Loader",
+        re.IGNORECASE,
+    ),
+)
+
+
+def parse_minecraft_java_startup_version(log_text: object) -> str | None:
+    """Extract one version only from recognised startup lines in a bounded log prefix."""
+    if not isinstance(log_text, str) or len(log_text.encode("utf-8", errors="ignore")) > 16 * 1024:
+        return None
+    if any(ord(char) < 32 and char not in "\r\n\t" for char in log_text):
+        return None
+    versions: set[str] = set()
+    for line in log_text.splitlines():
+        if len(line) > 1024:
+            continue
+        for pattern in _STARTUP_VERSION_PATTERNS:
+            match = pattern.search(line)
+            if match:
+                version = extract_reported_game_version(match.group(1))
+                if version:
+                    versions.add(version)
+    return next(iter(versions)) if len(versions) == 1 else None
