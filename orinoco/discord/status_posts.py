@@ -91,7 +91,10 @@ def _scheduler_metrics() -> dict[str, int | float]:
     except (OSError, RuntimeError, TypeError, ValueError):
         pass
 
-    queue = read_heartbeat("discord_queue")
+    try:
+        queue = read_heartbeat("discord_queue")
+    except (OSError, ValueError, TypeError):
+        queue = {}
     queue_depth = 0
     oldest_wait = 0
     observed_at = queue.get("observed_at")
