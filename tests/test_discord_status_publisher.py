@@ -1,5 +1,6 @@
 """Tests for the consent-based Discord status message publisher."""
 import asyncio
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -61,6 +62,11 @@ def _patch_common(monkeypatch):
 
 def test_refresh_edits_only_the_stored_message_and_records_online(monkeypatch):
     edits, completions = _patch_common(monkeypatch)
+    provider_updates = []
+    monkeypatch.setattr(
+        status_posts, "update_hosting_monitoring_provider_state",
+        lambda **kwargs: provider_updates.append(kwargs),
+    )
     async def resources(_origin, _token, _identifier):
         return {"current_state": "running", "resources": {}}
     monkeypatch.setattr(status_posts, "get_server_resources", resources)
@@ -76,10 +82,18 @@ def test_refresh_edits_only_the_stored_message_and_records_online(monkeypatch):
     assert completions[0]["state"] == "online"
     assert completions[0]["success"] is True
     assert completions[0]["effective_interval_seconds"] == 300
+    assert len(provider_updates) == 1
+    assert provider_updates[0]["failed"] is False
+    assert provider_updates[0]["latency_ms"] >= 0
 
 
 def test_provider_failure_is_inconclusive_and_never_reported_as_offline(monkeypatch):
     edits, completions = _patch_common(monkeypatch)
+    provider_updates = []
+    monkeypatch.setattr(
+        status_posts, "update_hosting_monitoring_provider_state",
+        lambda **kwargs: provider_updates.append(kwargs),
+    )
     async def resources(_origin, _token, _identifier):
         raise RuntimeError("provider unavailable")
     monkeypatch.setattr(status_posts, "get_server_resources", resources)
@@ -91,6 +105,8 @@ def test_provider_failure_is_inconclusive_and_never_reported_as_offline(monkeypa
     assert completions[0]["state"] == "inconclusive"
     assert completions[0]["success"] is False
     assert completions[0]["effective_interval_seconds"] == 600
+    assert len(provider_updates) == 1
+    assert provider_updates[0]["failed"] is True
 
 
 def test_stale_lease_does_not_query_panel_or_edit_message(monkeypatch):
@@ -163,6 +179,11 @@ def test_deleted_status_message_disables_subscription_and_notifies(monkeypatch):
 
 def test_discord_retry_after_is_respected_by_adaptive_status_cadence(monkeypatch):
     edits, completions = _patch_common(monkeypatch)
+    provider_updates = []
+    monkeypatch.setattr(
+        status_posts, "update_hosting_monitoring_provider_state",
+        lambda **kwargs: provider_updates.append(kwargs),
+    )
 
     class FakeRateLimited(Exception):
         status = 429
@@ -183,6 +204,7 @@ def test_discord_retry_after_is_respected_by_adaptive_status_cadence(monkeypatch
     assert completions[0]["state"] == "inconclusive"
     assert completions[0]["success"] is False
     assert completions[0]["effective_interval_seconds"] == 1800
+    assert len(provider_updates) == 0
 
 
 
@@ -225,3 +247,28 @@ def test_automatic_revocation_marks_public_status_stale_before_disabling(monkeyp
     assert len(disabled) == 1
     assert disabled[0]["expected_lease_token"] == "a" * 32
     assert len(notices) == 1
+
+
+
+def test_panel_rate_limit_updates_shared_provider_backoff(monkeypatch):
+    edits, completions = _patch_common(monkeypatch)
+    provider_updates = []
+
+    class FakePanelRateLimit(Exception):
+        retry_after_seconds = 1200
+
+    async def rate_limited(_origin, _token, _identifier):
+        raise status_posts.PterodactylRateLimitError(1200)
+
+    monkeypatch.setattr(
+        status_posts, "update_hosting_monitoring_provider_state",
+        lambda **kwargs: provider_updates.append(kwargs),
+    )
+    monkeypatch.setattr(status_posts, "get_server_resources", rate_limited)
+
+    asyncio.run(status_posts.refresh_status_message(object(), dict(SUBSCRIPTION)))
+
+    assert completions[0]["state"] == "inconclusive"
+    assert len(provider_updates) == 1
+    assert provider_updates[0]["failed"] is True
+    assert provider_updates[0]["retry_after_until"] > datetime.now(UTC)
