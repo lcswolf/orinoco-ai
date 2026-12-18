@@ -37,6 +37,8 @@ from orinoco.game_servers.version_evidence import parse_minecraft_java_startup_v
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.discord.support_access import SupportAccessDenied, revalidate_support_access
 from orinoco.discord.support_status import refresh_support_status
+from orinoco.discord.support_generation import generate_support_answer
+from orinoco.discord.support_delivery import deliver_support_answer
 from orinoco.discord.support_setup import lookup_support_setup
 from orinoco.discord.support_attachments import register_pending_support_upload
 from orinoco.knowledge_sources import build_knowledge_reference
@@ -526,9 +528,9 @@ def register_server_manager(client: discord.Client) -> None:
                         str(exc),
                         extra={"event_code": "discord.server_support_failed", "stage": stage, "correlation_id": correlation_id},
                     )
-                    await modal_interaction.followup.send(
-                        "Your linked Game Panel account or access to that server could not be verified. Please reopen /server and try again.",
-                        ephemeral=True,
+                    await deliver_support_answer(
+                        interaction=modal_interaction,
+                        content="Your linked Game Panel account or access to that server could not be verified. Please reopen /server and try again.",
                     )
                     return
                 except Exception as exc:
@@ -537,9 +539,9 @@ def register_server_manager(client: discord.Client) -> None:
                         stage, type(exc).__name__,
                         extra={"event_code": "discord.server_support_failed", "stage": stage, "correlation_id": correlation_id},
                     )
-                    await modal_interaction.followup.send(
-                        "I couldn't verify your linked Game Panel account just now. Please reopen /server and try again.",
-                        ephemeral=True,
+                    await deliver_support_answer(
+                        interaction=modal_interaction,
+                        content="I couldn't verify your linked Game Panel account just now. Please reopen /server and try again.",
                     )
                     return
                 prompt = (
@@ -629,9 +631,9 @@ def register_server_manager(client: discord.Client) -> None:
                             )
                         stage = "discord_delivery"
                         response_delivery_attempted = True
-                        await modal_interaction.followup.send(
-                            answer + upload_guidance + "\n\nNo server changes were made.",
-                            ephemeral=True,
+                        await deliver_support_answer(
+                            interaction=modal_interaction,
+                            content=answer + upload_guidance + "\n\nNo server changes were made.",
                         )
                         return
                     prompt = prompt.replace(
@@ -895,7 +897,7 @@ def register_server_manager(client: discord.Client) -> None:
                                 "refreshes the trusted source."
                             )
                     stage = "model_generation"
-                    turn = await run_chat_turn(
+                    turn = await generate_support_answer(run_chat_turn=run_chat_turn,
                         user_id=self.linked_user_id,
                         message=prompt,
                         conversation_id=None,
@@ -947,9 +949,9 @@ def register_server_manager(client: discord.Client) -> None:
                     # A delivery timeout can be ambiguous; never send a second,
                     # potentially contradictory response after attempting the answer.
                     response_delivery_attempted = True
-                    await modal_interaction.followup.send(
-                        answer + upload_guidance + "\n\nNo server changes were made.",
-                        ephemeral=True,
+                    await deliver_support_answer(
+                        interaction=modal_interaction,
+                        content=answer + upload_guidance + "\n\nNo server changes were made.",
                     )
                 except Exception as exc:
                     logger.warning(
@@ -958,9 +960,9 @@ def register_server_manager(client: discord.Client) -> None:
                         extra={"event_code": "discord.server_support_failed", "stage": stage, "correlation_id": correlation_id},
                     )
                     if not response_delivery_attempted:
-                        await modal_interaction.followup.send(
-                            "I couldn't complete that support request just now. No server changes were made. Please try again.",
-                            ephemeral=True,
+                        await deliver_support_answer(
+                            interaction=modal_interaction,
+                            content="I couldn't complete that support request just now. No server changes were made. Please try again.",
                         )
 
         view = ServerManagerView()
