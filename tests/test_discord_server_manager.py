@@ -246,6 +246,7 @@ def test_ask_orinoco_logs_safe_failure_stage_and_correlation_id():
         "hosting_reference_build",
         "knowledge_reference_build",
         "release_intelligence_lookup",
+        "server_access_revalidation",
         "model_generation",
         "discord_delivery",
         "support_upload_registration",
@@ -346,3 +347,19 @@ def test_simple_status_answer_ignores_invalid_resource_metrics():
         "resources": {"cpu_absolute": float("nan"), "memory_bytes": -1},
     })
     assert answer == "Fresh Game Panel status:\\nStatus: Running"
+
+
+def test_ask_orinoco_revalidates_access_after_release_research_and_before_model_use():
+    source = _source()
+    modal = source[source.index("class ServerHelpModal"):]
+    release_lookup = modal.index('stage = "release_intelligence_lookup"')
+    final_preflight = modal.rindex("await revalidate_support_access(")
+    model_generation = modal.index("turn = await generate_support_answer(")
+    assert release_lookup < final_preflight < model_generation
+    guarded = modal[final_preflight:model_generation]
+    assert 'stage = "server_access_revalidation"' in guarded
+    assert "expected_linked_user_id=self.linked_user_id" in guarded
+    assert "server_identifier=self.server_identifier" in guarded
+    assert "except SupportAccessDenied as access_exc:" in guarded
+    assert "except Exception as access_exc:" in guarded
+    assert "Please reopen /server and try again." in guarded
