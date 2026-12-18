@@ -22,7 +22,7 @@ def test_heartbeat_write_is_private_and_contains_only_allowlisted_fields(tmp_pat
     write_heartbeat("discord", now=NOW, directory=tmp_path)
 
     payload = json.loads(path.read_text(encoding="utf-8"))
-    assert set(payload) == {"component", "status", "observed_at"}
+    assert set(payload) == {"component", "status", "observed_at", "process_started_at"}
     assert payload["component"] == "discord"
     assert payload["status"] == "pass"
     assert path.stat().st_mode & 0o777 == 0o600
@@ -179,3 +179,27 @@ def test_database_settings_expect_hosting_monitoring_heartbeat(monkeypatch):
     monkeypatch.setattr(credentials, "discord_bot_token_configured", lambda: False)
 
     assert expected_worker_components() == ("hosting_monitoring",)
+
+
+def test_worker_heartbeat_reports_stable_process_identity_and_age(tmp_path, monkeypatch):
+    import orinoco.heartbeats as heartbeats
+
+    monkeypatch.setattr(heartbeats, "_PROCESS_STARTED_AT", NOW - timedelta(seconds=45))
+    write_heartbeat("discord", now=NOW, directory=tmp_path)
+    result = read_heartbeat("discord", now=NOW, directory=tmp_path)
+
+    assert result["process_started_at"] == (NOW - timedelta(seconds=45)).isoformat()
+    assert result["process_age_seconds"] == 45
+
+
+def test_worker_heartbeat_rejects_future_or_after_observation_process_start(tmp_path):
+    path = tmp_path / "discord.json"
+    path.write_text(json.dumps({
+        "component": "discord",
+        "status": "pass",
+        "observed_at": NOW.isoformat(),
+        "process_started_at": (NOW + timedelta(seconds=1)).isoformat(),
+    }), encoding="utf-8")
+    result = read_heartbeat("discord", now=NOW, directory=tmp_path)
+    assert "process_started_at" not in result
+    assert "process_age_seconds" not in result
