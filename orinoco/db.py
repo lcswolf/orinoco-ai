@@ -4475,7 +4475,7 @@ def create_discord_staff_grant(
     if not isinstance(discord_user_id, str) or not re.fullmatch(r"[0-9]{1,20}", discord_user_id):
         raise ValueError("A valid immutable Discord user ID is required.")
     if not isinstance(tenant_id, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", tenant_id):
-        raise ValueError("A verified numeric Game Panel customer account ID is required.")
+        raise ValueError("A valid tenant must be a verified numeric Game Panel customer account ID.")
     if not isinstance(role, str) or role not in {"owner", "admin", "staff"}:
         raise ValueError("Unsupported Discord staff role.")
     if not isinstance(scope, str) or scope not in {"all", "selected", "delegated"}:
