@@ -315,7 +315,51 @@ def test_source_verification_is_cleared_when_entry_content_is_edited(tmp_path):
         database_path=db,
         now=300,
     )
-    assert list_entries(database_path=db)[0]["last_verified_at"] is None
+    entries = list_entries(database_path=db)
+    assert entries[0]["last_verified_at"] is None
+    assert entries[0]["approved"] is False
+
+
+def test_editing_approved_answer_requires_separate_reapproval(tmp_path):
+    from orinoco.game_knowledge.knowledge_base import list_entries, set_entry_state
+
+    db = tmp_path / "knowledge-reapproval.sqlite3"
+    upsert_entry(
+        "restart",
+        question_variants=["How do I restart my game server?"],
+        answer="Use Restart in the Game Panel.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/restart",
+        approved=True,
+        database_path=db,
+        now=100,
+    )
+    assert list_entries(database_path=db)[0]["approved"] is True
+
+    # Even an update payload that repeats approved=True cannot republish changed
+    # customer-facing content in the same operation.
+    upsert_entry(
+        "restart",
+        question_variants=["How do I restart my game server?"],
+        answer="Use the new Restart control in the Game Panel.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/restart",
+        approved=True,
+        database_path=db,
+        now=200,
+    )
+    assert list_entries(database_path=db)[0]["approved"] is False
+    assert lookup_approved_answer(
+        "How do I restart my game server?", language="en", database_path=db, now=201
+    ) is None
+
+    assert set_entry_state("restart", approved=True, database_path=db) is True
+    assert list_entries(database_path=db)[0]["approved"] is True
+    assert lookup_approved_answer(
+        "How do I restart my game server?", language="en", database_path=db, now=202
+    ).startswith("Use the new Restart control")
 
 
 def test_support_knowledge_verification_table_is_created_for_existing_store(tmp_path):
