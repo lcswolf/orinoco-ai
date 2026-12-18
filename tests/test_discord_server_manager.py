@@ -334,7 +334,7 @@ def test_simple_status_answer_uses_only_fresh_panel_state():
         "current_state": "running",
         "resources": {"cpu_absolute": 12.5, "memory_bytes": 1024 * 1024 * 256},
     })
-    assert answer == "Fresh Game Panel status:\\nStatus: Running; CPU: 12.5%; Memory: 256 MiB"
+    assert answer == "Fresh Game Panel status:\nStatus: Running; CPU: 12.5%; Memory: 256 MiB"
 
 
 def test_simple_status_answer_does_not_present_missing_or_malformed_state_as_current():
@@ -352,4 +352,4 @@ def test_simple_status_answer_ignores_invalid_resource_metrics():
         "current_state": "running",
         "resources": {"cpu_absolute": float("nan"), "memory_bytes": -1},
     })
-    assert answer == "Fresh Game Panel status:\\nStatus: Running"
+    assert answer == "Fresh Game Panel status:\nStatus: Running"
