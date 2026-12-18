@@ -4478,7 +4478,7 @@ def create_discord_staff_grant(
         raise ValueError("Unsupported Discord staff scope.")
     if not isinstance(reason, str):
         raise ValueError("A grant reason is required.")
-    reason = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", reason).strip()[:500]
+    reason = re.sub(r"[\x00-\x1f\x7f]+", " ", reason).strip()[:500]
     if not reason:
         raise ValueError("A grant reason is required.")
     if not isinstance(resource_ids, (list, tuple, set)):
@@ -4610,7 +4610,7 @@ def revoke_discord_staff_grant(
         raise ValueError("Invalid staff grant reference.")
     if not isinstance(reason, str):
         raise ValueError("A revocation reason is required.")
-    reason = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", reason).strip()[:500]
+    reason = re.sub(r"[\x00-\x1f\x7f]+", " ", reason).strip()[:500]
     if not reason:
         raise ValueError("A revocation reason is required.")
     now = datetime.now(UTC).isoformat()
