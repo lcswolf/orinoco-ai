@@ -1,6 +1,6 @@
 # Discord server status posts
 
-**Status: design and adaptive cadence foundation; Discord publication is not yet wired.**
+**Status: adaptive cadence foundation plus the first durable persistence slice; setup commands and Discord publication are not yet wired.**
 
 ## Goal
 
@@ -38,6 +38,31 @@ The new pure policy in `orinoco/discord/status_scheduler.py` establishes:
 The scheduler integration must measure effective cgroup CPU and memory pressure, Discord support queue depth/age, provider latency/failures, and Discord rate-limit responses. When critical pressure occurs, status work is the first workload deferred; it must not consume support-worker capacity. Record the reason for deferral with low-cardinality structured events, without customer identifiers or secrets.
 
 The existing `hosting_monitoring_worker` already has durable leases, customer fairness, provider back-off and resource-aware scheduling. Before integrating, assess how to extend/reuse those primitives for guild status work without changing the semantics of the existing customer-opted-in Pterodactyl monitoring feature. Its current 10-minute minimum is not the Discord status cadence and must not be silently changed.
+
+## Persistence boundary
+
+The first persistence slice uses a dedicated `discord_server_status_subscriptions`
+table. It is deliberately separate from `hosting_monitoring_subscriptions`:
+the latter remains the customer-consented Panel resource monitor with its own
+10-minute minimum and scheduler semantics.
+
+Each status-post record is scoped to one Discord guild, channel, linked Discord
+customer, exact linked Panel account and server identifier. It stores only the
+message ID, consent/enabled state, due/freshness fields, adaptive interval,
+bounded failure counters and a future worker lease. No Panel token, allocation
+address or raw provider response is stored in this table.
+
+Database opt-in checks the active Orinoco account, the Discord-to-Orinoco link
+and the exact linked Panel account. The command/publisher must additionally
+revalidate the selected server against the authenticated Panel inventory before
+calling the persistence helper. Opt-out clears the lease immediately; unlinking
+the Discord identity cascades its records, and unlinking the relevant Panel
+account disables its status posts.
+
+This slice does not start polling, create Discord messages, or change a guild.
+The next phases must add the setup/disable UX, durable claim/complete worker
+operations, permission rechecks, and the one-message publisher before the
+feature can be enabled.
 
 ## Status data and rendering
 
