@@ -1433,6 +1433,7 @@ async def list_support_knowledge(
     status_filter: str = Query(default="all", alias="status"),
     category: str | None = None,
     language: str | None = None,
+    search: str = Query(default="", max_length=120),
     limit: int = Query(default=100, ge=1, le=200),
 ) -> dict[str, object]:
     """List bounded shared support knowledge for administrators only."""
@@ -1441,7 +1442,7 @@ async def list_support_knowledge(
     try:
         return {"entries": list_entries(
             database_path=get_database_path(), status=status_filter,
-            category=category, language=language, limit=limit,
+            category=category, language=language, search=search, limit=limit,
         )}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
