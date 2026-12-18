@@ -181,6 +181,148 @@ def _memory_values(root: Path) -> tuple[int | None, int | None]:
     return None, None
 
 
+def _cgroup_cpu_roots(
+    root: Path,
+    *,
+    proc_cgroup_path: Path = PROC_CGROUP,
+    mountinfo_path: Path = PROC_MOUNTINFO,
+) -> list[Path]:
+    """Resolve cgroup CPU accounting/controller paths for v1 and v2 layouts."""
+    candidates = [root]
+    memberships: list[tuple[str, set[str]]] = []
+    for line in (_read(proc_cgroup_path) or "").splitlines():
+        fields = line.split(":", 2)
+        if len(fields) != 3 or not fields[2].startswith("/"):
+            continue
+        controllers = set(fields[1].split(",")) if fields[1] else set()
+        if not controllers or controllers.intersection({"cpu", "cpuacct", "cpuset"}):
+            memberships.append((fields[2], controllers))
+            relative = PurePosixPath(fields[2]).relative_to("/")
+            candidates.append(root.joinpath(*relative.parts))
+
+    if memberships:
+        for line in (_read(mountinfo_path) or "").splitlines():
+            sections = line.split(" - ", 1)
+            if len(sections) != 2:
+                continue
+            mount_fields = sections[0].split()
+            filesystem_fields = sections[1].split()
+            if len(mount_fields) < 5 or len(filesystem_fields) < 3:
+                continue
+            filesystem = filesystem_fields[0]
+            if filesystem == "cgroup2":
+                matching = [path for path, controllers in memberships if not controllers]
+            elif filesystem == "cgroup":
+                mounted = set(filesystem_fields[2].split(","))
+                if not mounted.intersection({"cpu", "cpuacct", "cpuset"}):
+                    continue
+                matching = [
+                    path for path, controllers in memberships
+                    if controllers and controllers.intersection(mounted)
+                ]
+            else:
+                continue
+            mount_root = PurePosixPath(mount_fields[3])
+            mountpoint = Path(mount_fields[4])
+            for membership in matching:
+                try:
+                    relative = PurePosixPath(membership).relative_to(mount_root)
+                except ValueError:
+                    continue
+                candidates.append(mountpoint.joinpath(*relative.parts))
+
+    unique: list[Path] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        if str(candidate) not in seen:
+            seen.add(str(candidate))
+            unique.append(candidate)
+    return unique
+
+
+
+def get_cpu_capacity(
+    cgroup_root: Path = CGROUP_ROOT,
+    *,
+    host_cpu_count: int | None = None,
+    affinity_cpu_count: int | None = None,
+    proc_cgroup_path: Path = PROC_CGROUP,
+    mountinfo_path: Path = PROC_MOUNTINFO,
+) -> float:
+    """Return effective CPU capacity, preserving fractional cgroup quotas."""
+    limits = [float(max(1, host_cpu_count or os.cpu_count() or 1))]
+    if affinity_cpu_count is None:
+        try:
+            affinity_cpu_count = len(os.sched_getaffinity(0))
+        except (AttributeError, OSError):
+            affinity_cpu_count = None
+    if affinity_cpu_count:
+        limits.append(float(affinity_cpu_count))
+
+    for cpu_root in _cgroup_cpu_roots(
+        cgroup_root,
+        proc_cgroup_path=proc_cgroup_path,
+        mountinfo_path=mountinfo_path,
+    ):
+        cpuset_text = _read(cpu_root / "cpuset.cpus.effective")
+        if cpuset_text is None:
+            cpuset_text = _read(cpu_root / "cpuset.cpus")
+        if cpuset_text is None:
+            cpuset_text = _read(cpu_root / "cpuset" / "cpuset.cpus")
+        cpuset_count = parse_cpuset(cpuset_text) if cpuset_text is not None else None
+        if cpuset_count is not None:
+            limits.append(float(cpuset_count))
+
+        quota_fields = (_read(cpu_root / "cpu.max") or "").split()
+        if len(quota_fields) == 2 and quota_fields[0] != "max":
+            quota = _positive_int(quota_fields[0])
+            period = _positive_int(quota_fields[1])
+            if quota is not None and period is not None:
+                limits.append(quota / period)
+        else:
+            quota = _read(cpu_root / "cpu.cfs_quota_us")
+            period = _positive_int(_read(cpu_root / "cpu.cfs_period_us"))
+            if quota is not None and quota.isdigit() and int(quota) > 0 and period is not None:
+                limits.append(int(quota) / period)
+    return max(0.01, min(limits))
+
+
+
+def read_cpu_usage_usec(
+    cgroup_root: Path = CGROUP_ROOT,
+    *,
+    proc_cgroup_path: Path = PROC_CGROUP,
+    mountinfo_path: Path = PROC_MOUNTINFO,
+) -> int | None:
+    """Read cumulative cgroup CPU time in microseconds (v2 or v1).
+
+    The counter is monotonic for the lifetime of the cgroup. It is intentionally
+    sampled by the watchdog rather than cached here so each sample is fresh.
+    """
+    for cpu_root in _cgroup_cpu_roots(
+        cgroup_root,
+        proc_cgroup_path=proc_cgroup_path,
+        mountinfo_path=mountinfo_path,
+    ):
+        # cgroup v2 reports usage_usec in cpu.stat.
+        cpu_stat = _read(cpu_root / "cpu.stat")
+        if cpu_stat is not None:
+            for line in cpu_stat.splitlines():
+                fields = line.split()
+                if len(fields) == 2 and fields[0] == "usage_usec":
+                    return _nonnegative_int(fields[1])
+
+        # cgroup v1 cpuacct.usage is nanoseconds.
+        for path in (
+            cpu_root / "cpuacct.usage",
+            cpu_root / "cpuacct" / "cpuacct.usage",
+        ):
+            value = _nonnegative_int(_read(path))
+            if value is not None:
+                return value // 1000
+    return None
+
+
 def detect_resources(
     *,
     cgroup_root: Path = CGROUP_ROOT,
