@@ -340,6 +340,9 @@ def list_entries(
         raise ValueError("Invalid knowledge category.")
     if language is not None and language not in {"en", "cy", "both"}:
         raise ValueError("Invalid knowledge language.")
+    if not isinstance(search, str) or len(search) > 120:
+        raise ValueError("Knowledge search must be 120 characters or fewer.")
+    search_term = search.casefold().strip()
     now = time.time()
     clauses: list[str] = []
     values: list[object] = []
