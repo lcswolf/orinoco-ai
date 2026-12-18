@@ -1,0 +1,126 @@
+"""Admin API tests for Discord staff-grant management."""
+
+from fastapi.testclient import TestClient
+
+from orinoco.db import create_user, initialise_database
+from orinoco.main import app
+
+
+def _csrf(client):
+    return client.get("/api/auth/csrf").json()["csrf_token"]
+
+
+def _sign_in(client, username, password):
+    response = client.post(
+        "/api/auth/login",
+        headers={"X-CSRF-Token": _csrf(client)},
+        json={"username": username, "password": password},
+    )
+    assert response.status_code == 200
+
+
+def test_admin_can_create_list_and_revoke_discord_staff_grant(tmp_path, monkeypatch):
+    database = tmp_path / "discord-staff.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user(
+        "staffadmin", "a-long-admin-password-123",
+        role="admin", database_path=database,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "staffadmin", "a-long-admin-password-123")
+        created = client.post(
+            "/api/admin/discord/staff-grants",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={
+                "discord_user_id": "123456789012345678",
+                "tenant_id": "customer-42",
+                "scope": "selected",
+                "resource_ids": ["server-a", "server-b"],
+                "capabilities": ["support.ask", "server.status"],
+                "reason": "Approved support staff.",
+                "expires_at": "2027-01-18T20:00:00+00:00",
+            },
+        )
+        assert created.status_code == 201
+        grant = created.json()["grant"]
+        assert grant["discord_user_id"] == "123456789012345678"
+        assert grant["tenant_id"] == "customer-42"
+        assert grant["resource_ids"] == ["server-a", "server-b"]
+
+        listed = client.get("/api/admin/discord/staff-grants?include_revoked=false")
+        assert listed.status_code == 200
+        assert len(listed.json()["grants"]) == 1
+
+        revoked = client.request(
+            "DELETE",
+            f"/api/admin/discord/staff-grants/{grant['grant_id']}",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={"reason": "Access no longer required."},
+        )
+        assert revoked.status_code == 200
+        assert revoked.json() == {"revoked": True}
+
+        active = client.get("/api/admin/discord/staff-grants?include_revoked=false")
+        all_grants = client.get("/api/admin/discord/staff-grants")
+        assert active.json()["grants"] == []
+        assert all_grants.json()["grants"][0]["revoked_at"] is not None
+
+
+def test_discord_staff_grant_api_requires_admin_and_csrf(tmp_path, monkeypatch):
+    database = tmp_path / "discord-staff.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user(
+        "ordinaryuser", "a-long-user-password-456",
+        database_path=database,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        anonymous = client.get("/api/admin/discord/staff-grants")
+        _sign_in(client, "ordinaryuser", "a-long-user-password-456")
+        ordinary = client.get("/api/admin/discord/staff-grants")
+        no_csrf = client.post(
+            "/api/admin/discord/staff-grants",
+            json={
+                "discord_user_id": "123456789012345678",
+                "tenant_id": "customer-42",
+                "scope": "all",
+                "capabilities": ["support.ask"],
+                "reason": "No auth.",
+            },
+        )
+
+    assert anonymous.status_code in {401, 403}
+    assert ordinary.status_code == 403
+    assert no_csrf.status_code == 403
+
+
+def test_discord_staff_grant_api_rejects_invalid_scope_atomically(tmp_path, monkeypatch):
+    database = tmp_path / "discord-staff.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user(
+        "staffadmin", "a-long-admin-password-123",
+        role="admin", database_path=database,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "staffadmin", "a-long-admin-password-123")
+        response = client.post(
+            "/api/admin/discord/staff-grants",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={
+                "discord_user_id": "123456789012345678",
+                "tenant_id": "customer-42",
+                "scope": "all",
+                "resource_ids": ["server-a"],
+                "capabilities": ["support.ask"],
+                "reason": "Invalid all scope.",
+            },
+        )
+        listed = client.get("/api/admin/discord/staff-grants")
+
+    assert response.status_code == 422
+    assert listed.json()["grants"] == []
