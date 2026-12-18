@@ -859,15 +859,6 @@ def test_disabling_customer_monitoring_does_not_release_discord_status_capacity(
         database, username="sharedcapacity", discord_user_id="12345678901234567",
         panel_account_id="123",
     )
-    status = _enable(
-        database, user_id=user.id, discord_user_id="12345678901234567",
-        panel_account_id="123",
-    )
-    _make_due_with_message(database, status, "42345678901234567")
-    status_claim = claim_due_discord_server_status_subscriptions(
-        now=NOW, database_path=database
-    )[0]
-
     save_hosting_client_credential(
         user.id,
         "https://panel.example.test",
@@ -877,6 +868,15 @@ def test_disabling_customer_monitoring_does_not_release_discord_status_capacity(
     enable_hosting_monitoring_subscription(
         user.id, "server123", "Test server", database_path=database
     )
+    status = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, status, "42345678901234567")
+    status_claim = claim_due_discord_server_status_subscriptions(
+        now=NOW, database_path=database
+    )[0]
+
     monitor_token = "monitor-capacity-lease-token-12345"
     with sqlite3.connect(database) as connection:
         connection.execute(
