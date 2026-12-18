@@ -1412,6 +1412,7 @@ class DiscordStaffGrantCreateRequest(BaseModel):
     """Explicit customer-scoped Discord staff grant; Discord IDs are immutable principals."""
     discord_user_id: str = Field(min_length=1, max_length=20)
     tenant_id: str = Field(min_length=1, max_length=64)
+    role: str = "staff"
     scope: str
     resource_ids: list[str] = Field(default_factory=list, max_length=500)
     capabilities: list[str] = Field(min_length=1, max_length=32)
@@ -1607,6 +1608,7 @@ async def create_discord_staff_grant_admin(
         grant = create_grant(
             discord_user_id=payload.discord_user_id,
             tenant_id=payload.tenant_id,
+            role=payload.role,
             scope=payload.scope,
             resource_ids=payload.resource_ids,
             capabilities=payload.capabilities,
@@ -1646,3 +1648,23 @@ async def revoke_discord_staff_grant_admin(
     if not revoked:
         raise HTTPException(status_code=404, detail="Discord staff grant not found or already revoked.")
     return {"revoked": True}
+
+
+@router.get("/discord/staff-grants/{grant_id}/events")
+async def list_discord_staff_grant_events_admin(
+    grant_id: str,
+    request: Request,
+) -> dict[str, object]:
+    """Return the non-secret lifecycle audit for one grant to web administrators."""
+    _require_admin(request)
+    from orinoco.db import list_discord_staff_grant_events as list_events
+    try:
+        return {"events": list_events(
+            grant_id,
+            limit=100,
+            database_path=get_database_path(),
+        )}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="Discord staff audit is temporarily unavailable.") from None
