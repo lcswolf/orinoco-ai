@@ -328,6 +328,7 @@ def list_entries(
     status: str = "all",
     category: str | None = None,
     language: str | None = None,
+    search: str = "",
     limit: int = 100,
 ) -> list[dict[str, object]]:
     """Return bounded administrator-facing knowledge records and their variants."""
@@ -365,7 +366,7 @@ def list_entries(
             "e.source_title, e.approved, e.enabled, e.expires_at, e.updated_at "
             "FROM support_knowledge_entries e" + where +
             " ORDER BY e.updated_at DESC, e.entry_id LIMIT ?",
-            (*values, limit),
+            (*values, _MAX_ENTRIES),
         ).fetchall()
         result = []
         for row in rows:
@@ -382,7 +383,16 @@ def list_entries(
                 "question_variants": [item[0] for item in variants],
                 "stale": row[8] is not None and row[8] <= now,
             })
-        return result
+        if search_term:
+            result = [
+                entry for entry in result
+                if search_term in " ".join((
+                    str(entry["entry_id"]), str(entry["category"]), str(entry["answer"]),
+                    str(entry["source_url"]), str(entry["source_title"]),
+                    " ".join(str(item) for item in entry["question_variants"]),
+                )).casefold()
+            ]
+        return result[:limit]
 
 
 def set_entry_state(
