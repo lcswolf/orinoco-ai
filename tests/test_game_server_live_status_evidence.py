@@ -40,10 +40,13 @@ def test_live_java_status_corroborates_egg_without_importing_server_text():
         expected_server_id="server-123",
     )
 
-    assert len(live) == 1
+    assert len(live) == 2
     assert live[0].kind == "live_protocol"
     assert live[0].value == "Minecraft Java"
     assert live[0].source == "live_status"
+    assert live[1].kind == "reported_version"
+    assert live[1].value == "1.21.4"
+    assert live[1].confidence == 0.55
     assessment = assess_workload((*egg, *live))
     assert assessment.status == "identified"
     assert assessment.workload == "minecraft_java"
@@ -76,8 +79,8 @@ def test_non_status_input_is_rejected():
         )
 
 
-def test_bedrock_status_requires_matching_online_protocol_and_ignores_version():
-    status = _status(adapter_id="minecraft_bedrock_status", version="Bedrock 99.99")
+def test_bedrock_status_requires_matching_online_protocol_and_marks_version_unverified():
+    status = _status(adapter_id="minecraft_bedrock_status", version="Bedrock 1.21.80.01")
     facts = evidence_from_pterodactyl_egg(
         {"uuid": "12345678-1234-1234-1234-123456789abc", "name": "Minecraft Bedrock"},
         observed_at=status.checked_at,
@@ -88,6 +91,7 @@ def test_bedrock_status_requires_matching_online_protocol_and_ignores_version():
     assert result.workload == "minecraft_bedrock"
     assert result.game_version is None
     assert result.software_version is None
+    assert result.reported_game_version == "1.21.80.01"
 
 
 @pytest.mark.parametrize("changes", [

@@ -63,6 +63,13 @@ class ServerStatus:
             raise ValueError("A valid server identifier is required.")
         if not self.state or len(self.state) > 32:
             raise ValueError("A valid server state is required.")
+        if self.version is not None and (
+            not isinstance(self.version, str)
+            or not self.version.strip()
+            or len(self.version) > 64
+            or any(ord(char) < 32 for char in self.version)
+        ):
+            raise ValueError("A reported server version must be bounded printable text.")
         for count in (self.players_online, self.players_max):
             if count is not None and count < 0:
                 raise ValueError("Player counts cannot be negative.")

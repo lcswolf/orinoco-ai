@@ -122,3 +122,16 @@ def test_adapter_is_optional_and_disabled_by_default():
     assert spec.capabilities.write_actions is False
     assert spec.optional is True
     assert spec.enabled_by_default is False
+
+
+@pytest.mark.anyio
+async def test_adapter_exposes_only_a_numeric_server_reported_version_hint():
+    resolver = FakeResolver()
+    client = FakeClient(MinecraftJavaStatus(
+        players_online=1, players_max=10, version="Paper 1.21.4"
+    ))
+    adapter = MinecraftJavaAdapter(endpoint_resolver=resolver, client=client)
+
+    result = await adapter.get_status(SERVER)
+
+    assert result.version == "1.21.4"

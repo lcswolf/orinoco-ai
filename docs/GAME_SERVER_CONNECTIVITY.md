@@ -259,3 +259,16 @@ support prompt receive the fixed "rust" workload classification. If the status
 module is disabled, approval is missing, the query fails, or evidence conflicts,
 the workload remains unknown and the support flow continues without a guess.
 No A2S server-provided text or version field is included in the prompt.
+
+## Reported protocol versions
+
+Minecraft Java and Bedrock status adapters may retain one unambiguous numeric
+version token from the server's protocol response. It is explicitly classified
+as **server-reported, unverified evidence**: servers can customise these strings,
+so it does not prove the installed game/server package version and must never
+be used as an update target. Conflicting or malformed version labels are omitted.
+The verified `game_version` and `software_version` evidence fields remain
+reserved for trusted sources or future bounded file/metadata inspection.
+
+
+The read-only Game Panel adapter now supports a single fixed startup-log path (`/logs/latest.log`) for Minecraft Java version questions. It reads at most the first 16 KiB as UTF-8 text, never accepts a caller-supplied path, and extracts only recognised startup lines. This remains low-confidence server-controlled evidence; conflicting protocol/log values are omitted and no update is offered from this hint alone.

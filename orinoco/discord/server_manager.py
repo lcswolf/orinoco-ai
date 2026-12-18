@@ -6,6 +6,7 @@ import asyncio
 import logging
 import math
 import uuid
+from datetime import UTC, datetime
 
 import discord
 from discord import app_commands
@@ -20,13 +21,19 @@ from orinoco.hosting.credentials import decrypt_client_token
 from orinoco.hosting.pterodactyl import (
     configured_panel_origin,
     get_server_egg,
+    get_server_file_contents,
     get_server_resources,
     list_accessible_servers,
 )
 from orinoco.chat.context import detect_message_language
 from orinoco.chat.turn import run_chat_turn
 from orinoco.runtime_settings import get_runtime_setting
-from orinoco.game_servers.evidence import candidate_game_from_egg_name
+from orinoco.game_servers.evidence import (
+    ServerEvidence,
+    assess_workload,
+    candidate_game_from_egg_name,
+)
+from orinoco.game_servers.version_evidence import parse_minecraft_java_startup_version
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.discord.support_attachments import register_pending_support_upload
 from orinoco.knowledge_sources import build_knowledge_reference
@@ -697,6 +704,34 @@ def register_server_manager(client: discord.Client) -> None:
                                     assessment.workload == "minecraft_bedrock"
                                 )
                                 verified_rust_workload = assessment.workload == "rust"
+                                if verified_java_workload and is_current_information_request(customer_question):
+                                    stage = "startup_log_version_lookup"
+                                    try:
+                                        startup_log = await get_server_file_contents(
+                                            current_origin,
+                                            current_token,
+                                            self.server_identifier,
+                                            "/logs/latest.log",
+                                        )
+                                        startup_version = parse_minecraft_java_startup_version(startup_log)
+                                    except Exception as log_exc:
+                                        logger.info(
+                                            "Discord startup-log version inspection unavailable (%s).",
+                                            type(log_exc).__name__,
+                                            extra={"event_code": "discord.startup_log_version_unavailable"},
+                                        )
+                                    else:
+                                        if startup_version:
+                                            assessment = assess_workload((
+                                                *assessment.evidence,
+                                                ServerEvidence(
+                                                    kind="reported_version",
+                                                    value=startup_version,
+                                                    source="server_log",
+                                                    observed_at=datetime.now(UTC),
+                                                    confidence=0.65,
+                                                ),
+                                            ))
                                 workload_reference = (
                                     "Verified workload assessment: "
                                     + assessment.workload
@@ -704,9 +739,15 @@ def register_server_manager(client: discord.Client) -> None:
                                         "; server software: " + assessment.software
                                         if assessment.software else ""
                                     )
+                                    + (
+                                        "; server-reported game version (unverified): "
+                                        + assessment.reported_game_version
+                                        if assessment.reported_game_version else ""
+                                    )
                                     + ". This classification requires matching "
                                     "authenticated game server setup profile and approved live-protocol evidence. "
-                                    "No game or software version has been verified."
+                                    "A server-reported version is unverified and must never be treated as the installed version or an update target. "
+                                    "No authoritative game or software version has been verified."
                                 )
                             else:
                                 workload_reference = (
@@ -871,7 +912,7 @@ def register_server_manager(client: discord.Client) -> None:
                         additional_reference_sections=references or None,
                         additional_system_guidance=(
                             "You are helping a customer with a Cymru Hosting Game Panel service. Cymru Hosting Game Panel can host many workloads, including game servers, bots, applications and other services. Never assume the selected service is a game server or Minecraft; its workload type is unknown unless supplied by the customer or verified evidence. Ask a clarifying question when the workload matters. "
-                            "The customer is linked to Cymru Hosting Game Panel. The selected server's verified Panel snapshot at menu-open time is supplied in the user request and may be stale. A supplied verified workload assessment is a bounded read-only classification only; if it says unknown, do not infer the workload, and never infer a game or software version from setup labels or live status text. The application can fetch live status "
+                            "The customer is linked to Cymru Hosting Game Panel. The selected server's verified Panel snapshot at menu-open time is supplied in the user request and may be stale. A supplied verified workload assessment is a bounded read-only classification only; if it says unknown, do not infer the workload. Treat server-reported protocol or startup-log versions only as unverified hints; never promote them to installed-version facts or update targets, and never call the server outdated from these hints alone. The application can fetch live status "
                             "and offers dedicated Start, Stop and Restart controls with separate "
                             "confirmation and fresh permission checks. This chat modal cannot execute "
                             "those actions itself; direct the customer to the controls when appropriate. "

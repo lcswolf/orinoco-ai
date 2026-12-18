@@ -21,22 +21,24 @@ EvidenceKind = Literal[
     "software",
     "game_version",
     "software_version",
+    "reported_version",
 ]
 EvidenceSource = Literal[
     "pterodactyl_egg",
     "pterodactyl_image",
     "live_status",
     "trusted_metadata",
+    "server_log",
     "operator",
 ]
 
 _ALLOWED_KINDS = frozenset({
     "egg_id", "egg_uuid", "egg_name", "docker_image", "live_protocol",
-    "workload", "software", "game_version", "software_version",
+    "workload", "software", "game_version", "software_version", "reported_version",
 })
 _ALLOWED_SOURCES = frozenset({
     "pterodactyl_egg", "pterodactyl_image", "live_status",
-    "trusted_metadata", "operator",
+    "trusted_metadata", "server_log", "operator",
 })
 _VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+_ -]{0,63}$")
 _TOKEN_RE = re.compile(r"[^a-z0-9]+")
@@ -87,6 +89,16 @@ class WorkloadAssessment:
     software_version: str | None
     confidence: float
     evidence: tuple[ServerEvidence, ...]
+
+    @property
+    def reported_game_version(self) -> str | None:
+        """Return one server-reported version hint, never a verified installed version."""
+        values = {
+            item.value.strip()
+            for item in self.evidence
+            if item.kind == "reported_version"
+        }
+        return next(iter(values)) if len(values) == 1 else None
 
     def __post_init__(self) -> None:
         if self.status not in {"identified", "unknown", "ambiguous"}:
