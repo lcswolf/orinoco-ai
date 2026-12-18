@@ -1660,7 +1660,8 @@ async function loadSupportKnowledgeMetrics() {
     });
     const metrics = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(metrics.detail || "Knowledge metrics are unavailable.");
-    document.getElementById("support-knowledge-served").textContent = String(metrics.approved_answers_served ?? 0);
+    document.getElementById("support-knowledge-served").textContent = String(metrics.model_calls_avoided ?? metrics.approved_answers_served ?? 0);
+    document.getElementById("support-knowledge-context").textContent = String(metrics.context_hits ?? 0);
     document.getElementById("support-knowledge-exact").textContent = String(metrics.exact_hits ?? 0);
     document.getElementById("support-knowledge-lexical").textContent = String(metrics.lexical_hits ?? 0);
     document.getElementById("support-knowledge-misses").textContent = String(metrics.misses ?? 0);
