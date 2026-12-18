@@ -158,6 +158,19 @@ def assess_update_preflight(
         return UpdatePreflightResolution(
             "unknown", "A single reviewed update strategy has not been resolved."
         )
+    # StrategyResolution is a public data contract and can be constructed
+    # directly; do not assume it necessarily came from the resolver.
+    strategy = strategy_resolution.strategy
+    if not (
+        strategy.enabled
+        and strategy.reviewed
+        and strategy.preservation_verified
+        and strategy.backup_verified
+        and strategy.rollback_verified
+    ):
+        return UpdatePreflightResolution(
+            "blocked", "The selected strategy has not passed every administrator safety gate."
+        )
 
     current_time = now or datetime.now(UTC)
     if (
