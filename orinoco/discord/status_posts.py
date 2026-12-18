@@ -196,9 +196,9 @@ async def _disable_and_notify(
                     guild_id,
                     channel_id,
                     message_id,
-                    "**Cymru Hosting server status**\\n"
+                    "**Cymru Hosting server status**\n"
                     + clean_name
-                    + "\\nTracking stopped: " + reason
+                    + "\nTracking stopped: " + reason
                     + " The last confirmed status may now be stale and will not be refreshed.",
                 )
         except asyncio.CancelledError:
