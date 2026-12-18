@@ -111,6 +111,7 @@ def _scheduler_metrics() -> dict[str, int | float]:
         queue = {}
     queue_depth = 0
     oldest_wait = 0
+    processing_seconds = 0
     observed_at = queue.get("observed_at")
     try:
         observed = datetime.fromisoformat(str(observed_at).replace("Z", "+00:00"))
@@ -118,10 +119,13 @@ def _scheduler_metrics() -> dict[str, int | float]:
         if 0 <= age <= 90:
             depth = queue.get("queue_depth", 0)
             wait = queue.get("oldest_wait_seconds", 0)
+            processing = queue.get("processing_seconds", 0)
             if isinstance(depth, int) and not isinstance(depth, bool) and depth >= 0:
                 queue_depth = depth
             if isinstance(wait, (int, float)) and not isinstance(wait, bool) and math.isfinite(wait) and wait >= 0:
                 oldest_wait = int(wait)
+            if isinstance(processing, (int, float)) and not isinstance(processing, bool) and math.isfinite(processing) and processing >= 0:
+                processing_seconds = int(processing)
     except (TypeError, ValueError):
         pass
     return {
@@ -129,6 +133,7 @@ def _scheduler_metrics() -> dict[str, int | float]:
         "memory_pressure_ratio": memory_ratio,
         "support_queue_depth": queue_depth,
         "support_queue_oldest_seconds": oldest_wait,
+        "support_processing_seconds": processing_seconds,
     }
 
 
@@ -140,6 +145,7 @@ def should_defer_status_work() -> bool:
         or metrics["memory_pressure_ratio"] >= 0.95
         or metrics["support_queue_depth"] >= 8
         or metrics["support_queue_oldest_seconds"] >= 300
+        or metrics["support_processing_seconds"] >= 300
     )
 
 
@@ -450,6 +456,7 @@ async def refresh_status_message(
         memory_pressure_ratio=float(metrics["memory_pressure_ratio"]),
         support_queue_depth=int(metrics["support_queue_depth"]),
         support_queue_oldest_seconds=int(metrics["support_queue_oldest_seconds"]),
+        support_processing_seconds=int(metrics["support_processing_seconds"]),
         discord_retry_after_seconds=discord_retry_after_seconds,
         provider_retry_after_seconds=provider_retry_after_seconds,
         provider_latency_ms=int(latency_ms or subscription.get("last_latency_ms") or 0),
