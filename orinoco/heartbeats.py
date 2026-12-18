@@ -1,6 +1,6 @@
 """Small, privacy-safe heartbeat files for supervised Orinoco workers.
 
-Heartbeats contain only a fixed component name, status and UTC timestamp.
+Heartbeats contain only a fixed component name, status, UTC timestamps and process identity.
 They never include job IDs, user data, provider responses or exception text.
 """
 from __future__ import annotations
@@ -20,6 +20,7 @@ MAX_HEARTBEAT_BYTES = 2048
 _COMPONENT = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 _STATES = {"pass", "warning", "fail"}
 _DISCORD_QUEUE_METRICS = {"queue_depth", "oldest_wait_seconds", "processing_seconds"}
+_PROCESS_STARTED_AT = datetime.now(timezone.utc)
 
 
 def _directory() -> Path:
@@ -58,6 +59,7 @@ def write_heartbeat(
         "component": component,
         "status": status,
         "observed_at": current.astimezone(timezone.utc).isoformat(),
+        "process_started_at": _PROCESS_STARTED_AT.isoformat(),
     }
     if details is not None:
         if component != "discord_queue" or not isinstance(details, dict) or set(details) - _DISCORD_QUEUE_METRICS:
@@ -138,6 +140,19 @@ def read_heartbeat(
             "status": status,
             "observed_at": parsed.isoformat(),
         }
+        process_started = payload.get("process_started_at")
+        if isinstance(process_started, str) and len(process_started) <= 64:
+            try:
+                process_time = datetime.fromisoformat(process_started.replace("Z", "+00:00"))
+                if process_time.tzinfo is not None and process_time.utcoffset() is not None:
+                    process_time = process_time.astimezone(timezone.utc)
+                    if process_time <= current.astimezone(timezone.utc) and process_time <= parsed:
+                        result["process_started_at"] = process_time.isoformat()
+                        result["process_age_seconds"] = max(
+                            0, int((current.astimezone(timezone.utc) - process_time).total_seconds())
+                        )
+            except ValueError:
+                pass
         if component == "discord_queue":
             for key in _DISCORD_QUEUE_METRICS:
                 value = payload.get(key)
@@ -199,7 +214,7 @@ def read_expected_heartbeats(
     now: datetime | None = None,
     directory: Path | None = None,
     environ: dict[str, str] | None = None,
-) -> list[dict[str, str]]:
+) -> list[dict[str, Any]]:
     """Read configured worker heartbeats, including unknown when one is missing."""
     return [
         read_heartbeat(component, now=now, directory=directory)
