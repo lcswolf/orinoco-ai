@@ -585,3 +585,69 @@ def test_application_api_canonical_identity_rejects_malformed_panel_identity(mon
         pass
     else:
         raise AssertionError("A mismatched returned account ID must be rejected")
+
+
+def test_application_api_lists_only_exact_servers_owned_by_verified_customer(monkeypatch):
+    calls = []
+
+    async def verified_identity(account_id):
+        assert account_id == "123"
+        return {"id": "123", "username": "customer"}
+
+    class FakeResponse:
+        status_code = 200
+        is_redirect = False
+
+        def __init__(self, payload):
+            self.payload = payload
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def aiter_bytes(self):
+            yield json.dumps(self.payload).encode()
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            assert kwargs["trust_env"] is False
+            assert kwargs["follow_redirects"] is False
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def stream(self, method, url, *, headers):
+            calls.append((method, url, headers))
+            return FakeResponse({
+                "data": [
+                    {"attributes": {"owner_id": 123, "identifier": "serverA"}},
+                    {"attributes": {"owner_id": 999, "identifier": "otherOwner"}},
+                    {"attributes": {"owner_id": "123", "identifier": "serverB"}},
+                ],
+                "meta": {"pagination": {"total_pages": 1}},
+            })
+
+    monkeypatch.setattr(application_api, "get_application_user_identity", verified_identity)
+    monkeypatch.setattr(application_api, "get_operator_secret", lambda _name: "ptla_operator_secret_value")
+    monkeypatch.setattr(application_api, "configured_operator_panel_origin", lambda: "https://panel.example.test")
+    monkeypatch.setattr(application_api.httpx, "AsyncClient", FakeClient)
+
+    identifiers = asyncio.run(application_api.list_application_user_server_identifiers("123"))
+    assert identifiers == ["serverA", "serverB"]
+    assert calls[0][0] == "GET"
+    assert calls[0][1] == (
+        "https://panel.example.test/api/application/servers?filter[owner_id]=123&per_page=100&page=1"
+    )
+
+
+def test_application_api_customer_server_inventory_rejects_invalid_identifier(monkeypatch):
+    async def unexpected_identity(_account_id):
+        raise AssertionError("Malformed tenant IDs must be rejected before lookup")
+
+    monkeypatch.setattr(application_api, "get_application_user_identity", unexpected_identity)
+    assert asyncio.run(application_api.list_application_user_server_identifiers("customer-123")) == []
