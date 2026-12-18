@@ -94,13 +94,13 @@ def register_staff_manager(client: discord.Client) -> None:
     """Register a separate ephemeral staff command; customer /server remains unchanged."""
     @client.tree.command(name="staff_servers", description="Show servers currently assigned to your Orinoco staff access")
     async def staff_servers(interaction: discord.Interaction) -> None:
+        private_response = interaction.guild is not None
         if not discord_integration_enabled() or not bool(get_runtime_setting("modules.hosting_support")):
             await interaction.response.send_message(
                 "Game Panel staff access is currently disabled by the administrator.",
-                ephemeral=True,
+                ephemeral=private_response,
             )
             return
-        private_response = interaction.guild is not None
         await interaction.response.defer(ephemeral=private_response, thinking=True)
         try:
             groups = await build_staff_server_listing(str(interaction.user.id))
