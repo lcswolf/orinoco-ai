@@ -39,9 +39,7 @@ from orinoco.hosting.manual_minecraft import (
 from orinoco.db import (
     claim_discord_hosting_notification,
     claim_due_discord_server_status_subscriptions,
-    complete_discord_server_status_check,
     disable_discord_server_status_subscription,
-    discord_server_status_lease_is_current,
     enable_discord_server_status_subscription,
     list_discord_server_status_subscriptions,
     set_discord_server_status_message,
