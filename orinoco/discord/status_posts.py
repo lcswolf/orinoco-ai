@@ -7,7 +7,7 @@ import math
 import os
 import re
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import discord
 
@@ -18,6 +18,7 @@ from orinoco.db import (
     get_database_path,
     get_discord_panel_account,
     get_discord_panel_customer_user_id,
+    update_hosting_monitoring_provider_state,
 )
 from orinoco.hosting.credentials import decrypt_client_token
 from orinoco.hosting.pterodactyl import (
@@ -43,6 +44,24 @@ async def _lease_is_current(subscription_id: int, token: str) -> bool:
         lease_token=token,
         database_path=get_database_path(),
     )
+
+
+async def _record_shared_panel_provider_state(**kwargs: object) -> None:
+    """Feed status-post provider observations into the shared Panel health/backoff state."""
+    try:
+        await asyncio.to_thread(
+            update_hosting_monitoring_provider_state,
+            **kwargs,
+            database_path=get_database_path(),
+        )
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        logger.info(
+            "Shared Game Panel provider state update unavailable (%s).",
+            type(exc).__name__,
+            extra={"event_code": "discord.status_post_provider_state_unavailable"},
+        )
 
 
 async def _customer_is_guild_member(
@@ -396,6 +415,10 @@ async def refresh_status_message(
         started = time.monotonic()
         resources = await get_server_resources(current_origin, token, server_identifier)
         latency_ms = min(3_600_000, max(0, int((time.monotonic() - started) * 1000)))
+        await _record_shared_panel_provider_state(
+            latency_ms=latency_ms,
+            failed=False,
+        )
         raw_state = resources.get("current_state")
         if raw_state == "running":
             state, success = "online", True
@@ -425,8 +448,13 @@ async def refresh_status_message(
         return
     except PterodactylRateLimitError as exc:
         provider_retry_after_seconds = max(1, min(3600, int(exc.retry_after_seconds or 60)))
+        await _record_shared_panel_provider_state(
+            retry_after_until=datetime.now(UTC) + timedelta(seconds=provider_retry_after_seconds),
+            failed=True,
+        )
         unavailable_reason = "The Game Panel is rate-limiting status checks."
     except Exception as exc:
+        await _record_shared_panel_provider_state(failed=True)
         logger.info(
             "Discord status-post provider check unavailable (%s).",
             type(exc).__name__,
