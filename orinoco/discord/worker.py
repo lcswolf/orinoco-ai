@@ -93,6 +93,7 @@ from orinoco.discord.runtime_status import (
     is_orinoco_runtime_status_request,
 )
 from orinoco.discord.quick_replies import quick_reply_for_message
+from orinoco.discord.help import register_public_help_command
 
 configure_logging(log_filename="discord-worker.log")
 logger = logging.getLogger("orinoco.discord")
@@ -161,6 +162,7 @@ class OrinocoDiscordClient(discord.Client):
         )
         self._register_commands()
         register_server_manager(self)
+        register_public_help_command(self)
         await self.tree.sync()
 
     async def close(self) -> None:
