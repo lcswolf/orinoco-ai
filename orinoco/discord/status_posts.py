@@ -91,7 +91,7 @@ def _scheduler_metrics() -> dict[str, int | float]:
         try:
             load = max(0.0, float(os.getloadavg()[0]))
             cpu_ratio = min(1.0, load / max(1, profile.cpu_count))
-        except (AttributeError, OSError, TypeError, ValueError):
+        except (AttributeError, NotImplementedError, OSError, TypeError, ValueError):
             cpu_ratio = 0.0
         if (
             profile.memory_limit_bytes
@@ -421,7 +421,7 @@ async def refresh_status_message(
         await _edit_existing_message(client, guild_id, channel_id, message_id, body)
     except asyncio.CancelledError:
         raise
-    except (discord.NotFound, discord.Forbidden) as exc:
+    except (discord.NotFound, discord.Forbidden, RuntimeError) as exc:
         logger.info(
             "Discord status-post target is unavailable (%s).",
             type(exc).__name__,
