@@ -154,7 +154,7 @@ def collect_observations(
     base_url: str = DEFAULT_BASE_URL,
     database_path: Path | None = None,
     now: datetime | None = None,
-) -> list[dict[str, str]]:
+) -> list[dict[str, Any]]:
     """Collect a small set of read-only checks; no check can mutate customer systems."""
     current = now or datetime.now(timezone.utc)
     if current.tzinfo is None or current.utcoffset() is None:
