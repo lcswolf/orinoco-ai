@@ -130,3 +130,28 @@ def test_staff_command_is_separate_and_hidden_from_public_help():
     assert command is not None
     assert command.extras["public_help"] is False
     assert client.tree.get_command("server") is None
+
+
+def test_staff_server_listing_audits_no_active_grant(monkeypatch):
+    events = []
+    monkeypatch.setattr(staff_manager, "list_discord_staff_grants", lambda **_kwargs: [])
+    monkeypatch.setattr(staff_manager, "get_database_path", lambda: "test.sqlite3")
+    monkeypatch.setattr(
+        staff_manager, "record_discord_staff_access_event",
+        lambda **kwargs: events.append(kwargs),
+    )
+
+    result = asyncio.run(
+        staff_manager.build_staff_server_listing("123456789012345678", "987654321098765432")
+    )
+
+    assert result == []
+    assert events == [{
+        "discord_user_id": "123456789012345678",
+        "guild_id": "987654321098765432",
+        "command_name": "staff_servers",
+        "capability": "server.discovery",
+        "outcome": "denied",
+        "reason_code": "no_active_grant",
+        "database_path": "test.sqlite3",
+    }]
