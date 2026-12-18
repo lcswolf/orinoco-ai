@@ -181,6 +181,32 @@ def _memory_values(root: Path) -> tuple[int | None, int | None]:
     return None, None
 
 
+
+def read_cpu_usage_usec(cgroup_root: Path = CGROUP_ROOT) -> int | None:
+    """Read cumulative cgroup CPU time in microseconds (v2 or v1).
+
+    The counter is monotonic for the lifetime of the cgroup. It is intentionally
+    sampled by the watchdog rather than cached here so each sample is fresh.
+    """
+    # cgroup v2 reports usage_usec in cpu.stat.
+    cpu_stat = _read(cgroup_root / "cpu.stat")
+    if cpu_stat is not None:
+        for line in cpu_stat.splitlines():
+            fields = line.split()
+            if len(fields) == 2 and fields[0] == "usage_usec":
+                return _nonnegative_int(fields[1])
+
+    # cgroup v1 cpuacct.usage is nanoseconds.
+    for path in (
+        cgroup_root / "cpuacct.usage",
+        cgroup_root / "cpuacct" / "cpuacct.usage",
+    ):
+        value = _nonnegative_int(_read(path))
+        if value is not None:
+            return value // 1000
+    return None
+
+
 def detect_resources(
     *,
     cgroup_root: Path = CGROUP_ROOT,
