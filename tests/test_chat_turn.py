@@ -449,3 +449,51 @@ def test_unrequested_promotion_removes_only_promotional_sentence():
         answer, "How does this work?",
         identity={"organisation": "Cymru Hosting"}, language_preference="auto",
     ) == "Your server question is a good one. The status needs checking."
+
+
+
+def test_turn_passes_customer_requested_effort_to_generation(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from orinoco.chat import turn as chat_turn
+
+    database = tmp_path / "turn-requested-effort.sqlite3"
+    initialise_database(database)
+    user = create_user("turnrequested", "a-long-test-password-123", database_path=database)
+    captured = {}
+
+    async def fake_context(**_kwargs):
+        return SimpleNamespace(
+            preferences={"language": "en", "auto_save_memories": False},
+            answer_cache_eligible=False,
+            web_sources=[],
+            business_sources=[],
+            history=[],
+            messages=[{"role": "system", "content": "test"}],
+        )
+
+    async def fake_generate(messages, **kwargs):
+        captured.update(kwargs)
+        return "A deeper answer.", []
+
+    monkeypatch.setattr(chat_turn, "build_chat_context", fake_context)
+    monkeypatch.setattr(chat_turn, "lookup_game_answer", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(chat_turn, "lookup_approved_answer", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(chat_turn, "generate_chat_answer", fake_generate)
+    monkeypatch.setattr(chat_turn, "get_active_identity", lambda **_kwargs: {})
+
+    async def exercise():
+        return await run_chat_turn(
+            user_id=user.id,
+            message="Please explain this more.",
+            conversation_id=None,
+            web_search=False,
+            database_path=database,
+            requested_effort="deep",
+            persist_exchange=False,
+            lock=asyncio.Lock(),
+        )
+
+    result = asyncio.run(exercise())
+    assert result.answer == "A deeper answer."
+    assert captured["effort"] == "deep"
+    assert captured["effort_reason"] == "customer_requested_deeper_answer"
