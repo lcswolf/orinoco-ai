@@ -4292,6 +4292,33 @@ def claim_due_discord_server_status_subscriptions(
     return claimed
 
 
+def discord_server_status_lease_is_current(
+    *,
+    subscription_id: int,
+    lease_token: str,
+    now: datetime | None = None,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Return whether one exact status-post lease is still enabled and unexpired."""
+    if isinstance(subscription_id, bool) or not isinstance(subscription_id, int) or subscription_id < 1:
+        raise ValueError("Invalid status subscription.")
+    if not isinstance(lease_token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{20,128}", lease_token):
+        raise ValueError("Invalid status lease token.")
+    current = now or datetime.now(UTC)
+    if not isinstance(current, datetime) or current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("A timezone-aware lease check time is required.")
+    with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT 1 FROM discord_server_status_subscriptions
+            WHERE subscription_id = ? AND lease_token = ?
+              AND enabled = 1 AND lease_until > ?
+            """,
+            (subscription_id, lease_token, current.astimezone(UTC).isoformat()),
+        ).fetchone()
+    return row is not None
+
+
 def complete_discord_server_status_check(
     *,
     subscription_id: int,
