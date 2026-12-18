@@ -781,3 +781,34 @@ def test_noop_save_preserves_approval_but_content_edit_cannot_approve_inline(tmp
 
     upsert_entry(answer="Use the updated Game Panel guide.", now=120, **{k:v for k,v in payload.items() if k != "answer"})
     assert list_entries(database_path=db)[0]["approved"] is False
+
+
+def test_admin_search_matches_questions_answers_sources_and_is_case_insensitive(tmp_path):
+    db = tmp_path / "knowledge-search.sqlite3"
+    upsert_entry(
+        "minecraft.restart",
+        question_variants=["How do I restart my Minecraft server?"],
+        answer="Use Restart in the Game Panel.",
+        category="game_panel", language="en",
+        source_url="https://docs.example.org/minecraft/restart",
+        source_title="Minecraft restart guide", approved=True, database_path=db,
+    )
+    upsert_entry(
+        "rust.plugins",
+        question_variants=["How do I install Rust plugins?"],
+        answer="Use the approved plugin guide.",
+        category="rust", language="en",
+        source_url="https://docs.example.org/rust/plugins",
+        source_title="Rust plugin documentation", approved=True, database_path=db,
+    )
+
+    assert [item["entry_id"] for item in list_entries(database_path=db, search="MINECRAFT")] == ["minecraft.restart"]
+    assert [item["entry_id"] for item in list_entries(database_path=db, search="approved plugin guide")] == ["rust.plugins"]
+    assert [item["entry_id"] for item in list_entries(database_path=db, search="install Rust plugins")] == ["rust.plugins"]
+    assert list_entries(database_path=db, search="no matching content") == []
+
+
+def test_admin_search_rejects_overlong_query(tmp_path):
+    import pytest
+    with pytest.raises(ValueError, match="120 characters or fewer"):
+        list_entries(database_path=tmp_path / "knowledge-search.sqlite3", search="x" * 121)
