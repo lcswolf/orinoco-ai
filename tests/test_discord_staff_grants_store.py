@@ -140,9 +140,14 @@ def test_only_active_admin_can_grant_or_revoke(tmp_path):
 def test_duplicate_revocation_is_idempotent_and_wrong_tenant_filter_is_empty(tmp_path):
     database, admin = _admin(tmp_path)
     grant = _create(database, admin)
+    _create(database, admin, discord_user_id="999999999999999999")
     assert list_discord_staff_grants(
         tenant_id="999", database_path=database
     ) == []
+    assert [item["discord_user_id"] for item in list_discord_staff_grants(
+        discord_user_id="123456789012345678", include_revoked=False,
+        database_path=database,
+    )] == ["123456789012345678"]
     assert revoke_discord_staff_grant(
         str(grant["grant_id"]),
         revoked_by_admin_user_id=admin.id,
