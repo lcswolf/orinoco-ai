@@ -37,6 +37,7 @@ from orinoco.game_servers.version_evidence import parse_minecraft_java_startup_v
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.discord.support_access import SupportAccessDenied, revalidate_support_access
 from orinoco.discord.support_status import refresh_support_status
+from orinoco.discord.support_setup import lookup_support_setup
 from orinoco.discord.support_attachments import register_pending_support_upload
 from orinoco.knowledge_sources import build_knowledge_reference
 from orinoco.hosting.power_actions import (
@@ -644,8 +645,11 @@ def register_server_manager(client: discord.Client) -> None:
                         ),
                     )
                     stage = "server_setup_lookup"
-                    server_egg = await get_server_egg(
-                        current_origin, current_token, self.server_identifier
+                    server_egg = await lookup_support_setup(
+                        panel_origin=current_origin,
+                        client_token=current_token,
+                        server_identifier=self.server_identifier,
+                        fetch_setup=get_server_egg,
                     )
                     workload_reference = None
                     verified_java_workload = False
