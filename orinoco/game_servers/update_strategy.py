@@ -68,7 +68,7 @@ class UpdateStrategy:
             or not _INSTALL_METHOD_RE.fullmatch(self.installation_method)
         ):
             raise ValueError("Update strategy installation method is invalid.")
-        if self.kind not in {
+        if not isinstance(self.kind, str) or self.kind not in {
             "egg_reinstall",
             "manual_file_replacement",
             "version_pinned_installer",
@@ -90,6 +90,10 @@ class UpdateStrategy:
             not isinstance(self.egg_uuid, str) or not _EGG_UUID_RE.fullmatch(self.egg_uuid)
         ):
             raise ValueError("Update strategy Egg UUID is invalid.")
+        if self.kind == "egg_reinstall" and (
+            self.installation_method != "pterodactyl_egg" or self.egg_uuid is None
+        ):
+            raise ValueError("Egg reinstall strategies require the exact Pterodactyl Egg installation method and UUID.")
         for field_name in (
             "requires_software_version",
             "enabled",
@@ -117,7 +121,7 @@ class StrategyResolution:
     reason: str
 
     def __post_init__(self) -> None:
-        if self.status not in {"matched", "unknown", "unverified", "unsupported", "ambiguous"}:
+        if not isinstance(self.status, str) or self.status not in {"matched", "unknown", "unverified", "unsupported", "ambiguous"}:
             raise ValueError("Strategy resolution status is invalid.")
         if (self.status == "matched") != (self.strategy is not None):
             raise ValueError("Only a matched resolution may contain a strategy.")
@@ -229,6 +233,4 @@ def resolve_update_strategy(
         and strategy.rollback_verified
     ):
         return StrategyResolution("unverified", None, "The strategy has not passed every administrator review and safety gate.")
-    if strategy.kind == "egg_reinstall" and strategy.egg_uuid is None:
-        return StrategyResolution("unverified", None, "Reinstall strategies must be bound to an exact setup profile.")
     return StrategyResolution("matched", strategy, "A reviewed strategy matches the verified installation.")
