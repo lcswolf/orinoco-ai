@@ -293,3 +293,18 @@ def test_resource_history_is_bounded_to_24_hours_and_144_points(tmp_path):
     bounded = _append_resource_history(history, None)
     assert len(bounded) <= 144
     assert all(set(item) <= {"observed_at", "cpu_usage_percent", "cpu_capacity", "memory_current_bytes", "memory_limit_bytes", "memory_available_bytes"} for item in bounded)
+
+
+def test_resource_history_discards_future_samples_when_clock_moves_backwards():
+    from orinoco.health_watchdog import _append_resource_history
+
+    future = {
+        "observed_at": (NOW + timedelta(hours=1)).isoformat(),
+        "cpu_usage_percent": 90.0,
+    }
+    current = {
+        "observed_at": NOW.isoformat(),
+        "cpu_usage_percent": 25.0,
+    }
+    result = _append_resource_history([future], current)
+    assert result == [current]
