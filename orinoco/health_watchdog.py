@@ -22,7 +22,7 @@ from typing import Any
 from orinoco.db import get_database_path
 from orinoco.health import aggregate_health
 from orinoco.heartbeats import read_expected_heartbeats
-from orinoco.resources import get_resource_profile
+from orinoco.resources import get_cpu_capacity, get_resource_profile, read_cpu_usage_usec
 
 DEFAULT_STATE_PATH = Path("/tmp/orinoco-health-watchdog.json")
 MAX_STATE_BYTES = 32 * 1024
@@ -233,11 +233,58 @@ def _resource_observation(now: datetime) -> dict[str, Any]:
     return observation
 
 
+class _CpuUsageSampler:
+    """Calculate bounded container CPU utilisation from consecutive cgroup counters."""
+
+    def __init__(self) -> None:
+        self._previous_usage_usec: int | None = None
+        self._previous_monotonic: float | None = None
+
+    def sample(
+        self,
+        *,
+        cpu_capacity: float,
+        monotonic_now: float | None = None,
+    ) -> float | None:
+        """Return percent of allocated CPU capacity, or None until a valid delta exists."""
+        current_usage = read_cpu_usage_usec()
+        current_time = time.monotonic() if monotonic_now is None else monotonic_now
+        previous_usage = self._previous_usage_usec
+        previous_time = self._previous_monotonic
+        self._previous_usage_usec = current_usage
+        self._previous_monotonic = current_time
+
+        if (
+            not isinstance(current_usage, int)
+            or isinstance(current_usage, bool)
+            or current_usage < 0
+            or not isinstance(cpu_capacity, (int, float))
+            or isinstance(cpu_capacity, bool)
+            or not 0.01 <= cpu_capacity <= 4096
+            or previous_usage is None
+            or previous_time is None
+        ):
+            return None
+
+        elapsed = current_time - previous_time
+        delta = current_usage - previous_usage
+        if elapsed < 1.0 or elapsed > 3600 or delta < 0:
+            return None
+        capacity_usec = elapsed * cpu_capacity * 1_000_000
+        if capacity_usec <= 0:
+            return None
+        # A brief cgroup burst can exceed nominal quota; cap the display at 100%.
+        return round(min(100.0, max(0.0, delta / capacity_usec * 100.0)), 1)
+
+
+
 def collect_observations(
     *,
     base_url: str = DEFAULT_BASE_URL,
     database_path: Path | None = None,
     now: datetime | None = None,
+    cpu_sampler: _CpuUsageSampler | None = None,
+    monotonic_now: float | None = None,
 ) -> list[dict[str, Any]]:
     """Collect a small set of read-only checks; no check can mutate customer systems."""
     current = now or datetime.now(timezone.utc)
@@ -272,7 +319,15 @@ def collect_observations(
 
     db_path = database_path or get_database_path()
     observations.append(_observation("database", _check_database(db_path), current))
-    observations.append(_resource_observation(current))
+    resource_observation = _resource_observation(current)
+    if cpu_sampler is not None:
+        cpu_percent = cpu_sampler.sample(
+            cpu_capacity=get_cpu_capacity(),
+            monotonic_now=monotonic_now,
+        )
+        if cpu_percent is not None:
+            resource_observation["cpu_usage_percent"] = cpu_percent
+    observations.append(resource_observation)
     backup_cycle = _backup_cycle_observation(current)
     if backup_cycle is not None:
         observations.append(backup_cycle)
@@ -447,10 +502,11 @@ def read_health_state(path: Path | None = None, *, now: datetime | None = None) 
 def main() -> None:
     """Run forever under Supervisor; failures are retried and never expose details."""
     interval = _interval_seconds()
+    cpu_sampler = _CpuUsageSampler()
     base_url = os.environ.get("ORINOCO_HEALTH_BASE_URL", "").strip() or _default_base_url()
     while True:
         try:
-            observations = collect_observations(base_url=base_url)
+            observations = collect_observations(base_url=base_url, cpu_sampler=cpu_sampler)
             write_state(observations)
             try:
                 from orinoco.db import get_database_path
