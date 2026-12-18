@@ -247,6 +247,8 @@ def test_support_knowledge_admin_screen_shows_verification_metadata(tmp_path, mo
     assert "Review needed" in page.text
     assert "Saving changes to an existing answer returns it to Awaiting approval" in page.text
     assert "Approve and publish immediately (new entries only)" in page.text
+    assert "support-knowledge-approved").disabled = false" in script.text
+    assert "updateSupportKnowledgeFreshnessState();" in script.text
     assert 'document.getElementById("support-knowledge-approved").disabled = true' in script.text
 
 
