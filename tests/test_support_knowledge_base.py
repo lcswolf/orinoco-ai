@@ -812,3 +812,62 @@ def test_admin_search_rejects_overlong_query(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="120 characters or fewer"):
         list_entries(database_path=tmp_path / "knowledge-search.sqlite3", search="x" * 121)
+
+
+def test_noop_save_preserves_volatile_source_verification(tmp_path):
+    db = tmp_path / "knowledge-noop-verification.sqlite3"
+    payload = dict(
+        entry_id="minecraft.latest",
+        question_variants=["What is the latest Minecraft version?"],
+        answer="Minecraft version 1.2.",
+        category="game_versions",
+        language="en",
+        source_url="https://docs.example.org/minecraft",
+        source_title="Official Minecraft release notes",
+        approved=True,
+        freshness_class="volatile",
+        ttl_seconds=600,
+        database_path=db,
+    )
+    upsert_entry(now=100, **payload)
+    mark_entry_verified("minecraft.latest", database_path=db, now=110)
+    upsert_entry(now=120, **payload)
+    entry = list_entries(database_path=db)[0]
+    assert entry["approved"] is True
+    assert entry["last_verified_at"] == 110
+    assert lookup_approved_answer(
+        "What is the latest Minecraft version?", language="en", database_path=db, now=121
+    ) is not None
+
+
+def test_changing_knowledge_freshness_class_requires_reapproval_and_verification(tmp_path):
+    db = tmp_path / "knowledge-freshness-change.sqlite3"
+    upsert_entry(
+        "minecraft.latest",
+        question_variants=["What is the latest Minecraft version?"],
+        answer="Minecraft version 1.2.",
+        category="game_versions",
+        language="en",
+        source_url="https://docs.example.org/minecraft",
+        approved=True,
+        freshness_class="volatile",
+        ttl_seconds=600,
+        database_path=db,
+        now=100,
+    )
+    mark_entry_verified("minecraft.latest", database_path=db, now=110)
+    upsert_entry(
+        "minecraft.latest",
+        question_variants=["What is the latest Minecraft version?"],
+        answer="Minecraft version 1.2.",
+        category="game_versions",
+        language="en",
+        source_url="https://docs.example.org/minecraft",
+        approved=True,
+        freshness_class="static",
+        database_path=db,
+        now=120,
+    )
+    entry = list_entries(database_path=db)[0]
+    assert entry["approved"] is False
+    assert entry["last_verified_at"] is None
