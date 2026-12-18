@@ -218,9 +218,15 @@ def upsert_entry(
             "INSERT INTO support_knowledge_variants(normalized_question, entry_id) VALUES (?, ?)",
             [(variant, entry_id) for variant in variants],
         )
-        # Content, provenance or freshness-class edits invalidate the previous
-        # human verification. A no-op or enabled/expiry-only save does not.
-        if content_changed:
+        # Content/provenance/freshness-class edits invalidate verification.
+        # Changing a volatile review interval also requires a fresh source check;
+        # otherwise an administrator could extend expiry without re-verifying.
+        verification_policy_changed = (
+            existing is not None
+            and selected_freshness == "volatile"
+            and stored_ttl_seconds != existing[9]
+        )
+        if content_changed or verification_policy_changed:
             connection.execute(
                 "DELETE FROM support_knowledge_verifications WHERE entry_id = ?", (entry_id,)
             )
