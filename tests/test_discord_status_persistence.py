@@ -150,6 +150,14 @@ def test_opt_out_invalidates_lease_and_unlinking_panel_account_disables_posts(tm
             """,
             ("2026-12-18T00:00:00+00:00", subscription["subscription_id"]),
         )
+        connection.execute(
+            """
+            INSERT INTO hosting_monitoring_capacity_leases (
+                lease_token, lease_kind, user_id, server_identifier, lease_until, created_at
+            ) VALUES ('active-lease', 'scheduled', ?, ?, ?, ?)
+            """,
+            (user.id, "server123", "2026-12-18T00:00:00+00:00", "2026-12-17T23:59:00+00:00"),
+        )
 
     assert unlink_discord_panel_account(
         "12345678901234567", "123", database_path=database
@@ -164,6 +172,10 @@ def test_opt_out_invalidates_lease_and_unlinking_panel_account_disables_posts(tm
             (subscription["subscription_id"],),
         ).fetchone()
     assert row == (0, None, None)
+    with sqlite3.connect(database) as connection:
+        assert connection.execute(
+            "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = 'active-lease'"
+        ).fetchone() is None
 
 
 def test_status_post_input_validation_rejects_untrusted_identifiers(tmp_path):
