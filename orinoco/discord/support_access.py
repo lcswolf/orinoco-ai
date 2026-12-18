@@ -75,3 +75,22 @@ async def revalidate_support_access(
         panel_origin=origin,
         client_token=token,
     )
+
+
+def same_support_access(original: SupportAccess, refreshed: SupportAccess) -> bool:
+    """Require the same linked customer, Panel account, origin and credential."""
+    if (
+        original.linked_user_id != refreshed.linked_user_id
+        or original.panel_origin != refreshed.panel_origin
+        or original.client_token != refreshed.client_token
+    ):
+        return False
+    for key in ("panel_account_id", "panel_origin", "encrypted_token"):
+        try:
+            original_value = original.account[key]
+            refreshed_value = refreshed.account[key]
+        except (KeyError, TypeError, IndexError):
+            return False
+        if str(original_value) != str(refreshed_value):
+            return False
+    return True
