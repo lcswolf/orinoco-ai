@@ -13,7 +13,11 @@ from datetime import datetime
 import discord
 from discord import app_commands
 
-from orinoco.db import get_database_path, list_discord_staff_grants
+from orinoco.db import (
+    get_database_path,
+    list_discord_staff_grants,
+    record_discord_staff_access_event,
+)
 from orinoco.discord.routes import discord_integration_enabled
 from orinoco.discord.staff_access import StaffGrant, evaluate_staff_grant
 from orinoco.hosting.application_api import (
@@ -35,7 +39,9 @@ def _parse_expiry(value: object) -> datetime | None:
     return datetime.fromisoformat(value)
 
 
-async def build_staff_server_listing(discord_user_id: str) -> list[dict[str, object]]:
+async def build_staff_server_listing(
+    discord_user_id: str, guild_id: str | None = None
+) -> list[dict[str, object]]:
     """Return only currently owned servers covered by this Discord user's live grants."""
     grants = await asyncio.to_thread(
         list_discord_staff_grants,
@@ -44,53 +50,116 @@ async def build_staff_server_listing(discord_user_id: str) -> list[dict[str, obj
         limit=500,
         database_path=get_database_path(),
     )
-    grouped: dict[str, dict[str, object]] = {}
-    for item in grants:
-        tenant_id = str(item["tenant_id"])
-        identity = await get_application_user_identity(tenant_id)
-        if identity is None:
-            continue
-        current_ids = await list_application_user_server_identifiers(tenant_id)
-        grant = StaffGrant(
-            grant_id=str(item["grant_id"]),
-            discord_user_id=str(item["discord_user_id"]),
-            tenant_id=tenant_id,
-            scope=str(item["scope"]),  # type: ignore[arg-type]
-            resource_ids=frozenset(str(value) for value in item["resource_ids"]),
-            capabilities=frozenset(str(value) for value in item["capabilities"]),
-            granted_by=str(item["granted_by_admin_user_id"]),
-            expires_at=_parse_expiry(item["expires_at"]),
-            revoked_at=None,
+    if not grants:
+        await asyncio.to_thread(
+            record_discord_staff_access_event,
+            discord_user_id=discord_user_id,
+            guild_id=guild_id,
+            command_name="staff_servers",
+            capability="server.discovery",
+            outcome="denied",
+            reason_code="no_active_grant",
+            database_path=get_database_path(),
         )
-        allowed: set[str] = set()
-        for server_id in current_ids:
-            for capability in grant.capabilities:
-                decision = evaluate_staff_grant(
-                    grant,
+        return []
+
+    grants_by_tenant: dict[str, list[dict[str, object]]] = {}
+    for item in grants:
+        grants_by_tenant.setdefault(str(item["tenant_id"]), []).append(item)
+
+    grouped: list[dict[str, object]] = []
+    for tenant_id, tenant_grants in sorted(grants_by_tenant.items()):
+        try:
+            identity = await get_application_user_identity(tenant_id)
+            if identity is None:
+                await asyncio.to_thread(
+                    record_discord_staff_access_event,
                     discord_user_id=discord_user_id,
+                    guild_id=guild_id,
+                    command_name="staff_servers",
+                    capability="server.discovery",
                     tenant_id=tenant_id,
-                    resource_id=server_id,
-                    capability=capability,
+                    outcome="denied",
+                    reason_code="tenant_identity_unverified",
+                    database_path=get_database_path(),
                 )
-                if decision.allowed:
-                    allowed.add(server_id)
-                    break
-        if allowed:
-            entry = grouped.setdefault(
-                tenant_id,
-                {"tenant_id": tenant_id, "username": identity["username"], "servers": set(), "capabilities": set()},
+                continue
+            current_ids = await list_application_user_server_identifiers(tenant_id)
+        except Exception:
+            await asyncio.to_thread(
+                record_discord_staff_access_event,
+                discord_user_id=discord_user_id,
+                guild_id=guild_id,
+                command_name="staff_servers",
+                capability="server.discovery",
+                tenant_id=tenant_id,
+                outcome="error",
+                reason_code="live_panel_verification_failed",
+                database_path=get_database_path(),
             )
-            entry["servers"].update(allowed)  # type: ignore[union-attr]
-            entry["capabilities"].update(grant.capabilities)  # type: ignore[union-attr]
-    return [
-        {
+            raise
+
+        allowed: dict[str, set[str]] = {}
+        for item in tenant_grants:
+            grant = StaffGrant(
+                grant_id=str(item["grant_id"]),
+                discord_user_id=str(item["discord_user_id"]),
+                tenant_id=tenant_id,
+                scope=str(item["scope"]),  # type: ignore[arg-type]
+                resource_ids=frozenset(str(value) for value in item["resource_ids"]),
+                capabilities=frozenset(str(value) for value in item["capabilities"]),
+                granted_by=str(item["granted_by_admin_user_id"]),
+                expires_at=_parse_expiry(item["expires_at"]),
+                revoked_at=None,
+            )
+            for server_id in current_ids:
+                for capability in grant.capabilities:
+                    decision = evaluate_staff_grant(
+                        grant,
+                        discord_user_id=discord_user_id,
+                        tenant_id=tenant_id,
+                        resource_id=server_id,
+                        capability=capability,
+                    )
+                    if decision.allowed:
+                        allowed.setdefault(server_id, set()).add(capability)
+                        break
+
+        if not allowed:
+            await asyncio.to_thread(
+                record_discord_staff_access_event,
+                discord_user_id=discord_user_id,
+                guild_id=guild_id,
+                command_name="staff_servers",
+                capability="server.discovery",
+                tenant_id=tenant_id,
+                outcome="denied",
+                reason_code="no_current_authorized_servers",
+                database_path=get_database_path(),
+            )
+            continue
+
+        # Record each exact resource actually disclosed by this command.
+        for server_id, capabilities in sorted(allowed.items()):
+            await asyncio.to_thread(
+                record_discord_staff_access_event,
+                discord_user_id=discord_user_id,
+                guild_id=guild_id,
+                command_name="staff_servers",
+                capability="server.discovery",
+                tenant_id=tenant_id,
+                server_identifier=server_id,
+                outcome="allowed",
+                reason_code="live_grant_and_owner_match",
+                database_path=get_database_path(),
+            )
+        grouped.append({
             "tenant_id": tenant_id,
-            "username": str(item["username"]),
-            "servers": sorted(item["servers"]),  # type: ignore[arg-type]
-            "capabilities": sorted(item["capabilities"]),  # type: ignore[arg-type]
-        }
-        for tenant_id, item in sorted(grouped.items())
-    ]
+            "username": identity["username"],
+            "servers": sorted(allowed),
+            "capabilities": sorted(set().union(*allowed.values())),
+        })
+    return grouped
 
 
 def register_staff_manager(client: discord.Client) -> None:
@@ -106,7 +175,10 @@ def register_staff_manager(client: discord.Client) -> None:
             return
         await interaction.response.defer(ephemeral=private_response, thinking=True)
         try:
-            groups = await build_staff_server_listing(str(interaction.user.id))
+            groups = await build_staff_server_listing(
+                str(interaction.user.id),
+                str(interaction.guild_id) if interaction.guild_id is not None else None,
+            )
         except (ApplicationAPIConfigurationError, PterodactylError):
             await interaction.followup.send(
                 "I couldn't verify your current staff access against the Game Panel. No server access was provided; please try again later.",
