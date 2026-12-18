@@ -7,7 +7,7 @@ import hashlib
 import logging
 import re
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from collections import OrderedDict
 from typing import Any
 
@@ -39,6 +39,7 @@ from orinoco.hosting.manual_minecraft import (
 )
 from orinoco.db import (
     claim_discord_hosting_notification,
+    acquire_hosting_monitoring_capacity_lease,
     claim_due_discord_server_status_subscriptions,
     disable_discord_server_status_subscription,
     enable_discord_server_status_subscription,
@@ -53,6 +54,8 @@ from orinoco.db import (
     get_discord_channel_policy,
     get_discord_panel_account,
     get_discord_panel_customer_user_id,
+    release_hosting_monitoring_capacity_lease,
+    update_hosting_monitoring_provider_state,
     get_or_create_discord_guest_user_id,
     get_discord_guest_conversation_id,
     list_discord_panel_accounts,
@@ -70,6 +73,7 @@ from orinoco.hosting.credentials import (
 from orinoco.hosting.pterodactyl import (
     PterodactylAuthenticationError,
     PterodactylError,
+    PterodactylRateLimitError,
     configured_panel_origin,
     get_client_account,
     get_server_resources,
@@ -787,7 +791,21 @@ class OrinocoDiscordClient(discord.Client):
             await interaction.response.defer(ephemeral=True, thinking=True)
             subscription = None
             post = None
+            capacity_token = None
             try:
+                capacity_token = await asyncio.to_thread(
+                    acquire_hosting_monitoring_capacity_lease,
+                    user_id,
+                    server_identifier,
+                    lease_seconds=180,
+                    database_path=get_database_path(),
+                )
+                if capacity_token is None:
+                    await interaction.followup.send(
+                        "The shared Game Panel API capacity is busy or rate-limited. No status post was created; try again shortly.",
+                        ephemeral=True,
+                    )
+                    return
                 current_origin = configured_panel_origin()
                 if current_origin != str(account["panel_origin"]):
                     raise RuntimeError("The configured Game Panel URL changed.")
@@ -830,8 +848,26 @@ class OrinocoDiscordClient(discord.Client):
                 current_state = "inconclusive"
                 try:
                     initial = await get_server_resources(current_origin, token, server_identifier)
+                    await asyncio.to_thread(
+                        update_hosting_monitoring_provider_state,
+                        failed=False,
+                        database_path=get_database_path(),
+                    )
                     if initial.get("current_state") in {"running", "offline"}:
                         current_state = str(initial["current_state"])
+                except PterodactylRateLimitError as exc:
+                    retry_seconds = max(1, min(3600, int(exc.retry_after_seconds or 60)))
+                    await asyncio.to_thread(
+                        update_hosting_monitoring_provider_state,
+                        retry_after_until=datetime.now(UTC) + timedelta(seconds=retry_seconds),
+                        failed=True,
+                        database_path=get_database_path(),
+                    )
+                    await interaction.followup.send(
+                        "The Game Panel is temporarily rate-limiting status requests. Nothing was posted; try again shortly.",
+                        ephemeral=True,
+                    )
+                    return
                 except PterodactylAuthenticationError:
                     await interaction.followup.send(
                         "The linked Game Panel key cannot read this server's status. Nothing was posted; check the account permissions and try again.",
@@ -936,6 +972,18 @@ class OrinocoDiscordClient(discord.Client):
                 )
             except asyncio.CancelledError:
                 raise
+            except PterodactylRateLimitError as exc:
+                retry_seconds = max(1, min(3600, int(exc.retry_after_seconds or 60)))
+                await asyncio.to_thread(
+                    update_hosting_monitoring_provider_state,
+                    retry_after_until=datetime.now(UTC) + timedelta(seconds=retry_seconds),
+                    failed=True,
+                    database_path=get_database_path(),
+                )
+                await interaction.followup.send(
+                    "The Game Panel is temporarily rate-limiting status requests. Nothing was posted; try again shortly.",
+                    ephemeral=True,
+                )
             except Exception as exc:
                 if subscription is not None:
                     try:
@@ -971,6 +1019,13 @@ class OrinocoDiscordClient(discord.Client):
                     "I couldn't safely enable that status post. Check your linked Game Panel account and channel permissions, then try again.",
                     ephemeral=True,
                 )
+            finally:
+                if capacity_token is not None:
+                    await asyncio.to_thread(
+                        release_hosting_monitoring_capacity_lease,
+                        capacity_token,
+                        database_path=get_database_path(),
+                    )
 
         @self.tree.command(
             name="status_post_off",
