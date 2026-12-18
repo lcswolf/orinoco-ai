@@ -8,8 +8,9 @@ The first administrative grant-management layer is implemented in the current fe
 - SQLite schema v30 stores explicit grants and non-secret created/revoked audit events.
 - Orinoco Admin exposes CSRF-protected list, create, revoke and audit APIs.
 - The Discord settings area includes a staff-grant form and a review/revoke list.
+- A separate `/staff_servers` command provides read-only staff server discovery. It filters grants by immutable Discord user ID, excludes revoked/expired grants, resolves each tenant through the operator API, fetches current owner-scoped server inventory and applies the policy evaluator before showing exact server IDs. Guild responses are ephemeral; the command is hidden from public `/help`.
 
-**Important: this does not yet enable privileged Discord commands.** The policy evaluator and grant records are not yet called by every privileged slash command, modal, button, context menu or deferred interaction. Do not treat a saved grant as proof that the user can safely administer anything until that enforcement work and staging acceptance are complete.
+**Important: `/staff_servers` is discovery only, not server administration.** It performs no status, console, power, configuration or other server operation. No privileged mutation command is enabled. The policy evaluator is not yet wired into every future privileged slash command, modal, button, context menu or deferred interaction. Do not treat a saved grant as proof that the user can safely administer anything until that enforcement work and staging acceptance are complete.
 
 ## Grant model
 
@@ -35,7 +36,7 @@ The tenant ID is constrained to a numeric Game Panel account ID at the Admin req
 
 ## Remaining work before live use
 
-1. Integrate a fresh policy check into every privileged Discord entry point and every deferred/modal/component continuation.
+1. Add staff-authorised read-only status and support actions, each with a fresh policy check at the command and every deferred/modal/component continuation; keep mutation commands disabled until shared approval and execution-time checks are wired.
 2. Re-resolve the tenant/customer account and exact server inventory immediately before each provider operation.
 3. Wire the existing pure grantor-authority evaluator into grant creation for staff delegation; staff must never increase their own capabilities or resource scope.
 4. Add safe owner bootstrap/recovery, grant editing, revocation propagation and complete actor/guild/resource audit context.
