@@ -91,6 +91,7 @@ class ChatRequest(BaseModel):
     conversation_id: int | None = Field(default=None, ge=1)
     # Web search is opt-in for each message because queries leave the private VPS.
     web_search: bool = False
+    deeper_answer: bool = False
 
     @field_validator("message")
     @classmethod
@@ -206,6 +207,11 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
     _require_csrf(request)
     user = _current_user(request)
     database_path = get_database_path()
+    if payload.deeper_answer and payload.conversation_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A deeper answer requires an existing conversation.",
+        )
     _check_chat_rate(user.id, str(database_path))
     started = time.monotonic()
     logger.info(
@@ -213,6 +219,7 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
         extra={
             "event_code": "chat.started",
             "web_search": bool(payload.web_search),
+            "deeper_answer": bool(payload.deeper_answer),
             "existing_conversation": payload.conversation_id is not None,
         },
     )
@@ -243,6 +250,7 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
             conversation_id=payload.conversation_id,
             web_search=payload.web_search,
             database_path=database_path,
+            deeper_answer=payload.deeper_answer,
             search_client_factory=SearXNGClient,
             memory_saver=_save_automatic_memories,
             client_factory=OllamaClient,
@@ -326,4 +334,5 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
         "saved_memories": turn.saved_memories,
         "web_sources": turn.web_sources,
         "business_sources": turn.business_sources,
+        "deeper_answer": payload.deeper_answer,
     }
