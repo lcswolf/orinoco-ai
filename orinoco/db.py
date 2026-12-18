@@ -4124,7 +4124,6 @@ def enable_discord_server_status_subscription(
                 next_due_at = excluded.next_due_at,
                 last_checked_at = excluded.last_checked_at,
                 last_claimed_at = NULL,
-                message_id = NULL,
                 last_success_at = excluded.last_success_at,
                 last_success_state = excluded.last_success_state,
                 last_state = excluded.last_state,
