@@ -4124,6 +4124,7 @@ def enable_discord_server_status_subscription(
                 next_due_at = excluded.next_due_at,
                 last_checked_at = excluded.last_checked_at,
                 last_claimed_at = NULL,
+                message_id = NULL,
                 last_success_at = excluded.last_success_at,
                 last_success_state = excluded.last_success_state,
                 last_state = excluded.last_state,
@@ -4337,6 +4338,19 @@ def claim_due_discord_server_status_subscriptions(
 
     with _database(database_path) as connection:
         connection.execute("BEGIN IMMEDIATE")
+        # A crash between opt-in and storing the first Discord message must
+        # not leave a permanently enabled, unpublishable subscription.
+        pending_setup_cutoff = (
+            current.astimezone(UTC) - timedelta(minutes=10)
+        ).isoformat()
+        connection.execute(
+            """
+            UPDATE discord_server_status_subscriptions
+            SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ?
+            WHERE enabled = 1 AND message_id IS NULL AND updated_at <= ?
+            """,
+            (now_text, pending_setup_cutoff),
+        )
         # Release shared Panel capacity before revoking subscriptions whose
         # Discord identity, active Orinoco account or Panel link has disappeared.
         connection.execute(
