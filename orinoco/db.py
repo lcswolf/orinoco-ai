@@ -4286,8 +4286,30 @@ def claim_due_discord_server_status_subscriptions(
 
     with _database(database_path) as connection:
         connection.execute("BEGIN IMMEDIATE")
-        # Revoke schedules whose Discord identity, active Orinoco account or
-        # exact linked Panel account has disappeared.
+        # Release shared Panel capacity before revoking subscriptions whose
+        # Discord identity, active Orinoco account or Panel link has disappeared.
+        connection.execute(
+            """
+            DELETE FROM hosting_monitoring_capacity_leases
+            WHERE lease_token IN (
+                SELECT s.lease_token
+                FROM discord_server_status_subscriptions s
+                WHERE s.enabled = 1 AND s.lease_token IS NOT NULL AND (
+                    NOT EXISTS (
+                        SELECT 1 FROM users u
+                        JOIN discord_account_links l ON l.user_id = u.id
+                        WHERE u.id = s.user_id AND u.active = 1
+                          AND l.discord_user_id = s.discord_user_id
+                    )
+                    OR NOT EXISTS (
+                        SELECT 1 FROM discord_pterodactyl_accounts p
+                        WHERE p.discord_user_id = s.discord_user_id
+                          AND p.panel_account_id = s.panel_account_id
+                    )
+                )
+            )
+            """
+        )
         connection.execute(
             """
             UPDATE discord_server_status_subscriptions
@@ -4495,11 +4517,17 @@ def complete_discord_server_status_check(
                 updated_at = ?
             WHERE subscription_id = ? AND lease_token = ? AND enabled = 1
               AND lease_until > ?
+              AND EXISTS (
+                  SELECT 1 FROM hosting_monitoring_capacity_leases c
+                  WHERE c.lease_token = ? AND c.lease_kind = 'scheduled'
+                    AND c.lease_until > ?
+              )
             """,
             (
                 now_text, int(success), now_text, int(success), state, state,
                 int(success), int(success), effective_interval_seconds,
                 next_due, latency_ms, now_text, subscription_id, lease_token, now_text,
+                lease_token, now_text,
             ),
         )
         if cursor.rowcount == 1:
