@@ -157,3 +157,26 @@ Discord-native Panel linking and subsequent credential/runtime diagnostics fixes
 - [ ] Confirm provider-controlled server names and fields are treated as untrusted reference data, not instructions.
 
 Record each result as Pass / Fail / Not tested. Do not claim customer-facing readiness from mocked tests or CI alone; real Panel and Discord staging acceptance is required. Only confirmed start/stop/restart operations are supported behind the administrator setting; file, backup, reinstall, destructive kill, host/node metrics and configuration-write operations remain unavailable.
+
+## 10. Ask Orinoco support-modal regression acceptance
+
+The `/server` status menu and **Ask Orinoco** support modal are separate workflows. A successful status lookup does not prove that the follow-up support request works. Issue [#289](https://github.com/lcswolf/orinoco-ai/issues/289) tracks the modal failure investigation. PR [#366](https://github.com/lcswolf/orinoco-ai/pull/366) adds final customer/account/credential/origin/server-inventory revalidation before customer-specific context reaches inference; that security fix alone does not establish that the original modal failure is resolved.
+
+Run these checks only with synthetic Discord identities and disposable Game Panel accounts/servers:
+
+- [ ] Open `/server`, select an authorised disposable server and confirm the initial live resource snapshot is correct.
+- [ ] Submit a simple status question through **Ask Orinoco**. Confirm it uses a fresh read-only resource snapshot, does not call model generation, and never invokes a start/stop/restart or other mutation endpoint.
+- [ ] Submit a normal troubleshooting question. Confirm the support modal refreshes the selected server's read-only status, verifies the exact server remains in the linked customer's inventory, and supplies only the selected customer's permitted context to the shared chat service.
+- [ ] Revoke/unlink the customer's account after opening the modal but before submitting. Confirm the request is denied and customer context is not sent to inference.
+- [ ] Rotate the customer's Client API credential, change the configured Panel origin, or remove the selected server from the customer's inventory between menu-open and modal-submit. Confirm each case fails closed.
+- [ ] Inject controlled failures at account revalidation, Panel validation, server inventory revalidation, live resource refresh, setup/Egg lookup, workload assessment, hosting-reference construction, knowledge-reference construction, release-intelligence lookup, model generation, support-upload registration and Discord response delivery.
+- [ ] Confirm each failure is associated with a safe stage code and correlation ID. Logs may include the exception type, but must not include the customer's prompt, model reply, credentials, raw provider response or secret-bearing request data.
+- [ ] Confirm a transient live-status refresh failure is described as unavailable/stale and is never represented as a current status.
+- [ ] Confirm optional support-upload registration failure does not suppress an otherwise successful answer.
+- [ ] Simulate an ambiguous Discord delivery timeout after an answer send has been attempted. Confirm the error handler does not send a second contradictory response.
+- [ ] Confirm customer support requests remain read-only: no console, file, plugin, backup, configuration or power action is executed from the support modal.
+- [ ] Confirm Welsh and English support questions retain the user's language and do not leak another user's conversation context.
+
+For automated regression coverage, prefer driving the actual modal submission with fake collaborators and injected failures over source-text assertions alone. Keep each fake deterministic and assert both the returned interaction behaviour and the calls (or absence of calls) made to the model, Panel adapter, upload registration and Discord follow-up. A mocked test or green CI run is not live acceptance; record the exact beta image digest and disposable environment evidence separately.
+
+If a failure is reproduced, retain only the correlation ID, stage, exception class and a short sanitised time window for investigation. Never attach raw customer logs, prompts, replies, API keys or provider payloads to an issue.
