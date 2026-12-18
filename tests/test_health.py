@@ -291,10 +291,10 @@ def test_health_aggregation_allows_only_bounded_cpu_utilisation():
     observation = {
         "name": "resources",
         "status": "pass",
-        "observed_at": NOW.isoformat(),
+        "observed_at": datetime(2026, 12, 1, 12, tzinfo=timezone.utc).isoformat(),
         "cpu_usage_percent": 73.4,
         "cpu_usage_detail": "private",
     }
-    component = aggregate_health([observation], now=NOW)["components"][0]
+    component = aggregate_health([observation], now=datetime(2026, 12, 1, 12, tzinfo=timezone.utc))["components"][0]
     assert component["cpu_usage_percent"] == 73.4
     assert "cpu_usage_detail" not in component
