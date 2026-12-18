@@ -33,6 +33,7 @@ def test_status_scheduler_uses_host_pressure_and_fresh_discord_queue(monkeypatch
     assert metrics["memory_pressure_ratio"] == 0.96
     assert metrics["support_queue_depth"] == 10
     assert metrics["support_queue_oldest_seconds"] == 300
+    assert metrics["support_processing_seconds"] == 0
     assert status_posts.should_defer_status_work()
 
 
@@ -198,4 +199,33 @@ def test_status_scheduler_defers_when_support_queue_is_deep_even_before_critical
         },
     )
 
+    assert status_posts.should_defer_status_work()
+
+
+
+def test_status_scheduler_defers_during_a_long_running_support_request(monkeypatch):
+    now = datetime.now(UTC)
+    monkeypatch.setattr(
+        status_posts,
+        "detect_resources",
+        lambda: SimpleNamespace(
+            cpu_count=4,
+            memory_current_bytes=100,
+            memory_limit_bytes=1000,
+        ),
+    )
+    monkeypatch.setattr(status_posts.os, "getloadavg", lambda: (0.1, 0.1, 0.1))
+    monkeypatch.setattr(
+        status_posts,
+        "read_heartbeat",
+        lambda _name: {
+            "observed_at": now.isoformat(),
+            "queue_depth": 0,
+            "oldest_wait_seconds": 0,
+            "processing_seconds": 300,
+        },
+    )
+
+    metrics = status_posts._scheduler_metrics()
+    assert metrics["support_processing_seconds"] == 300
     assert status_posts.should_defer_status_work()
