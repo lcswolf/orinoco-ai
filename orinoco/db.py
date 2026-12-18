@@ -4081,6 +4081,7 @@ def enable_discord_server_status_subscription(
     ) % 300
     next_due = (now + timedelta(seconds=300 + stagger)).isoformat()
     with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         account = connection.execute(
             """
             SELECT u.active
@@ -4096,6 +4097,16 @@ def enable_discord_server_status_subscription(
             raise DiscordPanelAccountError(
                 "The linked customer or Game Panel account is no longer available."
             )
+        existing = connection.execute(
+            """
+            SELECT enabled FROM discord_server_status_subscriptions
+            WHERE guild_id = ? AND channel_id = ? AND discord_user_id = ?
+              AND panel_account_id = ? AND server_identifier = ?
+            """,
+            (guild_id, channel_id, discord_user_id, panel_account_id, server_identifier),
+        ).fetchone()
+        if existing is not None and bool(existing["enabled"]):
+            raise ValueError("A status post is already active for this server in this channel.")
         connection.execute(
             """
             INSERT INTO discord_server_status_subscriptions (
