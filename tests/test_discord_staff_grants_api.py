@@ -167,3 +167,10 @@ def test_discord_staff_grant_api_rejects_invalid_scope_atomically(tmp_path, monk
 
     assert response.status_code == 422
     assert listed.json()["grants"] == []
+
+
+def test_staff_access_audit_admin_ui_formats_unix_seconds():
+    with TestClient(app, base_url="https://testserver") as client:
+        script = client.get("/static/app.js")
+    assert script.status_code == 200
+    assert "new Date(Number(event.occurred_at) * 1000).toLocaleString()" in script.text
