@@ -302,3 +302,18 @@ def test_admin_health_ui_displays_worker_process_uptime():
     script = Path("orinoco/static/app.js").read_text(encoding="utf-8")
     assert "component.process_age_seconds" in script
     assert "Current process uptime:" in script
+
+
+def test_aggregate_health_preserves_bounded_worker_restart_metrics():
+    observation = health_observation("worker.discord")
+    observation.update({
+        "process_started_at": (NOW - timedelta(seconds=600)).isoformat(),
+        "process_age_seconds": 600,
+        "restart_count_15m": 2,
+        "stable_seconds": 600,
+        "raw_restart_history": ["private"],
+    })
+    component = aggregate_health([observation], now=NOW)["components"][0]
+    assert component["restart_count_15m"] == 2
+    assert component["stable_seconds"] == 600
+    assert "raw_restart_history" not in component
