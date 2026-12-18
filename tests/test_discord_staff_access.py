@@ -80,3 +80,101 @@ def test_actor_mismatch_and_unknown_or_missing_scope_deny():
 def test_naive_expiry_and_naive_evaluation_time_deny():
     assert _check(_grant(expires_at=datetime(2026, 12, 19))).reason == "invalid_grant_expiry"
     assert _check(_grant(), now=datetime(2026, 12, 18, 20, 0)).reason == "invalid_evaluation_time"
+
+
+def test_staff_delegation_requires_explicit_capability_and_is_resource_bounded():
+    from orinoco.discord.staff_access import evaluate_staff_delegation
+
+    grantor = _grant(
+        scope="selected",
+        resource_ids=frozenset({"server-a", "server-b"}),
+        capabilities=frozenset({"support.ask", "server.status", "staff.delegate"}),
+    )
+    decision = evaluate_staff_delegation(
+        grantor,
+        tenant_id="customer-1",
+        target_role="staff",
+        target_scope="delegated",
+        resource_ids=frozenset({"server-a"}),
+        capabilities=frozenset({"support.ask"}),
+        now=NOW,
+    )
+    assert decision.allowed
+    assert decision.reason == "delegation_within_grantor_authority"
+
+
+def test_staff_cannot_delegate_all_servers_or_escalate_resource_capability_or_role():
+    from orinoco.discord.staff_access import evaluate_staff_delegation
+
+    grantor = _grant(
+        scope="selected",
+        resource_ids=frozenset({"server-a"}),
+        capabilities=frozenset({"support.ask", "staff.delegate"}),
+    )
+    base = {
+        "tenant_id": "customer-1",
+        "target_role": "staff",
+        "target_scope": "delegated",
+        "resource_ids": frozenset({"server-a"}),
+        "capabilities": frozenset({"support.ask"}),
+        "now": NOW,
+    }
+    assert evaluate_staff_delegation(
+        grantor, **{**base, "target_scope": "all"}
+    ).reason == "delegated_scope_must_be_resource_scoped"
+    assert evaluate_staff_delegation(
+        grantor, **{**base, "resource_ids": frozenset({"server-b"})}
+    ).reason == "resource_escalation_denied"
+    assert evaluate_staff_delegation(
+        grantor, **{**base, "capabilities": frozenset({"server.restart"})}
+    ).reason == "capability_escalation_denied"
+    assert evaluate_staff_delegation(
+        grantor, **{**base, "target_role": "admin"}
+    ).reason == "role_escalation_denied"
+
+
+def test_staff_delegation_is_tenant_bounded_and_denies_revoked_or_expired_grantors():
+    from orinoco.discord.staff_access import evaluate_staff_delegation
+
+    grantor = _grant(
+        scope="all",
+        resource_ids=frozenset(),
+        capabilities=frozenset({"support.ask", "staff.delegate"}),
+    )
+    args = {
+        "tenant_id": "customer-1",
+        "target_role": "staff",
+        "target_scope": "selected",
+        "resource_ids": frozenset({"server-z"}),
+        "capabilities": frozenset({"support.ask"}),
+        "now": NOW,
+    }
+    assert evaluate_staff_delegation(grantor, **{**args, "tenant_id": "other"}).reason == "tenant_mismatch"
+    assert evaluate_staff_delegation(
+        _grant(scope="all", resource_ids=frozenset(), capabilities=frozenset({"staff.delegate"}), revoked_at=NOW),
+        **args,
+    ).reason == "grantor_revoked"
+    assert evaluate_staff_delegation(
+        _grant(scope="all", resource_ids=frozenset(), capabilities=frozenset({"staff.delegate"}), expires_at=NOW),
+        **args,
+    ).reason == "grantor_expired"
+
+
+def test_staff_without_delegation_capability_cannot_create_sub_grants():
+    from orinoco.discord.staff_access import evaluate_staff_delegation
+
+    grantor = _grant(
+        scope="all",
+        resource_ids=frozenset(),
+        capabilities=frozenset({"support.ask"}),
+    )
+    decision = evaluate_staff_delegation(
+        grantor,
+        tenant_id="customer-1",
+        target_role="staff",
+        target_scope="selected",
+        resource_ids=frozenset({"server-a"}),
+        capabilities=frozenset({"support.ask"}),
+        now=NOW,
+    )
+    assert decision.reason == "delegation_capability_missing"
