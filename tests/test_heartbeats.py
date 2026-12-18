@@ -22,7 +22,7 @@ def test_heartbeat_write_is_private_and_contains_only_allowlisted_fields(tmp_pat
     write_heartbeat("discord", now=NOW, directory=tmp_path)
 
     payload = json.loads(path.read_text(encoding="utf-8"))
-    assert set(payload) == {"component", "status", "observed_at"}
+    assert set(payload) == {"component", "status", "observed_at", "process_started_at"}
     assert payload["component"] == "discord"
     assert payload["status"] == "pass"
     assert path.stat().st_mode & 0o777 == 0o600
