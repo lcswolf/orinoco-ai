@@ -86,6 +86,7 @@ from orinoco.discord.credentials import get_discord_bot_token
 from orinoco.logging_config import configure_logging
 
 from orinoco.discord.server_manager import register_server_manager
+from orinoco.discord.staff_manager import register_staff_manager
 from orinoco.discord.game_versions import build_discord_game_version_context
 
 from orinoco.discord.runtime_status import (
@@ -161,6 +162,7 @@ class OrinocoDiscordClient(discord.Client):
         )
         self._register_commands()
         register_server_manager(self)
+        register_staff_manager(self)
         await self.tree.sync()
 
     async def close(self) -> None:
