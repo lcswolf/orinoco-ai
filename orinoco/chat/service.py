@@ -40,7 +40,7 @@ async def generate_chat_answer(
         try:
             answer = (
                 await client.chat(messages, effort=effort)
-                if effort != "standard"
+                if isinstance(client, OllamaClient)
                 else await client.chat(messages)
             )
             # Snapshot immediately: optional memory extraction may issue another
