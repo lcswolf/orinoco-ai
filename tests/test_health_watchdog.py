@@ -218,8 +218,8 @@ def test_cpu_sampler_rejects_counter_resets_and_invalid_intervals(monkeypatch):
 
     assert sampler.sample(cpu_count=1, monotonic_now=10.0) is None
     assert sampler.sample(cpu_count=1, monotonic_now=20.0) is None
-    assert sampler.sample(cpu_count=1, monotonic_now=21.0) is None
-    assert sampler.sample(cpu_count=1, monotonic_now=22.0) == 100.0
+    assert sampler.sample(cpu_count=1, monotonic_now=20.5) is None
+    assert sampler.sample(cpu_count=1, monotonic_now=21.5) == 100.0
 
 
 def test_cpu_sampler_returns_unknown_when_counter_is_unavailable(monkeypatch):
