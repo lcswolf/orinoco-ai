@@ -415,7 +415,16 @@ def read_health_state(path: Path | None = None, *, now: datetime | None = None) 
         report = aggregate_health(observations, now=now, max_age_seconds=90)
         history = payload.get("resource_history") if isinstance(payload, dict) else None
         if isinstance(history, list):
-            report["resource_history"] = _append_resource_history(history, None)
+            current = now or datetime.now(timezone.utc)
+            if current.tzinfo is None or current.utcoffset() is None:
+                raise ValueError("now must include a timezone")
+            cutoff = current.astimezone(timezone.utc).timestamp() - HISTORY_WINDOW_SECONDS
+            cleaned = _append_resource_history(history, None)
+            report["resource_history"] = [
+                item for item in cleaned
+                if datetime.fromisoformat(item["observed_at"]).timestamp() >= cutoff
+                and datetime.fromisoformat(item["observed_at"]).timestamp() <= current.timestamp()
+            ][-MAX_HISTORY_POINTS:]
         else:
             report["resource_history"] = []
         return report
