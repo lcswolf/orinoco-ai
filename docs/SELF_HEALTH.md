@@ -1,6 +1,6 @@
 # Orinoco Self-Health Monitoring
 
-**Status: independent watchdog, supervised-worker heartbeats and Discord queue-worker liveness, queue-age and active-duration checks implemented; durable job progress and external host monitoring remain outstanding.**
+**Status: independent watchdog, supervised-worker heartbeats, Discord queue pressure and deduplicated administrator alerts are implemented; long-term metric history and external host monitoring remain outstanding.**
 
 Orinoco now has a lightweight watchdog process supervised separately from the FastAPI web process. It runs read-only checks on a bounded interval and writes a small, private runtime state file. The administrator can view the latest aggregated observations at `/api/admin/health`.
 
@@ -17,6 +17,8 @@ Orinoco now has a lightweight watchdog process supervised separately from the Fa
 - State is written atomically with owner-only permissions to `/tmp/orinoco-health-watchdog.json` by default. The path can be changed with `ORINOCO_HEALTH_STATE_PATH`.
 - The administrator-only `GET /api/admin/health` endpoint returns the latest state through the existing freshness-aware aggregator. Missing, malformed or older-than-90-second observations become unknown; old successful checks are never presented as current.
 - Watchdog console output contains only the overall state and check count. It does not log prompts, replies, customer content, credentials, exception messages or raw provider responses.
+- Fixed watchdog component transitions are reconciled with the existing administrator operational-alert centre. Degraded and failed states open warning/critical alerts; healthy observations recover them. Repeated polls do not create duplicate events or inflate occurrence counts. Unknown or unmapped observations leave existing alert state unchanged.
+- Alert reconciliation uses only fixed component/code identifiers and status values. It does not store observation summaries, customer identifiers, prompts, replies or raw diagnostic metadata. If the alert database is unavailable, health collection continues and only a safe error type is logged.
 - Enabled optional workers publish privacy-safe heartbeats containing only a fixed component name, status and UTC timestamp. Files are atomically written with owner-only permissions.
 - The backup scheduler emits a process heartbeat while automatic backups are enabled. Discord reports gateway readiness/disconnects/reconnects and a separate queue-worker heartbeat.
 - The Discord queue heartbeat fails if the queue task exits and warns when the waiting queue reaches 6 of 8 slots, the oldest request waits at least 120 seconds, or the active request runs for at least 300 seconds. The private heartbeat also exposes bounded queue depth, oldest wait and active duration in `/api/admin/health`; it contains no message text, Discord IDs or customer identifiers.
@@ -45,7 +47,7 @@ This milestone deliberately does not claim to monitor:
 - Pterodactyl or other provider adapter latency;
 - per-process/container CPU and memory trends;
 - repeated restart loops beyond Supervisor's automatic restart behaviour;
-- alert delivery, alert deduplication or a dashboard history timeline.
+- a long-term CPU/memory metric chart or external host-level uptime history.
 
 These should be added through provider-neutral monitor adapters and coordinated with the adaptive incident scheduler in [#61](https://github.com/lcswolf/orinoco-ai/issues/61). Health checks remain observational and never invoke customer-server mutations.
 
@@ -74,7 +76,7 @@ Automated tests cover loopback-only probing, web/model/database/disk status mapp
 2. Expose queue depth/age and model-worker restart/failure counters without recording request contents.
 3. Add Discord and provider-neutral adapter health only when those modules are enabled.
 4. Add CPU/memory telemetry and recovery stability windows.
-5. Add deduplicated private administrator alerts.
+5. Extend existing administrator alerts with external host heartbeat events and configurable delivery preferences.
 6. Add an external host-level heartbeat/uptime integration.
 7. Integrate health gates with the approval/permissions engine so unsafe state-changing operations fail closed.
 
