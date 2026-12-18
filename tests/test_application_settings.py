@@ -121,3 +121,17 @@ def test_business_knowledge_and_sales_settings_are_opt_in_and_cache_ttl_is_bound
         validate_setting_value(ttl, 0)
     with pytest.raises(ValueError):
         validate_setting_value(ttl, 31)
+
+
+def test_maximum_reasoning_effort_setting_is_bounded_and_defaults_conservatively():
+    from orinoco.admin.settings_catalog import SETTINGS, validate_setting_value
+
+    definitions = {item.key: item for item in SETTINGS}
+    effort = definitions["ai.reasoning_max_effort"]
+    assert effort.default == "deep"
+    assert effort.environment_name == "ORINOCO_AI_REASONING_MAX_EFFORT"
+    assert effort.choices == ("quick", "standard", "deep", "expert")
+    for value in effort.choices:
+        assert validate_setting_value(effort, value) == value
+    with pytest.raises(ValueError):
+        validate_setting_value(effort, "unlimited")
