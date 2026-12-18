@@ -882,16 +882,16 @@ class OrinocoDiscordClient(discord.Client):
                     database_path=get_database_path(),
                 )
                 initial_success_line = (
-                    "\\nLast successful check: <t:" + str(int(now.timestamp())) + ":R>"
+                    "\nLast successful check: <t:" + str(int(now.timestamp())) + ":R>"
                     if initial_state in {"online", "offline"}
-                    else "\\nLast successful check: not yet available"
+                    else "\nLast successful check: not yet available"
                 )
                 post = await channel.send(
-                    "**Cymru Hosting server status**\\n"
+                    "**Cymru Hosting server status**\n"
                     + clean_name
-                    + "\\n**Status:** " + initial_label
+                    + "\n**Status:** " + initial_label
                     + initial_success_line
-                    + "\\nThis message updates automatically. Only the customer who enabled it can stop it with /status_post_off.",
+                    + "\nThis message updates automatically. Only the customer who enabled it can stop it with /status_post_off.",
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
                 stored = await asyncio.to_thread(
@@ -1002,7 +1002,7 @@ class OrinocoDiscordClient(discord.Client):
                         if item["message_id"] is not None:
                             post = await interaction.channel.fetch_message(int(item["message_id"]))
                             await post.edit(
-                                content="**Cymru Hosting server status**\\nTracking stopped by the linked customer. This message will no longer be updated.",
+                                content="**Cymru Hosting server status**\nTracking stopped by the linked customer. This message will no longer be updated.",
                                 allowed_mentions=discord.AllowedMentions.none(),
                             )
                     except Exception as exc:
