@@ -384,7 +384,7 @@ def test_schema_v29_adds_guild_scoped_discord_status_subscriptions(tmp_path):
         "guild_id", "channel_id", "discord_user_id", "user_id",
         "panel_account_id", "server_identifier", "message_id", "enabled",
         "interval_seconds", "effective_interval_seconds", "next_due_at",
-        "last_success_at", "last_state", "lease_token", "lease_until",
+        "last_success_at", "last_claimed_at", "last_state", "lease_token", "lease_until",
     } <= columns
     assert {
         "idx_discord_server_status_due",
