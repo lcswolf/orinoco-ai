@@ -6,6 +6,7 @@ from pathlib import Path
 from orinoco.discord.server_manager import (
     _find_authorised_server,
     _format_fresh_resource_summary,
+    _format_simple_status_answer,
     is_simple_status_request,
 )
 
@@ -325,3 +326,30 @@ def test_ask_orinoco_short_circuits_simple_status_before_model_generation():
     assert "response_delivery_attempted = True" in direct
     assert "await modal_interaction.followup.send(" in direct
     assert "return" in direct
+
+
+
+def test_simple_status_answer_uses_only_fresh_panel_state():
+    answer = _format_simple_status_answer({
+        "current_state": "running",
+        "resources": {"cpu_absolute": 12.5, "memory_bytes": 1024 * 1024 * 256},
+    })
+    assert answer == "Fresh Game Panel status:\\nStatus: Running; CPU: 12.5%; Memory: 256 MiB"
+
+
+def test_simple_status_answer_does_not_present_missing_or_malformed_state_as_current():
+    unavailable = _format_simple_status_answer(None)
+    assert "couldn't retrieve a fresh live status" in unavailable
+    assert "may be stale" in unavailable
+
+    malformed = _format_simple_status_answer({"current_state": None, "resources": {}})
+    assert "did not provide a reliable current state" in malformed
+    assert "Fresh Game Panel status" not in malformed
+
+
+def test_simple_status_answer_ignores_invalid_resource_metrics():
+    answer = _format_simple_status_answer({
+        "current_state": "running",
+        "resources": {"cpu_absolute": float("nan"), "memory_bytes": -1},
+    })
+    assert answer == "Fresh Game Panel status:\\nStatus: Running"
