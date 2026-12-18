@@ -15,6 +15,7 @@ from orinoco.runtime_settings import get_runtime_setting
 
 MAX_API_RESPONSE_BYTES = 512 * 1024
 MAX_SERVER_LIST_PAGES = 20
+MAX_SERVER_FILE_READ_BYTES = 16 * 1024
 MAX_SERVERS_PER_PAGE = 100
 
 
@@ -121,6 +122,78 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
     if not isinstance(payload, dict):
         raise PterodactylError("The Game Panel returned an invalid response.")
     return payload
+
+
+
+async def get_server_file_contents(
+    origin: str,
+    token: str,
+    identifier: str,
+    file_path: str,
+) -> str:
+    """Read only the allowlisted Minecraft startup log, bounded to its first 16 KiB.
+
+    This is a read-only Client API request. Arbitrary paths, redirects, binary
+    responses and oversized in-memory reads are rejected; callers must first
+    revalidate the selected server against the authenticated inventory.
+    """
+    if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
+        raise PterodactylError("That server identifier is invalid.")
+    if file_path != "/logs/latest.log":
+        raise PterodactylError("That server file is not available for version inspection.")
+    parsed = urlsplit(origin)
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise PterodactylError("The configured Game Panel URL must use HTTPS.")
+    endpoint = f"{origin}/api/client/servers/{identifier}/files/contents"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "text/plain",
+    }
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(8.0, connect=4.0),
+            trust_env=False,
+            follow_redirects=False,
+        ) as client:
+            async with client.stream(
+                "GET", endpoint, headers=headers, params={"file": file_path}
+            ) as response:
+                if response.is_redirect:
+                    raise PterodactylError("The Game Panel redirected the file request; check the configured Game Panel URL.")
+                if response.status_code in {401, 403}:
+                    raise PterodactylAuthenticationError(
+                        "The Game Panel Client API key was rejected or lacks file-read permission."
+                    )
+                if response.status_code == 429:
+                    raise PterodactylRateLimitError(_retry_after_seconds(response.headers.get("Retry-After")))
+                if response.status_code < 200 or response.status_code >= 300:
+                    raise PterodactylError("The startup log is unavailable through the Game Panel file API.")
+                content_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().casefold()
+                if content_type != "text/plain":
+                    raise PterodactylError("The Game Panel returned a non-text file response.")
+                body = bytearray()
+                async for chunk in response.aiter_bytes():
+                    remaining = MAX_SERVER_FILE_READ_BYTES - len(body)
+                    if remaining <= 0:
+                        break
+                    body.extend(chunk[:remaining])
+                    if len(chunk) > remaining:
+                        break
+    except PterodactylError:
+        raise
+    except (httpx.HTTPError, OSError):
+        raise PterodactylError("Orinoco could not read the selected server startup log.") from None
+    try:
+        return bytes(body).decode("utf-8")
+    except UnicodeDecodeError:
+        raise PterodactylError("The startup log is not valid UTF-8 text.") from None
 
 
 async def get_client_account(origin: str, token: str) -> dict[str, str]:
