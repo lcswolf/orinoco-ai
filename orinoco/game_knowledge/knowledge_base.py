@@ -65,6 +65,7 @@ def upsert_entry(
     approved: bool = False,
     enabled: bool = True,
     ttl_seconds: int | None = None,
+    clear_expiry: bool = False,
     database_path: Path,
     now: float | None = None,
 ) -> None:
@@ -87,14 +88,26 @@ def upsert_entry(
         raise ValueError("Knowledge sources must use a valid HTTPS URL.")
     if not isinstance(approved, bool) or not isinstance(enabled, bool):
         raise ValueError("Approval and enabled flags must be boolean.")
+    if not isinstance(clear_expiry, bool):
+        raise ValueError("clear_expiry must be boolean.")
     if ttl_seconds is not None and (
         isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int)
         or not 60 <= ttl_seconds <= 365 * 24 * 60 * 60
     ):
         raise ValueError("Knowledge expiry must be between 60 seconds and one year.")
     timestamp = time.time() if now is None else float(now)
-    expires_at = timestamp + ttl_seconds if ttl_seconds is not None else None
     with closing(_database(database_path)) as connection, connection:
+        existing = connection.execute(
+            "SELECT expires_at FROM support_knowledge_entries WHERE entry_id = ?", (entry_id,)
+        ).fetchone()
+        if ttl_seconds is not None:
+            expires_at = timestamp + ttl_seconds
+        elif clear_expiry or existing is None:
+            expires_at = None
+        else:
+            # Editing an entry without touching its expiry must not silently
+            # turn a time-limited answer into a permanent shared answer.
+            expires_at = existing[0]
         connection.execute(
             """INSERT INTO support_knowledge_entries
             (entry_id, category, language, answer, source_url, source_title,
