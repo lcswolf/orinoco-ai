@@ -1608,6 +1608,7 @@ async def create_discord_staff_grant_admin(
         ApplicationAPIConfigurationError,
         get_application_user_identity,
     )
+    from orinoco.hosting.pterodactyl import PterodactylError
     try:
         # Tenant IDs are immutable Game Panel account IDs, resolved through the
         # operator credential. Never accept a display name or an unverified label.
@@ -1630,7 +1631,7 @@ async def create_discord_staff_grant_admin(
             database_path=get_database_path(),
         )
         return {"grant": grant}
-    except ApplicationAPIConfigurationError as exc:
+    except (ApplicationAPIConfigurationError, PterodactylError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
