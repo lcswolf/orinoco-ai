@@ -3208,7 +3208,7 @@ if (discordStaffGrantForm) {
       if (!response.ok) throw new Error(result.detail || "Could not create Discord staff grant.");
       discordStaffGrantForm.reset();
       updateDiscordStaffResourceState();
-      showFeedback(feedback, "Staff grant saved. Privileged Discord command enforcement is still being completed separately.");
+      showFeedback(feedback, "Staff grant saved. It currently enables read-only server discovery only; live status and server administration remain unavailable.");
       await loadDiscordStaffGrants();
     } catch (error) {
       showFeedback(feedback, error.message || "Could not create Discord staff grant.", true);
