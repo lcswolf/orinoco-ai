@@ -831,6 +831,14 @@
         <option value="all">All entries</option><option value="pending">Awaiting approval</option>
         <option value="approved">Approved and active</option><option value="disabled">Disabled</option><option value="expired">Expired</option>
       </select>
+      <label for="support-knowledge-category-filter">Category</label>
+      <input id="support-knowledge-category-filter" maxlength="40" placeholder="All categories">
+      <label for="support-knowledge-language-filter">Language</label>
+      <select id="support-knowledge-language-filter">
+        <option value="">All languages</option><option value="en">English</option><option value="cy">Welsh</option><option value="both">Both</option>
+      </select>
+      <label for="support-knowledge-search">Search entries</label>
+      <input id="support-knowledge-search" type="search" maxlength="120" placeholder="Search questions, answers or sources">
       <button class="document-refresh" id="support-knowledge-refresh" type="button">Refresh list</button>
     </div>
     <p class="settings-feedback" id="support-knowledge-feedback" role="status" aria-live="polite">Knowledge entries have not been loaded.</p>
