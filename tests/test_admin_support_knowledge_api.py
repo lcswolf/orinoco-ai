@@ -1,0 +1,191 @@
+"""Administrator API tests for the shared support knowledge lifecycle."""
+
+from fastapi.testclient import TestClient
+
+from orinoco.db import create_user, initialise_database
+from orinoco.game_knowledge.knowledge_base import lookup_approved_answer
+from orinoco.main import app
+
+
+def _csrf(client: TestClient) -> str:
+    return client.get("/api/auth/csrf").json()["csrf_token"]
+
+
+def _sign_in(client: TestClient, username: str, password: str) -> None:
+    response = client.post(
+        "/api/auth/login",
+        headers={"X-CSRF-Token": _csrf(client)},
+        json={"username": username, "password": password},
+    )
+    assert response.status_code == 200
+
+
+def _entry(entry_id: str, question: str) -> dict[str, object]:
+    return {
+        "question_variants": [question],
+        "answer": "Open the server in Cymru Hosting Game Panel and select Restart.",
+        "category": "game_panel",
+        "language": "en",
+        "source_url": "https://docs.cymru-hosting.example/game-panel/restart",
+        "source_title": "Game Panel restart guide",
+        "approved": False,
+        "enabled": True,
+    }
+
+
+def test_support_knowledge_api_is_admin_only_and_csrf_protected(tmp_path, monkeypatch):
+    database = tmp_path / "support-knowledge.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("knowledgeadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    create_user("knowledgeuser", "a-long-user-password-456", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        anonymous = client.get("/api/admin/knowledge")
+        _sign_in(client, "knowledgeuser", "a-long-user-password-456")
+        ordinary_user = client.get("/api/admin/knowledge")
+        forbidden_write = client.put(
+            "/api/admin/knowledge/restart",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=_entry("restart", "How do I restart a game server?"),
+        )
+        _sign_in(client, "knowledgeadmin", "a-long-admin-password-123")
+        missing_csrf = client.put(
+            "/api/admin/knowledge/restart",
+            json=_entry("restart", "How do I restart a game server?"),
+        )
+        saved = client.put(
+            "/api/admin/knowledge/restart",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=_entry("restart", "How do I restart a game server?"),
+        )
+        pending = client.get("/api/admin/knowledge?status=pending")
+
+    assert anonymous.status_code in {401, 403}
+    assert ordinary_user.status_code == 403
+    assert forbidden_write.status_code == 403
+    assert missing_csrf.status_code == 403
+    assert saved.status_code == 200
+    assert saved.json()["entry"]["approved"] is False
+    assert pending.status_code == 200
+    assert [item["entry_id"] for item in pending.json()["entries"]] == ["restart"]
+    assert lookup_approved_answer(
+        "How do I restart a game server?", language="en", database_path=database
+    ) is None
+
+
+def test_admin_can_approve_disable_and_delete_support_knowledge(tmp_path, monkeypatch):
+    database = tmp_path / "support-knowledge-state.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("knowledgeadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "knowledgeadmin", "a-long-admin-password-123")
+        saved = client.put(
+            "/api/admin/knowledge/restart",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=_entry("restart", "How do I restart a game server?"),
+        )
+        approved = client.patch(
+            "/api/admin/knowledge/restart/state",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={"approved": True},
+        )
+        approved_answer = lookup_approved_answer(
+            "How do I restart a game server?", language="en", database_path=database
+        )
+        disabled = client.patch(
+            "/api/admin/knowledge/restart/state",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={"enabled": False},
+        )
+        disabled_answer = lookup_approved_answer(
+            "How do I restart a game server?", language="en", database_path=database
+        )
+        deleted = client.delete(
+            "/api/admin/knowledge/restart",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+        missing = client.delete(
+            "/api/admin/knowledge/restart",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+
+    assert saved.status_code == 200
+    assert approved.status_code == 200
+    assert approved_answer and "Cymru Hosting Game Panel" in approved_answer
+    assert disabled.status_code == 200
+    assert disabled_answer is None
+    assert deleted.status_code == 200
+    assert missing.status_code == 404
+
+
+def test_support_knowledge_rejects_duplicate_variants_and_bad_source(tmp_path, monkeypatch):
+    database = tmp_path / "support-knowledge-validation.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("knowledgeadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "knowledgeadmin", "a-long-admin-password-123")
+        first = client.put(
+            "/api/admin/knowledge/first",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=_entry("first", "How do I restart a game server?"),
+        )
+        duplicate = client.put(
+            "/api/admin/knowledge/second",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=_entry("second", "How do I restart a game server?"),
+        )
+        invalid_payload = _entry("invalid", "How do I start a game server?")
+        invalid_payload["source_url"] = "http://unsafe.example"
+        invalid = client.put(
+            "/api/admin/knowledge/invalid",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=invalid_payload,
+        )
+
+    assert first.status_code == 200
+    assert duplicate.status_code == 409
+    assert invalid.status_code == 422
+
+
+def test_editing_support_knowledge_preserves_expiry_until_explicitly_cleared(tmp_path, monkeypatch):
+    database = tmp_path / "support-knowledge-expiry.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("knowledgeadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    payload = _entry("temporary", "When does this support answer expire?")
+    payload["ttl_seconds"] = 3600
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "knowledgeadmin", "a-long-admin-password-123")
+        created = client.put(
+            "/api/admin/knowledge/temporary",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=payload,
+        )
+        original_expiry = created.json()["entry"]["expires_at"]
+        edit_payload = _entry("temporary", "When does this support answer expire?")
+        edited = client.put(
+            "/api/admin/knowledge/temporary",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=edit_payload,
+        )
+        preserved_expiry = edited.json()["entry"]["expires_at"]
+        clear_payload = _entry("temporary", "When does this support answer expire?")
+        clear_payload["clear_expiry"] = True
+        cleared = client.put(
+            "/api/admin/knowledge/temporary",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=clear_payload,
+        )
+
+    assert created.status_code == 200
+    assert original_expiry is not None
+    assert edited.status_code == 200
+    assert preserved_expiry == original_expiry
+    assert cleared.status_code == 200
+    assert cleared.json()["entry"]["expires_at"] is None
