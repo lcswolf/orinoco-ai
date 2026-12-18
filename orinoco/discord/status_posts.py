@@ -183,24 +183,36 @@ async def _disable_and_notify(
     message_id: str | None = None,
     server_name: str = "Game server",
 ) -> None:
-    # Leave a clear stale/paused marker in the public post whenever the bot
-    # still owns a valid lease and can reach the original message.
-    if lease_token and channel_id and message_id:
+    # Atomically revoke only the worker lease that observed the access loss.
+    # A customer may have opted out and re-enabled the same record meanwhile.
+    changed = await asyncio.to_thread(
+        disable_discord_server_status_subscription,
+        subscription_id=subscription_id,
+        discord_user_id=discord_user_id,
+        guild_id=guild_id,
+        expected_lease_token=lease_token,
+        database_path=get_database_path(),
+    )
+    if not changed:
+        return
+
+    # The lease is now revoked; edit only the already-stored message to make
+    # the last observation visibly stale. Never create a replacement message.
+    if channel_id and message_id:
         try:
-            if await _lease_is_current(subscription_id, lease_token):
-                clean_name = discord.utils.escape_mentions(
-                    discord.utils.escape_markdown(server_name[:100])
-                )
-                await _edit_existing_message(
-                    client,
-                    guild_id,
-                    channel_id,
-                    message_id,
-                    "**Cymru Hosting server status**\n"
-                    + clean_name
-                    + "\nTracking stopped: " + reason
-                    + " The last confirmed status may now be stale and will not be refreshed.",
-                )
+            clean_name = discord.utils.escape_mentions(
+                discord.utils.escape_markdown(server_name[:100])
+            )
+            await _edit_existing_message(
+                client,
+                guild_id,
+                channel_id,
+                message_id,
+                "**Cymru Hosting server status**\n"
+                + clean_name
+                + "\nTracking stopped: " + reason
+                + " The last confirmed status may now be stale and will not be refreshed.",
+            )
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -209,15 +221,7 @@ async def _disable_and_notify(
                 type(exc).__name__,
                 extra={"event_code": "discord.status_post_stop_notice_unavailable"},
             )
-    await asyncio.to_thread(
-        disable_discord_server_status_subscription,
-        subscription_id=subscription_id,
-        discord_user_id=discord_user_id,
-        guild_id=guild_id,
-        database_path=get_database_path(),
-    )
     await _notify_customer(client, discord_user_id, reason)
-
 
 
 def format_status_post_message(
