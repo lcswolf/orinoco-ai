@@ -129,7 +129,7 @@ def _format_simple_status_answer(status: object) -> str:
             "The Game Panel responded, but did not provide a reliable current state. "
             "Please try the status check again shortly."
         )
-    return "Fresh Game Panel status:\\n" + _format_fresh_resource_summary(status)
+    return "Fresh Game Panel status:\n" + _format_fresh_resource_summary(status)
 
 
 def register_server_manager(client: discord.Client) -> None:
