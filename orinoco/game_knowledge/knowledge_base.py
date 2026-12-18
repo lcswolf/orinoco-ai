@@ -384,7 +384,7 @@ def resolve_approved_knowledge(
             _record_lookup_metric(database_path, "exact_hit", timestamp)
             answer = str(row[1])
             source_url = str(row[2])
-            source_line = f"\\n\\nSource: {source_url}"
+            source_line = f"\n\nSource: {source_url}"
             if source_url and source_url not in answer:
                 answer += source_line
             return answer, []
@@ -403,7 +403,7 @@ def resolve_approved_knowledge(
         _record_lookup_metric(database_path, "lexical_hit", timestamp)
         answer = str(ranked[0]["answer"])
         source_url = str(ranked[0]["source_url"])
-        source_line = f"\\n\\nSource: {source_url}"
+        source_line = f"\n\nSource: {source_url}"
         if source_url and source_url not in answer:
             answer += source_line
         return answer, []
