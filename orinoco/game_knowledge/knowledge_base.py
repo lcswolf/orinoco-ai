@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from contextlib import closing
 import time
 import unicodedata
 from pathlib import Path
@@ -93,7 +94,7 @@ def upsert_entry(
         raise ValueError("Knowledge expiry must be between 60 seconds and one year.")
     timestamp = time.time() if now is None else float(now)
     expires_at = timestamp + ttl_seconds if ttl_seconds is not None else None
-    with _database(database_path) as connection:
+    with closing(_database(database_path)) as connection, connection:
         connection.execute(
             """INSERT INTO support_knowledge_entries
             (entry_id, category, language, answer, source_url, source_title,
