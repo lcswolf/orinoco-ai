@@ -6,6 +6,8 @@ import asyncio
 import hashlib
 import logging
 import re
+import time
+from datetime import UTC, datetime
 from collections import OrderedDict
 from typing import Any
 
@@ -37,6 +39,13 @@ from orinoco.hosting.manual_minecraft import (
 )
 from orinoco.db import (
     claim_discord_hosting_notification,
+    claim_due_discord_server_status_subscriptions,
+    complete_discord_server_status_check,
+    disable_discord_server_status_subscription,
+    discord_server_status_lease_is_current,
+    enable_discord_server_status_subscription,
+    list_discord_server_status_subscriptions,
+    set_discord_server_status_message,
     complete_discord_hosting_notification_delivery,
     discord_hosting_notification_lease_is_current,
     suppress_discord_hosting_notification_delivery,
@@ -58,12 +67,14 @@ from orinoco.db import (
 from orinoco.hosting.credentials import (
     HostingCredentialConfigurationError,
     encrypt_client_token,
+    decrypt_client_token,
 )
 from orinoco.hosting.pterodactyl import (
     PterodactylAuthenticationError,
     PterodactylError,
     configured_panel_origin,
     get_client_account,
+    get_server_resources,
     list_accessible_servers,
 )
 from orinoco.hosting.application_api import (
@@ -149,6 +160,7 @@ class OrinocoDiscordClient(discord.Client):
         self.ack_tasks: dict[str, asyncio.Task[None]] = {}
         self.heartbeat_task: asyncio.Task[None] | None = None
         self.notification_task: asyncio.Task[None] | None = None
+        self.status_post_task: asyncio.Task[None] | None = None
 
     async def setup_hook(self) -> None:
         self.worker_task = asyncio.create_task(self._queue_worker(), name="orinoco-discord-queue")
@@ -157,6 +169,9 @@ class OrinocoDiscordClient(discord.Client):
         )
         self.notification_task = asyncio.create_task(
             self._hosting_notification_loop(), name="orinoco-discord-hosting-notifications"
+        )
+        self.status_post_task = asyncio.create_task(
+            self._discord_server_status_loop(), name="orinoco-discord-server-status-posts"
         )
         self._register_commands()
         register_server_manager(self)
@@ -172,6 +187,10 @@ class OrinocoDiscordClient(discord.Client):
         if self.notification_task is not None:
             background_tasks.append(self.notification_task)
             self.notification_task = None
+
+        if self.status_post_task is not None:
+            background_tasks.append(self.status_post_task)
+            self.status_post_task = None
 
         acknowledgement_tasks = list(self.ack_tasks.values())
         self.ack_tasks.clear()
