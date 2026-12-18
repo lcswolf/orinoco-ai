@@ -640,3 +640,13 @@ def test_cancel_ack_stops_pending_reassurance_task():
         assert harness.ack_tasks == {}
 
     asyncio.run(scenario())
+
+
+
+def test_discord_status_post_feature_is_operator_disabled_by_default():
+    from orinoco.admin.settings_catalog import SETTINGS
+
+    setting = next(item for item in SETTINGS if item.key == "discord.status_posts_enabled")
+    assert setting.default is False
+    assert setting.kind == "boolean"
+    assert setting.environment_name == "ORINOCO_DISCORD_STATUS_POSTS_ENABLED"
