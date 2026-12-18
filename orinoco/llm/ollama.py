@@ -65,6 +65,10 @@ class OllamaContextError(OllamaError):
 
 
 _OUTPUT_TOKEN_RESERVE = 512
+_ALLOWED_EFFORT_REASONS = {
+    "short_request", "routine_support", "diagnostic_or_long_input",
+    "complex_investigation", "customer_requested_deeper_answer", "resource_pressure",
+}
 _GENERATION_BUDGETS = {
     # Keep thinking disabled for the currently supported Qwen direct-answer path.
     # These levels bound answer length and wall time; they do not enable hidden reasoning.
@@ -342,6 +346,8 @@ class OllamaClient:
         *,
         _draft_retry: bool = False,
         effort: str = "standard",
+        effort_reason: str = "routine_support",
+        effort_downgraded: bool = False,
     ) -> str:
         """Validate and send chat messages, with one safe repair attempt for draft-like output."""
         if not messages:
@@ -363,6 +369,10 @@ class OllamaClient:
 
         if effort not in _GENERATION_BUDGETS:
             raise ValueError("effort must be quick, standard, deep or expert")
+        if effort_reason not in _ALLOWED_EFFORT_REASONS:
+            raise ValueError("effort_reason is not an approved reason category")
+        if not isinstance(effort_downgraded, bool):
+            raise ValueError("effort_downgraded must be boolean")
         token_budget, timeout_budget = _GENERATION_BUDGETS[effort]
         # Keep output reservations proportional to the configured context so
         # even the Expert cap remains safe on smaller supported model contexts.
@@ -499,7 +509,11 @@ class OllamaClient:
                     retry_attempt=2,
                 )
                 try:
-                    return await self.chat(retry_messages, _draft_retry=True, effort=effort)
+                    return await self.chat(
+                        retry_messages, _draft_retry=True, effort=effort,
+                        effort_reason=effort_reason,
+                        effort_downgraded=effort_downgraded,
+                    )
                 except OllamaContextError as exc:
                     emit_event(
                         logger,
@@ -545,6 +559,8 @@ class OllamaClient:
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "model": self.model[:100],
             "effort": effort,
+            "effort_reason": effort_reason,
+            "effort_downgraded": effort_downgraded,
             "generation_token_budget": token_budget,
             "inference_threads": request_threads,
             "cpu_percent": self.cpu_controller.last_cpu_percent,
