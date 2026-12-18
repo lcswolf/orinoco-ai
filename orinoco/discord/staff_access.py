@@ -8,6 +8,7 @@ guild ownership or display names as authorization evidence.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -60,6 +61,10 @@ def evaluate_staff_grant(
         grant.granted_by, discord_user_id, tenant_id, resource_id, capability,
     )):
         return StaffAccessDecision(False, "authorization_facts_missing")
+    if not re.fullmatch(r"[1-9][0-9]{0,19}", grant.tenant_id) or not re.fullmatch(
+        r"[1-9][0-9]{0,19}", tenant_id
+    ):
+        return StaffAccessDecision(False, "invalid_tenant_id")
     if grant.discord_user_id != discord_user_id:
         return StaffAccessDecision(False, "actor_mismatch")
     if grant.tenant_id != tenant_id:
@@ -112,6 +117,10 @@ def evaluate_staff_delegation(
         return StaffAccessDecision(False, "grantor_missing")
     if not isinstance(tenant_id, str) or not tenant_id.strip():
         return StaffAccessDecision(False, "tenant_missing")
+    if not re.fullmatch(r"[1-9][0-9]{0,19}", tenant_id) or not re.fullmatch(
+        r"[1-9][0-9]{0,19}", grantor.tenant_id
+    ):
+        return StaffAccessDecision(False, "invalid_tenant_id")
     if grantor.tenant_id != tenant_id:
         return StaffAccessDecision(False, "tenant_mismatch")
     if grantor.revoked_at is not None:
