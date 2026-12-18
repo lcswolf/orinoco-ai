@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
+import os
 import time
 from datetime import UTC, datetime
 
@@ -19,11 +21,17 @@ from orinoco.db import (
 from orinoco.discord.status_scheduler import compute_status_poll_decision
 from orinoco.hosting.credentials import decrypt_client_token
 from orinoco.hosting.pterodactyl import (
+    PterodactylAuthenticationError,
     PterodactylError,
+    PterodactylRateLimitError,
     configured_panel_origin,
     get_server_resources,
     list_accessible_servers,
 )
+
+from orinoco.discord.status_scheduler import compute_status_poll_decision
+from orinoco.heartbeats import read_heartbeat
+from orinoco.resources import detect_resources
 
 logger = logging.getLogger("orinoco.discord.status_posts")
 
@@ -58,6 +66,105 @@ async def _edit_existing_message(
     )
 
 
+
+
+def _scheduler_metrics() -> dict[str, int | float]:
+    """Read bounded cgroup and Discord queue pressure inputs for status cadence."""
+    cpu_ratio = 0.0
+    memory_ratio = 0.0
+    try:
+        profile = detect_resources()
+        try:
+            load = max(0.0, float(os.getloadavg()[0]))
+            cpu_ratio = min(1.0, load / max(1, profile.cpu_count))
+        except (AttributeError, OSError, TypeError, ValueError):
+            cpu_ratio = 0.0
+        if (
+            profile.memory_limit_bytes
+            and profile.memory_current_bytes is not None
+            and profile.memory_limit_bytes > 0
+        ):
+            memory_ratio = min(
+                1.0,
+                max(0.0, profile.memory_current_bytes / profile.memory_limit_bytes),
+            )
+    except (OSError, RuntimeError, TypeError, ValueError):
+        pass
+
+    queue = read_heartbeat("discord_queue")
+    queue_depth = 0
+    oldest_wait = 0
+    observed_at = queue.get("observed_at")
+    try:
+        observed = datetime.fromisoformat(str(observed_at).replace("Z", "+00:00"))
+        age = (datetime.now(UTC) - observed.astimezone(UTC)).total_seconds()
+        if 0 <= age <= 90:
+            depth = queue.get("queue_depth", 0)
+            wait = queue.get("oldest_wait_seconds", 0)
+            if isinstance(depth, int) and not isinstance(depth, bool) and depth >= 0:
+                queue_depth = depth
+            if isinstance(wait, (int, float)) and not isinstance(wait, bool) and math.isfinite(wait) and wait >= 0:
+                oldest_wait = int(wait)
+    except (TypeError, ValueError):
+        pass
+    return {
+        "cpu_pressure_ratio": cpu_ratio,
+        "memory_pressure_ratio": memory_ratio,
+        "support_queue_depth": queue_depth,
+        "support_queue_oldest_seconds": oldest_wait,
+    }
+
+
+def should_defer_status_work() -> bool:
+    """Defer non-essential status refreshes during critical host or support pressure."""
+    metrics = _scheduler_metrics()
+    return bool(
+        metrics["cpu_pressure_ratio"] >= 0.95
+        or metrics["memory_pressure_ratio"] >= 0.95
+        or metrics["support_queue_oldest_seconds"] >= 1200
+    )
+
+
+async def _notify_customer(client: discord.Client, discord_user_id: str, reason: str) -> None:
+    """Send a short private notice when a status post is automatically stopped."""
+    try:
+        user = client.get_user(int(discord_user_id))
+        if user is None:
+            user = await client.fetch_user(int(discord_user_id))
+        await user.send(
+            "Orinoco has paused one of your Cymru Hosting server status posts. "
+            + reason
+            + " If you still want it, check the channel and Game Panel link, then run /status_post again.",
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        logger.info(
+            "Discord status-post private notice unavailable (%s).",
+            type(exc).__name__,
+            extra={"event_code": "discord.status_post_notice_unavailable"},
+        )
+
+
+async def _disable_and_notify(
+    client: discord.Client,
+    *,
+    subscription_id: int,
+    discord_user_id: str,
+    guild_id: str,
+    reason: str,
+) -> None:
+    await asyncio.to_thread(
+        disable_discord_server_status_subscription,
+        subscription_id=subscription_id,
+        discord_user_id=discord_user_id,
+        guild_id=guild_id,
+        database_path=get_database_path(),
+    )
+    await _notify_customer(client, discord_user_id, reason)
+
+
 async def refresh_status_message(
     client: discord.Client,
     subscription: dict[str, object],
@@ -88,23 +195,31 @@ async def refresh_status_message(
         database_path=get_database_path(),
     )
     if linked_user_id != user_id or account is None:
-        await asyncio.to_thread(
-            disable_discord_server_status_subscription,
+        await _disable_and_notify(
+            client,
             subscription_id=subscription_id,
             discord_user_id=discord_user_id,
             guild_id=guild_id,
-            database_path=get_database_path(),
+            reason="Your linked customer or Game Panel account is no longer available.",
         )
         return
 
     state = "inconclusive"
     success = False
     latency_ms = None
+    retry_after_seconds = 0
     unavailable_reason = "Orinoco couldn't verify the current server status."
     try:
         current_origin = configured_panel_origin()
         if current_origin != str(account["panel_origin"]):
-            raise PterodactylError("The configured Game Panel URL changed.")
+            await _disable_and_notify(
+                client,
+                subscription_id=subscription_id,
+                discord_user_id=discord_user_id,
+                guild_id=guild_id,
+                reason="The configured Game Panel address changed. Please check your account link.",
+            )
+            return
         token = decrypt_client_token(str(account["encrypted_token"]))
         inventory = await list_accessible_servers(current_origin, token)
         target = next(
@@ -116,9 +231,18 @@ async def refresh_status_message(
             None,
         )
         if target is None:
+            await _disable_and_notify(
+                client,
+                subscription_id=subscription_id,
+                discord_user_id=discord_user_id,
+                guild_id=guild_id,
+                reason="That server is no longer visible to your linked Game Panel account.",
+            )
             if await _lease_is_current(subscription_id, lease_token):
-                name = discord.utils.escape_markdown(
-                    str(subscription.get("server_name") or "Game server")[:100]
+                name = discord.utils.escape_mentions(
+                    discord.utils.escape_markdown(
+                        str(subscription.get("server_name") or "Game server")[:100]
+                    )
                 )
                 try:
                     await _edit_existing_message(
@@ -128,13 +252,6 @@ async def refresh_status_message(
                     )
                 except (discord.NotFound, discord.Forbidden):
                     pass
-            await asyncio.to_thread(
-                disable_discord_server_status_subscription,
-                subscription_id=subscription_id,
-                discord_user_id=discord_user_id,
-                guild_id=guild_id,
-                database_path=get_database_path(),
-            )
             return
 
         if not await _lease_is_current(subscription_id, lease_token):
@@ -151,6 +268,23 @@ async def refresh_status_message(
             unavailable_reason = "The Game Panel did not provide a confirmed online/offline state."
     except asyncio.CancelledError:
         raise
+    except PterodactylAuthenticationError as exc:
+        logger.info(
+            "Discord status-post Panel authentication unavailable (%s).",
+            type(exc).__name__,
+            extra={"event_code": "discord.status_post_panel_auth_failed"},
+        )
+        await _disable_and_notify(
+            client,
+            subscription_id=subscription_id,
+            discord_user_id=discord_user_id,
+            guild_id=guild_id,
+            reason="The linked Game Panel key no longer has access. Please relink your account.",
+        )
+        return
+    except PterodactylRateLimitError as exc:
+        retry_after_seconds = max(1, min(3600, int(exc.retry_after_seconds or 60)))
+        unavailable_reason = "The Game Panel is rate-limiting status checks."
     except Exception as exc:
         logger.info(
             "Discord status-post provider check unavailable (%s).",
@@ -162,56 +296,95 @@ async def refresh_status_message(
         return
 
     now = datetime.now(UTC)
-    name = discord.utils.escape_markdown(
-        str(subscription.get("server_name") or "Game server")[:100]
-    )
+    raw_name = str(subscription.get("server_name") or "Game server")[:100]
+    name = discord.utils.escape_mentions(discord.utils.escape_markdown(raw_name))
     if success:
         label = "Online 🟢" if state == "online" else "Offline 🔴"
+        last_success_state = state
+        last_success_at = now.isoformat()
         body = (
             "**Cymru Hosting server status**\n" + name
             + "\n**Status:** " + label
-            + "\nLast checked: <t:" + str(int(now.timestamp())) + ":R>"
+            + "\nLast successful check: <t:" + str(int(now.timestamp())) + ":R>"
             + "\nThis message updates automatically. Use /status_post_off to stop it."
         )
     else:
+        last_success_state = str(subscription.get("last_success_state") or "unknown")
+        last_success_at = subscription.get("last_success_at")
+        if last_success_state in {"online", "offline"} and isinstance(last_success_at, str):
+            try:
+                parsed = datetime.fromisoformat(last_success_at.replace("Z", "+00:00"))
+                if parsed.tzinfo is None or parsed.utcoffset() is None:
+                    raise ValueError("timestamp has no timezone")
+                stale_label = "Online (stale)" if last_success_state == "online" else "Offline (stale)"
+                last_success_line = (
+                    "\nLast confirmed status: " + stale_label
+                    + "\nLast successful check: <t:" + str(int(parsed.timestamp())) + ":R>"
+                )
+            except ValueError:
+                last_success_line = "\nLast successful check: unavailable"
+        else:
+            last_success_line = "\nLast successful check: not yet available"
         body = (
             "**Cymru Hosting server status**\n" + name
-            + "\n**Status:** Temporarily unavailable ⚪\n" + unavailable_reason
+            + "\n**Current check:** Temporarily unavailable ⚪"
+            + last_success_line
+            + "\n" + unavailable_reason
             + " This is not being treated as an offline result."
-            + "\nLast checked: <t:" + str(int(now.timestamp())) + ":R>"
             + "\nThis message updates automatically. Use /status_post_off to stop it."
         )
     try:
         await _edit_existing_message(client, guild_id, channel_id, message_id, body)
     except asyncio.CancelledError:
         raise
-    except (discord.NotFound, discord.Forbidden):
-        await asyncio.to_thread(
-            disable_discord_server_status_subscription,
+    except (discord.NotFound, discord.Forbidden) as exc:
+        logger.info(
+            "Discord status-post target is unavailable (%s).",
+            type(exc).__name__,
+            extra={"event_code": "discord.status_post_target_unavailable"},
+        )
+        await _disable_and_notify(
+            client,
             subscription_id=subscription_id,
             discord_user_id=discord_user_id,
             guild_id=guild_id,
-            database_path=get_database_path(),
+            reason="The status channel or message was deleted, or Orinoco lost permission to edit it.",
         )
         return
-    except Exception as exc:
+    except discord.HTTPException as exc:
         logger.info(
-            "Discord status-post message edit deferred (%s).",
+            "Discord status-post edit deferred (%s).",
             type(exc).__name__,
             extra={"event_code": "discord.status_post_edit_unavailable"},
         )
         success = False
         state = "inconclusive"
         latency_ms = None
+        if exc.status == 429:
+            retry_after_seconds = max(1, min(3600, int(getattr(exc, "retry_after", 60) or 60)))
 
+    metrics = _scheduler_metrics()
     failures = int(subscription.get("failure_count") or 0)
     stable = int(subscription.get("stable_successes") or 0)
     decision = compute_status_poll_decision(
         current_interval_seconds=int(subscription.get("effective_interval_seconds") or 300),
+        cpu_pressure_ratio=float(metrics["cpu_pressure_ratio"]),
+        memory_pressure_ratio=float(metrics["memory_pressure_ratio"]),
+        support_queue_depth=int(metrics["support_queue_depth"]),
+        support_queue_oldest_seconds=int(metrics["support_queue_oldest_seconds"]),
+        discord_retry_after_seconds=retry_after_seconds,
         provider_consecutive_failures=0 if success else failures + 1,
         stable_successes=stable + 1 if success else 0,
     )
-    interval = decision.interval_seconds
+    logger.info(
+        "Discord status-post cadence adjusted (%s).",
+        decision.reason,
+        extra={
+            "event_code": "discord.status_post_cadence",
+            "reason": decision.reason,
+            "interval_seconds": decision.interval_seconds,
+        },
+    )
 
     await asyncio.to_thread(
         complete_discord_server_status_check,
@@ -219,7 +392,7 @@ async def refresh_status_message(
         lease_token=lease_token,
         state=state,
         success=success,
-        effective_interval_seconds=interval,
+        effective_interval_seconds=decision.interval_seconds,
         latency_ms=latency_ms,
         now=now,
         database_path=get_database_path(),
