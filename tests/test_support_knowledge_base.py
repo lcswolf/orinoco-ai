@@ -686,3 +686,36 @@ def test_legacy_knowledge_table_adds_freshness_columns_without_data_loss(tmp_pat
     assert entries[0]["entry_id"] == "legacy.entry"
     assert entries[0]["freshness_class"] == "static"
     assert entries[0]["ttl_seconds"] is None
+
+
+def test_volatile_knowledge_cannot_have_expiry_cleared(tmp_path):
+    import pytest
+
+    db = tmp_path / "knowledge.sqlite3"
+    upsert_entry(
+        "volatile.entry",
+        question_variants=["What is the current Rust server version?"],
+        answer="Rust version 1.3.",
+        category="game_versions",
+        language="en",
+        source_url="https://docs.example.org/rust-versions",
+        approved=True,
+        freshness_class="volatile",
+        ttl_seconds=600,
+        database_path=db,
+        now=100,
+    )
+    with pytest.raises(ValueError, match="Volatile knowledge requires"):
+        upsert_entry(
+            "volatile.entry",
+            question_variants=["What is the current Rust server version?"],
+            answer="Rust version 1.3.",
+            category="game_versions",
+            language="en",
+            source_url="https://docs.example.org/rust-versions",
+            approved=True,
+            freshness_class="volatile",
+            clear_expiry=True,
+            database_path=db,
+            now=120,
+        )
