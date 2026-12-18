@@ -89,6 +89,12 @@ def aggregate_health(
             ):
                 component["process_started_at"] = process_started.isoformat()
                 component["process_age_seconds"] = process_age
+            restart_count = item.get("restart_count_15m")
+            stable_seconds = item.get("stable_seconds")
+            if isinstance(restart_count, int) and not isinstance(restart_count, bool) and 0 <= restart_count <= 32:
+                component["restart_count_15m"] = restart_count
+            if isinstance(stable_seconds, int) and not isinstance(stable_seconds, bool) and 0 <= stable_seconds <= 365 * 24 * 60 * 60:
+                component["stable_seconds"] = stable_seconds
         if name == "worker.discord_queue":
             for key in ("queue_depth", "oldest_wait_seconds", "processing_seconds"):
                 value = item.get(key)
