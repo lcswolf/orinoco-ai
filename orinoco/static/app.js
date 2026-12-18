@@ -1282,6 +1282,61 @@ async function loadAdminHealth() {
       empty.textContent = "No component observations have been recorded yet.";
       components.append(empty);
     }
+    const historyContainer = document.getElementById("admin-health-history");
+    if (historyContainer) {
+      historyContainer.replaceChildren();
+      const history = (Array.isArray(result.resource_history) ? result.resource_history : [])
+        .filter(sample => {
+          const date = new Date(sample.observed_at);
+          return Number.isFinite(date.getTime()) && date.getTime() <= Date.now()
+            && date.getTime() >= Date.now() - 24 * 60 * 60 * 1000;
+        }).slice(-144);
+      const series = [
+        { label: "CPU utilisation", value: sample => Number.isFinite(sample.cpu_usage_percent) ? sample.cpu_usage_percent : null },
+        { label: "Memory utilisation", value: sample => (
+          Number.isFinite(sample.memory_current_bytes) && Number.isFinite(sample.memory_limit_bytes)
+          && sample.memory_limit_bytes > 0
+        ) ? sample.memory_current_bytes / sample.memory_limit_bytes * 100 : null },
+      ];
+      if (!history.length) {
+        const emptyHistory = document.createElement("p");
+        emptyHistory.className = "admin-health-empty";
+        emptyHistory.textContent = "Resource history will build as the watchdog records one sample every 10 minutes.";
+        historyContainer.append(emptyHistory);
+      } else {
+        const caption = document.createElement("p");
+        caption.className = "admin-health-history-caption";
+        caption.textContent = history.length + " samples · up to 24 hours retained";
+        historyContainer.append(caption);
+        for (const metric of series) {
+          const row = document.createElement("div");
+          row.className = "admin-health-history-series";
+          const heading = document.createElement("strong");
+          heading.textContent = metric.label;
+          const bars = document.createElement("div");
+          bars.className = "admin-health-history-bars";
+          bars.setAttribute("role", "img");
+          bars.setAttribute("aria-label", metric.label + " over the last 24 hours");
+          for (const sample of history) {
+            const value = metric.value(sample);
+            const bar = document.createElement("span");
+            const date = new Date(sample.observed_at);
+            bar.className = "admin-health-history-bar" + (value === null ? " missing" : "");
+            if (value !== null && Number.isFinite(value)) {
+              const bounded = Math.max(0, Math.min(100, value));
+              bar.style.height = Math.max(2, bounded) + "%";
+              bar.title = date.toLocaleString() + " · " + bounded.toFixed(1) + "%";
+            } else {
+              bar.style.height = "2%";
+              bar.title = date.toLocaleString() + " · unavailable";
+            }
+            bars.append(bar);
+          }
+          row.append(heading, bars);
+          historyContainer.append(row);
+        }
+      }
+    }
     const timestamp = typeof result.observed_at === "string" ? new Date(result.observed_at) : null;
     updated.textContent = timestamp && Number.isFinite(timestamp.getTime())
       ? "Last watchdog aggregation: " + timestamp.toLocaleString() + ". Checks older than 90 seconds are marked unknown."
