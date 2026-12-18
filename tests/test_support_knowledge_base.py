@@ -250,8 +250,10 @@ def test_lookup_metrics_count_exact_lexical_and_miss_without_storing_questions(t
     assert metrics == {
         "exact_hits": 1,
         "lexical_hits": 1,
+        "context_hits": 0,
         "misses": 1,
         "approved_answers_served": 2,
+        "model_calls_avoided": 2,
         "total_lookups": 3,
         "updated_at": 103.0,
     }
@@ -420,3 +422,125 @@ def test_welsh_approved_knowledge_can_be_retrieved_as_context(tmp_path):
 
     assert len(passages) == 1
     assert passages[0]["language"] == "cy"
+
+
+
+def test_context_only_retrieval_is_not_counted_as_a_model_call_avoided(tmp_path):
+    from orinoco.game_knowledge.knowledge_base import (
+        get_lookup_metrics,
+        resolve_approved_knowledge,
+    )
+
+    db = tmp_path / "knowledge-context-metrics.sqlite3"
+    upsert_entry(
+        "minecraft.restart",
+        question_variants=["How do I restart my Minecraft server?"],
+        answer="Use Restart in the Game Panel.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/restart",
+        approved=True,
+        database_path=db,
+        now=100,
+    )
+
+    exact_answer, exact_context = resolve_approved_knowledge(
+        "How do I restart my Minecraft server?",
+        language="en",
+        database_path=db,
+        now=101,
+        allow_direct=False,
+    )
+    lexical_answer, lexical_context = resolve_approved_knowledge(
+        "Could you restart the Minecraft server please?",
+        language="en",
+        database_path=db,
+        now=102,
+        allow_direct=False,
+    )
+
+    assert exact_answer is None and len(exact_context) == 1
+    assert lexical_answer is None and len(lexical_context) == 1
+    metrics = get_lookup_metrics(database_path=db)
+    assert metrics["exact_hits"] == 0
+    assert metrics["lexical_hits"] == 0
+    assert metrics["context_hits"] == 2
+    assert metrics["approved_answers_served"] == 0
+    assert metrics["model_calls_avoided"] == 0
+    assert metrics["total_lookups"] == 2
+
+
+def test_context_retrieval_does_not_inflate_direct_hit_counters(tmp_path):
+    from orinoco.game_knowledge.knowledge_base import (
+        get_lookup_metrics,
+        resolve_approved_knowledge,
+    )
+
+    db = tmp_path / "knowledge-context-direct-metrics.sqlite3"
+    upsert_entry(
+        "minecraft.restart",
+        question_variants=["How do I restart my Minecraft server?"],
+        answer="Use Restart in the Game Panel.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/restart",
+        approved=True,
+        database_path=db,
+    )
+
+    answer, passages = resolve_approved_knowledge(
+        "How do I restart my Minecraft server?",
+        language="en",
+        database_path=db,
+        allow_direct=True,
+    )
+    assert answer and passages == []
+    context_answer, context = resolve_approved_knowledge(
+        "How do I restart my Minecraft server?",
+        language="en",
+        database_path=db,
+        allow_direct=False,
+    )
+    assert context_answer is None and len(context) == 1
+
+    metrics = get_lookup_metrics(database_path=db)
+    assert metrics["exact_hits"] == 1
+    assert metrics["context_hits"] == 1
+    assert metrics["approved_answers_served"] == 1
+    assert metrics["model_calls_avoided"] == 1
+    assert metrics["total_lookups"] == 2
+
+
+def test_legacy_knowledge_metrics_schema_migrates_without_losing_counts(tmp_path):
+    import sqlite3
+    from orinoco.game_knowledge.knowledge_base import get_lookup_metrics
+
+    db = tmp_path / "knowledge-metrics-legacy.sqlite3"
+    with sqlite3.connect(db) as connection:
+        connection.execute(
+            """CREATE TABLE support_knowledge_metrics (
+                metric_key TEXT PRIMARY KEY CHECK (
+                    metric_key IN ('exact_hit', 'lexical_hit', 'miss')
+                ),
+                count INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0),
+                updated_at REAL NOT NULL
+            )"""
+        )
+        connection.executemany(
+            "INSERT INTO support_knowledge_metrics(metric_key, count, updated_at) VALUES (?, ?, ?)",
+            [("exact_hit", 4, 10), ("lexical_hit", 3, 11), ("miss", 2, 12)],
+        )
+
+    metrics = get_lookup_metrics(database_path=db)
+    assert metrics["exact_hits"] == 4
+    assert metrics["lexical_hits"] == 3
+    assert metrics["context_hits"] == 0
+    assert metrics["misses"] == 2
+    assert metrics["model_calls_avoided"] == 7
+    assert metrics["total_lookups"] == 9
+
+    with sqlite3.connect(db) as connection:
+        schema = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='support_knowledge_metrics'"
+        ).fetchone()[0]
+    assert "context_hit" in schema
