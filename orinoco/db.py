@@ -4474,8 +4474,8 @@ def create_discord_staff_grant(
     """Create one explicit staff grant after validating its complete authority scope."""
     if not isinstance(discord_user_id, str) or not re.fullmatch(r"[0-9]{1,20}", discord_user_id):
         raise ValueError("A valid immutable Discord user ID is required.")
-    if not isinstance(tenant_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", tenant_id):
-        raise ValueError("A valid customer tenant identifier is required.")
+    if not isinstance(tenant_id, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", tenant_id):
+        raise ValueError("A verified numeric Game Panel customer account ID is required.")
     if not isinstance(role, str) or role not in {"owner", "admin", "staff"}:
         raise ValueError("Unsupported Discord staff role.")
     if not isinstance(scope, str) or scope not in {"all", "selected", "delegated"}:
@@ -4572,8 +4572,8 @@ def list_discord_staff_grants(
     clauses: list[str] = []
     values: list[object] = []
     if tenant_id is not None:
-        if not isinstance(tenant_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", tenant_id):
-            raise ValueError("Invalid tenant identifier.")
+        if not isinstance(tenant_id, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", tenant_id):
+            raise ValueError("Invalid numeric Game Panel customer account ID.")
         clauses.append("tenant_id = ?")
         values.append(tenant_id)
     if not include_revoked:
