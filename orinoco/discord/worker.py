@@ -903,7 +903,8 @@ class OrinocoDiscordClient(discord.Client):
                     + clean_name
                     + "\n**Game Panel process:** " + initial_label
                     + initial_success_line
-                    + "\nThis reports the Game Panel process state, not external game connectivity."\n                    + "\nThis message updates automatically. Only the customer who enabled it can stop it with /status_post_off.",
+                    + "\nThis reports the Game Panel process state, not external game connectivity."
+                    + "\nThis message updates automatically. Only the customer who enabled it can stop it with /status_post_off.",
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
                 stored = await asyncio.to_thread(
