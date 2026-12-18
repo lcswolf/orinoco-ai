@@ -332,7 +332,7 @@ class OllamaClient:
             str(get_runtime_setting("ai.cpu_mode")),
         )
         self.num_threads = self.cpu_controller.threads
-        self.last_metrics: dict[str, int | float | str | None] | None = None
+        self.last_metrics: dict[str, int | float | str | bool | None] | None = None
         self._client = httpx.AsyncClient(
             base_url=resolved_url.rstrip("/"),
             timeout=timeout,
