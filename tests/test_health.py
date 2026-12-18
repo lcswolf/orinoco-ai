@@ -268,3 +268,29 @@ def test_component_names_are_restricted_to_safe_identifiers():
     )
     assert result["status"] == "unknown"
     assert result["components"] == []
+
+
+def test_aggregate_health_preserves_bounded_worker_process_age_only():
+    observation = health_observation("worker.discord")
+    observation.update({
+        "process_started_at": (NOW - timedelta(seconds=30)).isoformat(),
+        "process_age_seconds": 30,
+        "restart_count": 999,
+        "command": "must-not-leak",
+    })
+    component = aggregate_health([observation], now=NOW)["components"][0]
+    assert component["process_age_seconds"] == 30
+    assert component["process_started_at"] == (NOW - timedelta(seconds=30)).isoformat()
+    assert "restart_count" not in component
+    assert "command" not in component
+
+
+def test_aggregate_health_rejects_invalid_worker_process_age():
+    observation = health_observation("worker.discord")
+    observation.update({
+        "process_started_at": (NOW + timedelta(seconds=1)).isoformat(),
+        "process_age_seconds": -1,
+    })
+    component = aggregate_health([observation], now=NOW)["components"][0]
+    assert "process_age_seconds" not in component
+    assert "process_started_at" not in component
