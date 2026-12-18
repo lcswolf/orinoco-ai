@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 from urllib.parse import urlsplit
 
-from orinoco.game_servers.update_strategy import StrategyResolution
+from orinoco.game_servers.update_strategy import StrategyResolution, UpdateStrategy
 
 TargetSourceKind = Literal["official_release_api", "trusted_repository_release", "operator"]
 CompatibilityStatus = Literal["compatible", "incompatible", "unknown"]
@@ -161,6 +161,10 @@ def assess_update_preflight(
     # StrategyResolution is a public data contract and can be constructed
     # directly; do not assume it necessarily came from the resolver.
     strategy = strategy_resolution.strategy
+    if not isinstance(strategy, UpdateStrategy):
+        return UpdatePreflightResolution(
+            "blocked", "The selected strategy record is invalid."
+        )
     if not (
         strategy.enabled
         and strategy.reviewed
