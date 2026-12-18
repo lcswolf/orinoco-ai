@@ -284,3 +284,56 @@ def test_support_knowledge_metrics_schema_contains_only_aggregate_fields(tmp_pat
 
     assert columns == ["metric_key", "count", "updated_at"]
     assert rows == [("exact_hit", 1)]
+
+
+def test_source_verification_is_cleared_when_entry_content_is_edited(tmp_path):
+    from orinoco.game_knowledge.knowledge_base import list_entries, mark_entry_verified
+
+    db = tmp_path / "knowledge-verification.sqlite3"
+    upsert_entry(
+        "minecraft.restart",
+        question_variants=["How do I restart my Minecraft server?"],
+        answer="Use Restart in the Game Panel.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/restart",
+        approved=True,
+        database_path=db,
+        now=100,
+    )
+    assert mark_entry_verified("minecraft.restart", database_path=db, now=200) == 200
+    assert list_entries(database_path=db)[0]["last_verified_at"] == 200
+
+    upsert_entry(
+        "minecraft.restart",
+        question_variants=["How do I restart my Minecraft server?"],
+        answer="Use the Restart control in the Game Panel.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/restart",
+        approved=True,
+        database_path=db,
+        now=300,
+    )
+    assert list_entries(database_path=db)[0]["last_verified_at"] is None
+
+
+def test_support_knowledge_verification_table_is_created_for_existing_store(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "knowledge-existing.sqlite3"
+    upsert_entry(
+        "minecraft.restart",
+        question_variants=["How do I restart my Minecraft server?"],
+        answer="Use Restart in the Game Panel.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/restart",
+        approved=True,
+        database_path=db,
+    )
+    with sqlite3.connect(db) as connection:
+        tables = {row[0] for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        )}
+    assert "support_knowledge_verifications" in tables

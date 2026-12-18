@@ -1457,6 +1457,23 @@ async def get_support_knowledge_metrics(request: Request) -> dict[str, int | flo
     return get_lookup_metrics(database_path=get_database_path())
 
 
+@router.post("/knowledge/{entry_id}/verify")
+async def verify_support_knowledge_source(entry_id: str, request: Request) -> dict[str, float]:
+    """Record an administrator-confirmed review of one shared knowledge source."""
+    _require_csrf(request)
+    _require_admin(request)
+    from orinoco.game_knowledge.knowledge_base import mark_entry_verified
+    try:
+        verified_at = mark_entry_verified(entry_id, database_path=get_database_path())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="Support knowledge is temporarily unavailable.") from None
+    if verified_at is None:
+        raise HTTPException(status_code=404, detail="Support knowledge entry not found.")
+    return {"verified_at": verified_at}
+
+
 @router.put("/knowledge/{entry_id}")
 async def save_support_knowledge(
     entry_id: str,

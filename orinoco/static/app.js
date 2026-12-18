@@ -1707,9 +1707,28 @@ async function loadAdminSupportKnowledge() {
       const answer = document.createElement("p"); answer.className = "support-knowledge-answer-preview"; answer.textContent = entry.answer || "";
       const source = document.createElement("a"); source.href = entry.source_url; source.target = "_blank"; source.rel = "noopener noreferrer";
       source.textContent = (entry.source_title || "Source") + " · " + entry.source_url;
+      const verified = document.createElement("p"); verified.className = "settings-description";
+      const verifiedAt = Number(entry.last_verified_at);
+      verified.textContent = Number.isFinite(verifiedAt) && verifiedAt > 0
+        ? "Last verified: " + new Date(verifiedAt * 1000).toLocaleString()
+        : "Last verified: never";
       const actions = document.createElement("div"); actions.className = "settings-actions";
       const edit = document.createElement("button"); edit.type = "button"; edit.className = "document-refresh"; edit.textContent = "Edit";
       edit.addEventListener("click", () => editSupportKnowledgeEntry(entry)); actions.append(edit);
+      const verify = document.createElement("button"); verify.type = "button";
+      verify.className = "document-refresh"; verify.textContent = "Mark source verified";
+      verify.addEventListener("click", async () => {
+        verify.disabled = true;
+        try {
+          await supportKnowledgeRequest("/api/admin/knowledge/" + encodeURIComponent(entry.entry_id) + "/verify", { method: "POST" });
+          await loadAdminSupportKnowledge();
+        } catch (error) {
+          supportKnowledgeMessage(error.message || "Could not verify this source.", true);
+        } finally {
+          verify.disabled = false;
+        }
+      });
+      actions.append(verify);
       if (!entry.approved) {
         const approve = document.createElement("button"); approve.type = "button"; approve.className = "document-refresh"; approve.textContent = "Approve";
         approve.addEventListener("click", () => changeSupportKnowledgeState(entry.entry_id, { approved: true })); actions.append(approve);
@@ -1723,7 +1742,7 @@ async function loadAdminSupportKnowledge() {
         try { await supportKnowledgeRequest("/api/admin/knowledge/" + encodeURIComponent(entry.entry_id), { method: "DELETE" }); await loadAdminSupportKnowledge(); }
         catch (error) { supportKnowledgeMessage(error.message || "Could not delete this entry.", true); }
       });
-      actions.append(toggle, remove); card.append(heading, state, updated, questions, answer, source, actions); supportKnowledgeList.append(card);
+      actions.append(toggle, remove); card.append(heading, state, updated, verified, questions, answer, source, actions); supportKnowledgeList.append(card);
     }
     supportKnowledgeMessage(entries.length + " support knowledge entr" + (entries.length === 1 ? "y" : "ies") + " loaded.");
   } catch (error) {
