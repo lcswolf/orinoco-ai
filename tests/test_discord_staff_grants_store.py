@@ -48,7 +48,7 @@ def test_schema_migration_creates_grant_and_audit_tables(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )
         }
-    assert version == 30
+    assert version == 31
     assert "discord_staff_grants" in tables
     assert "discord_staff_grant_events" in tables
 
