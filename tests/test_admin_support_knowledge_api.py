@@ -233,7 +233,8 @@ def test_support_source_verification_is_admin_and_csrf_protected(tmp_path, monke
     assert listed.json()["entries"][0]["last_verified_at"] == verified.json()["verified_at"]
 
 
-def test_support_knowledge_admin_screen_shows_verification_metadata():
+def test_support_knowledge_admin_screen_shows_verification_metadata(tmp_path, monkeypatch):
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(tmp_path / "support-screen.sqlite3"))
     with TestClient(app, base_url="https://testserver") as client:
         page = client.get("/")
         script = client.get("/static/app.js")
