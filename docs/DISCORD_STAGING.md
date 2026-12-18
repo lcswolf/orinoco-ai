@@ -157,3 +157,18 @@ Discord-native Panel linking and subsequent credential/runtime diagnostics fixes
 - [ ] Confirm provider-controlled server names and fields are treated as untrusted reference data, not instructions.
 
 Record each result as Pass / Fail / Not tested. Do not claim customer-facing readiness from mocked tests or CI alone; real Panel and Discord staging acceptance is required. Only confirmed start/stop/restart operations are supported behind the administrator setting; file, backup, reinstall, destructive kill, host/node metrics and configuration-write operations remain unavailable.
+
+
+## 10. Current game-release intelligence failure handling
+
+Run these checks only on the disposable staging build that contains the reviewed release-intelligence implementation. Do not infer live release correctness from mocked tests alone.
+
+- [ ] For a verified Minecraft Java workload, ask for the latest Java release and confirm the answer identifies the official source and checked time, preserves stable-versus-snapshot distinctions, and does not claim the customer's server was updated.
+- [ ] For a verified Minecraft Bedrock workload, ask for the latest client and dedicated-server versions. Confirm client release and Windows/Linux server package values remain separate and are never inferred from one another.
+- [ ] For a verified Rust workload, ask for the latest Rust news/update. Confirm Orinoco uses the official announcement title, publication date, URL and summary, and does not invent a dotted game version or treat a scheduled update as already released.
+- [ ] Simulate an upstream timeout/provider error for each game family. Confirm the safe release-lookup failure event is recorded with the exception type only and no provider payload, customer question or credential.
+- [ ] Confirm that an absent, malformed or source-less provider record does not become a verified release reference.
+- [ ] With no usable live release reference, confirm Orinoco uses only directly relevant administrator-approved knowledge excerpts with source/fetch date; otherwise it says it cannot currently verify the latest information. It must not answer from model memory or guess.
+- [ ] Confirm a failed release lookup does not suppress an otherwise safe support answer, and does not trigger any server mutation.
+
+Record each result as Pass / Fail / Not tested, including the game family and injected failure type.
