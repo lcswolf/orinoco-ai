@@ -886,6 +886,18 @@ async function loadAdminAlerts() {
   }
 }
 
+function formatHealthBytes(value) {
+  if (!Number.isFinite(value) || value < 0) return "";
+  const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
+  let scaled = value;
+  let unit = 0;
+  while (scaled >= 1024 && unit < units.length - 1) {
+    scaled /= 1024;
+    unit += 1;
+  }
+  return scaled.toFixed(unit === 0 ? 0 : 1) + " " + units[unit];
+}
+
 async function loadAdminHealth() {
   const overall = document.getElementById("admin-health-overall");
   const components = document.getElementById("admin-health-components");
@@ -929,6 +941,7 @@ async function loadAdminHealth() {
       "worker.discord_queue": "Discord request queue",
       "worker.backup_scheduler": "Backup scheduler",
       "worker.hosting_monitoring": "Hosting monitor",
+      resources: "Container resources",
     };
     const componentStates = {
       healthy: "Healthy",
@@ -946,11 +959,23 @@ async function loadAdminHealth() {
       state.className = "admin-health-state state-" + stateKey;
       state.textContent = componentStates[stateKey];
       row.append(name, state);
-      if (component.name === "worker.discord_queue") {
+      if (component.name === "worker.discord_queue" || component.name === "resources") {
         const metrics = [];
-        if (Number.isFinite(component.queue_depth)) metrics.push("Queue: " + component.queue_depth);
-        if (Number.isFinite(component.oldest_wait_seconds)) metrics.push("Oldest wait: " + Math.round(component.oldest_wait_seconds) + "s");
-        if (Number.isFinite(component.processing_seconds)) metrics.push("Active request: " + Math.round(component.processing_seconds) + "s");
+        if (component.name === "worker.discord_queue") {
+          if (Number.isFinite(component.queue_depth)) metrics.push("Queue: " + component.queue_depth);
+          if (Number.isFinite(component.oldest_wait_seconds)) metrics.push("Oldest wait: " + Math.round(component.oldest_wait_seconds) + "s");
+          if (Number.isFinite(component.processing_seconds)) metrics.push("Active request: " + Math.round(component.processing_seconds) + "s");
+        } else {
+          if (Number.isInteger(component.cpu_count)) metrics.push("CPU allocation: " + component.cpu_count);
+          if (Number.isFinite(component.memory_current_bytes) && Number.isFinite(component.memory_limit_bytes)) {
+            const memory = "Memory: " + formatHealthBytes(component.memory_current_bytes) +
+              " / " + formatHealthBytes(component.memory_limit_bytes);
+            const available = Number.isFinite(component.memory_available_bytes)
+              ? " (" + formatHealthBytes(component.memory_available_bytes) + " available)"
+              : "";
+            metrics.push(memory + available);
+          }
+        }
         if (metrics.length) {
           const detail = document.createElement("small");
           detail.textContent = metrics.join(" · ");
