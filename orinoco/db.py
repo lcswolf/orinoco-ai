@@ -2712,11 +2712,11 @@ def _sync_discord_panel_credential(
         (user_id, panel_origin, encrypted_token, now),
     )
     _invalidate_account_approvals(connection, user_id, "credential_revoked")
+    _release_hosting_monitoring_capacity_leases(connection, user_id)
     connection.execute(
         "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
         (now, user_id),
     )
-    connection.execute("DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?", (user_id,))
 
 
 def save_discord_panel_account(
@@ -2991,11 +2991,11 @@ def unlink_discord_panel_account(
             if replacement is None:
                 connection.execute("DELETE FROM hosting_client_credentials WHERE user_id = ?", (user_id,))
                 _invalidate_account_approvals(connection, user_id, "credential_revoked")
+                _release_hosting_monitoring_capacity_leases(connection, user_id)
                 connection.execute(
                     "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
                     (now, user_id),
                 )
-                connection.execute("DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?", (user_id,))
             else:
                 connection.execute(
                     "UPDATE discord_pterodactyl_accounts SET is_default = 1 WHERE discord_user_id = ? AND panel_account_id = ?",
@@ -3606,13 +3606,10 @@ def save_hosting_client_credential(
             (user_id, panel_origin, encrypted_token, now),
         )
         _invalidate_account_approvals(connection, user_id, "credential_revoked")
+        _release_hosting_monitoring_capacity_leases(connection, user_id)
         connection.execute(
             "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
             (now, user_id),
-        )
-        connection.execute(
-            "DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?",
-            (user_id,),
         )
 
 
@@ -3654,13 +3651,10 @@ def delete_hosting_client_credential(
         )
         if cursor.rowcount:
             _invalidate_account_approvals(connection, user_id, "credential_revoked")
+            _release_hosting_monitoring_capacity_leases(connection, user_id)
             connection.execute(
                 "UPDATE hosting_monitoring_subscriptions SET enabled = 0, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE user_id = ? AND enabled = 1",
                 (datetime.now(UTC).isoformat(), user_id),
-            )
-            connection.execute(
-                "DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?",
-                (user_id,),
             )
     return cursor.rowcount == 1
 
@@ -3767,11 +3761,19 @@ def disable_hosting_monitoring_subscription(
     *,
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> bool:
-    """Immediately revoke one customer's consent and prevent future scheduled checks."""
+    """Immediately revoke one customer's consent and release only its own scheduled lease."""
     if not isinstance(server_identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", server_identifier):
         raise ValueError("Invalid server identifier.")
     now = datetime.now(UTC).isoformat()
     with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            """
+            SELECT lease_token FROM hosting_monitoring_subscriptions
+            WHERE user_id = ? AND server_identifier = ? AND enabled = 1
+            """,
+            (user_id, server_identifier),
+        ).fetchone()
         cursor = connection.execute(
             """
             UPDATE hosting_monitoring_subscriptions
@@ -3781,10 +3783,11 @@ def disable_hosting_monitoring_subscription(
             """,
             (now, user_id, server_identifier),
         )
-        connection.execute(
-            "DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ? AND server_identifier = ? AND lease_kind = 'scheduled'",
-            (user_id, server_identifier),
-        )
+        if cursor.rowcount == 1 and row is not None and row["lease_token"]:
+            connection.execute(
+                "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_token = ? AND lease_kind = 'scheduled'",
+                (str(row["lease_token"]),),
+            )
     return cursor.rowcount == 1
 
 
@@ -4571,6 +4574,7 @@ def disable_all_hosting_monitoring_subscriptions(
     """Revoke all monitoring consent when a customer disconnects their Panel account."""
     now = datetime.now(UTC).isoformat()
     with _database(database_path) as connection:
+        _release_hosting_monitoring_capacity_leases(connection, user_id)
         cursor = connection.execute(
             """
             UPDATE hosting_monitoring_subscriptions
@@ -4578,10 +4582,6 @@ def disable_all_hosting_monitoring_subscriptions(
             WHERE user_id = ? AND enabled = 1
             """,
             (now, user_id),
-        )
-        connection.execute(
-            "DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ?",
-            (user_id,),
         )
     return cursor.rowcount
 
