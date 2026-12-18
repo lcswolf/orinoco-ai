@@ -90,6 +90,19 @@ A hidden Pterodactyl variable is not a secret vault: processes inside the contai
 - Routine logs must not contain message bodies, prompts, model replies, link codes or bot tokens.
 - Discord web research is disabled by default.
 
+## Hybrid bot/AI routing
+
+The Discord adapter handles exact, low-risk requests locally before admitting a message to the shared AI queue:
+- Exact whole-message greetings, thanks and help requests use fixed English/Welsh replies.
+- Questions about Orinoco's own runtime health are answered from the existing read-only health snapshot.
+- These paths still pass the configured channel/DM policy, message-size and rate-limit checks. Current authorisation is rechecked immediately before a reply.
+- They do not create an AI conversation, call Ollama, run web research or occupy the AI message queue.
+- Matching is deliberately exact. A greeting followed by a real question, an unfamiliar phrase or an ambiguous request falls through to the normal AI path.
+
+Discord-native application commands and deterministic workflows remain the preferred route for predictable actions: account linking and selection, server inventory/status menus, approved server power-action confirmations, public Minecraft status checks and other fixed-format operations. The AI remains responsible for open-ended questions, explanations, troubleshooting, research and requests requiring interpretation. Deterministic checks must never guess intent or bypass existing privacy, ownership, confirmation or permission gates.
+
+This is an incremental hybrid-routing step, not a replacement for the shared chat service. More deterministic routes should be added only with explicit intent tests, a safe fallback and proof that they do not intercept contextual questions.
+
 ## Processing acknowledgements
 
 Processing acknowledgements are implemented in the Discord text worker (issue #56), pending automated checks and live gateway acceptance:
