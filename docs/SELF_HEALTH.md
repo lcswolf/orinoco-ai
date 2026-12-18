@@ -17,7 +17,7 @@ Orinoco now has a lightweight watchdog process supervised separately from the Fa
 - State is written atomically with owner-only permissions to `/tmp/orinoco-health-watchdog.json` by default. The path can be changed with `ORINOCO_HEALTH_STATE_PATH`.
 - The administrator-only `GET /api/admin/health` endpoint returns the latest state through the existing freshness-aware aggregator. Missing, malformed or older-than-90-second observations become unknown; old successful checks are never presented as current.
 - Watchdog console output contains only the overall state and check count. It does not log prompts, replies, customer content, credentials, exception messages or raw provider responses.
-- Enabled optional workers publish privacy-safe heartbeats containing a fixed component name, status, UTC observation timestamp and a process-start timestamp generated once per worker process. The administrator can see how long the current process has been running; heartbeat refreshes do not reset this age. Files are atomically written with owner-only permissions.
+- Enabled optional workers publish privacy-safe heartbeats containing a fixed component name, status, UTC observation timestamp and a process-start timestamp generated once per worker process. The administrator can see how long the current process has been running; heartbeat refreshes do not reset this age. The watchdog keeps a bounded, private rolling 15-minute history of process identity changes, reports recent restart counts and stable runtime, and warns after three observed restarts in that window. A first observation establishes a baseline; restarts that occur entirely between watchdog polls cannot be counted. Files are atomically written with owner-only permissions.
 - The backup scheduler emits a process heartbeat while automatic backups are enabled. Discord reports gateway readiness/disconnects/reconnects and a separate queue-worker heartbeat.
 - The Discord queue heartbeat fails if the queue task exits and warns when the waiting queue reaches 6 of 8 slots, the oldest request waits at least 120 seconds, or the active request runs for at least 300 seconds. The private heartbeat also exposes bounded queue depth, oldest wait and active duration in `/api/admin/health`; it contains no message text, Discord IDs or customer identifiers.
 - The watchdog includes only configured workers: backup scheduler when `ORINOCO_BACKUP_ENABLED=true`, and Discord when `ENABLE_DISCORD` is enabled and a token is configured. Disabled optional modules are not marked unhealthy.
@@ -44,7 +44,7 @@ This milestone deliberately does not claim to monitor:
 - Discord request-level progress beyond queue wait and active duration; a long-running request is flagged for investigation, not forcibly cancelled;
 - Pterodactyl or other provider adapter latency;
 - per-process/container CPU and memory trends;
-- repeated restart loops and rolling restart counts (process identity and uptime are now available as the foundation for that follow-up);
+- restart-loop visibility is now available from the bounded 15-minute process-identity history; automatic restart/recovery actions remain deliberately out of scope;
 - alert delivery, alert deduplication or a dashboard history timeline.
 
 These should be added through provider-neutral monitor adapters and coordinated with the adaptive incident scheduler in [#61](https://github.com/lcswolf/orinoco-ai/issues/61). Health checks remain observational and never invoke customer-server mutations.
@@ -73,7 +73,7 @@ Automated tests cover loopback-only probing, web/model/database/disk status mapp
 1. Extend heartbeats to the durable scheduler and backup completion state; the Discord queue heartbeat currently reports task liveness and queue pressure, not request-level progress.
 2. Expose queue depth/age and model-worker restart/failure counters without recording request contents.
 3. Add Discord and provider-neutral adapter health only when those modules are enabled.
-4. Add CPU/memory telemetry and recovery stability windows.
+4. Extend CPU/memory telemetry with recovery stability windows and operator alerts.
 5. Add deduplicated private administrator alerts.
 6. Add an external host-level heartbeat/uptime integration.
 7. Integrate health gates with the approval/permissions engine so unsafe state-changing operations fail closed.
