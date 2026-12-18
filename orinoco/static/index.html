@@ -407,6 +407,7 @@
         <button class="settings-hub-card" type="button" data-settings-open="admin-tools"><span>♙</span><strong>Users &amp; approvals</strong><small>Accounts and customer game-server endpoint approvals</small></button>
         <button class="settings-hub-card" type="button" data-settings-open="admin-credentials"><span>▣</span><strong>Integration credentials</strong><small>Encrypted keys for Game Panel, WHMCS, backups, S3 and Pastebin</small></button>
         <button class="settings-hub-card" type="button" data-settings-open="admin-business-knowledge"><span>◉</span><strong>Business website &amp; WHMCS</strong><small>Website knowledge indexing and WHMCS catalogue checks</small></button>
+        <button class="settings-hub-card" type="button" data-settings-open="admin-support-knowledge"><span>▤</span><strong>Support knowledge base</strong><small>Curate approved English and Welsh answers, sources and expiry</small></button>
       </div>
     </section>
     <section class="admin-settings-category" aria-labelledby="admin-operations-heading">
@@ -796,6 +797,49 @@
       <input id="humour-level" type="range" min="0" max="100" step="5" value="65">
       <button class="login-submit" id="persona-submit" type="submit">Save core personality</button>
       <p class="settings-feedback" id="persona-feedback" role="status" hidden></p>
+    </form>
+  </section>
+
+  <section class="settings-section" id="admin-support-knowledge" data-settings-panel="admin-support-knowledge" hidden aria-labelledby="support-knowledge-heading">
+    <h3 id="support-knowledge-heading">Shared support knowledge</h3>
+    <p class="settings-description">Maintain approved answers that Orinoco can return without waking the local model. Only publish information that is safe to share with every customer. Never add account details, private logs, credentials or customer-specific answers.</p>
+    <div class="support-knowledge-toolbar">
+      <label for="support-knowledge-filter">Show entries</label>
+      <select id="support-knowledge-filter">
+        <option value="all">All entries</option>
+        <option value="pending">Awaiting approval</option>
+        <option value="approved">Approved and active</option>
+        <option value="disabled">Disabled</option>
+        <option value="expired">Expired</option>
+      </select>
+      <button class="document-refresh" id="support-knowledge-refresh" type="button">Refresh list</button>
+    </div>
+    <p class="settings-feedback" id="support-knowledge-feedback" role="status" aria-live="polite">Knowledge entries have not been loaded.</p>
+    <div class="user-list" id="support-knowledge-list" aria-live="polite"></div>
+    <form class="settings-form support-knowledge-form" id="support-knowledge-form">
+      <h4 id="support-knowledge-form-heading">Add a support answer</h4>
+      <label for="support-knowledge-id">Entry ID</label>
+      <input id="support-knowledge-id" maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9_.-]{0,79}" required placeholder="gamepanel.restart">
+      <label for="support-knowledge-questions">Question variants (one per line, up to 20)</label>
+      <textarea id="support-knowledge-questions" rows="4" maxlength="6000" required placeholder="How do I restart my game server?&#10;Where is the restart button?"></textarea>
+      <label for="support-knowledge-category">Category</label>
+      <input id="support-knowledge-category" maxlength="40" pattern="[a-z0-9][a-z0-9_.-]{0,39}" required value="game_panel">
+      <label for="support-knowledge-language">Language</label>
+      <select id="support-knowledge-language"><option value="en">English</option><option value="cy">Welsh</option><option value="both">Welsh and English</option></select>
+      <label for="support-knowledge-answer">Approved answer</label>
+      <textarea id="support-knowledge-answer" rows="6" maxlength="6000" required placeholder="Write a concise, accurate answer suitable for every Cymru Hosting customer."></textarea>
+      <label for="support-knowledge-source-url">HTTPS source URL</label>
+      <input id="support-knowledge-source-url" type="url" maxlength="2048" required placeholder="https://docs.example.com/article">
+      <label for="support-knowledge-source-title">Source title</label>
+      <input id="support-knowledge-source-title" maxlength="200" placeholder="Official documentation">
+      <label for="support-knowledge-ttl">Expiry in seconds (optional; 60 to 31,536,000)</label>
+      <input id="support-knowledge-ttl" type="number" min="60" max="31536000" step="1" placeholder="Leave blank for no expiry">
+      <label class="support-knowledge-check"><input id="support-knowledge-approved" type="checkbox"> Approve and publish immediately</label>
+      <label class="support-knowledge-check"><input id="support-knowledge-enabled" type="checkbox" checked> Entry enabled</label>
+      <div class="settings-actions">
+        <button class="login-submit" id="support-knowledge-save" type="submit">Save support answer</button>
+        <button class="dialog-cancel" id="support-knowledge-reset" type="button">Clear form</button>
+      </div>
     </form>
   </section>
       
