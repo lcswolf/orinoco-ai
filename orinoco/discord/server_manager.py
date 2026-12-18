@@ -46,6 +46,7 @@ from orinoco.discord.support_references import (
     build_hosting_support_reference,
     build_knowledge_support_reference,
 )
+from orinoco.discord.support_workload import assess_support_workload
 from orinoco.knowledge_sources import build_knowledge_reference
 from orinoco.hosting.power_actions import (
     PowerActionError,
@@ -678,14 +679,13 @@ def register_server_manager(client: discord.Client) -> None:
                             )
 
                             stage = "workload_assessment"
-                            status_service = build_pterodactyl_game_server_status_service(
-                                database_path=get_database_path()
-                            )
-                            assessment = await status_service.assess_workload(
+                            assessment = await assess_support_workload(
+                                service_factory=build_pterodactyl_game_server_status_service,
                                 authenticated_user_id=self.linked_user_id,
                                 server_id=self.server_identifier,
-                                egg=server_egg,
+                                server_setup=server_egg,
                                 game=workload_game,
+                                database_path=get_database_path(),
                             )
                         except Exception as exc:
                             logger.warning(
