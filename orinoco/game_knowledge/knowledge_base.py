@@ -173,25 +173,26 @@ def _meaningful_tokens(value: str, language: str) -> set[str]:
     }
 
 
-def _high_confidence_variant(
+def _rank_approved_variants(
     question: str,
     *,
     language: str,
     database_path: Path,
     now: float,
-) -> tuple[str, str] | None:
-    """Find one unambiguous, near-identical approved question without embeddings."""
+) -> list[dict[str, object]]:
+    """Rank bounded approved variants once for direct and context-assisted retrieval."""
     query_tokens = _meaningful_tokens(question, language)
-    # Very short prompts are too ambiguous for approximate retrieval. Exact
-    # variants are still handled by the indexed lookup below.
     if len(query_tokens) < 3:
-        return None
+        return []
     try:
         with _database(database_path) as connection:
             rows = connection.execute(
-                """SELECT e.entry_id, e.answer, e.source_url, v.normalized_question
+                """SELECT e.entry_id, e.answer, e.source_url, e.source_title,
+                          e.category, e.language, v.normalized_question, verification.verified_at
                 FROM support_knowledge_variants v
                 JOIN support_knowledge_entries e ON e.entry_id = v.entry_id
+                LEFT JOIN support_knowledge_verifications verification
+                  ON verification.entry_id = e.entry_id
                 WHERE e.approved = 1 AND e.enabled = 1
                   AND (e.expires_at IS NULL OR e.expires_at > ?)
                   AND e.language IN (?, 'both')
@@ -199,10 +200,10 @@ def _high_confidence_variant(
                 (now, language, _MAX_ENTRIES * _MAX_VARIANTS),
             ).fetchall()
     except sqlite3.Error:
-        return None
+        return []
 
-    best_by_entry: dict[str, tuple[float, str, str]] = {}
-    for entry_id, answer, source_url, variant in rows:
+    best_by_entry: dict[str, dict[str, object]] = {}
+    for entry_id, answer, source_url, source_title, category, entry_language, variant, verified_at in rows:
         variant_tokens = _meaningful_tokens(variant, language)
         if len(variant_tokens) < 3:
             continue
@@ -213,19 +214,24 @@ def _high_confidence_variant(
         jaccard = overlap / len(query_tokens | variant_tokens)
         score = 0.85 * containment + 0.15 * jaccard
         current = best_by_entry.get(entry_id)
-        if current is None or score > current[0]:
-            best_by_entry[entry_id] = (score, answer, source_url)
-
-    ranked = sorted(best_by_entry.values(), key=lambda item: item[0], reverse=True)
-    if not ranked or ranked[0][0] < 0.92:
-        return None
-    # If two different approved entries are similarly plausible, do not guess.
-    if len(ranked) > 1 and ranked[0][0] - ranked[1][0] < 0.08:
-        return None
-    answer, source_url = ranked[0][1], ranked[0][2]
-    if not isinstance(answer, str) or not answer.strip() or len(answer) > _MAX_ANSWER:
-        return None
-    return answer, source_url
+        if current is None or score > float(current["score"]):
+            if not isinstance(answer, str) or not answer.strip() or len(answer) > _MAX_ANSWER:
+                continue
+            best_by_entry[entry_id] = {
+                "entry_id": entry_id,
+                "answer": answer,
+                "source_url": source_url,
+                "source_title": source_title,
+                "category": category,
+                "language": entry_language,
+                "question_variant": variant,
+                "last_verified_at": verified_at,
+                "score": round(score, 4),
+            }
+    return sorted(
+        best_by_entry.values(),
+        key=lambda item: (-float(item["score"]), str(item["entry_id"])),
+    )
 
 
 def _record_lookup_metric(database_path: Path, metric: str, timestamp: float) -> None:
@@ -282,24 +288,38 @@ def get_lookup_metrics(*, database_path: Path) -> dict[str, int | float]:
     return defaults
 
 
-def lookup_approved_answer(
+def resolve_approved_knowledge(
     question: str,
     *,
     language: str = "en",
     database_path: Path,
     now: float | None = None,
-) -> str | None:
-    """Return exact or very high-confidence approved knowledge; uncertain matches fall through."""
+    allow_direct: bool = True,
+    context_limit: int = 3,
+    context_minimum_score: float = 0.55,
+) -> tuple[str | None, list[dict[str, object]]]:
+    """Resolve a direct approved answer or return bounded passages for model context."""
     normalized = normalize_question(question)
     if not normalized or language not in {"en", "cy"}:
-        return None
+        return None, []
+    if not isinstance(context_limit, int) or isinstance(context_limit, bool) or not 1 <= context_limit <= 3:
+        raise ValueError("Knowledge context limit must be between 1 and 3.")
+    if (
+        not isinstance(context_minimum_score, (int, float))
+        or isinstance(context_minimum_score, bool)
+        or not 0.1 <= context_minimum_score <= 1.0
+    ):
+        raise ValueError("Knowledge context threshold must be between 0.1 and 1.0.")
     timestamp = time.time() if now is None else float(now)
     try:
         with _database(database_path) as connection:
             row = connection.execute(
-                """SELECT e.answer, e.source_url, e.language, e.expires_at
+                """SELECT e.entry_id, e.answer, e.source_url, e.source_title,
+                          e.category, e.language, verification.verified_at
                 FROM support_knowledge_variants v
                 JOIN support_knowledge_entries e ON e.entry_id = v.entry_id
+                LEFT JOIN support_knowledge_verifications verification
+                  ON verification.entry_id = e.entry_id
                 WHERE v.normalized_question = ?
                   AND e.approved = 1 AND e.enabled = 1
                   AND (e.expires_at IS NULL OR e.expires_at > ?)
@@ -309,159 +329,88 @@ def lookup_approved_answer(
             ).fetchone()
     except sqlite3.Error:
         # Knowledge storage is an optimisation, never a dependency for chat.
-        return None
-    if row is None:
-        similar = _high_confidence_variant(
-            question, language=language, database_path=database_path, now=timestamp
-        )
-        if similar is None:
-            _record_lookup_metric(database_path, "miss", timestamp)
-            return None
-        answer, source_url = similar
-        _record_lookup_metric(database_path, "lexical_hit", timestamp)
-    else:
-        answer, source_url, _entry_language, _expires_at = row
+        return None, []
+
+    if row is not None:
+        entry = {
+            "entry_id": row[0],
+            "answer": row[1],
+            "source_url": row[2],
+            "source_title": row[3],
+            "category": row[4],
+            "language": row[5],
+            "question_variant": normalized,
+            "last_verified_at": row[6],
+            "score": 1.0,
+        }
         _record_lookup_metric(database_path, "exact_hit", timestamp)
-    if not isinstance(answer, str) or not answer.strip() or len(answer) > _MAX_ANSWER:
-        return None
-    source_line = f"\n\nSource: {source_url}"
-    if source_url and source_url not in answer:
-        return answer + source_line
-    return answer
+        if allow_direct:
+            answer = str(row[1])
+            source_url = str(row[2])
+            source_line = f"\n\nSource: {source_url}"
+            if source_url and source_url not in answer:
+                answer += source_line
+            return answer, []
+        return None, [entry]
+
+    ranked = _rank_approved_variants(
+        question, language=language, database_path=database_path, now=timestamp
+    )
+    direct_match = bool(
+        ranked
+        and float(ranked[0]["score"]) >= 0.92
+        and (len(ranked) == 1 or float(ranked[0]["score"]) - float(ranked[1]["score"]) >= 0.08)
+    )
+    if direct_match:
+        _record_lookup_metric(database_path, "lexical_hit", timestamp)
+        if allow_direct:
+            answer = str(ranked[0]["answer"])
+            source_url = str(ranked[0]["source_url"])
+            source_line = f"\n\nSource: {source_url}"
+            if source_url and source_url not in answer:
+                answer += source_line
+            return answer, []
+    else:
+        _record_lookup_metric(database_path, "miss", timestamp)
+
+    context_entries = [
+        item for item in ranked
+        if float(item["score"]) >= float(context_minimum_score)
+    ][:context_limit]
+    return None, context_entries
 
 
-def mark_entry_verified(
-    entry_id: str,
+def retrieve_approved_context(
+    question: str,
     *,
+    language: str = "en",
     database_path: Path,
     now: float | None = None,
-) -> float | None:
-    """Record an administrator-confirmed source review without changing entry content."""
-    if not isinstance(entry_id, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", entry_id):
-        raise ValueError("Invalid knowledge entry identifier.")
-    timestamp = time.time() if now is None else float(now)
-    if not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool) or timestamp <= 0:
-        raise ValueError("Verification timestamp must be positive.")
-    with closing(_database(database_path)) as connection, connection:
-        cursor = connection.execute(
-            "UPDATE support_knowledge_verifications SET verified_at = ? WHERE entry_id = ?",
-            (timestamp, entry_id),
-        )
-        if cursor.rowcount == 0:
-            cursor = connection.execute(
-                "INSERT INTO support_knowledge_verifications(entry_id, verified_at) "
-                "SELECT entry_id, ? FROM support_knowledge_entries WHERE entry_id = ?",
-                (timestamp, entry_id),
-            )
-        return timestamp if cursor.rowcount == 1 else None
-
-
-def list_entries(
-    *,
-    database_path: Path,
-    status: str = "all",
-    category: str | None = None,
-    language: str | None = None,
-    limit: int = 100,
+    limit: int = 3,
+    minimum_score: float = 0.55,
 ) -> list[dict[str, object]]:
-    """Return bounded administrator-facing knowledge records and their variants."""
-    if status not in {"all", "pending", "approved", "disabled", "expired"}:
-        raise ValueError("Invalid knowledge status filter.")
-    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 200:
-        raise ValueError("Knowledge list limit must be between 1 and 200.")
-    if category is not None and not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,39}", category):
-        raise ValueError("Invalid knowledge category.")
-    if language is not None and language not in {"en", "cy", "both"}:
-        raise ValueError("Invalid knowledge language.")
-    now = time.time()
-    clauses: list[str] = []
-    values: list[object] = []
-    if category is not None:
-        clauses.append("e.category = ?")
-        values.append(category)
-    if language is not None:
-        clauses.append("e.language = ?")
-        values.append(language)
-    if status == "pending":
-        clauses.append("e.approved = 0")
-    elif status == "approved":
-        clauses.extend(["e.approved = 1", "e.enabled = 1", "(e.expires_at IS NULL OR e.expires_at > ?)"])
-        values.append(now)
-    elif status == "disabled":
-        clauses.append("e.enabled = 0")
-    elif status == "expired":
-        clauses.extend(["e.expires_at IS NOT NULL", "e.expires_at <= ?"])
-        values.append(now)
-    where = " WHERE " + " AND ".join(clauses) if clauses else ""
-    with closing(_database(database_path)) as connection:
-        rows = connection.execute(
-            "SELECT e.entry_id, e.category, e.language, e.answer, e.source_url, "
-            "e.source_title, e.approved, e.enabled, e.expires_at, v.verified_at, e.updated_at "
-            "FROM support_knowledge_entries e "
-            "LEFT JOIN support_knowledge_verifications v ON v.entry_id = e.entry_id" + where +
-            " ORDER BY e.updated_at DESC, e.entry_id LIMIT ?",
-            (*values, limit),
-        ).fetchall()
-        result = []
-        for row in rows:
-            variants = connection.execute(
-                "SELECT normalized_question FROM support_knowledge_variants "
-                "WHERE entry_id = ? ORDER BY normalized_question",
-                (row[0],),
-            ).fetchall()
-            result.append({
-                "entry_id": row[0], "category": row[1], "language": row[2],
-                "answer": row[3], "source_url": row[4], "source_title": row[5],
-                "approved": bool(row[6]), "enabled": bool(row[7]),
-                "expires_at": row[8], "last_verified_at": row[9], "updated_at": row[10],
-                "question_variants": [item[0] for item in variants],
-                "stale": row[8] is not None and row[8] <= now,
-            })
-        return result
+    """Return relevant approved passages for model synthesis, never direct answers."""
+    _answer, entries = resolve_approved_knowledge(
+        question,
+        language=language,
+        database_path=database_path,
+        now=now,
+        allow_direct=False,
+        context_limit=limit,
+        context_minimum_score=minimum_score,
+    )
+    return entries
 
 
-def set_entry_state(
-    entry_id: str,
+def lookup_approved_answer(
+    question: str,
     *,
-    approved: bool | None = None,
-    enabled: bool | None = None,
+    language: str = "en",
     database_path: Path,
     now: float | None = None,
-) -> bool:
-    """Change approval/enabled state without rewriting knowledge content."""
-    if not isinstance(entry_id, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", entry_id):
-        raise ValueError("Invalid knowledge entry identifier.")
-    if approved is None and enabled is None:
-        raise ValueError("At least one knowledge state change is required.")
-    if approved is not None and not isinstance(approved, bool):
-        raise ValueError("Approval state must be boolean.")
-    if enabled is not None and not isinstance(enabled, bool):
-        raise ValueError("Enabled state must be boolean.")
-    assignments = []
-    values: list[object] = []
-    if approved is not None:
-        assignments.append("approved = ?")
-        values.append(int(approved))
-    if enabled is not None:
-        assignments.append("enabled = ?")
-        values.append(int(enabled))
-    assignments.append("updated_at = ?")
-    values.append(time.time() if now is None else float(now))
-    values.append(entry_id)
-    with closing(_database(database_path)) as connection, connection:
-        cursor = connection.execute(
-            "UPDATE support_knowledge_entries SET " + ", ".join(assignments) + " WHERE entry_id = ?",
-            values,
-        )
-        return cursor.rowcount == 1
-
-
-def delete_entry(entry_id: str, *, database_path: Path) -> bool:
-    """Delete one entry and its question variants atomically."""
-    if not isinstance(entry_id, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", entry_id):
-        raise ValueError("Invalid knowledge entry identifier.")
-    with closing(_database(database_path)) as connection, connection:
-        cursor = connection.execute(
-            "DELETE FROM support_knowledge_entries WHERE entry_id = ?", (entry_id,)
-        )
-        return cursor.rowcount == 1
+) -> str | None:
+    """Return exact or very high-confidence approved knowledge; uncertain matches fall through."""
+    answer, _context = resolve_approved_knowledge(
+        question, language=language, database_path=database_path, now=now
+    )
+    return answer
