@@ -1617,6 +1617,16 @@ function resetSupportKnowledgeForm() {
   document.getElementById("support-knowledge-form-heading").textContent = "Add a support answer";
   document.getElementById("support-knowledge-save").textContent = "Save support answer";
 }
+function updateSupportKnowledgeFreshnessState() {
+  const freshness = document.getElementById("support-knowledge-freshness");
+  const clearExpiry = document.getElementById("support-knowledge-clear-expiry");
+  if (!freshness || !clearExpiry) return;
+  const volatile = freshness.value === "volatile";
+  clearExpiry.disabled = volatile;
+  if (volatile) clearExpiry.checked = false;
+}
+document.getElementById("support-knowledge-freshness")?.addEventListener("change", updateSupportKnowledgeFreshnessState);
+
 function editSupportKnowledgeEntry(entry) {
   document.getElementById("support-knowledge-id").value = entry.entry_id || "";
   document.getElementById("support-knowledge-id").readOnly = true;
@@ -1630,6 +1640,8 @@ function editSupportKnowledgeEntry(entry) {
   document.getElementById("support-knowledge-ttl").value = Number.isFinite(expiry) && expiry > Date.now() / 1000
     ? String(Math.max(60, Math.ceil(expiry - Date.now() / 1000))) : "";
   document.getElementById("support-knowledge-clear-expiry").checked = false;
+  document.getElementById("support-knowledge-freshness").value = entry.freshness_class || "static";
+  updateSupportKnowledgeFreshnessState();
   document.getElementById("support-knowledge-approved").checked = Boolean(entry.approved);
   document.getElementById("support-knowledge-enabled").checked = Boolean(entry.enabled);
   document.getElementById("support-knowledge-form-heading").textContent = "Edit " + (entry.entry_id || "support answer");
@@ -1697,7 +1709,7 @@ async function loadAdminSupportKnowledge() {
       card.dataset.search = [entry.entry_id, entry.category, entry.answer, entry.source_url, entry.source_title, ...(entry.question_variants || [])].join(" ").toLocaleLowerCase();
       const heading = document.createElement("strong"); heading.textContent = entry.entry_id + " · " + entry.category;
       const state = document.createElement("p"); state.className = "settings-description";
-      state.textContent = (entry.approved ? "Approved" : "Awaiting approval") + " · " + (entry.enabled ? "Enabled" : "Disabled") + " · " + (entry.stale ? "Expired / stale" : "Fresh") + " · " + String(entry.language || "").toUpperCase();
+      state.textContent = (entry.approved ? "Approved" : "Awaiting approval") + " · " + (entry.enabled ? "Enabled" : "Disabled") + " · " + (entry.freshness_class === "volatile" ? "Volatile" : "Static") + " · " + (entry.review_needed ? "Review needed" : (entry.stale ? "Expired / stale" : "Fresh")) + " · " + String(entry.language || "").toUpperCase();
       const updated = document.createElement("p"); updated.className = "settings-description";
       const updatedAt = Number(entry.updated_at);
       updated.textContent = Number.isFinite(updatedAt) && updatedAt > 0
@@ -1717,7 +1729,7 @@ async function loadAdminSupportKnowledge() {
       const edit = document.createElement("button"); edit.type = "button"; edit.className = "document-refresh"; edit.textContent = "Edit";
       edit.addEventListener("click", () => editSupportKnowledgeEntry(entry)); actions.append(edit);
       const verify = document.createElement("button"); verify.type = "button";
-      verify.className = "document-refresh"; verify.textContent = "Mark source verified";
+      verify.className = "document-refresh"; verify.textContent = entry.freshness_class === "volatile" ? "Verify & renew expiry" : "Mark source verified";
       verify.addEventListener("click", async () => {
         verify.disabled = true;
         try {
@@ -1774,6 +1786,7 @@ if (supportKnowledgeForm) {
         approved: document.getElementById("support-knowledge-approved").checked,
         enabled: document.getElementById("support-knowledge-enabled").checked,
         clear_expiry: document.getElementById("support-knowledge-clear-expiry").checked,
+        freshness_class: document.getElementById("support-knowledge-freshness").value,
       };
       if (ttlValue) payload.ttl_seconds = Number(ttlValue);
       await supportKnowledgeRequest("/api/admin/knowledge/" + encodeURIComponent(entryId), { method: "PUT", body: JSON.stringify(payload) });
