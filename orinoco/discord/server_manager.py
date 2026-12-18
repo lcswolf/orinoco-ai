@@ -500,6 +500,7 @@ def register_server_manager(client: discord.Client) -> None:
                 await modal_interaction.response.defer(ephemeral=True, thinking=True)
                 correlation_id = uuid.uuid4().hex[:12]
                 stage = "account_revalidation"
+                response_delivery_attempted = False
                 try:
                     support_access = await revalidate_support_access(
                         discord_user_id=str(self.owner_id),
