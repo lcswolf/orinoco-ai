@@ -93,20 +93,23 @@ async def send_help_reference(interaction: Any, response: str) -> None:
         await interaction.response.send_message(response)
         return
 
+    # Acknowledge the interaction before attempting network delivery so the
+    # three-second Discord interaction deadline cannot expire during the DM.
+    await interaction.response.defer(ephemeral=True)
     try:
         await interaction.user.send(response)
     except Exception:
-        await interaction.response.send_message(
-            "I couldn't send you a DM. Please enable direct messages from this server "
-            "and run /help again. Here's the guide privately in this interaction:\n\n"
-            + response,
-            ephemeral=True,
+        await interaction.edit_original_response(
+            content=(
+                "I couldn't send you a DM. Please enable direct messages from this server "
+                "and run /help again. Here's the guide privately in this interaction:\n\n"
+                + response
+            )
         )
         return
 
-    await interaction.response.send_message(
-        "I've sent you a private DM with the Orinoco command guide. Keep it for reference!",
-        ephemeral=True,
+    await interaction.edit_original_response(
+        content="I've sent you a private DM with the Orinoco command guide. Keep it for reference!"
     )
 
 
