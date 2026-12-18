@@ -53,6 +53,60 @@ def test_chat_sends_non_streaming_request_and_returns_content(monkeypatch) -> No
     assert payload["options"] == {"num_ctx": 4096, "num_predict": 512, "num_thread": 2}
 
 
+
+
+@pytest.mark.parametrize(
+    ("effort", "expected_tokens", "expected_timeout"),
+    [
+        ("quick", 192, 90.0),
+        ("standard", 384, 180.0),
+        ("deep", 512, 300.0),
+        ("expert", 768, 420.0),
+    ],
+)
+def test_chat_applies_bounded_effort_generation_budget(
+    monkeypatch, effort, expected_tokens, expected_timeout
+):
+    from orinoco.llm import ollama as ollama_module
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(ollama_module, "get_resource_profile", lambda: SimpleNamespace(cpu_count=3))
+    seen = {}
+
+    def handler(request):
+        seen["payload"] = json.loads(request.content)
+        seen["timeout"] = request.extensions.get("timeout")
+        return httpx.Response(
+            200,
+            json={"message": {"role": "assistant", "content": "A bounded answer."}},
+        )
+
+    async def run():
+        client = OllamaClient(transport=httpx.MockTransport(handler))
+        try:
+            return await client.chat([{"role": "user", "content": "Explain this."}], effort=effort)
+        finally:
+            await client.aclose()
+
+    assert asyncio.run(run()) == "A bounded answer."
+    payload = seen["payload"]
+    assert payload["options"]["num_predict"] == expected_tokens
+    assert payload["think"] is False
+    assert seen["timeout"]["read"] == expected_timeout
+
+
+def test_chat_rejects_unknown_effort_before_network_call():
+    async def run():
+        client = OllamaClient(transport=httpx.MockTransport(lambda _: pytest.fail("unexpected request")))
+        try:
+            with pytest.raises(ValueError, match="effort must be"):
+                await client.chat([{"role": "user", "content": "Hello"}], effort="unlimited")
+        finally:
+            await client.aclose()
+
+    asyncio.run(run())
+
+
 def test_chat_rejects_unsupported_roles_before_network_call() -> None:
     async def run() -> None:
         client = OllamaClient(transport=httpx.MockTransport(lambda _: pytest.fail("unexpected request")))
