@@ -294,3 +294,11 @@ def test_aggregate_health_rejects_invalid_worker_process_age():
     component = aggregate_health([observation], now=NOW)["components"][0]
     assert "process_age_seconds" not in component
     assert "process_started_at" not in component
+
+
+def test_admin_health_ui_displays_worker_process_uptime():
+    from pathlib import Path
+
+    script = Path("orinoco/static/app.js").read_text(encoding="utf-8")
+    assert "component.process_age_seconds" in script
+    assert "Current process uptime:" in script
