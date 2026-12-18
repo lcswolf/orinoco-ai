@@ -243,3 +243,98 @@ def test_support_knowledge_admin_screen_shows_verification_metadata(tmp_path, mo
     assert script.status_code == 200
     assert "Last verified:" in script.text
     assert "Mark source verified" in script.text
+    assert "Verify &amp; renew expiry" in script.text or "Verify & renew expiry" in script.text
+    assert "Review needed" in page.text
+    assert "Saving changes to an existing answer returns it to Awaiting approval" in page.text
+    assert "Approve and publish immediately (new entries only)" in page.text
+    assert "support-knowledge-approved").disabled = true" in script.text
+
+
+def test_admin_volatile_knowledge_requires_review_before_serving(tmp_path, monkeypatch):
+    database = tmp_path / "support-knowledge-volatile.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("freshnessadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    payload = _entry("latest-version", "What is the latest Minecraft Java version?")
+    payload.update({
+        "approved": True,
+        "freshness_class": "volatile",
+        "ttl_seconds": 3600,
+    })
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "freshnessadmin", "a-long-admin-password-123")
+        saved = client.put(
+            "/api/admin/knowledge/latest-version",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=payload,
+        )
+        before_review = lookup_approved_answer(
+            "What is the latest Minecraft Java version?",
+            language="en",
+            database_path=database,
+        )
+        review_list = client.get("/api/admin/knowledge?status=review")
+        verified = client.post(
+            "/api/admin/knowledge/latest-version/verify",
+            headers={"X-CSRF-Token": _csrf(client)},
+        )
+        after_review = lookup_approved_answer(
+            "What is the latest Minecraft Java version?",
+            language="en",
+            database_path=database,
+        )
+        listed = client.get("/api/admin/knowledge")
+
+    assert saved.status_code == 200
+    assert saved.json()["entry"]["freshness_class"] == "volatile"
+    assert before_review is None
+    assert review_list.status_code == 200
+    assert review_list.json()["entries"][0]["review_needed"] is True
+    assert verified.status_code == 200
+    assert after_review and "Restart" in after_review
+    assert listed.json()["entries"][0]["review_needed"] is False
+
+
+def test_admin_volatile_knowledge_cannot_be_created_without_expiry(tmp_path, monkeypatch):
+    database = tmp_path / "support-knowledge-no-expiry.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("freshnessadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    payload = _entry("latest-version", "What is the latest Minecraft Java version?")
+    payload.update({"approved": True, "freshness_class": "volatile"})
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "freshnessadmin", "a-long-admin-password-123")
+        saved = client.put(
+            "/api/admin/knowledge/latest-version",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=payload,
+        )
+
+    assert saved.status_code == 422
+
+
+def test_support_knowledge_admin_search_filters_all_entry_fields(tmp_path, monkeypatch):
+    database = tmp_path / "support-knowledge-search.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("knowledgeadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "knowledgeadmin", "a-long-admin-password-123")
+        for entry_id, question in (
+            ("minecraft", "How do I restart Minecraft?"),
+            ("rust", "How do I install Rust plugins?"),
+        ):
+            payload = _entry(entry_id, question)
+            payload["source_title"] = "Rust plugin documentation" if entry_id == "rust" else "Minecraft guide"
+            response = client.put(
+                f"/api/admin/knowledge/{entry_id}",
+                headers={"X-CSRF-Token": _csrf(client)}, json=payload,
+            )
+            assert response.status_code == 200
+        matches = client.get("/api/admin/knowledge?search=RUST%20PLUGIN")
+        invalid = client.get("/api/admin/knowledge?search=" + ("x" * 121))
+    assert matches.status_code == 200
+    assert [item["entry_id"] for item in matches.json()["entries"]] == ["rust"]
+    assert invalid.status_code == 422
