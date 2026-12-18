@@ -153,3 +153,68 @@ def test_chat_turn_uses_approved_knowledge_before_local_inference(tmp_path, monk
     result = asyncio.run(exercise())
     assert result.answer.startswith("Open the server and select Restart.")
     assert "https://docs.example.org/restart" in result.answer
+
+
+def test_high_confidence_english_variant_uses_approved_knowledge_without_guessing(tmp_path):
+    db = tmp_path / "knowledge.sqlite3"
+    upsert_entry(
+        "minecraft.restart",
+        question_variants=["How do I restart my Minecraft server?"],
+        answer="Use Restart in the Game Panel.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/restart",
+        approved=True,
+        database_path=db,
+    )
+
+    answer = lookup_approved_answer(
+        "Could you restart the Minecraft server please?",
+        language="en",
+        database_path=db,
+    )
+
+    assert answer == "Use Restart in the Game Panel.\n\nSource: https://docs.example.org/restart"
+
+
+def test_high_confidence_welsh_variant_matches_without_losing_diacritics(tmp_path):
+    db = tmp_path / "knowledge.sqlite3"
+    upsert_entry(
+        "minecraft.restart.cy",
+        question_variants=["Sut alla i ailgychwyn y gweinydd Minecraft?"],
+        answer="Defnyddia Restart yn y Game Panel.",
+        category="game_panel",
+        language="cy",
+        source_url="https://docs.example.org/cy/restart",
+        approved=True,
+        database_path=db,
+    )
+
+    answer = lookup_approved_answer(
+        "Alla i ailgychwyn gweinydd Minecraft?",
+        language="cy",
+        database_path=db,
+    )
+
+    assert answer == "Defnyddia Restart yn y Game Panel.\n\nSource: https://docs.example.org/cy/restart"
+
+
+def test_ambiguous_lexical_matches_fall_through_instead_of_choosing(tmp_path):
+    db = tmp_path / "knowledge.sqlite3"
+    for entry_id, game in (("minecraft", "Minecraft"), ("rust", "Rust")):
+        upsert_entry(
+            entry_id,
+            question_variants=[f"How do I restart my {game} server?"],
+            answer=f"Restart the {game} server from the Game Panel.",
+            category="game_panel",
+            language="en",
+            source_url=f"https://docs.example.org/{game.lower()}/restart",
+            approved=True,
+            database_path=db,
+        )
+
+    assert lookup_approved_answer(
+        "How do I restart the server game?",
+        language="en",
+        database_path=db,
+    ) is None

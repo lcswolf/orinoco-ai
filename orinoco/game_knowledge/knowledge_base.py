@@ -138,6 +138,83 @@ def upsert_entry(
             raise ValueError("Support knowledge capacity reached; remove an entry before adding another.")
 
 
+
+_ENGLISH_STOP_WORDS = {
+    "a", "an", "and", "are", "can", "could", "do", "does", "for", "how",
+    "i", "in", "is", "it", "me", "my", "of", "on", "or", "please", "the",
+    "to", "what", "when", "where", "which", "who", "why", "with", "would",
+    "you", "your",
+}
+_WELSH_STOP_WORDS = {
+    "a", "ac", "alla", "allai", "am", "ar", "beth", "ble", "dylwn", "fy",
+    "gall", "gyda", "i", "mae", "neu", "o", "os", "pam", "pryd", "sut",
+    "y", "yr", "yw",
+}
+
+
+def _meaningful_tokens(value: str, language: str) -> set[str]:
+    stop_words = _ENGLISH_STOP_WORDS if language == "en" else _WELSH_STOP_WORDS
+    return {
+        token for token in normalize_question(value).split()
+        if token not in stop_words and len(token) > 1
+    }
+
+
+def _high_confidence_variant(
+    question: str,
+    *,
+    language: str,
+    database_path: Path,
+    now: float,
+) -> tuple[str, str] | None:
+    """Find one unambiguous, near-identical approved question without embeddings."""
+    query_tokens = _meaningful_tokens(question, language)
+    # Very short prompts are too ambiguous for approximate retrieval. Exact
+    # variants are still handled by the indexed lookup below.
+    if len(query_tokens) < 3:
+        return None
+    try:
+        with _database(database_path) as connection:
+            rows = connection.execute(
+                """SELECT e.entry_id, e.answer, e.source_url, v.normalized_question
+                FROM support_knowledge_variants v
+                JOIN support_knowledge_entries e ON e.entry_id = v.entry_id
+                WHERE e.approved = 1 AND e.enabled = 1
+                  AND (e.expires_at IS NULL OR e.expires_at > ?)
+                  AND e.language IN (?, 'both')
+                LIMIT ?""",
+                (now, language, _MAX_ENTRIES * _MAX_VARIANTS),
+            ).fetchall()
+    except sqlite3.Error:
+        return None
+
+    best_by_entry: dict[str, tuple[float, str, str]] = {}
+    for entry_id, answer, source_url, variant in rows:
+        variant_tokens = _meaningful_tokens(variant, language)
+        if len(variant_tokens) < 3:
+            continue
+        overlap = len(query_tokens & variant_tokens)
+        if overlap < 3:
+            continue
+        containment = overlap / min(len(query_tokens), len(variant_tokens))
+        jaccard = overlap / len(query_tokens | variant_tokens)
+        score = 0.85 * containment + 0.15 * jaccard
+        current = best_by_entry.get(entry_id)
+        if current is None or score > current[0]:
+            best_by_entry[entry_id] = (score, answer, source_url)
+
+    ranked = sorted(best_by_entry.values(), key=lambda item: item[0], reverse=True)
+    if not ranked or ranked[0][0] < 0.92:
+        return None
+    # If two different approved entries are similarly plausible, do not guess.
+    if len(ranked) > 1 and ranked[0][0] - ranked[1][0] < 0.08:
+        return None
+    answer, source_url = ranked[0][1], ranked[0][2]
+    if not isinstance(answer, str) or not answer.strip() or len(answer) > _MAX_ANSWER:
+        return None
+    return answer, source_url
+
+
 def lookup_approved_answer(
     question: str,
     *,
@@ -145,7 +222,7 @@ def lookup_approved_answer(
     database_path: Path,
     now: float | None = None,
 ) -> str | None:
-    """Return an exact approved answer; uncertain matches deliberately fall through."""
+    """Return exact or very high-confidence approved knowledge; uncertain matches fall through."""
     normalized = normalize_question(question)
     if not normalized or language not in {"en", "cy"}:
         return None
@@ -167,8 +244,14 @@ def lookup_approved_answer(
         # Knowledge storage is an optimisation, never a dependency for chat.
         return None
     if row is None:
-        return None
-    answer, source_url, _entry_language, _expires_at = row
+        similar = _high_confidence_variant(
+            question, language=language, database_path=database_path, now=timestamp
+        )
+        if similar is None:
+            return None
+        answer, source_url = similar
+    else:
+        answer, source_url, _entry_language, _expires_at = row
     if not isinstance(answer, str) or not answer.strip() or len(answer) > _MAX_ANSWER:
         return None
     source_line = f"\n\nSource: {source_url}"
