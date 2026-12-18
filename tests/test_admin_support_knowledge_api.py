@@ -42,8 +42,10 @@ def test_support_knowledge_api_is_admin_only_and_csrf_protected(tmp_path, monkey
 
     with TestClient(app, base_url="https://testserver") as client:
         anonymous = client.get("/api/admin/knowledge")
+        anonymous_metrics = client.get("/api/admin/knowledge/metrics")
         _sign_in(client, "knowledgeuser", "a-long-user-password-456")
         ordinary_user = client.get("/api/admin/knowledge")
+        ordinary_metrics = client.get("/api/admin/knowledge/metrics")
         forbidden_write = client.put(
             "/api/admin/knowledge/restart",
             headers={"X-CSRF-Token": _csrf(client)},
@@ -60,15 +62,20 @@ def test_support_knowledge_api_is_admin_only_and_csrf_protected(tmp_path, monkey
             json=_entry("restart", "How do I restart a game server?"),
         )
         pending = client.get("/api/admin/knowledge?status=pending")
+        metrics = client.get("/api/admin/knowledge/metrics")
 
     assert anonymous.status_code in {401, 403}
+    assert anonymous_metrics.status_code in {401, 403}
     assert ordinary_user.status_code == 403
+    assert ordinary_metrics.status_code == 403
     assert forbidden_write.status_code == 403
     assert missing_csrf.status_code == 403
     assert saved.status_code == 200
     assert saved.json()["entry"]["approved"] is False
     assert pending.status_code == 200
     assert [item["entry_id"] for item in pending.json()["entries"]] == ["restart"]
+    assert metrics.status_code == 200
+    assert metrics.json()["total_lookups"] == 0
     assert lookup_approved_answer(
         "How do I restart a game server?", language="en", database_path=database
     ) is None

@@ -1449,6 +1449,14 @@ async def list_support_knowledge(
         raise HTTPException(status_code=503, detail="Support knowledge is temporarily unavailable.") from None
 
 
+@router.get("/knowledge/metrics")
+async def get_support_knowledge_metrics(request: Request) -> dict[str, int | float]:
+    """Return aggregate knowledge hit/miss counters to administrators only."""
+    _require_admin(request)
+    from orinoco.game_knowledge.knowledge_base import get_lookup_metrics
+    return get_lookup_metrics(database_path=get_database_path())
+
+
 @router.put("/knowledge/{entry_id}")
 async def save_support_knowledge(
     entry_id: str,

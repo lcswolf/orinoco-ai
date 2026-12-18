@@ -218,3 +218,69 @@ def test_ambiguous_lexical_matches_fall_through_instead_of_choosing(tmp_path):
         language="en",
         database_path=db,
     ) is None
+
+
+def test_lookup_metrics_count_exact_lexical_and_miss_without_storing_questions(tmp_path):
+    from orinoco.game_knowledge.knowledge_base import get_lookup_metrics
+
+    db = tmp_path / "knowledge-metrics.sqlite3"
+    upsert_entry(
+        "minecraft.restart",
+        question_variants=["How do I restart my Minecraft server?"],
+        answer="Use Restart in the Game Panel.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/restart",
+        approved=True,
+        database_path=db,
+        now=100,
+    )
+    assert lookup_approved_answer(
+        "How do I restart my Minecraft server?", language="en", database_path=db, now=101
+    )
+    assert lookup_approved_answer(
+        "Could you restart the Minecraft server please?", language="en", database_path=db, now=102
+    )
+    assert lookup_approved_answer(
+        "My server is broken, can you restart it?", language="en", database_path=db, now=103
+    ) is None
+
+    metrics = get_lookup_metrics(database_path=db)
+    assert metrics == {
+        "exact_hits": 1,
+        "lexical_hits": 1,
+        "misses": 1,
+        "approved_answers_served": 2,
+        "total_lookups": 3,
+        "updated_at": 103.0,
+    }
+
+
+def test_support_knowledge_metrics_schema_contains_only_aggregate_fields(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "knowledge-metrics-schema.sqlite3"
+    upsert_entry(
+        "restart",
+        question_variants=["How do I restart my game server?"],
+        answer="Use the Game Panel restart control.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.example.org/restart",
+        approved=True,
+        database_path=db,
+    )
+    lookup_approved_answer(
+        "How do I restart my game server?", language="en", database_path=db
+    )
+
+    with sqlite3.connect(db) as connection:
+        columns = [row[1] for row in connection.execute(
+            "PRAGMA table_info(support_knowledge_metrics)"
+        )]
+        rows = connection.execute(
+            "SELECT metric_key, count FROM support_knowledge_metrics"
+        ).fetchall()
+
+    assert columns == ["metric_key", "count", "updated_at"]
+    assert rows == [("exact_hit", 1)]
