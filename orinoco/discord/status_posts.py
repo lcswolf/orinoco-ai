@@ -307,6 +307,10 @@ async def refresh_status_message(
             subscription_id=subscription_id,
             discord_user_id=discord_user_id,
             guild_id=guild_id,
+            lease_token=lease_token,
+            channel_id=channel_id,
+            message_id=message_id,
+            server_name=str(subscription.get("server_name") or "Game server"),
             reason="You are no longer a member of the Discord guild where this status post was created.",
         )
         return
@@ -328,6 +332,10 @@ async def refresh_status_message(
             subscription_id=subscription_id,
             discord_user_id=discord_user_id,
             guild_id=guild_id,
+            lease_token=lease_token,
+            channel_id=channel_id,
+            message_id=message_id,
+            server_name=str(subscription.get("server_name") or "Game server"),
             reason="Your linked customer or Game Panel account is no longer available.",
         )
         return
@@ -346,6 +354,10 @@ async def refresh_status_message(
                 subscription_id=subscription_id,
                 discord_user_id=discord_user_id,
                 guild_id=guild_id,
+                lease_token=lease_token,
+                channel_id=channel_id,
+                message_id=message_id,
+                server_name=str(subscription.get("server_name") or "Game server"),
                 reason="The configured Game Panel address changed. Please check your account link.",
             )
             return
@@ -360,31 +372,15 @@ async def refresh_status_message(
             None,
         )
         if target is None:
-            if await _lease_is_current(subscription_id, lease_token):
-                name = discord.utils.escape_mentions(
-                    discord.utils.escape_markdown(
-                        str(subscription.get("server_name") or "Game server")[:100]
-                    )
-                )
-                try:
-                    await _edit_existing_message(
-                        client, guild_id, channel_id, message_id,
-                        "**Cymru Hosting server status**\n" + name
-                        + "\nTracking stopped: this server is no longer visible to your linked Game Panel account.",
-                    )
-                except (discord.NotFound, discord.Forbidden):
-                    pass
-                except Exception as exc:
-                    logger.info(
-                        "Discord status-post stop notice could not be edited (%s).",
-                        type(exc).__name__,
-                        extra={"event_code": "discord.status_post_stop_notice_unavailable"},
-                    )
             await _disable_and_notify(
                 client,
                 subscription_id=subscription_id,
                 discord_user_id=discord_user_id,
                 guild_id=guild_id,
+                lease_token=lease_token,
+                channel_id=channel_id,
+                message_id=message_id,
+                server_name=str(subscription.get("server_name") or "Game server"),
                 reason="That server is no longer visible to your linked Game Panel account.",
             )
             return
@@ -414,6 +410,10 @@ async def refresh_status_message(
             subscription_id=subscription_id,
             discord_user_id=discord_user_id,
             guild_id=guild_id,
+            lease_token=lease_token,
+            channel_id=channel_id,
+            message_id=message_id,
+            server_name=str(subscription.get("server_name") or "Game server"),
             reason="The linked Game Panel key no longer has access. Please relink your account.",
         )
         return
