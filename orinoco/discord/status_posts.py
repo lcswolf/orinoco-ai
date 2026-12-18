@@ -23,7 +23,6 @@ from orinoco.db import (
 from orinoco.hosting.credentials import decrypt_client_token
 from orinoco.hosting.pterodactyl import (
     PterodactylAuthenticationError,
-    PterodactylError,
     PterodactylRateLimitError,
     configured_panel_origin,
     get_server_resources,
