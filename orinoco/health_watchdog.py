@@ -432,6 +432,82 @@ def _track_worker_processes(
     return {name: value for name, value in list(history.items())[-10:] if isinstance(name, str) and isinstance(value, dict)}
 
 
+HISTORY_INTERVAL_SECONDS = 600
+HISTORY_WINDOW_SECONDS = 24 * 60 * 60
+MAX_HISTORY_POINTS = 144
+
+
+def _history_sample(observations: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Extract a strictly allowlisted, numeric resource sample."""
+    resource = next(
+        (item for item in observations[:20] if isinstance(item, dict) and item.get("name") == "resources"),
+        None,
+    )
+    if resource is None:
+        return None
+    timestamp = resource.get("observed_at")
+    if not isinstance(timestamp, str) or len(timestamp) > 64:
+        return None
+    try:
+        parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    sample: dict[str, Any] = {"observed_at": parsed.astimezone(timezone.utc).isoformat()}
+    bounds = {
+        "cpu_usage_percent": (float, 0, 100),
+        "cpu_capacity": (float, 0.01, 4096),
+        "memory_current_bytes": (int, 0, 1 << 60),
+        "memory_limit_bytes": (int, 1, 1 << 60),
+        "memory_available_bytes": (int, 0, 1 << 60),
+    }
+    for key, (kind, lower, upper) in bounds.items():
+        value = resource.get(key)
+        if (
+            isinstance(value, kind)
+            and not isinstance(value, bool)
+            and lower <= value <= upper
+        ):
+            sample[key] = round(float(value), 2) if kind is float else value
+    return sample if len(sample) > 1 else None
+
+
+def _append_resource_history(
+    previous: list[dict[str, Any]],
+    sample: dict[str, Any] | None,
+) -> list[dict[str, Any]]:
+    """Keep one bounded sample per ten-minute interval for the last 24 hours."""
+    history: list[dict[str, Any]] = []
+    for item in previous[-MAX_HISTORY_POINTS:]:
+        if not isinstance(item, dict):
+            continue
+        timestamp = item.get("observed_at")
+        if not isinstance(timestamp, str) or len(timestamp) > 64:
+            continue
+        try:
+            parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            continue
+        cleaned = _history_sample([{**item, "name": "resources"}])
+        if cleaned is not None:
+            history.append(cleaned)
+    history.sort(key=lambda item: datetime.fromisoformat(item["observed_at"]).timestamp())
+    if sample is not None:
+        sample_time = datetime.fromisoformat(sample["observed_at"])
+        cutoff = sample_time.timestamp() - HISTORY_WINDOW_SECONDS
+        history = [
+            item for item in history
+            if cutoff <= datetime.fromisoformat(item["observed_at"]).timestamp() <= sample_time.timestamp()
+        ]
+        last_time = datetime.fromisoformat(history[-1]["observed_at"]) if history else None
+        if last_time is None or (sample_time - last_time).total_seconds() >= HISTORY_INTERVAL_SECONDS:
+            history.append(sample)
+    return history[-MAX_HISTORY_POINTS:]
+
+
 def write_state(
     observations: list[dict[str, Any]],
     path: Path | None = None,
@@ -448,8 +524,18 @@ def write_state(
         raise OSError("Health state path must not be a symbolic link.")
     previous = _read_previous_state(target)
     worker_history = _track_worker_processes(observations, previous, current)
+    sample = _history_sample(observations)
+    previous_history = previous.get("resource_history")
+    resource_history = _append_resource_history(
+        previous_history if isinstance(previous_history, list) else [],
+        sample,
+    )
     payload = json.dumps(
-        {"observations": observations[:20], "worker_processes": worker_history},
+        {
+            "observations": observations[:20],
+            "worker_processes": worker_history,
+            "resource_history": resource_history,
+        },
         separators=(",", ":"),
     ).encode("utf-8")
     if len(payload) > MAX_STATE_BYTES:
@@ -494,7 +580,22 @@ def read_health_state(path: Path | None = None, *, now: datetime | None = None) 
         observations = payload.get("observations") if isinstance(payload, dict) else None
         if not isinstance(observations, list):
             observations = []
-        return aggregate_health(observations, now=now, max_age_seconds=90)
+        report = aggregate_health(observations, now=now, max_age_seconds=90)
+        history = payload.get("resource_history") if isinstance(payload, dict) else None
+        if isinstance(history, list):
+            current = now or datetime.now(timezone.utc)
+            if current.tzinfo is None or current.utcoffset() is None:
+                raise ValueError("now must include a timezone")
+            cutoff = current.astimezone(timezone.utc).timestamp() - HISTORY_WINDOW_SECONDS
+            cleaned = _append_resource_history(history, None)
+            report["resource_history"] = [
+                item for item in cleaned
+                if datetime.fromisoformat(item["observed_at"]).timestamp() >= cutoff
+                and datetime.fromisoformat(item["observed_at"]).timestamp() <= current.timestamp()
+            ][-MAX_HISTORY_POINTS:]
+        else:
+            report["resource_history"] = []
+        return report
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
         return aggregate_health([], now=now)
 
