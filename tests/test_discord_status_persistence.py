@@ -76,6 +76,11 @@ def test_customer_can_opt_in_and_store_one_status_message_per_server(tmp_path):
         database, user_id=user.id, discord_user_id="12345678901234567",
         panel_account_id="123",
     )
+    with pytest.raises(ValueError, match="already active"):
+        _enable(
+            database, user_id=user.id, discord_user_id="12345678901234567",
+            panel_account_id="123",
+        )
 
     assert subscription["enabled"] == 1
     assert subscription["server_name"] == "Test server"
