@@ -150,3 +150,42 @@ def test_support_knowledge_rejects_duplicate_variants_and_bad_source(tmp_path, m
     assert first.status_code == 200
     assert duplicate.status_code == 409
     assert invalid.status_code == 422
+
+
+def test_editing_support_knowledge_preserves_expiry_until_explicitly_cleared(tmp_path, monkeypatch):
+    database = tmp_path / "support-knowledge-expiry.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("knowledgeadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    payload = _entry("temporary", "When does this support answer expire?")
+    payload["ttl_seconds"] = 3600
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "knowledgeadmin", "a-long-admin-password-123")
+        created = client.put(
+            "/api/admin/knowledge/temporary",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=payload,
+        )
+        original_expiry = created.json()["entry"]["expires_at"]
+        edit_payload = _entry("temporary", "When does this support answer expire?")
+        edited = client.put(
+            "/api/admin/knowledge/temporary",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=edit_payload,
+        )
+        preserved_expiry = edited.json()["entry"]["expires_at"]
+        clear_payload = _entry("temporary", "When does this support answer expire?")
+        clear_payload["clear_expiry"] = True
+        cleared = client.put(
+            "/api/admin/knowledge/temporary",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=clear_payload,
+        )
+
+    assert created.status_code == 200
+    assert original_expiry is not None
+    assert edited.status_code == 200
+    assert preserved_expiry == original_expiry
+    assert cleared.status_code == 200
+    assert cleared.json()["entry"]["expires_at"] is None
