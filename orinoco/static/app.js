@@ -4612,7 +4612,10 @@ function editSupportKnowledgeEntry(entry) {
   document.getElementById("support-knowledge-answer").value = entry.answer || "";
   document.getElementById("support-knowledge-source-url").value = entry.source_url || "";
   document.getElementById("support-knowledge-source-title").value = entry.source_title || "";
-  document.getElementById("support-knowledge-ttl").value = "";
+  const expiry = Number(entry.expires_at);
+  document.getElementById("support-knowledge-ttl").value = Number.isFinite(expiry) && expiry > Date.now() / 1000
+    ? String(Math.max(60, Math.ceil(expiry - Date.now() / 1000))) : "";
+  document.getElementById("support-knowledge-clear-expiry").checked = false;
   document.getElementById("support-knowledge-approved").checked = Boolean(entry.approved);
   document.getElementById("support-knowledge-enabled").checked = Boolean(entry.enabled);
   document.getElementById("support-knowledge-form-heading").textContent = "Edit " + (entry.entry_id || "support answer");
@@ -4746,6 +4749,7 @@ if (supportKnowledgeForm) {
         source_title: document.getElementById("support-knowledge-source-title").value.trim(),
         approved: document.getElementById("support-knowledge-approved").checked,
         enabled: document.getElementById("support-knowledge-enabled").checked,
+        clear_expiry: document.getElementById("support-knowledge-clear-expiry").checked,
       };
       if (ttlValue) payload.ttl_seconds = Number(ttlValue);
       await supportKnowledgeRequest("/api/admin/knowledge/" + encodeURIComponent(entryId), {
