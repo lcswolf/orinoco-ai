@@ -477,7 +477,7 @@ def test_turn_passes_customer_requested_effort_to_generation(tmp_path, monkeypat
 
     monkeypatch.setattr(chat_turn, "build_chat_context", fake_context)
     monkeypatch.setattr(chat_turn, "lookup_game_answer", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(chat_turn, "lookup_approved_answer", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(chat_turn, "resolve_approved_knowledge", lambda *_args, **_kwargs: (None, []))
     monkeypatch.setattr(chat_turn, "generate_chat_answer", fake_generate)
     monkeypatch.setattr(chat_turn, "get_active_identity", lambda **_kwargs: {})
 
@@ -541,7 +541,7 @@ def test_explicit_deeper_answer_bypasses_deterministic_knowledge_and_requests_ex
 
     monkeypatch.setattr(chat_turn, "build_chat_context", fake_context)
     monkeypatch.setattr(chat_turn, "lookup_game_answer", unexpected_knowledge)
-    monkeypatch.setattr(chat_turn, "lookup_approved_answer", unexpected_knowledge)
+    monkeypatch.setattr(chat_turn, "resolve_approved_knowledge", lambda *_args, **_kwargs: (None, []))
 
     async def exercise():
         return await run_chat_turn(
