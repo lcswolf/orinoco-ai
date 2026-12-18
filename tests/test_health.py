@@ -20,6 +20,18 @@ def test_health_endpoint_returns_ok() -> None:
     assert response.json()["build"] == main.BUILD_ID
 
 
+def test_admin_health_ui_includes_container_resource_metrics():
+    response = client.get("/")
+    script = client.get("/static/app.js")
+
+    assert response.status_code == 200
+    assert script.status_code == 200
+    assert 'resources: "Container resources"' in script.text
+    assert "CPU allocation:" in script.text
+    assert "Memory:" in script.text
+    assert "formatHealthBytes" in script.text
+
+
 def test_root_endpoint_serves_orinoco_application() -> None:
     response = client.get("/")
 
