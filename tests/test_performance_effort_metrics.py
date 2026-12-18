@@ -1,6 +1,6 @@
 """Tests for privacy-safe persisted inference effort metrics."""
 
-from orinoco.db import initialise_database
+from orinoco.db import CURRENT_SCHEMA_VERSION, initialise_database
 from orinoco.performance import record_generation, recent_performance
 
 
@@ -68,5 +68,5 @@ def test_existing_performance_schema_is_upgraded_additively(tmp_path):
             "SELECT timestamp, model, reply_tokens FROM performance_samples"
         ).fetchone()
     assert {"effort", "effort_reason", "effort_downgraded", "generation_token_budget"} <= columns
-    assert version == 29
+    assert version == CURRENT_SCHEMA_VERSION
     assert historical == ("2026-12-17T10:00:00+00:00", "qwen3:4b-instruct", 40)
