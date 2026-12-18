@@ -16,6 +16,7 @@ from orinoco.approvals.store import (
     find_approved_requests,
     invalidate_approval_requests,
     list_approval_events,
+    list_pending_game_server_update_approvals,
     revoke_approval_request,
 )
 from orinoco.db import change_user_password, create_user, initialise_database
@@ -152,6 +153,34 @@ def test_pending_request_expires_and_cannot_be_approved(database, clock, monkeyp
         request.approval_id, owner.id, database_path=path
     )] == ["requested", "expired"]
     assert get_approval_request(request.approval_id, owner.id, database_path=path).status is ApprovalStatus.EXPIRED
+
+
+def test_update_approval_listing_skips_expired_rows_beyond_expiry_batch(database, clock, monkeypatch):
+    path, owner, _other, _admin = database
+    expired = [
+        create_approval_request(
+            owner.id,
+            make_intent(owner.id, operation="game_server.update"),
+            expires_in_seconds=30,
+            database_path=path,
+        )
+        for _ in range(3)
+    ]
+
+    monkeypatch.setattr(store, "_utc_now", lambda: clock(31))
+    fresh = create_approval_request(
+        owner.id,
+        make_intent(owner.id, operation="game_server.update"),
+        expires_in_seconds=30,
+        database_path=path,
+    )
+
+    listed = list_pending_game_server_update_approvals(
+        owner.id, limit=1, database_path=path
+    )
+
+    assert [item.approval_id for item in listed] == [fresh.approval_id]
+    assert get_approval_request(expired[0].approval_id, owner.id, database_path=path).status is ApprovalStatus.EXPIRED
 
 
 def test_revocation_prevents_consumption_and_is_idempotently_denied_after(database):

@@ -25,6 +25,7 @@ from orinoco.documents.admin_routes import router as shared_documents_router
 from orinoco.chat.routes import router as chat_router
 from orinoco.discord.routes import router as discord_router
 from orinoco.hosting.routes import router as hosting_router
+from orinoco.game_servers.update_approval_routes import router as game_server_update_approvals_router
 from orinoco.auth.routes import router as auth_router
 from orinoco.auth.sessions import get_session_secret, secure_cookie_enabled
 from orinoco.logging_config import configure_logging, current_request_id, reset_request_id, set_request_id
@@ -74,6 +75,7 @@ app.include_router(auth_router)
 app.include_router(chat_router)
 app.include_router(discord_router)
 app.include_router(hosting_router)
+app.include_router(game_server_update_approvals_router)
 app.include_router(admin_router)
 app.include_router(memories_router)
 app.include_router(research_router)

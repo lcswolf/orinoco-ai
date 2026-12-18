@@ -413,6 +413,58 @@ def revoke_approval_request(
     return cursor.rowcount == 1
 
 
+
+def list_pending_game_server_update_approvals(
+    owner_user_id: int,
+    *,
+    limit: int = 50,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[ApprovalRequest]:
+    """List only pending game-server update approvals owned by one customer."""
+    if (
+        not isinstance(owner_user_id, int)
+        or isinstance(owner_user_id, bool)
+        or owner_user_id < 1
+    ):
+        raise ApprovalError("The approval owner account is invalid.")
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 100:
+        raise ApprovalError("The approval review limit is invalid.")
+    now = _timestamp(_utc_now())
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        rows = connection.execute(
+            """
+            SELECT * FROM approval_requests
+            WHERE owner_user_id = ? AND status = 'pending'
+              AND intent_json LIKE '%"operation":"game_server.update"%'
+            ORDER BY created_at ASC
+            LIMIT ?
+            """,
+            (owner_user_id, limit),
+        ).fetchall()
+        for row in rows:
+            _expire_locked(connection, str(row["approval_id"]), now)
+        current = connection.execute(
+            """
+            SELECT * FROM approval_requests
+            WHERE owner_user_id = ? AND status = 'pending'
+              AND expires_at > ?
+              AND intent_json LIKE '%"operation":"game_server.update"%'
+            ORDER BY created_at ASC
+            LIMIT ?
+            """,
+            (owner_user_id, now, limit),
+        ).fetchall()
+    results: list[ApprovalRequest] = []
+    for row in current:
+        request = _request_from_row(row)
+        if request.intent.get("operation") == "game_server.update":
+            results.append(request)
+            if len(results) >= limit:
+                break
+    return results
+
+
 def list_pending_endpoint_approval_requests(
     *,
     limit: int = 100,
