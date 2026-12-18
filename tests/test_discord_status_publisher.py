@@ -199,6 +199,7 @@ def test_automatic_revocation_marks_public_status_stale_before_disabling(monkeyp
         notices.append((discord_user_id, reason))
     def disable(**kwargs):
         disabled.append(kwargs)
+        return True
     monkeypatch.setattr(status_posts, "_lease_is_current", current)
     monkeypatch.setattr(status_posts, "_edit_existing_message", edit)
     monkeypatch.setattr(status_posts, "_notify_customer", notify)
