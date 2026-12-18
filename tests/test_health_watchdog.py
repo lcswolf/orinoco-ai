@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -31,6 +32,15 @@ def test_watchdog_collects_bounded_read_only_component_observations(tmp_path, mo
         (503, {"status": "ollama_unavailable", "service": "orinoco"}),
     ])
     monkeypatch.setattr("orinoco.health_watchdog._http_json", lambda url: next(responses))
+    monkeypatch.setattr(
+        "orinoco.health_watchdog.get_resource_profile",
+        lambda: SimpleNamespace(
+            cpu_count=3,
+            memory_limit_bytes=6 * 1024 * 1024 * 1024,
+            memory_current_bytes=2 * 1024 * 1024 * 1024,
+            memory_available_bytes=4 * 1024 * 1024 * 1024,
+        ),
+    )
 
     observations = collect_observations(
         base_url="http://127.0.0.1:8000",
@@ -39,13 +49,57 @@ def test_watchdog_collects_bounded_read_only_component_observations(tmp_path, mo
     )
 
     assert [item["name"] for item in observations] == [
-        "web", "model_readiness", "database", "disk_space"
+        "web", "model_readiness", "database", "resources", "disk_space"
     ]
     assert [item["status"] for item in observations] == [
-        "pass", "warning", "pass", "pass"
+        "pass", "warning", "pass", "pass", "pass"
     ]
     assert all(item["observed_at"] == NOW.isoformat() for item in observations)
 
+
+
+def test_watchdog_reports_resource_headroom_and_warns_when_memory_is_low(monkeypatch):
+    from orinoco.health_watchdog import _resource_observation
+
+    monkeypatch.setattr(
+        "orinoco.health_watchdog.get_resource_profile",
+        lambda: SimpleNamespace(
+            cpu_count=4,
+            memory_limit_bytes=2 * 1024 * 1024 * 1024,
+            memory_current_bytes=1900 * 1024 * 1024,
+            memory_available_bytes=148 * 1024 * 1024,
+        ),
+    )
+
+    result = _resource_observation(NOW)
+
+    assert result["name"] == "resources"
+    assert result["status"] == "warning"
+    assert result["cpu_count"] == 4
+    assert result["memory_available_bytes"] == 148 * 1024 * 1024
+
+
+def test_resource_health_aggregation_keeps_only_bounded_metrics():
+    from orinoco.health import aggregate_health
+
+    observation = {
+        "name": "resources",
+        "status": "pass",
+        "observed_at": NOW.isoformat(),
+        "cpu_count": 4,
+        "memory_limit_bytes": 6 * 1024 * 1024 * 1024,
+        "memory_current_bytes": 2 * 1024 * 1024 * 1024,
+        "memory_available_bytes": 4 * 1024 * 1024 * 1024,
+        "secret": "must-not-leak",
+        "customer_content": "must-not-leak",
+    }
+    result = aggregate_health([observation], now=NOW)
+    component = result["components"][0]
+
+    assert component["cpu_count"] == 4
+    assert component["memory_available_bytes"] == 4 * 1024 * 1024 * 1024
+    assert "secret" not in component
+    assert "customer_content" not in component
 
 
 def test_backup_cycle_health_reports_recent_success_without_error_text(tmp_path, monkeypatch):
