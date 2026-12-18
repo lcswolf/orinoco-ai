@@ -47,7 +47,7 @@ async def get_application_user_identity(account_id: str) -> dict[str, str] | Non
         )
     if not isinstance(token, str) or not token.startswith("ptla_") or len(token) > 512:
         raise ApplicationAPIConfigurationError(
-            "The saved administrator key must be a valid Game Panel Application API key."
+            "The saved administrator key must be a valid Game Panel Application API key (ptla_…)."
         )
     origin = configured_operator_panel_origin()
     headers = {
@@ -114,6 +114,8 @@ async def verify_application_user_identity(account_id: str, username: str) -> bo
 
 async def list_application_user_server_identifiers(account_id: str) -> list[str]:
     """Return exact server identifiers currently owned by one verified Panel account."""
+    if not isinstance(account_id, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", account_id):
+        return []
     if await get_application_user_identity(account_id) is None:
         return []
     token = get_operator_secret("pterodactyl_application_api_key")
