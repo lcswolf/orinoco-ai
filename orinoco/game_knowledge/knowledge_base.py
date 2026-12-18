@@ -382,6 +382,7 @@ def resolve_approved_knowledge(
                 WHERE v.normalized_question = ?
                   AND e.approved = 1 AND e.enabled = 1
                   AND (e.expires_at IS NULL OR e.expires_at > ?)
+                  AND (e.freshness_class = 'static' OR verification.verified_at IS NOT NULL)
                   AND e.language IN (?, 'both')
                 LIMIT 1""",
                 (normalized, timestamp, language),
