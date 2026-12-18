@@ -1,6 +1,6 @@
 # Discord Integration
 
-**Status: Discord text integration and Discord-native Pterodactyl account linking are merged on main.** Automated checks pass; live Discord gateway and disposable Panel/Wings acceptance are still pending.
+**Status: Discord text integration and Discord-native customer account linking are merged on main.** Automated checks pass; live Discord gateway and disposable Game Panel acceptance are still pending. Community-staff server administration without a personal Game Panel account is a planned design requirement, not an implemented feature; see [Discord Community Staff Access](DISCORD_COMMUNITY_ACCESS.md).
 
 ## Scope and module behaviour
 
@@ -123,6 +123,10 @@ Use the exact image tag and digest recorded in [Discord Staging Runbook](DISCORD
 Acceptance should cover mention-only and natural participation, deny-by-default guild channels, enabled/disabled DM support, unlinked general questions, linked customer-only server questions, two-user isolation, Welsh/English preferences, duplicate events, queue saturation, rate limits, worker restart, gateway reconnect, unlink/channel revocation while work is queued, and safe logs. Processing acknowledgements are a separate tracked item in issue #56.
 
 See [Customer-requested Discord actions and audit history](CUSTOMER_ACTIONS.md) for the application-owned capability registry, current read-only limits and gated power actions, administrator audit trail and confirmation and audit requirements for supported server power actions.
+
+## Community staff access without a personal Game Panel account
+
+The agreed design is documented in [Discord Community Staff Access](DISCORD_COMMUNITY_ACCESS.md) and tracked by [issue #369](https://github.com/lcswolf/orinoco-ai/issues/369). This capability is **planned, not implemented**. The intended model allows an explicitly authorised Discord community moderator to request help for, and administer only, the exact server scope granted through Orinoco Admin. A personal Game Panel account is not required: Orinoco will use its own least-privilege integration after resolving and revalidating the authorised customer/server relationship. Discord roles, guild ownership and display names are not proof of hosting authority. Read-only support is separate from state-changing actions, which remain subject to the shared permissions/approval engine, customer consent and fresh checks. Do not advertise this capability or enable it in a live guild until implementation, tests and disposable staging acceptance are complete.
 
 ## Voice is separate and not implemented
 
