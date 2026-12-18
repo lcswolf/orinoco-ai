@@ -41,3 +41,21 @@ def test_help_has_welsh_and_empty_catalogue_fallbacks():
     assert "Gorchmynion cyhoeddus Orinoco" in welsh
     assert "Cysylltu cyfrif" in welsh
     assert "no public commands" in empty
+
+
+
+def test_help_groups_commands_and_includes_safe_usage_examples():
+    result = format_public_command_help([command("server", "Open your private server manager"), command("link", "Link your Game Panel account"), command("select_account", "Choose your active account"), command("share_servers", "Choose whether to share server names"), command("approve_action", "Confirm a pending server action")])
+    assert "**Account**" in result
+    assert "**Servers**" in result
+    assert "**Server actions**" in result
+    assert "/select_account username:<username-from-accounts>" in result
+    assert "/approve_action approval_id:<confirmation-reference>" in result
+    assert "/share_servers" in result
+
+
+def test_welsh_help_includes_welsh_category_labels_and_examples():
+    result = format_public_command_help([command("server", "Agor rheolwr eich gweinydd preifat"), command("link", "Cysylltu cyfrif Game Panel")], language="cy")
+    assert "**Cyfrif**" in result
+    assert "**Gweinyddwyr**" in result
+    assert "Enghraifft:" in result
