@@ -18,8 +18,11 @@ A strategy can be considered only when all of the following are known:
 - The installation method is independently established. It must not be
   inferred from a game name, Egg display name or Docker image.
 - The strategy matches the exact workload, software and installation method.
-- If the strategy is Egg-specific, the selected server's authenticated Egg UUID
-  must match exactly.
+- For any Game Panel Egg installation, the selected Egg UUID supplied to the
+  resolver must be corroborated by exactly one distinct value in the workload
+  evidence from the authenticated Game Panel Egg metadata source. Missing,
+  conflicting or mismatched UUID evidence is unverified and cannot match.
+- If the strategy is Egg-specific, that authenticated UUID must match exactly.
 
 Multiple matching strategies are ambiguous and are not selected.
 
@@ -51,7 +54,9 @@ backup, idempotency, audit and post-update verification workflow.
 ## Privacy and isolation
 
 The resolver accepts a previously built, customer-scoped workload assessment
-and explicit installation metadata. It does not accept customer IDs, hostnames,
-credentials, paths, raw server files or model-generated commands. The caller
-remains responsible for obtaining all evidence through authorised, read-only
-provider adapters.
+and explicit installation metadata. The caller-provided Egg UUID is not trusted
+on its own: for Egg installations it must match the unique UUID fact sourced
+from authenticated Game Panel Egg metadata in the assessment. The resolver
+does not accept customer IDs, hostnames, credentials, paths, raw server files
+or model-generated commands. The caller remains responsible for obtaining all
+evidence through authorised, read-only provider adapters.
