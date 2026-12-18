@@ -245,6 +245,13 @@ def test_due_status_claims_are_globally_bounded_and_fair_per_customer(tmp_path):
     assert len(claims) == 2
     assert len({item["user_id"] for item in claims}) == 2
     assert all(item["lease_token"] for item in claims)
+    with sqlite3.connect(database) as connection:
+        shared_tokens = {
+            row[0] for row in connection.execute(
+                "SELECT lease_token FROM hosting_monitoring_capacity_leases WHERE lease_kind = 'scheduled'"
+            )
+        }
+    assert {item["lease_token"] for item in claims} <= shared_tokens
     assert claim_due_discord_server_status_subscriptions(
         now=NOW, limit=4, max_concurrency=2, database_path=database
     ) == []
@@ -701,3 +708,105 @@ def test_expired_worker_cannot_revoke_a_reenabled_subscription_with_a_new_lease(
         now=NOW + timedelta(seconds=2),
         database_path=database,
     )
+
+
+
+def test_discord_status_claim_respects_shared_panel_capacity_leases(tmp_path):
+    database = tmp_path / "shared-capacity.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="capacityowner", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    subscription = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, subscription, "42345678901234567")
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """
+            INSERT INTO hosting_monitoring_capacity_leases (
+                lease_token, lease_kind, user_id, server_identifier, lease_until, created_at
+            ) VALUES (?, 'scheduled', ?, ?, ?, ?)
+            """,
+            (
+                "existing-monitoring-lease-token",
+                user.id,
+                "anotherServer",
+                (NOW + timedelta(seconds=60)).isoformat(),
+                NOW.isoformat(),
+            ),
+        )
+
+    assert claim_due_discord_server_status_subscriptions(
+        now=NOW, max_concurrency=1, database_path=database
+    ) == []
+
+
+def test_status_claim_and_completion_release_the_shared_panel_capacity_lease(tmp_path):
+    database = tmp_path / "shared-capacity-release.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="capacityowner", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    subscription = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, subscription, "42345678901234567")
+    claim = claim_due_discord_server_status_subscriptions(
+        now=NOW, database_path=database
+    )[0]
+    with sqlite3.connect(database) as connection:
+        assert connection.execute(
+            "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = ? AND lease_kind = 'scheduled'",
+            (claim["lease_token"],),
+        ).fetchone() is not None
+
+    assert complete_discord_server_status_check(
+        subscription_id=claim["subscription_id"],
+        lease_token=claim["lease_token"],
+        state="online",
+        success=True,
+        effective_interval_seconds=300,
+        now=NOW,
+        database_path=database,
+    )
+    with sqlite3.connect(database) as connection:
+        assert connection.execute(
+            "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = ?",
+            (claim["lease_token"],),
+        ).fetchone() is None
+
+
+def test_status_opt_out_releases_the_shared_panel_capacity_lease(tmp_path):
+    database = tmp_path / "shared-capacity-optout.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="capacityowner", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    subscription = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, subscription, "42345678901234567")
+    claim = claim_due_discord_server_status_subscriptions(
+        now=NOW, database_path=database
+    )[0]
+
+    assert disable_discord_server_status_subscription(
+        subscription_id=claim["subscription_id"],
+        discord_user_id="12345678901234567",
+        guild_id="22345678901234567",
+        expected_lease_token=claim["lease_token"],
+        now=NOW,
+        database_path=database,
+    )
+    with sqlite3.connect(database) as connection:
+        assert connection.execute(
+            "SELECT 1 FROM hosting_monitoring_capacity_leases WHERE lease_token = ?",
+            (claim["lease_token"],),
+        ).fetchone() is None
