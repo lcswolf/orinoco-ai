@@ -28,7 +28,7 @@ def format_public_command_help(commands: Iterable[Any], *, language: str = "en")
     if not public_commands:
         lines.append(empty)
     lines.extend(["", footer])
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def register_public_help_command(client: Any) -> None:
