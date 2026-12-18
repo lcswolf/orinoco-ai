@@ -37,7 +37,7 @@ The pure policy in `orinoco/discord/status_scheduler.py` establishes:
 - Respect Discord/provider `Retry-After`, bounded to one hour.
 - Require three stable observations before returning to the five-minute target.
 
-The worker samples effective CPU load, cgroup memory pressure and the Discord support queue heartbeat. Critical CPU/memory pressure or a severely aged support queue defers status work before claiming due items. The selected cadence also accounts for support queue depth/age, provider failures and rate limits. Low-cardinality events and a dedicated heartbeat expose cadence/defer reasons without customer identifiers or secrets.
+The worker samples effective CPU load, cgroup memory pressure, Discord support queue depth/age and active processing time. High/critical CPU or memory pressure, a deep/aged support queue, or prolonged support processing defers status work before claiming due items. The selected cadence also accounts for queue pressure, provider latency/failures and provider/Discord Retry-After values. Low-cardinality events and a dedicated heartbeat expose cadence/defer reasons without customer identifiers or secrets.
 
 The existing customer-opted-in `hosting_monitoring_worker` remains separate, including its 10-minute minimum and its own lease/capacity semantics. Discord status posts do not alter that worker or its cadence.
 
