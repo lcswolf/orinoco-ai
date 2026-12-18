@@ -92,6 +92,7 @@ from orinoco.discord.runtime_status import (
     format_orinoco_runtime_status,
     is_orinoco_runtime_status_request,
 )
+from orinoco.discord.quick_replies import quick_reply_for_message
 
 configure_logging(log_filename="discord-worker.log")
 logger = logging.getLogger("orinoco.discord")
@@ -930,17 +931,29 @@ class OrinocoDiscordClient(discord.Client):
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
             return
+        request_content = re.sub(rf"<@!?{self.user.id}>", "", content).strip()
+
+        # Resolve deterministic, low-cost requests before touching the AI queue.
+        # Recheck current channel/DM authorisation immediately before replying.
+        if is_orinoco_runtime_status_request(request_content):
+            if await self._message_is_authorised(message):
+                await self._send_ack(message, format_orinoco_runtime_status())
+            return
+
+        quick_reply = quick_reply_for_message(request_content)
+        if quick_reply is not None:
+            if await self._message_is_authorised(message):
+                await self._send_ack(message, quick_reply)
+            return
+
         linked_user_id = await asyncio.to_thread(
             get_discord_panel_customer_user_id,
             str(message.author.id),
             database_path=get_database_path(),
         )
-        request_content = re.sub(rf"<@!?{self.user.id}>", "", content).strip()
-        runtime_status_request = is_orinoco_runtime_status_request(request_content)
         private_hosting_request = (
             requires_linked_hosting_account(request_content)
             and not _is_manual_public_minecraft_request(request_content)
-            and not runtime_status_request
         )
         if linked_user_id is None and private_hosting_request:
             if self._should_notify_unlinked(str(message.author.id)):
