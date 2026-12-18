@@ -79,7 +79,8 @@ def aggregate_health(
             process_started = _parse_timestamp(item.get("process_started_at"))
             process_age = item.get("process_age_seconds")
             if (
-                process_started is not None
+                state != "unknown"
+                and process_started is not None
                 and process_started <= current
                 and timestamp is not None
                 and process_started <= timestamp
@@ -91,9 +92,9 @@ def aggregate_health(
                 component["process_age_seconds"] = process_age
             restart_count = item.get("restart_count_15m")
             stable_seconds = item.get("stable_seconds")
-            if isinstance(restart_count, int) and not isinstance(restart_count, bool) and 0 <= restart_count <= 32:
+            if state != "unknown" and isinstance(restart_count, int) and not isinstance(restart_count, bool) and 0 <= restart_count <= 32:
                 component["restart_count_15m"] = restart_count
-            if isinstance(stable_seconds, int) and not isinstance(stable_seconds, bool) and 0 <= stable_seconds <= 365 * 24 * 60 * 60:
+            if state != "unknown" and isinstance(stable_seconds, int) and not isinstance(stable_seconds, bool) and 0 <= stable_seconds <= 365 * 24 * 60 * 60:
                 component["stable_seconds"] = stable_seconds
         if name == "worker.discord_queue":
             for key in ("queue_depth", "oldest_wait_seconds", "processing_seconds"):
