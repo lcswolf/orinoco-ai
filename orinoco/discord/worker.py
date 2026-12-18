@@ -96,7 +96,7 @@ from orinoco.discord.credentials import get_discord_bot_token
 from orinoco.logging_config import configure_logging
 
 from orinoco.discord.server_manager import register_server_manager
-from orinoco.discord.status_posts import refresh_status_message
+from orinoco.discord.status_posts import refresh_status_message, should_defer_status_work
 from orinoco.discord.game_versions import build_discord_game_version_context
 
 from orinoco.discord.runtime_status import (
@@ -221,31 +221,50 @@ class OrinocoDiscordClient(discord.Client):
 
     async def _discord_server_status_loop(self) -> None:
         """Refresh explicitly opted-in status messages while the module is enabled."""
+        last_heartbeat = 0.0
         while True:
             try:
-                if (
+                enabled = (
                     discord_integration_enabled()
                     and bool(get_runtime_setting("modules.hosting_support"))
                     and bool(get_runtime_setting("discord.status_posts_enabled"))
-                ):
+                )
+                if enabled:
+                    deferred = should_defer_status_work()
+                    now = time.monotonic()
+                    if now - last_heartbeat >= 20:
+                        try:
+                            write_heartbeat(
+                                "discord_status_posts",
+                                "warning" if deferred else "pass",
+                            )
+                        except (OSError, ValueError):
+                            pass
+                        last_heartbeat = now
+                    if deferred:
+                        await asyncio.sleep(10)
+                        continue
                     claims = await asyncio.to_thread(
                         claim_due_discord_server_status_subscriptions,
-                        lease_seconds=300,
-                        limit=1,
-                        max_concurrency=1,
+                        lease_seconds=90,
+                        limit=4,
+                        max_concurrency=2,
                         database_path=get_database_path(),
                     )
-                    for subscription in claims:
-                        try:
-                            await refresh_status_message(self, subscription)
-                        except asyncio.CancelledError:
-                            raise
-                        except Exception as exc:
-                            logger.warning(
-                                "Discord status-post refresh failed (%s).",
-                                type(exc).__name__,
-                                extra={"event_code": "discord.status_post_refresh_failed"},
-                            )
+                    if claims:
+                        results = await asyncio.gather(
+                            *(refresh_status_message(self, item) for item in claims),
+                            return_exceptions=True,
+                        )
+                        for result in results:
+                            if isinstance(result, asyncio.CancelledError):
+                                raise result
+                            if isinstance(result, BaseException):
+                                logger.warning(
+                                    "Discord status-post refresh failed (%s).",
+                                    type(result).__name__,
+                                    extra={"event_code": "discord.status_post_refresh_failed"},
+                                )
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
