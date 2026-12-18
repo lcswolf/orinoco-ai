@@ -96,6 +96,13 @@ def aggregate_health(
                     and 0 <= value <= (1 << 60)
                 ):
                     component[key] = value
+            cpu_capacity = item.get("cpu_capacity")
+            if (
+                isinstance(cpu_capacity, (int, float))
+                and not isinstance(cpu_capacity, bool)
+                and 0.01 <= cpu_capacity <= 4096
+            ):
+                component["cpu_capacity"] = round(float(cpu_capacity), 2)
             cpu_usage = item.get("cpu_usage_percent")
             if (
                 isinstance(cpu_usage, (int, float))
