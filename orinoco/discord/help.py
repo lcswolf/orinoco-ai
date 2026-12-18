@@ -47,7 +47,7 @@ def format_public_command_help(commands: Iterable[Any], *, language: str = "en")
         entries = grouped.get(category, [])
         if not entries:
             continue
-        lines.append("\\n**" + labels.get(category, category if category != "Other" else other_label) + "**")
+        lines.append(chr(10) + "**" + labels.get(category, category if category != "Other" else other_label) + "**")
         for command in entries:
             name = str(getattr(command, "qualified_name", command.name))
             description = str(getattr(command, "description", "") or "").strip()
@@ -58,7 +58,7 @@ def format_public_command_help(commands: Iterable[Any], *, language: str = "en")
     if not public_commands:
         lines.append(empty)
     lines.extend(["", footer])
-    return "\\n".join(lines)
+    return chr(10).join(lines)
 
 
 def register_public_help_command(client: Any) -> None:
