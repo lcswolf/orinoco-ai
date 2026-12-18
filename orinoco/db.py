@@ -3189,6 +3189,13 @@ def disable_hosting_monitoring_subscription(
         raise ValueError("Invalid server identifier.")
     now = datetime.now(UTC).isoformat()
     with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT lease_token FROM hosting_monitoring_subscriptions
+            WHERE user_id = ? AND server_identifier = ? AND enabled = 1
+            """,
+            (user_id, server_identifier),
+        ).fetchone()
         cursor = connection.execute(
             """
             UPDATE hosting_monitoring_subscriptions
@@ -3198,10 +3205,11 @@ def disable_hosting_monitoring_subscription(
             """,
             (now, user_id, server_identifier),
         )
-        connection.execute(
-            "DELETE FROM hosting_monitoring_capacity_leases WHERE user_id = ? AND server_identifier = ? AND lease_kind = 'scheduled'",
-            (user_id, server_identifier),
-        )
+        if cursor.rowcount == 1 and row is not None and row["lease_token"]:
+            connection.execute(
+                "DELETE FROM hosting_monitoring_capacity_leases WHERE lease_token = ? AND lease_kind = 'scheduled'",
+                (str(row["lease_token"]),),
+            )
     return cursor.rowcount == 1
 
 
