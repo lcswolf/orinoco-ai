@@ -35,6 +35,7 @@ from orinoco.game_servers.evidence import (
 )
 from orinoco.game_servers.version_evidence import parse_minecraft_java_startup_version
 from orinoco.discord.routes import discord_integration_enabled
+from orinoco.discord.support_access import SupportAccessDenied, revalidate_support_access
 from orinoco.discord.support_attachments import register_pending_support_upload
 from orinoco.knowledge_sources import build_knowledge_reference
 from orinoco.hosting.power_actions import (
@@ -499,17 +500,34 @@ def register_server_manager(client: discord.Client) -> None:
                 await modal_interaction.response.defer(ephemeral=True, thinking=True)
                 correlation_id = uuid.uuid4().hex[:12]
                 stage = "account_revalidation"
-                response_delivery_attempted = False
-                # Revalidate account ownership immediately before supplying customer context.
                 try:
-                    current_user = await asyncio.to_thread(
-                        get_discord_panel_customer_user_id, str(self.owner_id),
+                    support_access = await revalidate_support_access(
+                        discord_user_id=str(self.owner_id),
+                        expected_linked_user_id=self.linked_user_id,
+                        server_identifier=self.server_identifier,
                         database_path=get_database_path(),
+                        run_sync=asyncio.to_thread,
+                        get_linked_user=get_discord_panel_customer_user_id,
+                        get_account=get_discord_panel_account,
+                        get_panel_origin=configured_panel_origin,
+                        decrypt_token=decrypt_client_token,
+                        list_servers=list_accessible_servers,
                     )
-                    current_record = await asyncio.to_thread(
-                        get_discord_panel_account, str(self.owner_id), None,
-                        database_path=get_database_path(),
+                    current_user = support_access.linked_user_id
+                    current_record = support_access.account
+                    current_origin = support_access.panel_origin
+                    current_token = support_access.client_token
+                except SupportAccessDenied as exc:
+                    logger.warning(
+                        "Ask Orinoco server support access preflight denied (%s).",
+                        str(exc),
+                        extra={"event_code": "discord.server_support_failed", "stage": stage, "correlation_id": correlation_id},
                     )
+                    await modal_interaction.followup.send(
+                        "Your linked Game Panel account or access to that server could not be verified. Please reopen /server and try again.",
+                        ephemeral=True,
+                    )
+                    return
                 except Exception as exc:
                     logger.warning(
                         "Ask Orinoco server support failed at %s (%s).",
@@ -518,12 +536,6 @@ def register_server_manager(client: discord.Client) -> None:
                     )
                     await modal_interaction.followup.send(
                         "I couldn't verify your linked Game Panel account just now. Please reopen /server and try again.",
-                        ephemeral=True,
-                    )
-                    return
-                if current_user != self.linked_user_id or current_record is None:
-                    await modal_interaction.followup.send(
-                        "Your linked Panel account changed. Please reopen /server.",
                         ephemeral=True,
                     )
                     return
@@ -546,27 +558,8 @@ def register_server_manager(client: discord.Client) -> None:
                     "has been made unless a separately authorised tool confirms it."
                 )
                 try:
-                    stage = "panel_validation"
-                    current_origin = configured_panel_origin()
-                    if current_origin != str(current_record["panel_origin"]):
-                        raise RuntimeError("Configured Panel origin changed.")
-                    current_token = decrypt_client_token(str(current_record["encrypted_token"]))
-                    # Re-check that this exact server is still visible to the linked
-                    # customer before refreshing or sharing any live resource data.
-                    stage = "server_access_revalidation"
-                    accessible_servers = await list_accessible_servers(
-                        current_origin, current_token
-                    )
-                    authorised_server = _find_authorised_server(
-                        accessible_servers, self.server_identifier
-                    )
-                    if authorised_server is None:
-                        await modal_interaction.followup.send(
-                            "I can no longer verify access to that server. Reopen /server and try again.",
-                            ephemeral=True,
-                        )
-                        return
-
+                    # Identity, origin, credentials and exact server inventory were
+                    # revalidated together immediately before this support workflow.
                     # The menu snapshot can be several minutes old. Fetch a fresh
                     # read-only Client API resource snapshot at the point of the
                     # customer's question; this does not invoke any power action.
