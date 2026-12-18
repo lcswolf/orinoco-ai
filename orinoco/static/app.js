@@ -1637,10 +1637,13 @@ function editSupportKnowledgeEntry(entry) {
   document.getElementById("support-knowledge-source-url").value = entry.source_url || "";
   document.getElementById("support-knowledge-source-title").value = entry.source_title || "";
   const expiry = Number(entry.expires_at);
-  document.getElementById("support-knowledge-ttl").value = Number.isFinite(expiry) && expiry > Date.now() / 1000
-    ? String(Math.max(60, Math.ceil(expiry - Date.now() / 1000))) : "";
+  const freshnessClass = entry.freshness_class || "static";
+  document.getElementById("support-knowledge-ttl").value = freshnessClass === "volatile" && Number.isInteger(entry.ttl_seconds)
+    ? String(entry.ttl_seconds)
+    : (Number.isFinite(expiry) && expiry > Date.now() / 1000
+      ? String(Math.max(60, Math.ceil(expiry - Date.now() / 1000))) : "");
   document.getElementById("support-knowledge-clear-expiry").checked = false;
-  document.getElementById("support-knowledge-freshness").value = entry.freshness_class || "static";
+  document.getElementById("support-knowledge-freshness").value = freshnessClass;
   updateSupportKnowledgeFreshnessState();
   document.getElementById("support-knowledge-approved").checked = Boolean(entry.approved);
   document.getElementById("support-knowledge-enabled").checked = Boolean(entry.enabled);
