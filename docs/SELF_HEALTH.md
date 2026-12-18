@@ -18,7 +18,7 @@ Orinoco now has a lightweight watchdog process supervised separately from the Fa
 - The administrator-only `GET /api/admin/health` endpoint returns the latest state through the existing freshness-aware aggregator. Missing, malformed or older-than-90-second observations become unknown; old successful checks are never presented as current.
 - Watchdog console output contains only the overall state and check count. It does not log prompts, replies, customer content, credentials, exception messages or raw provider responses.
 - Enabled optional workers publish privacy-safe heartbeats containing only a fixed component name, status and UTC timestamp. Files are atomically written with owner-only permissions.
-- The backup scheduler emits a process heartbeat while automatic backups are enabled. Discord reports gateway readiness/disconnects/reconnects and a separate queue-worker heartbeat.
+- The backup scheduler emits a process heartbeat while automatic backups are enabled. When automatic backups are enabled, the watchdog also reads the bounded local scheduler status file and reports whether a recent daily backup cycle succeeded, failed or is overdue; it never exposes stored exception text, backup filenames or storage paths. Discord reports gateway readiness/disconnects/reconnects and a separate queue-worker heartbeat.
 - The Discord queue heartbeat fails if the queue task exits and warns when the waiting queue reaches 6 of 8 slots, the oldest request waits at least 120 seconds, or the active request runs for at least 300 seconds. The private heartbeat also exposes bounded queue depth, oldest wait and active duration in `/api/admin/health`; it contains no message text, Discord IDs or customer identifiers.
 - The watchdog includes only configured workers: backup scheduler when `ORINOCO_BACKUP_ENABLED=true`, and Discord when `ENABLE_DISCORD` is enabled and a token is configured. Disabled optional modules are not marked unhealthy.
 - Missing or invalid worker heartbeat data is reported as unknown; stale observations become unknown through the existing 90-second freshness rule.
@@ -40,7 +40,7 @@ A successful `/healthz` response still does not imply that every Orinoco module 
 This milestone deliberately does not claim to monitor:
 
 - durable job progress, model-generation worker restart counters or proof that a long-running request is making forward progress (the Discord queue now reports wait and active duration, but cannot inspect inference progress);
-- scheduler lag, backup job completion/failure health or durable queue progress;
+- scheduler lag and durable queue progress (backup-cycle completion is now checked from the scheduler's private status file, but this does not yet measure general job progress);
 - Discord request-level progress beyond queue wait and active duration; a long-running request is flagged for investigation, not forcibly cancelled;
 - Pterodactyl or other provider adapter latency;
 - per-process/container CPU and memory trends;
