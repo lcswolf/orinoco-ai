@@ -28,6 +28,8 @@ async def generate_chat_answer(
     lock: Any = generation_lock,
     database_path: Path | None = None,
     effort: str = "standard",
+    effort_reason: str = "routine_support",
+    effort_downgraded: bool = False,
 ) -> tuple[str, list[str]]:
     """Run one prepared, account-authorised chat turn through local inference.
 
@@ -39,7 +41,11 @@ async def generate_chat_answer(
         client = client_factory()
         try:
             answer = (
-                await client.chat(messages, effort=effort)
+                await client.chat(
+                    messages, effort=effort,
+                    effort_reason=effort_reason,
+                    effort_downgraded=effort_downgraded,
+                )
                 if isinstance(client, OllamaClient)
                 else await client.chat(messages)
             )
