@@ -49,12 +49,12 @@ async def _customer_is_guild_member(
     client: discord.Client, guild_id: str, discord_user_id: str
 ) -> bool:
     """Require the consenting customer to remain a member of the target guild."""
-    guild = client.get_guild(int(guild_id))
-    if guild is None:
-        guild = await client.fetch_guild(int(guild_id))
     try:
+        guild = client.get_guild(int(guild_id))
+        if guild is None:
+            guild = await client.fetch_guild(int(guild_id))
         await guild.fetch_member(int(discord_user_id))
-    except discord.NotFound:
+    except (discord.NotFound, discord.Forbidden):
         return False
     return True
 
