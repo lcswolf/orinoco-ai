@@ -29,7 +29,7 @@ from orinoco.rust_release_context import is_rust_release_request
 from orinoco.db import create_conversation, save_exchange
 from orinoco.identity import get_active_identity
 from orinoco.llm.ollama import OllamaClient
-from orinoco.llm.runtime import generation_lock
+from orinoco.llm.runtime import generation_lock, get_generation_queue_depth
 from orinoco.research.cache import build_answer_cache_key, get_cached_answer, store_cached_answer
 from orinoco.research.intent import research_cache_ttl_seconds
 from orinoco.research.searxng import SearXNGClient
@@ -214,7 +214,7 @@ async def run_chat_turn(
                 str(get_runtime_setting("ai.threads")),
                 str(get_runtime_setting("ai.cpu_mode")),
             )
-            queue_depth = int(bool(getattr(lock, "locked", lambda: False)()))
+            queue_depth = get_generation_queue_depth()
             effort = select_reasoning_effort(
                 message,
                 maximum_effort=str(get_runtime_setting("ai.reasoning_max_effort")),
@@ -225,6 +225,8 @@ async def run_chat_turn(
             answer, saved_memories = await generate_chat_answer(
                 context.messages,
                 effort=effort.level,
+                effort_reason=effort.reason,
+                effort_downgraded=effort.downgraded,
                 user_id=user_id,
                 history=context.history,
                 latest=message,
