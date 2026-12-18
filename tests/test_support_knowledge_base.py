@@ -923,3 +923,39 @@ def test_welsh_english_code_switched_question_matches_welsh_approved_variant(tmp
         "Defnyddia Restart yn y Game Panel.\n\n"
         "Source: https://docs.example.org/cy/restart"
     )
+
+
+def test_changing_volatile_review_interval_requires_source_reverification(tmp_path):
+    db = tmp_path / "knowledge-ttl-change.sqlite3"
+    payload = dict(
+        entry_id="minecraft.latest",
+        question_variants=["What is the latest Minecraft version?"],
+        answer="Minecraft version 1.2.",
+        category="game_versions",
+        language="en",
+        source_url="https://docs.example.org/minecraft",
+        source_title="Official Minecraft release notes",
+        approved=True,
+        freshness_class="volatile",
+        ttl_seconds=600,
+        database_path=db,
+    )
+    upsert_entry(now=100, **payload)
+    mark_entry_verified("minecraft.latest", database_path=db, now=110)
+    assert lookup_approved_answer(
+        "What is the latest Minecraft version?", language="en", database_path=db, now=111
+    ) is not None
+
+    upsert_entry(now=120, **{**payload, "ttl_seconds": 3600})
+    entry = list_entries(database_path=db)[0]
+    assert entry["approved"] is True
+    assert entry["last_verified_at"] is None
+    assert entry["review_needed"] is True
+    assert lookup_approved_answer(
+        "What is the latest Minecraft version?", language="en", database_path=db, now=121
+    ) is None
+
+    mark_entry_verified("minecraft.latest", database_path=db, now=130)
+    assert lookup_approved_answer(
+        "What is the latest Minecraft version?", language="en", database_path=db, now=131
+    ) is not None
