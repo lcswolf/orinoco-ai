@@ -1,5 +1,5 @@
 """Tests for fail-closed update strategy resolution."""
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -190,4 +190,73 @@ def test_registry_is_bounded_and_requires_typed_entries():
             installation_method="pterodactyl_egg",
             egg_uuid=EGG,
             strategies=[object()],
+        )
+
+
+
+def test_game_version_from_live_status_is_not_accepted_as_installed_version_evidence():
+    assessment = assess_workload((
+        ServerEvidence("egg_name", "Minecraft Java Paper", "pterodactyl_egg", NOW),
+        ServerEvidence("live_protocol", "Minecraft Java", "live_status", NOW),
+        ServerEvidence("software", "Paper", "trusted_metadata", NOW),
+        ServerEvidence("game_version", "1.21.4", "live_status", NOW),
+    ))
+    result = resolve_update_strategy(
+        assessment,
+        installation_method="pterodactyl_egg",
+        egg_uuid=EGG,
+        strategies=[_strategy()],
+        now=NOW + timedelta(minutes=1),
+    )
+    assert result.status == "unverified"
+    assert result.strategy is None
+
+
+def test_stale_or_future_dated_evidence_cannot_resolve_a_strategy():
+    stale = resolve_update_strategy(
+        _assessment(),
+        installation_method="pterodactyl_egg",
+        egg_uuid=EGG,
+        strategies=[_strategy()],
+        now=NOW + timedelta(days=2),
+        max_evidence_age=timedelta(hours=24),
+    )
+    future = resolve_update_strategy(
+        _assessment(),
+        installation_method="pterodactyl_egg",
+        egg_uuid=EGG,
+        strategies=[_strategy()],
+        now=NOW - timedelta(hours=1),
+    )
+    assert stale.status == "unverified"
+    assert future.status == "unverified"
+
+
+def test_low_confidence_workload_evidence_cannot_resolve_a_strategy():
+    result = resolve_update_strategy(
+        _assessment(confidence=0.6),
+        installation_method="pterodactyl_egg",
+        egg_uuid=EGG,
+        strategies=[_strategy()],
+        now=NOW + timedelta(minutes=1),
+    )
+    assert result.status == "unverified"
+
+
+def test_invalid_evidence_freshness_policy_is_rejected():
+    with pytest.raises(ValueError):
+        resolve_update_strategy(
+            _assessment(),
+            installation_method="pterodactyl_egg",
+            egg_uuid=EGG,
+            strategies=[_strategy()],
+            now=datetime(2026, 12, 18),
+        )
+    with pytest.raises(ValueError):
+        resolve_update_strategy(
+            _assessment(),
+            installation_method="pterodactyl_egg",
+            egg_uuid=EGG,
+            strategies=[_strategy()],
+            max_evidence_age=timedelta(seconds=10),
         )
