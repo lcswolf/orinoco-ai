@@ -414,3 +414,139 @@ def lookup_approved_answer(
         question, language=language, database_path=database_path, now=now
     )
     return answer
+
+def mark_entry_verified(
+    entry_id: str,
+    *,
+    database_path: Path,
+    now: float | None = None,
+) -> float | None:
+    """Record an administrator-confirmed source review without changing entry content."""
+    if not isinstance(entry_id, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", entry_id):
+        raise ValueError("Invalid knowledge entry identifier.")
+    timestamp = time.time() if now is None else float(now)
+    if not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool) or timestamp <= 0:
+        raise ValueError("Verification timestamp must be positive.")
+    with closing(_database(database_path)) as connection, connection:
+        cursor = connection.execute(
+            "UPDATE support_knowledge_verifications SET verified_at = ? WHERE entry_id = ?",
+            (timestamp, entry_id),
+        )
+        if cursor.rowcount == 0:
+            cursor = connection.execute(
+                "INSERT INTO support_knowledge_verifications(entry_id, verified_at) "
+                "SELECT entry_id, ? FROM support_knowledge_entries WHERE entry_id = ?",
+                (timestamp, entry_id),
+            )
+        return timestamp if cursor.rowcount == 1 else None
+
+
+def list_entries(
+    *,
+    database_path: Path,
+    status: str = "all",
+    category: str | None = None,
+    language: str | None = None,
+    limit: int = 100,
+) -> list[dict[str, object]]:
+    """Return bounded administrator-facing knowledge records and their variants."""
+    if status not in {"all", "pending", "approved", "disabled", "expired"}:
+        raise ValueError("Invalid knowledge status filter.")
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 200:
+        raise ValueError("Knowledge list limit must be between 1 and 200.")
+    if category is not None and not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,39}", category):
+        raise ValueError("Invalid knowledge category.")
+    if language is not None and language not in {"en", "cy", "both"}:
+        raise ValueError("Invalid knowledge language.")
+    now = time.time()
+    clauses: list[str] = []
+    values: list[object] = []
+    if category is not None:
+        clauses.append("e.category = ?")
+        values.append(category)
+    if language is not None:
+        clauses.append("e.language = ?")
+        values.append(language)
+    if status == "pending":
+        clauses.append("e.approved = 0")
+    elif status == "approved":
+        clauses.extend(["e.approved = 1", "e.enabled = 1", "(e.expires_at IS NULL OR e.expires_at > ?)"])
+        values.append(now)
+    elif status == "disabled":
+        clauses.append("e.enabled = 0")
+    elif status == "expired":
+        clauses.extend(["e.expires_at IS NOT NULL", "e.expires_at <= ?"])
+        values.append(now)
+    where = " WHERE " + " AND ".join(clauses) if clauses else ""
+    with closing(_database(database_path)) as connection:
+        rows = connection.execute(
+            "SELECT e.entry_id, e.category, e.language, e.answer, e.source_url, "
+            "e.source_title, e.approved, e.enabled, e.expires_at, v.verified_at, e.updated_at "
+            "FROM support_knowledge_entries e "
+            "LEFT JOIN support_knowledge_verifications v ON v.entry_id = e.entry_id" + where +
+            " ORDER BY e.updated_at DESC, e.entry_id LIMIT ?",
+            (*values, limit),
+        ).fetchall()
+        result = []
+        for row in rows:
+            variants = connection.execute(
+                "SELECT normalized_question FROM support_knowledge_variants "
+                "WHERE entry_id = ? ORDER BY normalized_question",
+                (row[0],),
+            ).fetchall()
+            result.append({
+                "entry_id": row[0], "category": row[1], "language": row[2],
+                "answer": row[3], "source_url": row[4], "source_title": row[5],
+                "approved": bool(row[6]), "enabled": bool(row[7]),
+                "expires_at": row[8], "last_verified_at": row[9], "updated_at": row[10],
+                "question_variants": [item[0] for item in variants],
+                "stale": row[8] is not None and row[8] <= now,
+            })
+        return result
+
+
+def set_entry_state(
+    entry_id: str,
+    *,
+    approved: bool | None = None,
+    enabled: bool | None = None,
+    database_path: Path,
+    now: float | None = None,
+) -> bool:
+    """Change approval/enabled state without rewriting knowledge content."""
+    if not isinstance(entry_id, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", entry_id):
+        raise ValueError("Invalid knowledge entry identifier.")
+    if approved is None and enabled is None:
+        raise ValueError("At least one knowledge state change is required.")
+    if approved is not None and not isinstance(approved, bool):
+        raise ValueError("Approval state must be boolean.")
+    if enabled is not None and not isinstance(enabled, bool):
+        raise ValueError("Enabled state must be boolean.")
+    assignments = []
+    values: list[object] = []
+    if approved is not None:
+        assignments.append("approved = ?")
+        values.append(int(approved))
+    if enabled is not None:
+        assignments.append("enabled = ?")
+        values.append(int(enabled))
+    assignments.append("updated_at = ?")
+    values.append(time.time() if now is None else float(now))
+    values.append(entry_id)
+    with closing(_database(database_path)) as connection, connection:
+        cursor = connection.execute(
+            "UPDATE support_knowledge_entries SET " + ", ".join(assignments) + " WHERE entry_id = ?",
+            values,
+        )
+        return cursor.rowcount == 1
+
+
+def delete_entry(entry_id: str, *, database_path: Path) -> bool:
+    """Delete one entry and its question variants atomically."""
+    if not isinstance(entry_id, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", entry_id):
+        raise ValueError("Invalid knowledge entry identifier.")
+    with closing(_database(database_path)) as connection, connection:
+        cursor = connection.execute(
+            "DELETE FROM support_knowledge_entries WHERE entry_id = ?", (entry_id,)
+        )
+        return cursor.rowcount == 1
