@@ -1614,6 +1614,7 @@ function resetSupportKnowledgeForm() {
   if (!supportKnowledgeForm) return;
   supportKnowledgeForm.reset();
   document.getElementById("support-knowledge-id").readOnly = false;
+  document.getElementById("support-knowledge-approved").disabled = false;
   document.getElementById("support-knowledge-form-heading").textContent = "Add a support answer";
   document.getElementById("support-knowledge-save").textContent = "Save support answer";
 }
@@ -1630,7 +1631,11 @@ function editSupportKnowledgeEntry(entry) {
   document.getElementById("support-knowledge-ttl").value = Number.isFinite(expiry) && expiry > Date.now() / 1000
     ? String(Math.max(60, Math.ceil(expiry - Date.now() / 1000))) : "";
   document.getElementById("support-knowledge-clear-expiry").checked = false;
-  document.getElementById("support-knowledge-approved").checked = Boolean(entry.approved);
+  // Editing an entry is not a publication action. The backend also clears
+  // approval when published content/provenance changes; require a separate
+  // review and approval after this form is saved.
+  document.getElementById("support-knowledge-approved").checked = false;
+  document.getElementById("support-knowledge-approved").disabled = true;
   document.getElementById("support-knowledge-enabled").checked = Boolean(entry.enabled);
   document.getElementById("support-knowledge-form-heading").textContent = "Edit " + (entry.entry_id || "support answer");
   document.getElementById("support-knowledge-save").textContent = "Update support answer";
