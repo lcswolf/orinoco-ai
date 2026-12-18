@@ -874,6 +874,17 @@ class OrinocoDiscordClient(discord.Client):
                         ephemeral=True,
                     )
                     return
+                except PterodactylError as exc:
+                    await asyncio.to_thread(
+                        update_hosting_monitoring_provider_state,
+                        failed=True,
+                        database_path=get_database_path(),
+                    )
+                    logger.info(
+                        "Initial Discord status-post Panel check failed (%s).",
+                        type(exc).__name__,
+                        extra={"event_code": "discord.status_post_initial_check_failed"},
+                    )
                 except Exception as exc:
                     logger.info(
                         "Initial Discord status-post check unavailable (%s).",
@@ -982,6 +993,26 @@ class OrinocoDiscordClient(discord.Client):
                 )
                 await interaction.followup.send(
                     "The Game Panel is temporarily rate-limiting status requests. Nothing was posted; try again shortly.",
+                    ephemeral=True,
+                )
+            except PterodactylAuthenticationError:
+                await interaction.followup.send(
+                    "The linked Game Panel key could not authenticate. No status post was created; check the account permissions and try again.",
+                    ephemeral=True,
+                )
+            except PterodactylError as exc:
+                await asyncio.to_thread(
+                    update_hosting_monitoring_provider_state,
+                    failed=True,
+                    database_path=get_database_path(),
+                )
+                logger.info(
+                    "Discord status-post inventory check failed (%s).",
+                    type(exc).__name__,
+                    extra={"event_code": "discord.status_post_inventory_check_failed"},
+                )
+                await interaction.followup.send(
+                    "The Game Panel status is temporarily unavailable. No status post was created; try again shortly.",
                     ephemeral=True,
                 )
             except Exception as exc:
