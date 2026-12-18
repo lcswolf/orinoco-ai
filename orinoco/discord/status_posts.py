@@ -167,6 +167,57 @@ async def _disable_and_notify(
     await _notify_customer(client, discord_user_id, reason)
 
 
+
+def format_status_post_message(
+    server_name: str,
+    *,
+    success: bool,
+    state: str,
+    last_success_state: str,
+    last_success_at: str | None,
+    unavailable_reason: str,
+    now: datetime,
+) -> str:
+    """Render bounded status text while preserving the last confirmed observation."""
+    raw_name = re.sub(
+        r"[\x00-\x1f\x7f]+", " ", str(server_name or "Game server")
+    ).strip()[:100] or "Game server"
+    name = discord.utils.escape_mentions(discord.utils.escape_markdown(raw_name))
+    if success:
+        if state not in {"online", "offline"}:
+            raise ValueError("A successful status message must be online or offline.")
+        label = "Online 🟢" if state == "online" else "Offline 🔴"
+        return (
+            "**Cymru Hosting server status**\n" + name
+            + "\n**Status:** " + label
+            + "\nLast successful check: <t:" + str(int(now.timestamp())) + ":R>"
+            + "\nThis message updates automatically. Use /status_post_off to stop it."
+        )
+
+    if last_success_state in {"online", "offline"} and isinstance(last_success_at, str):
+        try:
+            parsed = datetime.fromisoformat(last_success_at.replace("Z", "+00:00"))
+            if parsed.tzinfo is None or parsed.utcoffset() is None:
+                raise ValueError("timestamp has no timezone")
+            stale_label = "Online (stale)" if last_success_state == "online" else "Offline (stale)"
+            last_success_line = (
+                "\nLast confirmed status: " + stale_label
+                + "\nLast successful check: <t:" + str(int(parsed.timestamp())) + ":R>"
+            )
+        except ValueError:
+            last_success_line = "\nLast successful check: unavailable"
+    else:
+        last_success_line = "\nLast successful check: not yet available"
+    return (
+        "**Cymru Hosting server status**\n" + name
+        + "\n**Current check:** Temporarily unavailable ⚪"
+        + last_success_line
+        + "\n" + unavailable_reason
+        + " This is not being treated as an offline result."
+        + "\nThis message updates automatically. Use /status_post_off to stop it."
+    )
+
+
 async def refresh_status_message(
     client: discord.Client,
     subscription: dict[str, object],
@@ -298,43 +349,22 @@ async def refresh_status_message(
         return
 
     now = datetime.now(UTC)
-    raw_name = str(subscription.get("server_name") or "Game server")[:100]
-    name = discord.utils.escape_mentions(discord.utils.escape_markdown(raw_name))
-    if success:
-        label = "Online 🟢" if state == "online" else "Offline 🔴"
-        last_success_state = state
-        last_success_at = now.isoformat()
-        body = (
-            "**Cymru Hosting server status**\n" + name
-            + "\n**Status:** " + label
-            + "\nLast successful check: <t:" + str(int(now.timestamp())) + ":R>"
-            + "\nThis message updates automatically. Use /status_post_off to stop it."
-        )
-    else:
-        last_success_state = str(subscription.get("last_success_state") or "unknown")
-        last_success_at = subscription.get("last_success_at")
-        if last_success_state in {"online", "offline"} and isinstance(last_success_at, str):
-            try:
-                parsed = datetime.fromisoformat(last_success_at.replace("Z", "+00:00"))
-                if parsed.tzinfo is None or parsed.utcoffset() is None:
-                    raise ValueError("timestamp has no timezone")
-                stale_label = "Online (stale)" if last_success_state == "online" else "Offline (stale)"
-                last_success_line = (
-                    "\nLast confirmed status: " + stale_label
-                    + "\nLast successful check: <t:" + str(int(parsed.timestamp())) + ":R>"
-                )
-            except ValueError:
-                last_success_line = "\nLast successful check: unavailable"
-        else:
-            last_success_line = "\nLast successful check: not yet available"
-        body = (
-            "**Cymru Hosting server status**\n" + name
-            + "\n**Current check:** Temporarily unavailable ⚪"
-            + last_success_line
-            + "\n" + unavailable_reason
-            + " This is not being treated as an offline result."
-            + "\nThis message updates automatically. Use /status_post_off to stop it."
-        )
+    body = format_status_post_message(
+        str(subscription.get("server_name") or "Game server"),
+        success=success,
+        state=state,
+        last_success_state=(
+            state if success else str(subscription.get("last_success_state") or "unknown")
+        ),
+        last_success_at=(
+            now.isoformat() if success else (
+                str(subscription["last_success_at"])
+                if subscription.get("last_success_at") is not None else None
+            )
+        ),
+        unavailable_reason=unavailable_reason,
+        now=now,
+    )
     try:
         await _edit_existing_message(client, guild_id, channel_id, message_id, body)
     except asyncio.CancelledError:
