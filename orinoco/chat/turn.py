@@ -21,6 +21,7 @@ from orinoco.business.context import is_business_question
 from orinoco.chat.memory import save_automatic_memories
 from orinoco.chat.service import generate_chat_answer
 from orinoco.game_knowledge.faq import lookup_game_answer
+from orinoco.game_knowledge.knowledge_base import lookup_approved_answer
 from orinoco.rust_release_context import is_rust_release_request
 from orinoco.db import create_conversation, save_exchange
 from orinoco.identity import get_active_identity
@@ -170,6 +171,8 @@ async def run_chat_turn(
     answer = _format_simple_group_greeting(message, language_preference)
     if answer is None and not is_rust_release_request(message):
         answer = lookup_game_answer(message, language=language)
+    if answer is None:
+        answer = lookup_approved_answer(message, language=language, database_path=database_path)
     saved_memories: list[str] = []
     if answer is None:
         answer_cache_key: str | None = None
