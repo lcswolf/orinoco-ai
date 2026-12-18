@@ -231,13 +231,6 @@ async def refresh_status_message(
             None,
         )
         if target is None:
-            await _disable_and_notify(
-                client,
-                subscription_id=subscription_id,
-                discord_user_id=discord_user_id,
-                guild_id=guild_id,
-                reason="That server is no longer visible to your linked Game Panel account.",
-            )
             if await _lease_is_current(subscription_id, lease_token):
                 name = discord.utils.escape_mentions(
                     discord.utils.escape_markdown(
@@ -247,11 +240,18 @@ async def refresh_status_message(
                 try:
                     await _edit_existing_message(
                         client, guild_id, channel_id, message_id,
-                        "**Cymru Hosting server status**\n" + name
-                        + "\nTracking stopped: this server is no longer visible to your linked Game Panel account.",
+                        "**Cymru Hosting server status**\\n" + name
+                        + "\\nTracking stopped: this server is no longer visible to your linked Game Panel account.",
                     )
                 except (discord.NotFound, discord.Forbidden):
                     pass
+            await _disable_and_notify(
+                client,
+                subscription_id=subscription_id,
+                discord_user_id=discord_user_id,
+                guild_id=guild_id,
+                reason="That server is no longer visible to your linked Game Panel account.",
+            )
             return
 
         if not await _lease_is_current(subscription_id, lease_token):
