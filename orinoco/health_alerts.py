@@ -49,7 +49,7 @@ def sync_health_alerts(
             continue
         component = _health_alert_identity(observation.get("name"))
         status = observation.get("status")
-        if component is None or status not in {"pass", "warning", "fail"}:
+        if component is None or not isinstance(status, str) or status not in {"pass", "warning", "fail"}:
             continue
         desired_code = "unavailable" if status == "fail" else "degraded" if status == "warning" else None
         for code in ("unavailable", "degraded"):
