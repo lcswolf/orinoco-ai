@@ -22,10 +22,9 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
-# Serialize the bot-owned lock branch so two runs cannot overwrite each other.
+# Serialize lock refreshes so the bot-owned proposal branch cannot race itself.
 concurrency:
   group: dependency-lock-main
   cancel-in-progress: false
@@ -35,11 +34,11 @@ jobs:
     name: Compile and verify hash-locked Python dependencies
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -63,8 +62,33 @@ jobs:
         run: pip-audit -r requirements-dev.lock
       - name: Audit locked optional Discord dependencies
         run: pip-audit -r requirements-discord.lock
+
+  propose-lock-update:
+    name: Propose reviewed dependency lock update
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: compile-and-verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install lock compiler
+        run: python -m pip install pip-tools==7.7.0
+      - name: Recompile verified lock files for the proposal branch
+        run: |
+          pip-compile --generate-hashes --allow-unsafe --resolver=backtracking --output-file=requirements.lock requirements.txt
+          pip-compile --generate-hashes --allow-unsafe --resolver=backtracking --output-file=requirements-dev.lock requirements-dev.txt
+          pip-compile --generate-hashes --allow-unsafe --resolver=backtracking --output-file=requirements-discord.lock requirements-discord.txt
       - name: Open or update dependency lock pull request
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -95,20 +119,10 @@ jobs:
           if [ -n "$existing_pr" ]; then
             gh pr edit "$existing_pr" --repo "${GITHUB_REPOSITORY}" \
               --title "chore: update hash-locked Python dependencies" \
-              --body "Automated dependency-lock refresh. The workflow compiled all three locks, verified hash-based installation, and ran pip-audit before proposing these changes. Review the diff and CI results before merging."
+              --body "Automated dependency-lock refresh. The verification job compiled all three locks, verified hash-based installation, and ran pip-audit before proposing these changes. Review the diff and CI results before merging."
           else
             gh pr create --repo "${GITHUB_REPOSITORY}" \
               --head automation/dependency-locks --base main \
               --title "chore: update hash-locked Python dependencies" \
-              --body "Automated dependency-lock refresh. The workflow compiled all three locks, verified hash-based installation, and ran pip-audit before proposing these changes. Review the diff and CI results before merging."
+              --body "Automated dependency-lock refresh. The verification job compiled all three locks, verified hash-based installation, and ran pip-audit before proposing these changes. Review the diff and CI results before merging."
           fi
-      - name: Upload compiled lock files
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: python-dependency-locks
-          path: |
-            requirements.lock
-            requirements-dev.lock
-            requirements-discord.lock
-          if-no-files-found: error
-          retention-days: 7
