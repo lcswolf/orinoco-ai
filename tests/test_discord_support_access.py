@@ -36,7 +36,7 @@ def _dependencies(*, linked_user=42, account=_UNSET, origin=None, token=None, in
         "calls": calls,
         "run_sync": _run_sync,
         "get_linked_user": lambda *args, **kwargs: linked_user,
-        "get_account": lambda *args, **kwargs: account if account is not None else _account(),
+        "get_account": lambda *args, **kwargs: _account() if account is _UNSET else account,
         "get_panel_origin": lambda: origin if origin is not None else "https://panel.example.test",
         "decrypt_token": lambda value: token if token is not None else "decrypted-token",
         "list_servers": list_servers,
