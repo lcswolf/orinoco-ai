@@ -47,7 +47,7 @@ def test_staff_server_listing_filters_exact_actor_and_live_server_scope(monkeypa
     monkeypatch.setattr(staff_manager, "get_application_user_identity", identity)
     monkeypatch.setattr(staff_manager, "list_application_user_server_identifiers", servers)
 
-    result = asyncio.run(staff_manager.build_staff_server_listing("123456789012345678"))
+    result = asyncio.run(staff_manager.build_staff_server_listing("123456789012345678", "987654321098765432"))
 
     assert calls == [{
         "discord_user_id": "123456789012345678",
@@ -57,6 +57,7 @@ def test_staff_server_listing_filters_exact_actor_and_live_server_scope(monkeypa
     }]
     assert [event["server_identifier"] for event in audit_events] == ["server-a", "server-c"]
     assert all(event["discord_user_id"] == "123456789012345678" for event in audit_events)
+    assert all(event["guild_id"] == "987654321098765432" for event in audit_events)
     assert result == [
         {
             "tenant_id": "42",
@@ -106,6 +107,7 @@ def test_staff_server_listing_fails_closed_when_live_inventory_is_unavailable(mo
         lambda **_kwargs: [_grant(scope="all", resource_ids=[])],
     )
     monkeypatch.setattr(staff_manager, "get_database_path", lambda: "test.sqlite3")
+    monkeypatch.setattr(staff_manager, "record_discord_staff_access_event", lambda **_kwargs: None)
     monkeypatch.setattr(staff_manager, "get_application_user_identity", identity)
     monkeypatch.setattr(staff_manager, "list_application_user_server_identifiers", unavailable)
 
