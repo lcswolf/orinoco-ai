@@ -148,10 +148,37 @@ def upsert_entry(
     timestamp = time.time() if now is None else float(now)
     with closing(_database(database_path)) as connection, connection:
         existing = connection.execute(
-            "SELECT expires_at, freshness_class, ttl_seconds FROM support_knowledge_entries WHERE entry_id = ?",
+            """SELECT category, language, answer, source_url, source_title,
+                      approved, enabled, expires_at, freshness_class, ttl_seconds
+               FROM support_knowledge_entries WHERE entry_id = ?""",
             (entry_id,),
         ).fetchone()
-        selected_freshness = freshness_class or (str(existing[1]) if existing else "static")
+        existing_variants = (
+            {
+                str(row[0]) for row in connection.execute(
+                    "SELECT normalized_question FROM support_knowledge_variants WHERE entry_id = ?",
+                    (entry_id,),
+                ).fetchall()
+            }
+            if existing is not None else set()
+        )
+        content_changed = existing is not None and (
+            existing[0] != category
+            or existing[1] != language
+            or existing[2] != answer.strip()
+            or existing[3] != source_url[:2048]
+            or existing[4] != source_title[:200]
+            or existing_variants != set(variants)
+        )
+        # A content/provenance edit must return a published entry to review.
+        # A no-op save preserves the current approval; new entries may be
+        # approved at creation, but existing entries require explicit reapproval.
+        effective_approved = (
+            bool(approved) if existing is None
+            else bool(existing[5]) if not content_changed
+            else False
+        )
+        selected_freshness = freshness_class or (str(existing[8]) if existing else "static")
         if ttl_seconds is not None:
             expires_at = timestamp + ttl_seconds
             stored_ttl_seconds = ttl_seconds
@@ -160,8 +187,8 @@ def upsert_entry(
             stored_ttl_seconds = None
         elif existing is not None:
             # Editing without changing expiry must not silently reset a review window.
-            expires_at = existing[0]
-            stored_ttl_seconds = existing[2]
+            expires_at = existing[7]
+            stored_ttl_seconds = existing[9]
         else:
             expires_at = None
             stored_ttl_seconds = None
@@ -180,7 +207,7 @@ def upsert_entry(
               freshness_class=excluded.freshness_class, ttl_seconds=excluded.ttl_seconds,
               updated_at=excluded.updated_at""",
             (entry_id, category, language, answer.strip(), source_url[:2048],
-             source_title[:200], int(approved), int(enabled), expires_at,
+             source_title[:200], int(effective_approved), int(enabled), expires_at,
              selected_freshness, stored_ttl_seconds, timestamp),
         )
         connection.execute(
