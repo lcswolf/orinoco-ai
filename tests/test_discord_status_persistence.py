@@ -650,3 +650,54 @@ def test_worker_cannot_revoke_an_expired_status_lease(tmp_path):
         database_path=database,
     )
     assert current[0]["enabled"] == 1
+
+
+
+def test_expired_worker_cannot_revoke_a_reenabled_subscription_with_a_new_lease(tmp_path):
+    database = tmp_path / "re-enabled-lease.sqlite3"
+    initialise_database(database)
+    user = _seed_discord_panel_account(
+        database, username="statusowner", discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    subscription = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, subscription, "42345678901234567")
+    first = claim_due_discord_server_status_subscriptions(
+        now=NOW, database_path=database
+    )[0]
+    assert disable_discord_server_status_subscription(
+        subscription_id=subscription["subscription_id"],
+        discord_user_id="12345678901234567",
+        guild_id="22345678901234567",
+        expected_lease_token=first["lease_token"],
+        now=NOW,
+        database_path=database,
+    )
+
+    reenabled = _enable(
+        database, user_id=user.id, discord_user_id="12345678901234567",
+        panel_account_id="123",
+    )
+    _make_due_with_message(database, reenabled, "42345678901234567")
+    second = claim_due_discord_server_status_subscriptions(
+        now=NOW + timedelta(seconds=1), database_path=database
+    )[0]
+    assert second["lease_token"] != first["lease_token"]
+
+    assert not disable_discord_server_status_subscription(
+        subscription_id=subscription["subscription_id"],
+        discord_user_id="12345678901234567",
+        guild_id="22345678901234567",
+        expected_lease_token=first["lease_token"],
+        now=NOW + timedelta(seconds=2),
+        database_path=database,
+    )
+    assert discord_server_status_lease_is_current(
+        subscription_id=subscription["subscription_id"],
+        lease_token=second["lease_token"],
+        now=NOW + timedelta(seconds=2),
+        database_path=database,
+    )
