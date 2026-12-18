@@ -183,7 +183,7 @@ def test_reads_cgroup_v1_cpuacct_nanoseconds_as_microseconds(tmp_path: Path) -> 
 
 
 def test_cpu_usage_counter_is_unknown_when_missing_or_malformed(tmp_path: Path) -> None:
-    assert read_cpu_usage_usec(tmp_path) is None
+    assert read_cpu_usage_usec(\n        tmp_path,\n        proc_cgroup_path=tmp_path / "missing-proc-cgroup",\n        mountinfo_path=tmp_path / "missing-mountinfo",\n    ) is None
     _write(tmp_path, "cpu.stat", "usage_usec invalid\n")
     assert read_cpu_usage_usec(tmp_path) is None
 
