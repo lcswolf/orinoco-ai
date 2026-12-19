@@ -584,6 +584,11 @@ def register_server_manager(client: discord.Client) -> None:
                         logger.info(
                             "Discord live resource refresh unavailable (%s).",
                             type(exc).__name__,
+                            extra={
+                                "event_code": "discord.live_resource_refresh_unavailable",
+                                "stage": stage,
+                                "correlation_id": correlation_id,
+                            },
                         )
                         fresh_status_summary = (
                             "Live status refresh unavailable. Last verified menu snapshot: "
@@ -689,6 +694,11 @@ def register_server_manager(client: discord.Client) -> None:
                             logger.warning(
                                 "Discord game-server workload assessment was unavailable (%s)",
                                 type(exc).__name__,
+                                extra={
+                                    "event_code": "discord.workload_assessment_unavailable",
+                                    "stage": stage,
+                                    "correlation_id": correlation_id,
+                                },
                             )
                             workload_reference = (
                                 "Workload assessment: unknown. The independent live "
@@ -718,7 +728,11 @@ def register_server_manager(client: discord.Client) -> None:
                                         logger.info(
                                             "Discord startup-log version inspection unavailable (%s).",
                                             type(log_exc).__name__,
-                                            extra={"event_code": "discord.startup_log_version_unavailable"},
+                                            extra={
+                                                "event_code": "discord.startup_log_version_unavailable",
+                                                "stage": stage,
+                                                "correlation_id": correlation_id,
+                                            },
                                         )
                                     else:
                                         if startup_version:
@@ -856,7 +870,11 @@ def register_server_manager(client: discord.Client) -> None:
                             logger.warning(
                                 "Discord game release lookup was unavailable (%s)",
                                 type(exc).__name__,
-                                extra={"event_code": "discord.game_release_lookup_failed"},
+                                extra={
+                                    "event_code": "discord.game_release_lookup_failed",
+                                    "stage": stage,
+                                    "correlation_id": correlation_id,
+                                },
                             )
                     if java_release_reference:
                         references.append(java_release_reference)

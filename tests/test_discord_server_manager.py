@@ -332,3 +332,18 @@ def test_ask_orinoco_shows_safe_reference_for_support_failures():
     source = _source()
     assert "Reference: {correlation_id}." in source
     assert "correlation_id = uuid.uuid4().hex[:12]" in source
+
+def test_ask_orinoco_inner_failures_include_stage_and_correlation_id():
+    source = _source()
+    expected = {
+        "discord.live_resource_refresh_unavailable": "live_resource_refresh",
+        "discord.workload_assessment_unavailable": "workload_assessment",
+        "discord.startup_log_version_unavailable": "startup_log_version_lookup",
+        "discord.game_release_lookup_failed": "release_intelligence_lookup",
+    }
+    for event_code, stage in expected.items():
+        event_pos = source.index(f'"event_code": "{event_code}"')
+        context = source[max(0, event_pos - 180):event_pos + 300]
+        assert '"stage": stage' in context
+        assert '"correlation_id": correlation_id' in context
+
