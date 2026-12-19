@@ -1,6 +1,6 @@
 # Discord community staff access
 
-**Status: partially implemented groundwork — not a customer-ready staff administration feature.** PR [#374](https://github.com/lcswolf/orinoco-ai/pull/374) adds explicit grant storage, Admin grant/revoke/audit controls, fail-closed policy evaluation and read-only `/staff_servers` discovery. Live staff support/status actions, delegated-grant enforcement, general interaction-boundary checks and disposable staging acceptance remain outstanding. This document records the broader target design tracked by issue [#369](https://github.com/lcswolf/orinoco-ai/issues/369).
+**Status: partially implemented groundwork — not a customer-ready staff administration feature.** Current draft PR [#384](https://github.com/lcswolf/orinoco-ai/pull/384) carries the mainline implementation of explicit grant storage, Admin grant/revoke/audit controls, fail-closed policy evaluation and read-only `/staff_servers` discovery. Delegated grants remain disabled until grantor-authority enforcement exists; staff support/status workflows, general privileged-interaction enforcement and disposable staging acceptance remain outstanding. This document records the broader target design tracked by issue [#369](https://github.com/lcswolf/orinoco-ai/issues/369).
 
 ## Goal
 
@@ -22,7 +22,7 @@ The Admin Panel should make the intended scope explicit:
 
 1. **All authorised servers:** only when an installation owner/authorised administrator explicitly grants this scope, and only within the organisation/customer boundary assigned to that grant.
 2. **Selected servers:** an allowlist of exact server resource IDs selected in the Admin Panel.
-3. **Delegated servers:** exact server resources delegated by a grantor with sufficient authority.
+3. **Delegated servers (planned, disabled):** exact server resources delegated by a grantor with sufficient authority. This scope is currently rejected by both the Admin API and persistence layer until grantor-authority enforcement is implemented.
 
 An empty selected-server list grants no access. Staff cannot widen their own scope, cross customer boundaries, or grant all-server access unless that capability has itself been explicitly delegated. Scope narrowing and revocation must take effect immediately.
 
