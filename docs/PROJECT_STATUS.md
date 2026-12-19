@@ -1,12 +1,16 @@
-> **Verified source baseline (19 December 2026):** main is `7c5d27f20b37006faf606d4e0766774ebfae7f77`. The latest main-branch Tests workflow run (50552434010) completed successfully. A current-main container build/smoke result has not yet been verified in this handoff. No new beta publication or live deployment acceptance is claimed here.
+> **Verified source baseline (19 December 2026):** main is `87bc60676e43fba454735ce2d57c254050daa235` (PR #407 merge). Push-triggered Tests run 50553546685 completed successfully. A current-main container build/smoke result has not been verified for this commit.
 >
-> **Open PRs requiring mainline reconciliation:** #396 (Ask Orinoco support boundaries) is 2 commits ahead and 11 behind main; #397 (Discord staff grants/read-only discovery) is 10 commits ahead and 11 behind main. Both branches share the old merge base `ce95fea49b0ae04d970d77c3ade3cc9baf76a1aa`. #396 changes the server manager plus new support modules/tests. #397 changes the database, admin routes, hosting API, Discord worker, frontend and tests. Their previously green CI runs apply to their old heads only, not to current main. Preserve the newer mainline files when rebuilding.
+> **Open integration PRs:** #396 (Ask Orinoco support boundaries) is 2 commits ahead and 12 behind; #397 (Discord staff grants/read-only discovery) is 10 ahead and 12 behind. Their old CI results do not validate the current mainline candidate. Rebase/reconcile in a Git-capable workspace and run exact-head CI before merging.
 >
-> **Beta policy:** experimental features should be included in beta builds and carry clear BETA/Experimental labels in admin settings. Keep them available for deliberate testing in the isolated beta environment. Production rollout is a separate later decision.
+> **Resolved issue:** #289 is closed as completed. Current main revalidates the linked customer and exact server inventory, refreshes read-only status, answers simple status requests before model generation, records safe stage/correlation diagnostics and prevents duplicate contradictory failure replies. Automated regression tests are present; live beta acceptance remains outstanding.
 >
-> **Next milestone:** reconcile and rebuild #397 and #396 against current main, run exact-head tests and container checks, then publish a fresh beta from reviewed main. The publishing workflow is manually triggered; record the immutable source-SHA tag and registry digest and verify that exact image on a disposable instance.
+> **Knowledge base (#339):** main already includes bounded SQLite storage, Welsh-aware exact/lexical retrieval, approved-only context, freshness/verification controls, admin curation and aggregate metrics. Remaining scope is candidate FAQ suggestions from resolved support requests and fuller trusted-source refresh/priority/TTL workflow.
 >
-> **Evidence boundary:** automated CI is not live acceptance. No independent security review, disposable Panel/Discord acceptance, new beta publication or production readiness is claimed by this status update.
+> **Outstanding reliability/governance:** #363 remains open because main is unprotected and repository rulesets are empty; #65 remains open for an independent watchdog and unified degraded-health reporting, coordinated with #61.
+>
+> **Beta policy:** experimental features should be included in beta builds and carry clear BETA/Experimental labels. Keep them available for deliberate testing in the isolated beta environment. Production rollout is a separate decision.
+>
+> **Evidence boundary:** no current-main container build, new beta publication, live staging acceptance, independent security review or production readiness is claimed.
 
 # Project Status
 
