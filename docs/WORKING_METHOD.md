@@ -47,9 +47,9 @@ The owner supplied a support bundle and screenshots from a running beta instance
 - The bundle's 20 recorded samples average approximately 94.5 seconds per reply and 7.12 tokens/second.
 - The host dashboard screenshot showed 4 CPU cores available, 6 GiB memory allocated and about 3.22 GiB in use at capture time.
 
-**PR #400** ([quick inference timeout fix](https://github.com/lcswolf/orinoco-ai/pull/400)) raises the quick-effort timeout from 90 to 150 seconds, retaining the 192-token output cap. At the latest check, the Python Tests and Container build workflows passed; PR #400 was open and unmerged. Confirm its current state before taking action.
+**PR #400** ([quick inference timeout fix](https://github.com/lcswolf/orinoco-ai/pull/400)) raises the quick-effort timeout from 90 to 150 seconds, retaining the 192-token output cap. PR #400 is merged as `d2025743617c8efd6f23b9982aa38eea2f4d35df`. Its Python Tests and Container build workflows passed on the PR head; post-merge main workflows are running.
 
-Important follow-up: investigate why web chat returned HTTP 500 rather than the expected service-unavailable response for an inference timeout. Do not assume the timeout increase alone fixes the entire failure path. Also monitor whether 150 seconds merely hides slow inference; improve actual latency separately if evidence supports it.
+Important follow-up: the chat route explicitly maps `OllamaError` to HTTP 503, and the existing API test asserts that behaviour. The screenshot shows HTTP 500 after about 90 seconds, but the supplied support bundle has no corresponding web request traceback/event. The exact cause is therefore unproven. Investigate request/proxy/middleware handling and capture a correlation-linked web failure in the next test. Do not assume the timeout increase alone fixes the entire failure path. Also monitor whether 150 seconds merely hides slow inference; improve actual latency separately if evidence supports it.
 
 ## Beta test loop
 
@@ -71,12 +71,12 @@ Start with the app's core experience, then test Discord using a dedicated bot an
 - Merge only changes with appropriate checks and a clear scope.
 - Publish from reviewed main, not an unreviewed feature branch.
 - Keep the README and [Project Status](PROJECT_STATUS.md) current after meaningful merges, beta publications and material test findings.
-- Update this handoff whenever the method, current beta, immediate blocker or next action changes. Prefer concise facts and links over a long speculative roadmap.
+- **Mandatory continuity reminder:** at the start of every development session, read this file and Project Status. Before pausing or handing work off, update this file with the latest main SHA, open PRs, CI state, beta version/digest, evidence and next concrete actions. Never leave a stale handoff after a meaningful change. Prefer concise facts and links over a long speculative roadmap.
 
 ## Next actions at handoff
 
-1. Check PR #400's latest CI and merge state; merge only when required checks are green and the diff remains appropriately scoped.
-2. Investigate the web chat HTTP 500 handling discrepancy on inference timeout.
+1. Confirm post-merge main Tests and Container build for #400 merge commit `d2025743617c8efd6f23b9982aa38eea2f4d35df`.
+2. Investigate web chat HTTP 500 versus the route's tested 503 mapping; capture a correlation-linked request failure to identify the actual layer.
 3. Publish the next beta from updated main after checks pass; record immutable tag and digest.
 4. Have the owner/testers repeat the same short web chat and Discord prompts, then compare timings and failure logs with beta 0.1.0-beta.48.
 5. Keep the independent #395–#397 tracks moving, but do not make them prerequisites for learning from the core beta.

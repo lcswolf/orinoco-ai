@@ -60,7 +60,7 @@ The current community-test baseline is beta `0.1.0-beta.48`, built from main com
 - The manual [image publishing workflow](https://github.com/lcswolf/orinoco-ai/actions/workflows/publish-container.yml) publishes beta images from reviewed main. Verify the immutable `sha-<commit>` tag and registry digest before installation; a PR container build is not a published image.
 - Test the core app first, then Discord with a dedicated bot/private guild. Keep customer power actions, staff grants and recurring status subscriptions disabled until their own safety and live acceptance gates pass.
 
-Orinoco is an active staging beta, not production-ready. Automated checks and real-world beta feedback are complementary; neither substitutes for the other. See [Working Method and Handoff](docs/WORKING_METHOD.md) for the project's operating approach and current handoff.
+Orinoco is an active staging beta, not production-ready. Automated checks and real-world beta feedback are complementary; neither substitutes for the other. See [Working Method and Handoff](docs/WORKING_METHOD.md) for the project's operating approach and current handoff. This note must be refreshed after every meaningful beta, merge or test finding, and checked at the start of each development session.
 ## Repository map
 
 | Path | Purpose |

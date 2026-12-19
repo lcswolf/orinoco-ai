@@ -12,7 +12,7 @@
 >
 > **Current fix:** PR #400 raises the quick-effort inference timeout from 90 to 150 seconds while retaining the 192-token output cap. Its Python tests and container build passed; the PR is open and not yet merged. Investigate why web chat returned HTTP 500 rather than the expected service-unavailable response.
 >
-> **Working principle:** do not wait for theoretical perfection. When a coherent build has passed focused automated checks, publish a beta and test it with real users. Use support bundles, correlation IDs and reproducible reports to drive the next fixes. Keep privacy, tenant isolation, permissions, secret handling and rollback safeguards non-negotiable. See [Working Method and Handoff](WORKING_METHOD.md) for the durable project handoff.
+> **Working principle:** do not wait for theoretical perfection. When a coherent build has passed focused automated checks, publish a beta and test it with real users. Use support bundles, correlation IDs and reproducible reports to drive the next fixes. Keep privacy, tenant isolation, permissions, secret handling and rollback safeguards non-negotiable. See [Working Method and Handoff](WORKING_METHOD.md) for the durable project handoff. **Maintenance reminder:** read this handoff at the start of every development session and update it after each meaningful merge, beta publication or real-world test finding.
 >
 > **Other open work:** #395 durable Discord status subscriptions, #396 Ask Orinoco support boundaries and #397 Discord staff grants/read-only discovery remain separate feature tracks. Do not let these block core beta learning; keep privileged/optional functionality disabled until its specific disposable live acceptance passes.
 >
