@@ -7,16 +7,15 @@ This document describes the required GitHub configuration for Orinoco's default 
 Create a branch protection rule or repository ruleset targeting the exact branch `main` with:
 
 - Require a pull request before merging.
-- Require at least one approving review from someone other than the author.
-- Dismiss stale approvals when new commits are pushed.
-- Require approval of the most recent reviewable push where supported.
-- Require branches to be up to date before merging, or use a merge queue.
+- Require a pull request before merging; do not require an independent approval as a hard gate while the project has a single maintainer. Record a maintainer self-review in the PR description or review comment.
+- Request a second reviewer when one is available. For security-sensitive changes, obtain focused review where practical and require explicit negative-path tests plus controlled staging evidence before enabling the feature for customers.
 - Require the successful Python test suite, dependency/security audit, CodeQL analysis and container build/configuration/service smoke checks. Use the exact check names shown by the repository's current Actions runs.
+- Require branches to be up to date before merging, or use a merge queue where practical.
 - Require conversation resolution.
 - Block force pushes and branch deletion.
 - Do not allow routine administrator bypasses. If an emergency bypass is necessary, record the reason in the pull request or incident record.
 
-If GitHub offers ruleset status checks by workflow, configure the required checks against the current workflow names and verify a deliberately failing test cannot merge.
+Configure the required status checks against the repository's current workflow names and verify a deliberately failing test cannot merge. Branch protection can enforce the pull-request and CI gates without requiring an unavailable second approver.
 
 ## Dependency-lock automation
 
