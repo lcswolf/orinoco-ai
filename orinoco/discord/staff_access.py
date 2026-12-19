@@ -39,10 +39,12 @@ class StaffAccessDecision:
     reason: str
 
 
-def _is_nonempty_string_frozenset(value: object) -> bool:
+def _is_string_frozenset(value: object, *, allow_empty: bool = False) -> bool:
     """Validate runtime containers; dataclass annotations are not enforcement."""
-    return isinstance(value, frozenset) and all(
-        isinstance(item, str) and bool(item.strip()) for item in value
+    return (
+        isinstance(value, frozenset)
+        and (allow_empty or bool(value))
+        and all(isinstance(item, str) and bool(item.strip()) for item in value)
     )
 
 
@@ -72,9 +74,9 @@ def evaluate_staff_grant(
         return StaffAccessDecision(False, "authorization_facts_missing")
     if not isinstance(grant.scope, str) or grant.scope not in {"all", "selected", "delegated"}:
         return StaffAccessDecision(False, "unknown_scope")
-    if not _is_nonempty_string_frozenset(grant.resource_ids):
+    if not _is_string_frozenset(grant.resource_ids, allow_empty=True):
         return StaffAccessDecision(False, "invalid_resource_scope")
-    if not _is_nonempty_string_frozenset(grant.capabilities):
+    if not _is_string_frozenset(grant.capabilities):
         return StaffAccessDecision(False, "invalid_capability_scope")
     if not re.fullmatch(r"[1-9][0-9]{0,19}", grant.tenant_id) or not re.fullmatch(
         r"[1-9][0-9]{0,19}", tenant_id
@@ -134,9 +136,9 @@ def evaluate_staff_delegation(
         return StaffAccessDecision(False, "grantor_malformed")
     if not isinstance(grantor.scope, str) or grantor.scope not in {"all", "selected", "delegated"}:
         return StaffAccessDecision(False, "grantor_scope_invalid")
-    if not _is_nonempty_string_frozenset(grantor.resource_ids):
+    if not _is_string_frozenset(grantor.resource_ids, allow_empty=True):
         return StaffAccessDecision(False, "grantor_resource_scope_invalid")
-    if not _is_nonempty_string_frozenset(grantor.capabilities):
+    if not _is_string_frozenset(grantor.capabilities):
         return StaffAccessDecision(False, "grantor_capability_scope_invalid")
     if not isinstance(tenant_id, str) or not tenant_id.strip():
         return StaffAccessDecision(False, "tenant_missing")
@@ -162,9 +164,9 @@ def evaluate_staff_delegation(
         return StaffAccessDecision(False, "role_escalation_denied")
     if target_scope not in {"selected", "delegated"}:
         return StaffAccessDecision(False, "delegated_scope_must_be_resource_scoped")
-    if not _is_nonempty_string_frozenset(resource_ids):
+    if not _is_string_frozenset(resource_ids):
         return StaffAccessDecision(False, "invalid_resource_scope")
-    if not _is_nonempty_string_frozenset(capabilities):
+    if not _is_string_frozenset(capabilities):
         return StaffAccessDecision(False, "invalid_capability_scope")
     if not capabilities.issubset(grantor.capabilities):
         return StaffAccessDecision(False, "capability_escalation_denied")
