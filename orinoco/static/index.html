@@ -556,6 +556,43 @@
               <p id="discord-credential-feedback" class="settings-feedback" role="status" aria-live="polite" hidden></p>
             </form>
           </section>
+          <section class="discord-credential-panel" aria-labelledby="discord-staff-heading">
+            <h4 id="discord-staff-heading">Community staff access</h4>
+            <p class="settings-description">Authorise trusted Discord identities to help administer explicitly selected Cymru Hosting customer servers. Use the immutable Discord user ID, not a username or nickname. Role labels are descriptive; capabilities and server scope determine access. Guild ownership and Discord roles never grant Orinoco privileges.</p>
+            <form class="settings-form" id="discord-staff-grant-form">
+              <label for="discord-staff-user-id">Discord user ID</label>
+              <input id="discord-staff-user-id" inputmode="numeric" pattern="[0-9]{1,20}" maxlength="20" required placeholder="Immutable Discord user ID">
+              <label for="discord-staff-tenant">Verified Game Panel customer account ID</label>
+              <input id="discord-staff-tenant" inputmode="numeric" maxlength="20" pattern="[1-9][0-9]{0,19}" required placeholder="Numeric account ID from the Game Panel">
+              <p class="settings-description">Orinoco verifies this ID against the configured Game Panel using its read-only administrator API before saving the grant. Display names and Discord names are not accepted as tenant identifiers.</p>
+              <label for="discord-staff-role">Role label</label>
+              <select id="discord-staff-role">
+                <option value="staff">Staff</option>
+                <option value="admin">Admin</option>
+                <option value="owner">Owner</option>
+              </select>
+              <label for="discord-staff-scope">Server access scope</label>
+              <select id="discord-staff-scope">
+                <option value="selected">Selected servers only</option>
+                <option value="all">All servers within this customer tenant</option>
+              </select>
+              <label for="discord-staff-resources">Exact server IDs (comma-separated)</label>
+              <input id="discord-staff-resources" maxlength="8000" placeholder="Required for selected/delegated scope">
+              <label for="discord-staff-capabilities">Capabilities (comma-separated)</label>
+              <input id="discord-staff-capabilities" maxlength="2000" value="support.ask,server.status" required>
+              <label for="discord-staff-reason">Reason for access</label>
+              <input id="discord-staff-reason" maxlength="500" required placeholder="Why is this person being authorised?">
+              <label for="discord-staff-expiry">Optional expiry (local time)</label>
+              <input id="discord-staff-expiry" type="datetime-local">
+              <button class="login-submit" id="discord-staff-grant-submit" type="submit">Grant staff access</button>
+              <p class="settings-feedback" id="discord-staff-feedback" role="status" aria-live="polite" hidden></p>
+            </form>
+            <div class="document-section-heading"><h4>Authorised Discord identities</h4><button class="document-refresh" id="discord-staff-refresh" type="button">Refresh grants</button></div>
+            <div class="user-list" id="discord-staff-grant-list" aria-live="polite">Loading staff grants…</div>
+            <div class="document-section-heading"><h4>Recent staff access activity</h4><button class="document-refresh" id="discord-staff-audit-refresh" type="button">Refresh activity</button></div>
+            <div class="user-list" id="discord-staff-access-audit" aria-live="polite">Loading staff access activity…</div>
+            <p class="admin-card-footnote">This management interface records and audits staff grants and command access. The current Discord staff command is read-only server discovery; live status and server administration remain unavailable until their separate provider and interaction-enforcement checks are complete.</p>
+          </section>
           <p class="settings-description">Discord is default-deny. Add a guild and channel ID to allow the bot there. Mention-only is the default; natural participation requires Message Content Intent enabled in Discord’s Developer Portal.</p>
           <form class="settings-form" id="discord-channel-form">
             <label for="discord-guild-id">Guild ID</label>
