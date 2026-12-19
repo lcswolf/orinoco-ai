@@ -1,16 +1,20 @@
-> **Verified source baseline (19 December 2026):** main is `87bc60676e43fba454735ce2d57c254050daa235` (PR #407 merge). Push-triggered Tests run 50553546685 completed successfully. A current-main container build/smoke result has not been verified for this commit.
+> **Verified source baseline (19 December 2026):** main is `2288b759800b2810c343ad0fb7c02b959f40843f` (PR #408 documentation handoff merge). Main push-triggered Tests workflow run 50554880569 completed successfully, including dependency audits, frontend syntax validation, Python compilation and the full test suite. A current-main container build/smoke result has not been verified for this commit.
 >
-> **Open integration PRs:** #396 (Ask Orinoco support boundaries) is 2 commits ahead and 12 behind; #397 (Discord staff grants/read-only discovery) is 10 ahead and 12 behind. Their old CI results do not validate the current mainline candidate. Rebase/reconcile in a Git-capable workspace and run exact-head CI before merging.
+> **Open integration PRs:** #396 (Ask Orinoco support boundaries) is 2 commits ahead and 13 behind; #397 (Discord staff grants/read-only discovery) is 10 ahead and 13 behind. Both diverge from merge base `ce95fea49b0ae04d970d77c3ade3cc9baf76a1aa`. Their earlier Tests/container runs passed only on old heads. #396 needs semantic reconciliation of the server manager; #397 overlaps database, admin routes, hosting API, Discord worker and UI. Do not force-merge or overwrite current mainline files.
 >
-> **Resolved issue:** #289 is closed as completed. Current main revalidates the linked customer and exact server inventory, refreshes read-only status, answers simple status requests before model generation, records safe stage/correlation diagnostics and prevents duplicate contradictory failure replies. Automated regression tests are present; live beta acceptance remains outstanding.
+> **Recently merged:** PR #400 raised the quick-effort local inference timeout to 150 seconds while retaining the 192-token output cap. This is a timeout allowance, not a speed improvement; beta latency and the HTTP 500/timeout response mapping still need live retesting.
 >
-> **Knowledge base (#339):** main already includes bounded SQLite storage, Welsh-aware exact/lexical retrieval, approved-only context, freshness/verification controls, admin curation and aggregate metrics. Remaining scope is candidate FAQ suggestions from resolved support requests and fuller trusted-source refresh/priority/TTL workflow.
+> **Resolved issue:** #289 is closed as completed after verifying linked-customer/server revalidation, fresh read-only status, the model-free simple-status path, correlation-linked diagnostics and duplicate-response protection. Live beta acceptance remains separate.
 >
-> **Outstanding reliability/governance:** #363 remains open because main is unprotected and repository rulesets are empty; #65 remains open for an independent watchdog and unified degraded-health reporting, coordinated with #61.
+> **Knowledge base (#339):** main includes bounded SQLite storage, Welsh-aware retrieval, approved-only context, freshness/verification, admin curation and aggregate metrics. Remaining scope: privacy-safe candidate FAQ suggestions, fuller trusted-source refresh/priority/TTL and measured end-to-end inference avoidance.
 >
-> **Beta policy:** experimental features should be included in beta builds and carry clear BETA/Experimental labels. Keep them available for deliberate testing in the isolated beta environment. Production rollout is a separate decision.
+> **Health (#65):** main includes an in-container watchdog and privacy-safe worker heartbeats. The remaining independent boundary is external host-level uptime/heartbeat and private alerting if the VPS/container disappears; coordinate with #61.
 >
-> **Evidence boundary:** no current-main container build, new beta publication, live staging acceptance, independent security review or production readiness is claimed.
+> **Governance (#363):** main branch protection/rulesets remain unconfigured. The available GitHub integration cannot write these repository settings. Required check names and direct-push dependency-lock workflow policy still need reconciliation before enabling protection.
+>
+> **Beta policy:** experimental features belong in beta builds with clear BETA/Experimental labels and deliberate admin enablement. Production rollout is separate.
+>
+> **Evidence boundary:** no current-main container build, new beta publication, live Game Panel/Discord acceptance, independent security review or production readiness is claimed.
 
 # Project Status
 
