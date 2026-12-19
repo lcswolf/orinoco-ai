@@ -821,7 +821,8 @@
     <h3 id="support-knowledge-heading">Shared support knowledge</h3>
     <p class="settings-description">Maintain approved answers that Orinoco can return without waking the local model. Only publish information that is safe to share with every customer. Never add account details, private logs, credentials or customer-specific answers.</p>
     <div class="support-knowledge-metrics" id="support-knowledge-metrics" aria-live="polite">
-      <div><strong id="support-knowledge-served">—</strong><span>Approved answers served</span></div>
+      <div><strong id="support-knowledge-served">—</strong><span>Knowledge model calls avoided</span></div>
+      <div><strong id="support-knowledge-context">—</strong><span>Context-assisted lookups</span></div>
       <div><strong id="support-knowledge-exact">—</strong><span>Exact matches</span></div>
       <div><strong id="support-knowledge-lexical">—</strong><span>Close question matches</span></div>
       <div><strong id="support-knowledge-misses">—</strong><span>Knowledge misses</span></div>
@@ -830,7 +831,7 @@
       <label for="support-knowledge-filter">Show entries</label>
       <select id="support-knowledge-filter">
         <option value="all">All entries</option><option value="pending">Awaiting approval</option>
-        <option value="approved">Approved and active</option><option value="disabled">Disabled</option><option value="expired">Expired</option>
+        <option value="approved">Approved and active</option><option value="disabled">Disabled</option><option value="expired">Expired</option><option value="review">Review needed</option>
       </select>
       <label for="support-knowledge-category-filter">Category</label>
       <input id="support-knowledge-category-filter" maxlength="40" placeholder="All categories">
@@ -853,9 +854,11 @@
       <label for="support-knowledge-answer">Approved answer</label><textarea id="support-knowledge-answer" rows="6" maxlength="6000" required placeholder="Write a concise, accurate answer suitable for every Cymru Hosting customer."></textarea>
       <label for="support-knowledge-source-url">HTTPS source URL</label><input id="support-knowledge-source-url" type="url" maxlength="2048" required placeholder="https://docs.example.com/article">
       <label for="support-knowledge-source-title">Source title</label><input id="support-knowledge-source-title" maxlength="200" placeholder="Official documentation">
-      <label for="support-knowledge-ttl">Expiry in seconds (optional; 60 to 31,536,000)</label><input id="support-knowledge-ttl" type="number" min="60" max="31536000" step="1" placeholder="Leave blank for no expiry">
+      <label for="support-knowledge-freshness">Knowledge freshness</label><select id="support-knowledge-freshness"><option value="static">Static procedure / stable fact</option><option value="volatile">Volatile fact (must expire and be re-verified)</option></select>
+      <label for="support-knowledge-ttl">Expiry / review interval in seconds (60 to 31,536,000 for volatile facts)</label><input id="support-knowledge-ttl" type="number" min="60" max="31536000" step="1" placeholder="Required for volatile facts; optional for static entries">
       <label class="support-knowledge-check"><input id="support-knowledge-clear-expiry" type="checkbox" aria-label="Explicitly remove the existing expiry"> Explicitly remove the existing expiry</label>
-      <label class="support-knowledge-check"><input id="support-knowledge-approved" type="checkbox" aria-label="Approve and publish immediately"> Approve and publish immediately</label>
+      <p class="settings-description">Saving changes to an existing answer returns it to Awaiting approval. Review the updated answer and source, then approve it separately before customers can receive it.</p>
+      <label class="support-knowledge-check"><input id="support-knowledge-approved" type="checkbox" aria-label="Approve and publish immediately"> Approve and publish immediately (new entries only)</label>
       <label class="support-knowledge-check"><input id="support-knowledge-enabled" type="checkbox" aria-label="Entry enabled" checked> Entry enabled</label>
       <div class="settings-actions"><button class="login-submit" id="support-knowledge-save" type="submit">Save support answer</button><button class="dialog-cancel" id="support-knowledge-reset" type="button">Clear form</button></div>
     </form>
