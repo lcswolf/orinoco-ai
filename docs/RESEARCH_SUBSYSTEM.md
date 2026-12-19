@@ -1,6 +1,6 @@
 # Research and Knowledge Subsystem
 
-**Status: automatic shared research, public evidence caching and guarded public-answer caching implemented in this branch; scheduled knowledge refresh remains planned.**
+**Status: automatic shared research, public evidence caching, guarded public-answer caching and administrator-controlled static/volatile support knowledge freshness implemented in this branch; scheduled external source refresh remains planned.**
 
 ## Current behaviour
 
@@ -14,6 +14,8 @@ When the administrator enables **Modules → Web research**, Orinoco can automat
 - explicit research and troubleshooting requests.
 
 Greetings and ordinary evergreen questions remain local-only. The administrator can disable automatic freshness detection separately while retaining explicit research requests (for example, “look this up”) and manually selected web search.
+
+The separate shared support knowledge base has an explicit administrator-selected Static or Volatile freshness class. Volatile facts require a bounded review interval and a human source verification before retrieval; expiry or content/source edits suppress the entry until it is reviewed again. See [Support Knowledge Freshness](SUPPORT_KNOWLEDGE_FRESHNESS.md).
 
 If current research is needed but automatic research is disabled or the research module is unavailable, Orinoco receives explicit guidance not to claim that current information has been verified.
 
