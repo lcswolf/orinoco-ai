@@ -68,5 +68,5 @@ def test_existing_performance_schema_is_upgraded_additively(tmp_path):
             "SELECT timestamp, model, reply_tokens FROM performance_samples"
         ).fetchone()
     assert {"effort", "effort_reason", "effort_downgraded", "generation_token_budget"} <= columns
-    assert version == 29
+    assert version == 31
     assert historical == ("2026-12-17T10:00:00+00:00", "qwen3:4b-instruct", 40)
