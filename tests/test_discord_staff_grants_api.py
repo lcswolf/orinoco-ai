@@ -174,3 +174,43 @@ def test_staff_access_audit_admin_ui_formats_unix_seconds():
         script = client.get("/static/app.js")
     assert script.status_code == 200
     assert "new Date(Number(event.occurred_at) * 1000).toLocaleString()" in script.text
+
+
+
+def test_discord_staff_grant_api_rejects_delegated_scope_until_authority_is_enforced(tmp_path, monkeypatch):
+    database = tmp_path / "discord-staff.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user(
+        "staffadmin", "a-long-admin-password-123",
+        role="admin", database_path=database,
+    )
+
+    async def unexpected_panel_lookup(account_id: str):
+        raise AssertionError("delegated scope must be rejected before provider lookup")
+
+    monkeypatch.setattr(
+        "orinoco.hosting.application_api.get_application_user_identity",
+        unexpected_panel_lookup,
+    )
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "staffadmin", "a-long-admin-password-123")
+        response = client.post(
+            "/api/admin/discord/staff-grants",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json={
+                "discord_user_id": "123456789012345678",
+                "tenant_id": "42",
+                "role": "staff",
+                "scope": "delegated",
+                "resource_ids": ["server-a"],
+                "capabilities": ["support.ask"],
+                "reason": "Delegation must remain disabled.",
+            },
+        )
+        listed = client.get("/api/admin/discord/staff-grants")
+
+    assert response.status_code == 422
+    assert "grantor-authority enforcement" in response.json()["detail"]
+    assert listed.status_code == 200
+    assert listed.json()["grants"] == []
