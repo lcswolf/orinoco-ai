@@ -169,7 +169,8 @@ def test_discord_staff_grant_api_rejects_invalid_scope_atomically(tmp_path, monk
     assert listed.json()["grants"] == []
 
 
-def test_staff_access_audit_admin_ui_formats_unix_seconds():
+def test_staff_access_audit_admin_ui_formats_unix_seconds(tmp_path, monkeypatch):
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(tmp_path / "staff-audit-ui.sqlite3"))
     with TestClient(app, base_url="https://testserver") as client:
         script = client.get("/static/app.js")
     assert script.status_code == 200
