@@ -162,7 +162,7 @@ def evaluate_staff_delegation(
         return StaffAccessDecision(False, "delegation_capability_missing")
     if target_role != "staff":
         return StaffAccessDecision(False, "role_escalation_denied")
-    if target_scope not in {"selected", "delegated"}:
+    if not isinstance(target_scope, str) or target_scope not in {"selected", "delegated"}:
         return StaffAccessDecision(False, "delegated_scope_must_be_resource_scoped")
     if not _is_string_frozenset(resource_ids):
         return StaffAccessDecision(False, "invalid_resource_scope")
