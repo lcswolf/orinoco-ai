@@ -72,7 +72,10 @@ _ALLOWED_EFFORT_REASONS = {
 _GENERATION_BUDGETS = {
     # Keep thinking disabled for the currently supported Qwen direct-answer path.
     # These levels bound answer length and wall time; they do not enable hidden reasoning.
-    "quick": (192, 90.0),
+    # A short prompt can still require substantial prompt evaluation on CPU-only hosts.
+    # Keep the compact output budget, but do not abort at the 90-second mark when
+    # observed beta latency is already close to that threshold.
+    "quick": (192, 150.0),
     "standard": (384, 180.0),
     "deep": (512, 300.0),
     "expert": (768, 420.0),

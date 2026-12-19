@@ -58,7 +58,7 @@ def test_chat_sends_non_streaming_request_and_returns_content(monkeypatch) -> No
 @pytest.mark.parametrize(
     ("effort", "expected_tokens", "expected_timeout"),
     [
-        ("quick", 192, 90.0),
+        ("quick", 192, 150.0),
         ("standard", 384, 180.0),
         ("deep", 512, 300.0),
         ("expert", 768, 420.0),
