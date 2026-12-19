@@ -1,16 +1,20 @@
 # Working Method and Handoff
 
-_Last updated: 19 December 2026 — verified against main `7c5d27f20b37006faf606d4e0766774ebfae7f77`_
+_Last updated: 19 December 2026 — verified against main `87bc60676e43fba454735ce2d57c254050daa235`_
 
 ## Latest handoff
 
-- Current main: `7c5d27f20b37006faf606d4e0766774ebfae7f77` (commit message: docs: refresh project status after Discord subscriptions merge).
-- Main-branch Tests workflow run 50552434010 completed successfully. This confirms the Python test workflow only; it does not establish a current container build, beta publication or live acceptance.
-- PR #396 (Ask Orinoco support boundaries) is open at `5e1674b05b8a03386773464a99a1e51de13877e8`. It is 2 commits ahead and 11 behind main, with merge base `ce95fea49b0ae04d970d77c3ade3cc9baf76a1aa`. Its previous CI success is for that old head, not a rebuilt mainline candidate.
-- PR #397 (Discord staff grants/read-only discovery) is open at `6e60090687dd9233e435e0de93c1a44e13354e7a`. It is 10 commits ahead and 11 behind main, with the same old merge base. Its previous CI success is also for the old head.
-- Both PRs overlap mainline history. #396 modifies the server manager and adds injectable support boundaries. #397 modifies database, admin routes, hosting API, Discord worker, UI and tests. Do not replace current shared files with old branch versions.
-- Beta policy: experimental features belong in beta builds and must be clearly labelled BETA/Experimental in admin settings. Keep controls available for deliberate testing in the isolated beta environment. Production rollout is a separate decision.
-- The beta publishing workflow is manually triggered. Do not claim a new beta exists until the workflow, immutable source-SHA image tag and registry digest are verified.
+- Current main: `87bc60676e43fba454735ce2d57c254050daa235` (merge commit for PR #407, handoff documentation reconciliation).
+- Main push-triggered Tests workflow run 50553546685 completed successfully. A current-main container build/smoke result has not been verified for this commit.
+- PR #395 (durable Discord status subscriptions) is merged. PR #396 (Ask Orinoco support boundaries) and #397 (Discord staff grants/read-only discovery) remain open and require proper Git reconciliation and exact-head CI; their earlier green checks are stale.
+- PR #396 has 2 commits ahead and 12 behind main; PR #397 has 10 commits ahead and 12 behind main. Preserve newer mainline changes; do not merge either stale head.
+- Issue #289 (Discord Ask Orinoco status/support failure) is closed as completed after verifying fresh-status short-circuit, account/server revalidation, correlation-linked stage logging, duplicate-response protection and regression tests in main. Live beta acceptance remains separate.
+- Issue #339 has substantial implementation in main: bounded local SQLite knowledge, Welsh-aware retrieval, exact/conservative lexical matching, approved-only context, expiry/verification, admin curation and aggregate metrics. Remaining work includes candidate FAQ suggestions from resolved support requests and a more complete trusted-source refresh workflow.
+- Issue #363 remains open: main is unprotected and repository rulesets are empty. The connected GitHub actions do not expose a branch-protection write operation; exact required check names and the dependency-lock direct-push workflow must be reconciled before protection is enabled.
+- Issue #65 remains open for independent external watchdog/heartbeat and unified degraded-health reporting; coordinate with scheduler/incident work #61.
+- Beta policy: experimental features belong in beta builds and must be clearly labelled BETA/Experimental. Do not claim a new beta until the manual publish workflow, immutable source-SHA tag and registry digest are verified.
+- No live Game Panel/Discord acceptance, independent security review, new beta publication or production readiness is claimed.
+
 
 ## How we work
 
@@ -112,11 +116,11 @@ Start with the app's core experience, then test Discord using a dedicated bot an
 
 ## Next actions at handoff
 
-1. Confirm post-merge main Tests and Container build for #400 merge commit `d2025743617c8efd6f23b9982aa38eea2f4d35df`.
-2. Investigate web chat HTTP 500 versus the route's tested 503 mapping; capture a correlation-linked request failure to identify the actual layer.
-3. Publish the next beta from updated main after checks pass; record immutable tag and digest.
-4. Have the owner/testers repeat the same short web chat and Discord prompts, then compare timings and failure logs with beta 0.1.0-beta.48.
-5. Keep the independent #395–#397 tracks moving, but do not make them prerequisites for learning from the core beta.
+1. Reconcile #396 and #397 with current main in a Git-capable workspace; run focused and full tests on each exact rebuilt head.
+2. Complete #339's remaining candidate-question workflow and trusted-source refresh/freshness gaps without duplicating the existing knowledge engine.
+3. Resolve #363's required check names and dependency-lock workflow policy, then enable main protection through repository settings.
+4. Define the independent watchdog and degraded-health contract for #65 alongside #61.
+5. Verify current-main container build/smoke, then publish a fresh beta from reviewed main and record immutable image evidence.
 
 ## Product context worth preserving
 
