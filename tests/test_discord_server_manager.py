@@ -191,6 +191,26 @@ def test_fresh_resource_summary_ignores_invalid_numeric_fields():
     assert summary == "Status: Running"
 
 
+def test_fresh_resource_summary_uses_only_allowlisted_panel_state_labels():
+    assert _format_fresh_resource_summary({"current_state": "running"}) == "Status: Running"
+    assert _format_fresh_resource_summary({"current_state": "install-failed"}) == (
+        "Status: Installation failed"
+    )
+    assert _format_fresh_resource_summary({"current_state": "@everyone **spoofed**"}) == (
+        "Status: Unknown"
+    )
+
+
+def test_simple_status_answer_does_not_echo_untrusted_panel_state_text():
+    answer = _format_simple_status_answer({
+        "current_state": "@everyone **spoofed**",
+        "resources": {},
+    })
+    assert "Fresh Game Panel status" not in answer
+    assert "@everyone" not in answer
+    assert "reliable current state" in answer
+
+
 def test_fresh_resource_summary_formats_valid_live_metrics():
     summary = _format_fresh_resource_summary({
         "current_state": "running",
