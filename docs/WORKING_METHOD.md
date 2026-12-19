@@ -1,20 +1,21 @@
 # Working Method and Handoff
 
-_Last updated: 19 December 2026 — verified against main `87bc60676e43fba454735ce2d57c254050daa235`_
+_Last updated: 19 December 2026 — verified against main `2288b759800b2810c343ad0fb7c02b959f40843f`_
 
 ## Latest handoff
 
-- Current main: `87bc60676e43fba454735ce2d57c254050daa235` (merge commit for PR #407, handoff documentation reconciliation).
-- Main push-triggered Tests workflow run 50553546685 completed successfully. A current-main container build/smoke result has not been verified for this commit.
-- PR #395 (durable Discord status subscriptions) is merged. PR #396 (Ask Orinoco support boundaries) and #397 (Discord staff grants/read-only discovery) remain open and require proper Git reconciliation and exact-head CI; their earlier green checks are stale.
-- PR #396 has 2 commits ahead and 12 behind main; PR #397 has 10 commits ahead and 12 behind main. Preserve newer mainline changes; do not merge either stale head.
-- Issue #289 (Discord Ask Orinoco status/support failure) is closed as completed after verifying fresh-status short-circuit, account/server revalidation, correlation-linked stage logging, duplicate-response protection and regression tests in main. Live beta acceptance remains separate.
-- Issue #339 has substantial implementation in main: bounded local SQLite knowledge, Welsh-aware retrieval, exact/conservative lexical matching, approved-only context, expiry/verification, admin curation and aggregate metrics. Remaining work includes candidate FAQ suggestions from resolved support requests and a more complete trusted-source refresh workflow.
-- Issue #363 remains open: main is unprotected and repository rulesets are empty. The connected GitHub actions do not expose a branch-protection write operation; exact required check names and the dependency-lock direct-push workflow must be reconciled before protection is enabled.
-- Issue #65 remains open for independent external watchdog/heartbeat and unified degraded-health reporting; coordinate with scheduler/incident work #61.
-- Beta policy: experimental features belong in beta builds and must be clearly labelled BETA/Experimental. Do not claim a new beta until the manual publish workflow, immutable source-SHA tag and registry digest are verified.
-- No live Game Panel/Discord acceptance, independent security review, new beta publication or production readiness is claimed.
-
+- Current main: `2288b759800b2810c343ad0fb7c02b959f40843f` (PR #408 documentation handoff merge).
+- Main Tests run 50554880569 passed on this exact commit: dependency audits, frontend syntax, Python compilation and full tests. Current-main container build/smoke remains unverified.
+- PR #400 is merged (merge commit `d2025743617c8efd6f23b9982aa38eea2f4d35df`): quick-effort inference timeout is 150 seconds with the 192-token output cap unchanged. This does not make inference faster; retest on beta.
+- PR #396: 2 ahead / 13 behind main; merge base `ce95fea49b0ae04d970d77c3ade3cc9baf76a1aa`. Requires server-manager semantic reconciliation and exact-head CI.
+- PR #397: 10 ahead / 13 behind main; same merge base. Requires careful database migration, admin API, hosting API, Discord worker and UI reconciliation plus exact-head CI.
+- Old PR #396/#397 Tests and Container build successes are not validation of a rebuilt current-main candidate. Do not force-merge either branch.
+- Issue #289 is closed as completed; automated regression coverage is in main, while live beta acceptance remains outstanding.
+- Issue #339 has an implemented approved knowledge fast path; remaining candidate FAQ suggestions, trusted-source refresh and measured latency evidence are tracked separately.
+- Issue #65 has an in-container watchdog/heartbeats; external host-level heartbeat and private alerting remain outstanding, coordinated with #61.
+- Issue #363 remains open: main protection/rulesets are absent and cannot be configured through the available GitHub integration.
+- Beta policy: experimental features must be BETA/Experimental-labelled and available for deliberate testing in isolated beta; production rollout remains separate.
+- No current-main container build, new beta publication, live staging acceptance, independent security review or production readiness is claimed.
 
 ## How we work
 
