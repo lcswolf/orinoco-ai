@@ -7,6 +7,8 @@ on:
       - "requirements.txt"
       - "requirements-dev.txt"
       - "requirements-discord.txt"
+      - "requirements.lock"
+      - "requirements-dev.lock"
       - "requirements-discord.lock"
       - ".github/workflows/dependency-lock.yml"
   pull_request:
@@ -72,6 +74,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: write
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -120,6 +123,10 @@ jobs:
             gh pr edit "$existing_pr" --repo "${GITHUB_REPOSITORY}" \
               --title "chore: update hash-locked Python dependencies" \
               --body "Automated dependency-lock refresh. The verification job compiled all three locks, verified hash-based installation, and ran pip-audit before proposing these changes. Review the diff and CI results before merging."
+            # GITHUB_TOKEN branch pushes do not emit pull_request:synchronize.
+            # Dispatch required checks against the updated proposal branch.
+            gh workflow run tests.yml --repo "${GITHUB_REPOSITORY}" --ref automation/dependency-locks
+            gh workflow run container.yml --repo "${GITHUB_REPOSITORY}" --ref automation/dependency-locks
           else
             gh pr create --repo "${GITHUB_REPOSITORY}" \
               --head automation/dependency-locks --base main \
