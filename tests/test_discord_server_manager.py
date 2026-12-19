@@ -6,6 +6,7 @@ from pathlib import Path
 from orinoco.discord.server_manager import (
     _find_authorised_server,
     _format_fresh_resource_summary,
+    _format_simple_status_answer,
     is_simple_status_request,
 )
 
