@@ -131,5 +131,9 @@ jobs:
             gh pr create --repo "${GITHUB_REPOSITORY}" \
               --head automation/dependency-locks --base main \
               --title "chore: update hash-locked Python dependencies" \
-              --body "Automated dependency-lock refresh. The verification job compiled all three locks, verified hash-based installation, and ran pip-audit before proposing these changes. Review the diff and CI results before merging."
+              --body "Automated dependency-lock refresh. The verification job compiled all three locks, verified hash-based installation, and ran pip-audit before proposing these changes."
+            # Creating a PR with GITHUB_TOKEN does not trigger pull_request
+            # workflows. Dispatch the same checks used by the refresh path.
+            gh workflow run tests.yml --repo "${GITHUB_REPOSITORY}" --ref automation/dependency-locks
+            gh workflow run container.yml --repo "${GITHUB_REPOSITORY}" --ref automation/dependency-locks
           fi
