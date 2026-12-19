@@ -49,19 +49,16 @@ Start with the [Documentation Index](docs/README.md).
 
 ## Current build and image status
 
-The current merged source on `main` is commit `c508363332dcf41b0830d523940ac79bff5f6cfe` (PR #225).
+The source baseline reviewed for this beta-preparation update is main commit `8956d1f2f45fbc09742b0db79b37825126663b7f`, which includes merged PR #398.
 
-- PR #211 added Discord-native Cymru Hosting Game Panel account linking. Customers use `/link` in a private DM and submit their Panel username and their own Client API key in a Discord modal. The operator Application API key is used only for a fixed identity cross-check.
-- PR #217 added Admin UI setup for persistent credential encryption, including safe migration of an existing key without rotating it.
-- PR #218 fixed integration credential status loading with one batched database read and a bounded browser timeout.
-- PR #221 added owner-confirmed sharing of a minimal server-name list to a Discord guild channel. Sharing is private-preview-first and requires an explicit owner confirmation.
-- PR #222 fixed Orinoco runtime-health replies and suppressed unsolicited promotional fallback behaviour. It is merged into `main`.
-- PR #222 and PR #224 each passed Python tests, all three CodeQL analyses and container build/startup smoke checks before merging. PR #224's Python suite reported 969 passed and 6 warnings. PR #223 refreshed the repository documentation; PR #225 corrected the manual staging-image tag and OCI description. All five PR checks on #225 passed.
-- The latest published beta is still based on `046409ff5d753678a85c64e8ba7734572bf40b51`, immutable tag `ghcr.io/lcswolf/orinoco-ai:sha-046409ff5d753678a85c64e8ba7734572bf40b51`, digest `sha256:0c536b8ad20fb0627b1b41200f5b027a9484dcb6bf567dac73ecc59b2ee7f883`. It does not include PRs #222 or #224. Publishing a new beta remains a separate manual workflow and has not been run for `c508363`. The post-merge checks for `c508363` are running.
-- PR #224 added safe diagnostics for invalid or mismatched credential-encryption keys. It does not rotate, replace or expose keys; it is merged into `main`.
-- Live disposable Pterodactyl/Wings, Discord gateway, WHMCS and website acceptance remain outstanding. Customer power actions remain disabled until the staging gate passes.
+- PR #398 adds correlation IDs and explicit stage/event codes to recoverable Ask Orinoco failures in live status refresh, workload assessment, startup-log inspection and release lookup. Its exact-head Python tests, dependency audits, frontend syntax checks, Python compilation, container build and startup/service smoke test all passed before merge.
+- The latest main-branch Python tests and container build/smoke checks for #398's merge commit are running; do not treat the PR checks as a substitute for these post-merge checks.
+- PR #395 (durable Discord status subscriptions), #396 (Ask Orinoco support boundaries) and #397 (Discord staff grants/read-only discovery) remain open and unmerged. Their automated checks have passed on their respective PR heads, but disposable live acceptance is still outstanding. #397 must be reconciled with #395 before it can merge because both touch shared database and Discord worker code.
+- No beta image has been published from this source baseline. The image publishing workflow is manual: [Publish Orinoco container image](https://github.com/lcswolf/orinoco-ai/actions/workflows/publish-container.yml). After the post-merge main checks pass, publish the **beta** channel from reviewed main, then record and verify the immutable `sha-<commit>` tag and registry digest before installing it on a disposable test instance.
+- Do not reuse an older beta tag or digest as proof that it contains the current source. A pull-request container build is not a published image.
+- Start beta acceptance with the app-only checks (startup, health/readiness, first-admin setup, web chat, persistence, backup/restore and rollback). Enable Discord only after those pass, using a dedicated test bot and private test guild. Keep customer power actions, staff grants and recurring status subscriptions disabled until their specific acceptance gates pass.
 
-Orinoco remains a staging-preview project, not production-ready.
+Orinoco remains a staging-preview project, not production-ready. A green CI run does not establish live Panel/Wings, Discord gateway, WHMCS or website acceptance.
 
 ## Repository map
 
