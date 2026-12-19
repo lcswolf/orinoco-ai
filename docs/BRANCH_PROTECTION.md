@@ -6,7 +6,6 @@ This document describes the required GitHub configuration for Orinoco's default 
 
 Create a branch protection rule or repository ruleset targeting the exact branch `main` with:
 
-- Require a pull request before merging.
 - Require a pull request before merging; do not require an independent approval as a hard gate while the project has a single maintainer. Record a maintainer self-review in the PR description or review comment.
 - Request a second reviewer when one is available. For security-sensitive changes, obtain focused review where practical and require explicit negative-path tests plus controlled staging evidence before enabling the feature for customers.
 - Require the successful Python test suite, dependency/security audit, CodeQL analysis and container build/configuration/service smoke checks. Use the exact check names shown by the repository's current Actions runs.
