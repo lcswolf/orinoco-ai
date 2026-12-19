@@ -72,6 +72,15 @@ def is_simple_status_request(message: str) -> bool:
     """Recognise a plain status question that can be answered from the fresh Panel snapshot."""
     import re
 
+    # A troubleshooting or action request may mention "running"/"offline"
+    # without asking for a status-only answer. Keep those on the full support path.
+    if re.search(
+        r"\b(why|help|fix|troubleshoot|restart|start|stop|install|configure|update|change)\b"
+        r"|\bhow\s+(do|can|should)\b|\bwhat\s+(can|should)\s+i\s+do\b",
+        message,
+        re.IGNORECASE,
+    ):
+        return False
     return bool(re.search(
         r"\b(status|state|running|online|offline|server up|server down|statws|rhedeg|ar-lein|all-lein)\b",
         message,
