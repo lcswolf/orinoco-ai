@@ -180,3 +180,86 @@ Run these checks only with synthetic Discord identities and disposable Game Pane
 For automated regression coverage, prefer driving the actual modal submission with fake collaborators and injected failures over source-text assertions alone. Keep each fake deterministic and assert both the returned interaction behaviour and the calls (or absence of calls) made to the model, Panel adapter, upload registration and Discord follow-up. A mocked test or green CI run is not live acceptance; record the exact beta image digest and disposable environment evidence separately.
 
 If a failure is reproduced, retain only the correlation ID, stage, exception class and a short sanitised time window for investigation. Never attach raw customer logs, prompts, replies, API keys or provider payloads to an issue.
+
+## 11. Current game-release intelligence failure handling
+
+Run these checks only on the disposable staging build that contains the reviewed release-intelligence implementation. Do not infer live release correctness from mocked tests alone.
+
+- [ ] For a verified Minecraft Java workload, ask for the latest Java release and confirm the answer identifies the official source and checked time, preserves stable-versus-snapshot distinctions, and does not claim the customer's server was updated.
+- [ ] For a verified Minecraft Bedrock workload, ask for the latest client and dedicated-server versions. Confirm client release and Windows/Linux server package values remain separate and are never inferred from one another.
+- [ ] For a verified Rust workload, ask for the latest Rust news/update. Confirm Orinoco uses the official announcement title, publication date, URL and summary, and does not invent a dotted game version or treat a scheduled update as already released.
+- [ ] Simulate an upstream timeout/provider error for each game family. Confirm the safe release-lookup failure event is recorded with the exception type only and no provider payload, customer question or credential.
+- [ ] Confirm that an absent, malformed or source-less provider record does not become a verified release reference.
+- [ ] With no usable live release reference, confirm Orinoco uses only directly relevant administrator-approved knowledge excerpts with source/fetch date; otherwise it says it cannot currently verify the latest information. It must not answer from model memory or guess.
+- [ ] Confirm a failed release lookup does not suppress an otherwise safe support answer, and does not trigger any server mutation.
+
+Record each result as Pass / Fail / Not tested, including the game family and injected failure type.
+
+## 12. Discord community staff grants and read-only server discovery (implementation in progress)
+
+The separate `/staff_servers` command is read-only. It does not expose live status, console, power controls, configuration editing or any server mutation. Test only with synthetic Game Panel accounts, disposable Discord identities and a non-production Panel. The customer-owned `/server` command must remain unchanged.
+
+- [ ] Configure the operator-owned Application API key with only the read permissions required for customer identity lookup and owner-filtered server inventory. Confirm no write permissions are granted for this feature.
+- [ ] Create two synthetic Game Panel customer accounts with distinct server inventories and at least two disposable Discord identities.
+- [ ] From Admin → Discord, create a selected-server grant for Discord identity A on customer account A, selecting only one exact server identifier.
+- [ ] Run `/staff_servers` as identity A in a disposable guild. Confirm the response is ephemeral and contains only the selected server identifier, tenant username/account ID and granted capability labels.
+- [ ] Run `/staff_servers` as identity B and confirm identity A's grant and servers are not visible.
+- [ ] Grant identity A explicit all-server scope for customer account A. Confirm the current inventory for account A is listed, and no server from account B appears.
+- [ ] Add a new synthetic server to account A after the grant. Confirm all-server scope reflects the new current inventory, while selected-server scope does not silently expand.
+- [ ] Transfer or remove a selected server from account A and confirm the next invocation no longer lists it.
+- [ ] Revoke a grant and confirm the next invocation immediately removes its resources. Repeat with an expired grant.
+- [ ] Change or revoke the operator Application API key and confirm lookup failure returns no server list, never cached or guessed access.
+- [ ] Confirm the command is hidden from public `/help`, and its guild response is ephemeral. Confirm the DM response remains private to the invoking user.
+- [ ] Confirm each disclosed server creates a content-free audit event with Discord actor ID, guild ID, command, capability, tenant, exact server ID, outcome and fixed reason code.
+- [ ] Sign into the Orinoco Admin Panel and confirm the recent staff access activity is visible in Admin → Discord tools. Confirm a non-admin cannot read the audit endpoint and no credential, message content or free-form prompt is recorded.
+- [ ] Confirm the customer-owned `/server` command continues to use only the invoking customer's linked Client API credential and is unaffected by staff grants.
+- [ ] Confirm no staff command can request status, console, power, configuration, file, backup, reinstall or other operations in this milestone. Any future action must repeat actor, grant, tenant and exact resource checks at execution time.
+
+Record each result as Pass / Fail / Not tested with the source SHA and synthetic account identifiers only. Do not paste credentials or customer data into test evidence. Do not use production guilds or customer servers.
+
+## 13. Customer-consented Discord server status posts (PR #388; staging outstanding)
+
+Run this section only after PR #388 and its dependencies have been reviewed, merged, and included in a newly published immutable beta image. Use a dedicated private staging guild and disposable Panel server. Keep `ORINOCO_DISCORD_STATUS_POSTS_ENABLED=false` until the staging prerequisites below are satisfied. Do not enable this on a production guild or customer server.
+
+### Prerequisites and default-off behaviour
+
+- [ ] Confirm the exact image source SHA and immutable image digest; do not rely on a moving beta tag alone.
+- [ ] Confirm Discord and Hosting Support are configured for the disposable Orinoco instance and the test bot has only the channel permissions it needs.
+- [ ] Confirm `ORINOCO_DISCORD_STATUS_POSTS_ENABLED` is absent or `false` by default.
+- [ ] With the feature disabled, confirm status-post commands are unavailable or safely rejected and no status publisher work is scheduled.
+- [ ] Enable the setting only on the disposable instance, restart it, and confirm the status worker starts without changing ordinary Discord support behaviour.
+
+### Consent, ownership and guild isolation
+
+- [ ] Link two synthetic Discord users to two separate disposable Panel customer accounts.
+- [ ] In Guild A, have Customer A invoke `/status_post` with an exact server identifier from their own authenticated inventory. Confirm one status message is created in the invoking channel.
+- [ ] Confirm selecting a channel or being a guild administrator alone does not grant access to a customer's server or create a subscription.
+- [ ] Attempt to subscribe Customer A to a server visible only to Customer B. Confirm the request fails closed and no subscription or message is created.
+- [ ] Repeat in Guild B and confirm guild/channel/customer/server ownership remains isolated.
+- [ ] Confirm the public message contains only allow-listed process status and supported, verified fields; no credentials, allocation IPs, internal addresses, raw provider payloads or private customer details.
+- [ ] Confirm safe mention handling: no accidental @everyone, role or user notifications.
+
+### Refresh, freshness and bounded scheduling
+
+- [ ] Confirm the first successful publication creates one message and subsequent refreshes edit that same message ID rather than posting duplicates.
+- [ ] Confirm the normal target cadence is five minutes, with due times staggered rather than all subscriptions polling together.
+- [ ] Simulate provider timeouts and rate limits. Confirm a failed check is shown as inconclusive/stale, never automatically as offline, and Discord Retry-After is respected.
+- [ ] Confirm last successful check time is visible and old observations are clearly marked stale.
+- [ ] Under simulated high CPU/memory pressure, support queue load and provider latency, confirm status refreshes are deferred before customer support work and global/per-customer capacity limits remain enforced.
+- [ ] Confirm recovery is gradual and requires stable observations before returning to the normal five-minute target.
+- [ ] Confirm a status refresh does not enter the LLM conversation queue or consume a model generation slot.
+
+### Revocation, Discord lifecycle and teardown
+
+- [ ] Unlink the customer account and confirm future checks and publications stop.
+- [ ] Revoke the Panel credential or remove the server from that customer's accessible inventory; confirm the next check stops publishing customer status.
+- [ ] Remove the bot's guild membership or revoke channel/message permissions; confirm the subscription is disabled/flagged and no replacement message is created without fresh consent.
+- [ ] Delete the stored status message; confirm the publisher does not create a replacement automatically.
+- [ ] Invoke `/status_post_off` as the subscribing customer and confirm only that customer's matching subscription in the current guild/channel is stopped.
+- [ ] Confirm one customer's failure, pause or removal does not affect another customer's subscription.
+- [ ] Confirm status-post worker shutdown/restart recovers durable due times and leases without duplicate concurrent publication.
+- [ ] Inspect logs and diagnostics for secrets, raw Panel payloads, customer prompts or unnecessary identifiers.
+- [ ] Disable the feature flag, restart the disposable instance, and confirm all future status-post work stops while ordinary Discord chat remains available.
+- [ ] Record every result as Pass / Fail / Not tested, then remove only the disposable test resources and revoke test credentials.
+
+Do not mark this feature customer-ready based on CI or mocked tests alone. Keep the feature disabled by default until this live staging checklist and independent review are complete.
