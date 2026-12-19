@@ -1,18 +1,11 @@
-> **Current source baseline (19 December 2026):** main is `ae40bb62900a4dd999bc364d56f33f6c9740fa26`. PRs #404 and #405 are merged. The post-merge Python Tests workflow passed with **1,630 tests**; a matching container build is not yet verified.
+> **Current source baseline (19 December 2026):** main is `d2dee047f5ce467130968ec350d9072d0df85257`, including PR #395 (durable Discord server status subscriptions). PR #395's exact-head Python tests and container build passed before merge. Post-merge main Python Tests and Container build are running.
 >
-> **Beta status:** publish run #49 succeeded from older source `a1e112cb40eff1177ebdeaad2dcba62e8a55e1a1`. It predates #404/#405 and must not be treated as the current tester build. A fresh beta is still required after the candidate is reconciled and its full checks/container smoke pass.
+> **Beta policy:** the Discord status-post feature is available in the beta code and remains disabled by default until the owner enables it in the isolated test environment. Experimental admin settings should be visibly marked BETA/Experimental and remain available for deliberate beta testing. Production rollout is a separate decision.
 >
-> **Open engineering work:** #395 status subscriptions, #396 Ask Orinoco support boundaries, and #397 staff grants/read-only discovery remain open and are behind current main. #396 has conflicts; #395/#397 overlap in database and Discord worker code. Reconcile these deliberately, retaining the new functionality for beta testers with clear experimental labels/settings. Enablement in the isolated beta environment is expected; production remains out of scope.
+> **Open engineering work:** PR #397 (staff grants/read-only discovery) now conflicts with main after #395 changed the shared database and Discord worker. PR #396 (Ask Orinoco support boundaries) also conflicts with main and needs rebuilding to preserve newer server-manager behavior. Neither is merged or live-accepted. Continue with synthetic tenant-boundary tests and disposable Discord/Game Panel acceptance; do not claim independent security review or live acceptance.
 >
-> **Beta approach:** include experimental features in beta, mark them clearly in the admin UI, and let the owner deliberately enable them on disposable test infrastructure. Do not hold the entire beta for production readiness.
->
-> **Current source baseline (19 December 2026):** main includes PR #404, merged as `cbea5bb98b3f52259fb9e4cc8e401febade483d1`. It expands deterministic customer server-status intent matching to common phrases such as “up”, “working”, “alive” and “reachable”. Tests and Container build passed on PR head `e1ef1174c6e1ca1e3ee4aa2bf806332a0031d86a`.
->
-> **Beta publication:** GitHub Actions publish run #49 was manually dispatched from source commit `a1e112cb40eff1177ebdeaad2dcba62e8a55e1a1` and was still in progress at the latest handoff. It predates PR #404, so the resulting image will not contain that change. Record the final version, immutable tag and registry digest only after successful completion.
->
-> **Open PRs:** #395 durable Discord status subscriptions, #396 Ask Orinoco support boundaries, and #397 Discord staff grants/read-only discovery remain unmerged. Their previous Tests and Container build workflows passed on their recorded heads, but all three are based on older main and need reconciliation. #395 and #397 overlap in database/worker code; #396 must preserve newer Ask Orinoco changes. Disposable live acceptance remains outstanding, so optional subscriptions and staff grants stay disabled.
->
-> **Next actions:** verify beta run #49 and record its digest; rebase/reconcile #395–#397 one at a time against current main; rerun exact-head checks; do not merge privileged/optional features before their dedicated disposable live acceptance. Keep core beta testing independent of these tracks.
+> **Beta publication:** beta run #49 was built from older source and is not the current tester build. A fresh beta still needs to be published from reviewed main after the current post-merge checks and subsequent reconciled feature checks pass.
+
 
 # Project Status
 
