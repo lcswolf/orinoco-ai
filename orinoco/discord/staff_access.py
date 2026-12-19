@@ -39,6 +39,13 @@ class StaffAccessDecision:
     reason: str
 
 
+def _is_nonempty_string_frozenset(value: object) -> bool:
+    """Validate runtime containers; dataclass annotations are not enforcement."""
+    return isinstance(value, frozenset) and all(
+        isinstance(item, str) and bool(item.strip()) for item in value
+    )
+
+
 def evaluate_staff_grant(
     grant: StaffGrant | None,
     *,
@@ -56,11 +63,19 @@ def evaluate_staff_grant(
     """
     if grant is None:
         return StaffAccessDecision(False, "grant_missing")
+    if not isinstance(grant, StaffGrant):
+        return StaffAccessDecision(False, "grant_malformed")
     if not all(isinstance(value, str) and value.strip() for value in (
         grant.grant_id, grant.discord_user_id, grant.tenant_id,
         grant.granted_by, discord_user_id, tenant_id, resource_id, capability,
     )):
         return StaffAccessDecision(False, "authorization_facts_missing")
+    if not isinstance(grant.scope, str) or grant.scope not in {"all", "selected", "delegated"}:
+        return StaffAccessDecision(False, "unknown_scope")
+    if not _is_nonempty_string_frozenset(grant.resource_ids):
+        return StaffAccessDecision(False, "invalid_resource_scope")
+    if not _is_nonempty_string_frozenset(grant.capabilities):
+        return StaffAccessDecision(False, "invalid_capability_scope")
     if not re.fullmatch(r"[1-9][0-9]{0,19}", grant.tenant_id) or not re.fullmatch(
         r"[1-9][0-9]{0,19}", tenant_id
     ):
@@ -73,10 +88,10 @@ def evaluate_staff_grant(
         return StaffAccessDecision(False, "grant_revoked")
 
     instant = now or datetime.now(UTC)
-    if instant.tzinfo is None or instant.utcoffset() is None:
+    if not isinstance(instant, datetime) or instant.tzinfo is None or instant.utcoffset() is None:
         return StaffAccessDecision(False, "invalid_evaluation_time")
     if grant.expires_at is not None:
-        if grant.expires_at.tzinfo is None or grant.expires_at.utcoffset() is None:
+        if not isinstance(grant.expires_at, datetime) or grant.expires_at.tzinfo is None or grant.expires_at.utcoffset() is None:
             return StaffAccessDecision(False, "invalid_grant_expiry")
         if grant.expires_at <= instant:
             return StaffAccessDecision(False, "grant_expired")
@@ -115,9 +130,17 @@ def evaluate_staff_delegation(
     """
     if grantor is None:
         return StaffAccessDecision(False, "grantor_missing")
+    if not isinstance(grantor, StaffGrant):
+        return StaffAccessDecision(False, "grantor_malformed")
+    if not isinstance(grantor.scope, str) or grantor.scope not in {"all", "selected", "delegated"}:
+        return StaffAccessDecision(False, "grantor_scope_invalid")
+    if not _is_nonempty_string_frozenset(grantor.resource_ids):
+        return StaffAccessDecision(False, "grantor_resource_scope_invalid")
+    if not _is_nonempty_string_frozenset(grantor.capabilities):
+        return StaffAccessDecision(False, "grantor_capability_scope_invalid")
     if not isinstance(tenant_id, str) or not tenant_id.strip():
         return StaffAccessDecision(False, "tenant_missing")
-    if not re.fullmatch(r"[1-9][0-9]{0,19}", tenant_id) or not re.fullmatch(
+    if not re.fullmatch(r"[1-9][0-9]{0,19}", tenant_id) or not isinstance(grantor.tenant_id, str) or not re.fullmatch(
         r"[1-9][0-9]{0,19}", grantor.tenant_id
     ):
         return StaffAccessDecision(False, "invalid_tenant_id")
@@ -129,7 +152,7 @@ def evaluate_staff_delegation(
     if not isinstance(instant, datetime) or instant.tzinfo is None or instant.utcoffset() is None:
         return StaffAccessDecision(False, "invalid_evaluation_time")
     if grantor.expires_at is not None:
-        if grantor.expires_at.tzinfo is None or grantor.expires_at.utcoffset() is None:
+        if not isinstance(grantor.expires_at, datetime) or grantor.expires_at.tzinfo is None or grantor.expires_at.utcoffset() is None:
             return StaffAccessDecision(False, "invalid_grantor_expiry")
         if grantor.expires_at <= instant:
             return StaffAccessDecision(False, "grantor_expired")
@@ -139,13 +162,9 @@ def evaluate_staff_delegation(
         return StaffAccessDecision(False, "role_escalation_denied")
     if target_scope not in {"selected", "delegated"}:
         return StaffAccessDecision(False, "delegated_scope_must_be_resource_scoped")
-    if not isinstance(resource_ids, frozenset) or not resource_ids:
-        return StaffAccessDecision(False, "empty_resource_scope")
-    if any(not isinstance(item, str) or not item.strip() for item in resource_ids):
+    if not _is_nonempty_string_frozenset(resource_ids):
         return StaffAccessDecision(False, "invalid_resource_scope")
-    if not isinstance(capabilities, frozenset) or not capabilities:
-        return StaffAccessDecision(False, "empty_capability_scope")
-    if any(not isinstance(item, str) or not item.strip() for item in capabilities):
+    if not _is_nonempty_string_frozenset(capabilities):
         return StaffAccessDecision(False, "invalid_capability_scope")
     if not capabilities.issubset(grantor.capabilities):
         return StaffAccessDecision(False, "capability_escalation_denied")
