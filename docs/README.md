@@ -16,6 +16,7 @@ This page is the documentation starting point. If you are new to Orinoco, begin 
 | Import and configure the Pterodactyl Egg | [Pterodactyl Egg](PTERODACTYL_EGG.md) |
 | Understand Discord support and channel behaviour | [Discord Integration](DISCORD_INTEGRATION.md) |
 | Review the planned Discord community-staff access model (not yet implemented) | [Discord Community Staff Access](DISCORD_COMMUNITY_ACCESS.md) |
+| Manage Discord community staff grants and review remaining security gates | [Discord Staff Access](DISCORD_STAFF_ACCESS_IMPLEMENTATION.md) |
 | Link a customer's Cymru Hosting Game Panel account privately in Discord | [Discord Pterodactyl Linking](DISCORD_PTERODACTYL_LINKING.md) |
 | Run the current disposable Discord/Pterodactyl staging test | [Discord Staging Runbook](DISCORD_STAGING.md) |
 | Read the superseded shared-VPS test proposal | [Legacy Test VPS Runbook](TEST_VPS_RUNBOOK.md) |
