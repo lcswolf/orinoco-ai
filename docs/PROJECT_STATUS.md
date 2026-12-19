@@ -6,7 +6,17 @@
 >
 > **Open feature work:** #395 durable Discord status subscriptions, #396 Ask Orinoco support boundaries, and #397 Discord staff grants/read-only discovery remain unmerged. Their automated PR checks passed on their respective heads, but live disposable acceptance remains outstanding. #397 must be reconciled with #395 before merge because they overlap in shared database and Discord worker code. Keep optional/privileged features disabled until their individual acceptance checks pass.
 
-**Overall status: active development / staging preview.** The immediate objective is to get a reproducible beta image running on a disposable instance so community testers can exercise the core web and Discord experience. This does not waive tenant-isolation, permission, privacy or rollback checks for privileged features. Orinoco is not production-ready.
+> **Current beta baseline (19 December 2026):** beta `0.1.0-beta.48` is published from main commit `c29a9c9d720325506566e71db2af0726d9e58172`. The immutable source-SHA image tag and registry digest were verified during publishing. Main tests and CodeQL checks passed.
+>
+> **Evidence from real beta use:** the 19 December support bundle and screenshots show web chat and Discord both failing on local Ollama inference. The short Discord request hit `llm.request_failed`, `error_code=timeout`, `failure_stage=transport`; web chat returned HTTP 500 after roughly 90 seconds. The bundle reports approximately 94.5 seconds average reply time across 20 samples (about 7.12 tokens/second).
+>
+> **Current fix:** PR #400 raises the quick-effort inference timeout from 90 to 150 seconds while retaining the 192-token output cap. Its Python tests and container build passed; the PR is open and not yet merged. Investigate why web chat returned HTTP 500 rather than the expected service-unavailable response.
+>
+> **Working principle:** do not wait for theoretical perfection. When a coherent build has passed focused automated checks, publish a beta and test it with real users. Use support bundles, correlation IDs and reproducible reports to drive the next fixes. Keep privacy, tenant isolation, permissions, secret handling and rollback safeguards non-negotiable. See [Working Method and Handoff](WORKING_METHOD.md) for the durable project handoff.
+>
+> **Other open work:** #395 durable Discord status subscriptions, #396 Ask Orinoco support boundaries and #397 Discord staff grants/read-only discovery remain separate feature tracks. Do not let these block core beta learning; keep privileged/optional functionality disabled until its specific disposable live acceptance passes.
+>
+**Overall status: active development / community beta.** The immediate objective is to learn from real use of the published beta, fix evidenced issues quickly and publish focused follow-up betas. This does not waive tenant-isolation, permission, privacy or rollback checks for privileged features. Orinoco is not production-ready.
 
 This page separates confirmed project decisions from implementation work. A planned feature is not considered implemented until code, tests and documentation exist. A green CI build is not proof of a successful registry pull or live deployment.
 
