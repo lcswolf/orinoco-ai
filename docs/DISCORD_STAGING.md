@@ -180,25 +180,3 @@ Run these checks only with synthetic Discord identities and disposable Game Pane
 For automated regression coverage, prefer driving the actual modal submission with fake collaborators and injected failures over source-text assertions alone. Keep each fake deterministic and assert both the returned interaction behaviour and the calls (or absence of calls) made to the model, Panel adapter, upload registration and Discord follow-up. A mocked test or green CI run is not live acceptance; record the exact beta image digest and disposable environment evidence separately.
 
 If a failure is reproduced, retain only the correlation ID, stage, exception class and a short sanitised time window for investigation. Never attach raw customer logs, prompts, replies, API keys or provider payloads to an issue.
-
-## 11. Discord community staff grants and read-only server discovery (implementation in progress)
-
-The separate `/staff_servers` command is read-only. It does not expose live status, console, power controls, configuration editing or any server mutation. Test only with synthetic Game Panel accounts, disposable Discord identities and a non-production Panel. The customer-owned `/server` command must remain unchanged.
-
-- [ ] Configure the operator-owned Application API key with only the read permissions required for customer identity lookup and owner-filtered server inventory. Confirm no write permissions are granted for this feature.
-- [ ] Create two synthetic Game Panel customer accounts with distinct server inventories and at least two disposable Discord identities.
-- [ ] From Admin → Discord, create a selected-server grant for Discord identity A on customer account A, selecting only one exact server identifier.
-- [ ] Run `/staff_servers` as identity A in a disposable guild. Confirm the response is ephemeral and contains only the selected server identifier, tenant username/account ID and granted capability labels.
-- [ ] Run `/staff_servers` as identity B and confirm identity A's grant and servers are not visible.
-- [ ] Grant identity A explicit all-server scope for customer account A. Confirm the current inventory for account A is listed, and no server from account B appears.
-- [ ] Add a new synthetic server to account A after the grant. Confirm all-server scope reflects the new current inventory, while selected-server scope does not silently expand.
-- [ ] Transfer or remove a selected server from account A and confirm the next invocation no longer lists it.
-- [ ] Revoke a grant and confirm the next invocation immediately removes its resources. Repeat with an expired grant.
-- [ ] Change or revoke the operator Application API key and confirm lookup failure returns no server list, never cached or guessed access.
-- [ ] Confirm the command is hidden from public `/help`, and its guild response is ephemeral. Confirm the DM response remains private to the invoking user.
-- [ ] Confirm each disclosed server creates a content-free audit event with Discord actor ID, guild ID, command, capability, tenant, exact server ID, outcome and fixed reason code.
-- [ ] Sign into the Orinoco Admin Panel and confirm the recent staff access activity is visible in Admin → Discord tools. Confirm a non-admin cannot read the audit endpoint and no credential, message content or free-form prompt is recorded.
-- [ ] Confirm the customer-owned `/server` command continues to use only the invoking customer's linked Client API credential and is unaffected by staff grants.
-- [ ] Confirm no staff command can request status, console, power, configuration, file, backup, reinstall or other operations in this milestone. Any future action must repeat actor, grant, tenant and exact resource checks at execution time.
-
-Record each result as Pass / Fail / Not tested with the source SHA and synthetic account identifiers only. Do not paste credentials or customer data into test evidence. Do not use production guilds or customer servers.
