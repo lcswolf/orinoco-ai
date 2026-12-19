@@ -75,6 +75,17 @@ def test_unrelated_chat_does_not_query_pterodactyl(tmp_path, monkeypatch):
     assert generic_panel_question is None
 
 
+def test_natural_status_phrases_are_recognised_as_customer_server_intent():
+    for phrase in (
+        "Is my server up?",
+        "Is my Minecraft server working?",
+        "Is my game server alive?",
+        "Can you see if my server is reachable?",
+        "Has my server gone down?",
+    ):
+        assert hosting_context.requires_linked_hosting_account(phrase), phrase
+
+
 def test_hosting_question_without_link_explains_connection_needed(
     tmp_path, monkeypatch
 ):
