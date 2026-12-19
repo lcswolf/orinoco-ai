@@ -162,6 +162,7 @@ class OrinocoDiscordClient(discord.Client):
         )
         self._register_commands()
         register_server_manager(self)
+        register_staff_manager(self)
         register_public_help_command(self)
         await self.tree.sync()
 

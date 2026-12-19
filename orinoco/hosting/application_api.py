@@ -31,26 +31,23 @@ def configured_operator_panel_origin() -> str:
         ) from None
 
 
-async def verify_application_user_identity(account_id: str, username: str) -> bool:
-    """Cross-check a customer-authenticated identity using the operator Application API key."""
-    if not re.fullmatch(r"[1-9][0-9]{0,19}", str(account_id)):
-        return False
-    expected_username = username.strip().lower()
-    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{2,31}", expected_username):
-        return False
+async def get_application_user_identity(account_id: str) -> dict[str, str] | None:
+    """Resolve one canonical customer account through the operator-owned Application API."""
+    if not isinstance(account_id, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", account_id):
+        return None
     try:
         token = get_operator_secret("pterodactyl_application_api_key")
     except RuntimeError:
         raise ApplicationAPIConfigurationError(
-            "The administrator Pterodactyl Application API key cannot be decrypted."
+            "The administrator Application API key cannot be decrypted."
         ) from None
     if not token:
         raise ApplicationAPIConfigurationError(
-            "The administrator Pterodactyl Application API key is not configured."
+            "The administrator Application API key is not configured."
         )
     if not isinstance(token, str) or not token.startswith("ptla_") or len(token) > 512:
         raise ApplicationAPIConfigurationError(
-            "The saved administrator key must be a Pterodactyl Application API key beginning with ptla_."
+            "The saved administrator key must be a valid Game Panel Application API key (ptla_…)."
         )
     origin = configured_operator_panel_origin()
     headers = {

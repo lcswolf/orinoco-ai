@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 29
+CURRENT_SCHEMA_VERSION = 31
 
 
 class MemoryLimitExceeded(ValueError):
