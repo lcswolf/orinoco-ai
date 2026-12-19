@@ -183,3 +183,50 @@ def test_staff_without_delegation_capability_cannot_create_sub_grants():
 def test_policy_evaluator_rejects_noncanonical_tenant_identifiers():
     assert _check(_grant(tenant_id="customer-42")).reason == "invalid_tenant_id"
     assert _check(_grant(), tenant_id="customer-42").reason == "invalid_tenant_id"
+
+
+@pytest.mark.parametrize(
+    "changes,reason",
+    [
+        ({"capabilities": "support.ask"}, "invalid_capability_scope"),
+        ({"capabilities": ["support.ask"]}, "invalid_capability_scope"),
+        ({"capabilities": frozenset({"", "support.ask"})}, "invalid_capability_scope"),
+        ({"resource_ids": "server-a"}, "invalid_resource_scope"),
+        ({"resource_ids": ["server-a"]}, "invalid_resource_scope"),
+        ({"resource_ids": frozenset({"", "server-a"})}, "invalid_resource_scope"),
+        ({"scope": None}, "unknown_scope"),
+        ({"scope": "ALL"}, "unknown_scope"),
+    ],
+)
+def test_policy_evaluator_rejects_malformed_runtime_grant_fields(changes, reason):
+    # frozen dataclasses and annotations do not validate values at runtime.
+    grant = _grant(**changes)
+    assert _check(grant).allowed is False
+    assert _check(grant).reason == reason
+
+
+def test_delegation_rejects_malformed_grantor_permission_containers():
+    from orinoco.discord.staff_access import evaluate_staff_delegation
+
+    base = {
+        "tenant_id": "42",
+        "target_role": "staff",
+        "target_scope": "delegated",
+        "resource_ids": frozenset({"server-a"}),
+        "capabilities": frozenset({"support.ask"}),
+        "now": NOW,
+    }
+    malformed_capabilities = _grant(
+        scope="all", resource_ids=frozenset(),
+        capabilities="support.ask",
+    )
+    malformed_resources = _grant(
+        scope="selected", resource_ids="server-a",
+        capabilities=frozenset({"support.ask", "staff.delegate"}),
+    )
+    assert evaluate_staff_delegation(
+        malformed_capabilities, **base
+    ).reason == "grantor_capability_scope_invalid"
+    assert evaluate_staff_delegation(
+        malformed_resources, **base
+    ).reason == "grantor_resource_scope_invalid"
