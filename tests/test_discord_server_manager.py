@@ -323,6 +323,10 @@ def test_simple_status_questions_are_answered_from_fresh_panel_snapshot():
         "what is the latest Minecraft version?",
         "how do I install a plugin?",
         "please restart my server",
+        "how do I get my server running?",
+        "why is my server offline?",
+        "help, my server is not running",
+        "what can I do if my server is offline?",
         "hello there",
     ):
         assert not is_simple_status_request(question), question
