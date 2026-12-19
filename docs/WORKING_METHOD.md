@@ -4,13 +4,13 @@ _Last updated: 19 December 2026 — mainline verification and beta preparation_
 
 ### Latest handoff update
 
-- Current main: `ae40bb62900a4dd999bc364d56f33f6c9740fa26`.
-- PRs #404 and #405 are merged.
-- Mainline Python Tests passed on this commit: **1,630 passed**. The post-merge push run currently reports only the Tests workflow; a matching container build has not yet been verified.
-- Beta publish run #49 succeeded, but was built from older source `a1e112cb40eff1177ebdeaad2dcba62e8a55e1a1`; it does not include #404/#405 and is not the beta to hand to testers for the latest work.
-- PR #395 (Discord status subscriptions), #396 (Ask Orinoco support boundaries), and #397 (Discord staff grants/read-only discovery) remain open and are based on `ce95fea49b0ae04d970d77c3ade3cc9baf76a1aa`. Compared with current main they are diverged: #395 is 1 ahead/7 behind, #396 2 ahead/7 behind, #397 10 ahead/7 behind. #396 has merge conflicts; #395 and #397 overlap in `orinoco/db.py` and `orinoco/discord/worker.py`.
+- Current main: `d2dee047f5ce467130968ec350d9072d0df85257`.
+- PR #406 refreshed this handoff and beta policy; its post-merge Python Tests workflow passed.
+- PR #395 (durable Discord status subscriptions) has now been merged as `d2dee047f5ce467130968ec350d9072d0df85257`. Its exact-head Python tests and container build passed before merge; post-merge main Tests and Container build are running.
+- PR #396 (Ask Orinoco support boundaries) remains open and conflicts with current main; it must be rebuilt while preserving #404's natural-language status matching and the latest server-manager implementation.
+- PR #397 (staff grants/read-only discovery) remains open. Retargeting it to main after #395 surfaced a merge conflict in shared database/worker code; it must be reconciled against the merged subscription schema and worker before any merge.
 - Beta policy: experimental features should be included in beta builds and carry clear beta/experimental labels in admin settings. They may be enabled deliberately in the isolated beta environment; do not block beta testing by hiding them. Production deployment is a separate later decision.
-- Next engineering work: reconcile shared database/worker changes across #395/#397 and rebase #396 while preserving #404/#405 and newer mainline fixes. Run full Python tests, audits, frontend/static checks, container build and startup smoke against the reconciled candidate. Then publish a fresh beta from reviewed main and record version, source SHA, immutable image tag and registry digest.
+- Next engineering work: integrate #397's staff-grant schema and worker changes with the merged #395 status-subscription code, then rebuild #396 against the resulting mainline. Run full Python tests, audits, frontend/static checks, container build and startup smoke against the reconciled candidate. Publish a fresh beta only from reviewed main and record version, source SHA, immutable image tag and registry digest.
 
 This file is the durable continuity note. Read it before continuing development.
 
