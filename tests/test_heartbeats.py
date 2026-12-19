@@ -203,3 +203,20 @@ def test_worker_heartbeat_rejects_future_or_after_observation_process_start(tmp_
     result = read_heartbeat("discord", now=NOW, directory=tmp_path)
     assert "process_started_at" not in result
     assert "process_age_seconds" not in result
+
+
+
+def test_discord_status_post_heartbeat_is_expected_only_when_enabled():
+    base = {
+        "ENABLE_DISCORD": "true",
+        "DISCORD_TOKEN": "token",
+        "ENABLE_HOSTING_SUPPORT": "true",
+        "ORINOCO_DISCORD_STATUS_POSTS_ENABLED": "false",
+    }
+    assert "discord_status_posts" not in expected_worker_components(base)
+
+    enabled = dict(base, ORINOCO_DISCORD_STATUS_POSTS_ENABLED="true")
+    assert "discord_status_posts" in expected_worker_components(enabled)
+
+    disabled_hosting = dict(enabled, ENABLE_HOSTING_SUPPORT="false")
+    assert "discord_status_posts" not in expected_worker_components(disabled_hosting)
