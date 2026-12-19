@@ -61,6 +61,15 @@ def is_simple_status_request(message: str) -> bool:
     """Recognise a plain status question that can be answered from the fresh Panel snapshot."""
     import re
 
+    # A troubleshooting or action request may mention "running"/"offline"
+    # without asking for a status-only answer. Keep those on the full support path.
+    if re.search(
+        r"\b(why|help|fix|troubleshoot|restart|start|stop|install|configure|update|change)\b"
+        r"|\bhow\s+(do|can|should)\b|\bwhat\s+(can|should)\s+i\s+do\b",
+        message,
+        re.IGNORECASE,
+    ):
+        return False
     return bool(re.search(
         r"\b(status|state|running|online|offline|server up|server down|statws|rhedeg|ar-lein|all-lein)\b",
         message,
@@ -84,12 +93,30 @@ def _find_authorised_server(
     return None
 
 
+_SAFE_STATUS_LABELS = {
+    "running": "Running",
+    "offline": "Offline",
+    "starting": "Starting",
+    "stopping": "Stopping",
+    "installing": "Installing",
+    "install_failed": "Installation failed",
+    "suspended": "Suspended",
+}
+
+
+def _safe_status_label(value: object) -> str:
+    """Map untrusted Panel state text to a fixed, harmless display label."""
+    if not isinstance(value, str):
+        return "Unknown"
+    key = value.strip().casefold().replace("-", "_").replace(" ", "_")
+    return _SAFE_STATUS_LABELS.get(key, "Unknown")
+
+
 def _format_fresh_resource_summary(status: object) -> str:
-    """Format only well-typed live Panel resource fields; tolerate partial payloads."""
+    """Format only allow-listed live Panel state and well-typed resource fields."""
     if not isinstance(status, dict):
         return "Status: unknown"
-    state = status.get("current_state")
-    state_text = str(state).strip().title() if isinstance(state, str) and state.strip() else "unknown"
+    state_text = _safe_status_label(status.get("current_state"))
     resources = status.get("resources")
     if not isinstance(resources, dict):
         resources = {}
@@ -113,6 +140,22 @@ def _format_fresh_resource_summary(status: object) -> str:
     ):
         parts.append(f"Memory: {memory / (1024 * 1024):.0f} MiB")
     return "; ".join(parts)
+
+
+def _format_simple_status_answer(status: object) -> str:
+    """Answer a simple status request only from a fresh, well-formed Panel response."""
+    if not isinstance(status, dict):
+        return (
+            "I couldn't retrieve a fresh live status from the Game Panel just now. "
+            "The older menu snapshot may be stale, so I won't present it as current. "
+            "Please try again shortly."
+        )
+    if _safe_status_label(status.get("current_state")) == "Unknown":
+        return (
+            "The Game Panel responded, but did not provide a reliable current state. "
+            "Please try the status check again shortly."
+        )
+    return "Fresh Game Panel status:\n" + _format_fresh_resource_summary(status)
 
 
 def register_server_manager(client: discord.Client) -> None:
@@ -500,31 +543,43 @@ def register_server_manager(client: discord.Client) -> None:
                 correlation_id = uuid.uuid4().hex[:12]
                 stage = "account_revalidation"
                 response_delivery_attempted = False
-                # Revalidate account ownership immediately before supplying customer context.
                 try:
-                    current_user = await asyncio.to_thread(
-                        get_discord_panel_customer_user_id, str(self.owner_id),
+                    support_access = await revalidate_support_access(
+                        discord_user_id=str(self.owner_id),
+                        expected_linked_user_id=self.linked_user_id,
+                        server_identifier=self.server_identifier,
                         database_path=get_database_path(),
+                        run_sync=asyncio.to_thread,
+                        get_linked_user=get_discord_panel_customer_user_id,
+                        get_account=get_discord_panel_account,
+                        get_panel_origin=configured_panel_origin,
+                        decrypt_token=decrypt_client_token,
+                        list_servers=list_accessible_servers,
                     )
-                    current_record = await asyncio.to_thread(
-                        get_discord_panel_account, str(self.owner_id), None,
-                        database_path=get_database_path(),
+                    current_user = support_access.linked_user_id
+                    current_record = support_access.account
+                    current_origin = support_access.panel_origin
+                    current_token = support_access.client_token
+                except SupportAccessDenied as exc:
+                    logger.warning(
+                        "Ask Orinoco server support access preflight denied (%s).",
+                        str(exc),
+                        extra={"event_code": "discord.server_support_failed", "stage": stage, "correlation_id": correlation_id},
                     )
+                    await deliver_support_answer(
+                        interaction=modal_interaction,
+                        content="Your linked Game Panel account or access to that server could not be verified. Please reopen /server and try again.",
+                    )
+                    return
                 except Exception as exc:
                     logger.warning(
                         "Ask Orinoco server support failed at %s (%s).",
                         stage, type(exc).__name__,
                         extra={"event_code": "discord.server_support_failed", "stage": stage, "correlation_id": correlation_id},
                     )
-                    await modal_interaction.followup.send(
-                        f"I couldn't verify your linked Game Panel account just now. Please reopen /server and try again. Reference: {correlation_id}.",
-                        ephemeral=True,
-                    )
-                    return
-                if current_user != self.linked_user_id or current_record is None:
-                    await modal_interaction.followup.send(
-                        "Your linked Panel account changed. Please reopen /server.",
-                        ephemeral=True,
+                    await deliver_support_answer(
+                        interaction=modal_interaction,
+                        content=f"I couldn't verify your linked Game Panel account just now. Please reopen /server and try again. Reference: {correlation_id}.",
                     )
                     return
                 prompt = (
@@ -546,75 +601,35 @@ def register_server_manager(client: discord.Client) -> None:
                     "has been made unless a separately authorised tool confirms it."
                 )
                 try:
-                    stage = "panel_validation"
-                    current_origin = configured_panel_origin()
-                    if current_origin != str(current_record["panel_origin"]):
-                        raise RuntimeError("Configured Panel origin changed.")
-                    current_token = decrypt_client_token(str(current_record["encrypted_token"]))
-                    # Re-check that this exact server is still visible to the linked
-                    # customer before refreshing or sharing any live resource data.
-                    stage = "server_access_revalidation"
-                    accessible_servers = await list_accessible_servers(
-                        current_origin, current_token
-                    )
-                    authorised_server = _find_authorised_server(
-                        accessible_servers, self.server_identifier
-                    )
-                    if authorised_server is None:
-                        await modal_interaction.followup.send(
-                            "I can no longer verify access to that server. Reopen /server and try again.",
-                            ephemeral=True,
-                        )
-                        return
-
+                    # Identity, origin, credentials and exact server inventory were
+                    # revalidated together immediately before this support workflow.
                     # The menu snapshot can be several minutes old. Fetch a fresh
                     # read-only Client API resource snapshot at the point of the
                     # customer's question; this does not invoke any power action.
-                    fresh_status = None
                     customer_question = str(self.request.value).strip()
                     stage = "live_resource_refresh"
-                    try:
-                        fresh_status = await get_server_resources(
-                            current_origin, current_token, self.server_identifier
-                        )
-                    except Exception as exc:
-                        # Access to the selected server was just revalidated above.
-                        # A transient resource-endpoint failure should not discard the
-                        # customer's support question; retain the menu snapshot as stale.
+                    refresh = await refresh_support_status(
+                        panel_origin=current_origin,
+                        client_token=current_token,
+                        server_identifier=self.server_identifier,
+                        stale_snapshot=self.status_summary,
+                        refresh_resources=get_server_resources,
+                        format_summary=_format_fresh_resource_summary,
+                    )
+                    fresh_status = refresh.status
+                    fresh_status_summary = refresh.summary
+                    if refresh.error_type:
                         logger.info(
                             "Discord live resource refresh unavailable (%s).",
-                            type(exc).__name__,
+                            refresh.error_type,
                         )
-                        fresh_status_summary = (
-                            "Live status refresh unavailable. Last verified menu snapshot: "
-                            f"{self.status_summary}. Treat this snapshot as potentially stale; "
-                            "do not present it as current."
-                        )
-                    else:
-                        fresh_status_summary = _format_fresh_resource_summary(fresh_status)
                     if is_simple_status_request(customer_question):
-                        if isinstance(fresh_status, dict):
-                            state = fresh_status.get("current_state")
-                            if isinstance(state, str) and state.strip():
-                                answer = (
-                                    "Fresh Game Panel status:\n"
-                                    + fresh_status_summary
-                                )
-                            else:
-                                answer = (
-                                    "The Game Panel responded, but did not provide a reliable current state. "
-                                    "Please try the status check again shortly."
-                                )
-                        else:
-                            answer = (
-                                "I couldn't retrieve a fresh live status from the Game Panel just now. "
-                                "The older menu snapshot may be stale, so I won't present it as current. "
-                                "Please try again shortly."
-                            )
+                        answer = _format_simple_status_answer(fresh_status)
                         upload_guidance = ""
                         stage = "support_upload_registration"
                         try:
-                            register_pending_support_upload(
+                            register_support_upload(
+                                register=register_pending_support_upload,
                                 discord_user_id=str(self.owner_id),
                                 linked_user_id=self.linked_user_id,
                                 server_name=self.server_name,
@@ -638,9 +653,9 @@ def register_server_manager(client: discord.Client) -> None:
                             )
                         stage = "discord_delivery"
                         response_delivery_attempted = True
-                        await modal_interaction.followup.send(
-                            answer + upload_guidance + "\n\nNo server changes were made.",
-                            ephemeral=True,
+                        await deliver_support_answer(
+                            interaction=modal_interaction,
+                            content=answer + upload_guidance + "\n\nNo server changes were made.",
                         )
                         return
                     prompt = prompt.replace(
@@ -654,8 +669,11 @@ def register_server_manager(client: discord.Client) -> None:
                         ),
                     )
                     stage = "server_setup_lookup"
-                    server_egg = await get_server_egg(
-                        current_origin, current_token, self.server_identifier
+                    server_egg = await lookup_support_setup(
+                        panel_origin=current_origin,
+                        client_token=current_token,
+                        server_identifier=self.server_identifier,
+                        fetch_setup=get_server_egg,
                     )
                     workload_reference = None
                     verified_java_workload = False
@@ -676,14 +694,13 @@ def register_server_manager(client: discord.Client) -> None:
                             )
 
                             stage = "workload_assessment"
-                            status_service = build_pterodactyl_game_server_status_service(
-                                database_path=get_database_path()
-                            )
-                            assessment = await status_service.assess_workload(
+                            assessment = await assess_support_workload(
+                                service_factory=build_pterodactyl_game_server_status_service,
                                 authenticated_user_id=self.linked_user_id,
                                 server_id=self.server_identifier,
-                                egg=server_egg,
+                                server_setup=server_egg,
                                 game=workload_game,
+                                database_path=get_database_path(),
                             )
                         except Exception as exc:
                             logger.warning(
@@ -770,14 +787,18 @@ def register_server_manager(client: discord.Client) -> None:
                             "Do not infer the game server setup profile from the server name, Docker image or customer wording."
                         )
                     stage = "hosting_reference_build"
-                    reference = await build_hosting_reference_section(
+                    reference = await build_hosting_support_reference(
+                        builder=build_hosting_reference_section,
                         user_id=self.linked_user_id,
                         message=prompt,
                         database_path=get_database_path(),
                     )
                     stage = "knowledge_reference_build"
-                    knowledge_reference = build_knowledge_reference(
-                        prompt, server_egg=server_egg, database_path=get_database_path()
+                    knowledge_reference = build_knowledge_support_reference(
+                        builder=build_knowledge_reference,
+                        message=prompt,
+                        server_setup=server_egg,
+                        database_path=get_database_path(),
                     )
                     references = [item for item in (reference, knowledge_reference) if item]
                     java_release_reference = None
@@ -787,6 +808,13 @@ def register_server_manager(client: discord.Client) -> None:
                     if is_current_information_request(customer_question):
                         stage = "release_intelligence_lookup"
                         try:
+                            from orinoco.discord.support_releases import (
+                                build_verified_release_reference,
+                            )
+
+                            release_language = (
+                                "cy" if detect_message_language(customer_question) == "cy" else "en"
+                            )
                             if verified_java_workload:
                                 from orinoco.game_version_intelligence import (
                                     format_java_release_summary,
@@ -794,22 +822,21 @@ def register_server_manager(client: discord.Client) -> None:
                                     refresh_java_release_intelligence,
                                 )
 
-                                if is_java_release_request(customer_question):
-                                    release_data = await refresh_java_release_intelligence(
-                                        database_path=get_database_path()
-                                    )
-                                    java_release_reference = (
-                                        "Verified upstream Minecraft Java release metadata "
-                                        f"(checked at {release_data['checked_at']}):\n"
-                                        + format_java_release_summary(
-                                            release_data,
-                                            language="cy" if detect_message_language(customer_question) == "cy" else "en",
-                                        )
-                                        + "\nSources: "
-                                        + ", ".join(release_data["sources"])
-                                        + ". Treat these provider fields as authoritative. "
+                                java_release_reference = await build_verified_release_reference(
+                                    is_request=is_java_release_request,
+                                    refresh=refresh_java_release_intelligence,
+                                    format_summary=format_java_release_summary,
+                                    database_path=get_database_path(),
+                                    question=customer_question,
+                                    language=release_language,
+                                    title="Verified upstream Minecraft Java release metadata",
+                                    source_label="Sources",
+                                    source_field="sources",
+                                    safety_instruction=(
+                                        "Treat these provider fields as authoritative. "
                                         "Do not substitute a model-memory version or claim an update."
-                                    )
+                                    ),
+                                )
                             elif verified_bedrock_workload:
                                 from orinoco.bedrock_version_intelligence import (
                                     format_bedrock_release_summary,
@@ -817,23 +844,22 @@ def register_server_manager(client: discord.Client) -> None:
                                 )
                                 from orinoco.discord.game_versions import is_bedrock_release_request
 
-                                if is_bedrock_release_request(customer_question):
-                                    release_data = await refresh_bedrock_release_intelligence(
-                                        database_path=get_database_path()
-                                    )
-                                    bedrock_release_reference = (
-                                        "Verified official Minecraft Bedrock release metadata "
-                                        f"(checked at {release_data['checked_at']}):\n"
-                                        + format_bedrock_release_summary(
-                                            release_data,
-                                            language="cy" if detect_message_language(customer_question) == "cy" else "en",
-                                        )
-                                        + "\nSources: "
-                                        + ", ".join(release_data["sources"])
-                                        + ". Keep client and dedicated-server package versions separate. "
+                                bedrock_release_reference = await build_verified_release_reference(
+                                    is_request=is_bedrock_release_request,
+                                    refresh=refresh_bedrock_release_intelligence,
+                                    format_summary=format_bedrock_release_summary,
+                                    database_path=get_database_path(),
+                                    question=customer_question,
+                                    language=release_language,
+                                    title="Verified official Minecraft Bedrock release metadata",
+                                    source_label="Sources",
+                                    source_field="sources",
+                                    safety_instruction=(
+                                        "Keep client and dedicated-server package versions separate. "
                                         "Never infer a server package version from the client version. "
                                         "Never infer one from the other or claim an update."
-                                    )
+                                    ),
+                                )
                             elif verified_rust_workload:
                                 from orinoco.rust_release_context import (
                                     format_rust_release_summary,
@@ -841,17 +867,21 @@ def register_server_manager(client: discord.Client) -> None:
                                     refresh_rust_release_intelligence,
                                 )
 
-                                if is_rust_release_request(customer_question):
-                                    release_data = await refresh_rust_release_intelligence(
-                                        database_path=get_database_path()
-                                    )
-                                    rust_release_reference = (
-                                        "Verified official Rust release/news metadata "
-                                        f"(checked at {release_data['checked_at']}):\n"
-                                        + format_rust_release_summary(release_data)
-                                        + "\nSource: " + release_data["source"]
-                                        + ". Do not invent a dotted game version or claim an update."
-                                    )
+                                rust_release_reference = await build_verified_release_reference(
+                                    is_request=is_rust_release_request,
+                                    refresh=refresh_rust_release_intelligence,
+                                    format_summary=format_rust_release_summary,
+                                    database_path=get_database_path(),
+                                    question=customer_question,
+                                    language=release_language,
+                                    title="Verified official Rust release/news metadata",
+                                    source_label="Source",
+                                    source_field="source",
+                                    safety_instruction=(
+                                        "Do not invent a dotted game version or claim an update."
+                                    ),
+                                    formatter_accepts_language=False,
+                                )
                         except Exception as exc:
                             logger.warning(
                                 "Discord game release lookup was unavailable (%s)",
@@ -900,8 +930,59 @@ def register_server_manager(client: discord.Client) -> None:
                                 "old information as current. Ask the customer to try again after the administrator "
                                 "refreshes the trusted source."
                             )
+                    # Research and provider calls can take long enough for the customer
+                    # to unlink, relink or lose access. Revalidate the same immutable
+                    # Discord principal and exact server immediately before any
+                    # customer-specific context reaches local inference.
+                    stage = "server_access_revalidation"
+                    try:
+                        final_support_access = await revalidate_support_access(
+                            discord_user_id=str(self.owner_id),
+                            expected_linked_user_id=self.linked_user_id,
+                            server_identifier=self.server_identifier,
+                            database_path=get_database_path(),
+                            run_sync=asyncio.to_thread,
+                            get_linked_user=get_discord_panel_customer_user_id,
+                            get_account=get_discord_panel_account,
+                            get_panel_origin=configured_panel_origin,
+                            decrypt_token=decrypt_client_token,
+                            list_servers=list_accessible_servers,
+                        )
+                        if not same_support_access(support_access, final_support_access):
+                            raise SupportAccessDenied("panel_account_changed_during_support")
+                    except SupportAccessDenied as access_exc:
+                        logger.warning(
+                            "Ask Orinoco access changed before model use (%s).",
+                            str(access_exc),
+                            extra={
+                                "event_code": "discord.server_support_failed",
+                                "stage": stage,
+                                "correlation_id": correlation_id,
+                            },
+                        )
+                        await deliver_support_answer(
+                            interaction=modal_interaction,
+                            content="Your Game Panel access changed while I was preparing the answer. Please reopen /server and try again.",
+                        )
+                        return
+                    except Exception as access_exc:
+                        logger.warning(
+                            "Ask Orinoco could not revalidate access before model use (%s).",
+                            type(access_exc).__name__,
+                            extra={
+                                "event_code": "discord.server_support_failed",
+                                "stage": stage,
+                                "correlation_id": correlation_id,
+                            },
+                        )
+                        await deliver_support_answer(
+                            interaction=modal_interaction,
+                            content="I couldn't reverify your Game Panel access before preparing the answer. Please reopen /server and try again.",
+                        )
+                        return
+
                     stage = "model_generation"
-                    turn = await run_chat_turn(
+                    turn = await generate_support_answer(run_chat_turn=run_chat_turn,
                         user_id=self.linked_user_id,
                         message=prompt,
                         conversation_id=None,
@@ -927,7 +1008,8 @@ def register_server_manager(client: discord.Client) -> None:
                     upload_guidance = ""
                     stage = "support_upload_registration"
                     try:
-                        register_pending_support_upload(
+                        register_support_upload(
+                            register=register_pending_support_upload,
                             discord_user_id=str(self.owner_id),
                             linked_user_id=self.linked_user_id,
                             server_name=self.server_name,
@@ -953,9 +1035,9 @@ def register_server_manager(client: discord.Client) -> None:
                     # A delivery timeout can be ambiguous; never send a second,
                     # potentially contradictory response after attempting the answer.
                     response_delivery_attempted = True
-                    await modal_interaction.followup.send(
-                        answer + upload_guidance + "\n\nNo server changes were made.",
-                        ephemeral=True,
+                    await deliver_support_answer(
+                        interaction=modal_interaction,
+                        content=answer + upload_guidance + "\n\nNo server changes were made.",
                     )
                 except Exception as exc:
                     logger.warning(
