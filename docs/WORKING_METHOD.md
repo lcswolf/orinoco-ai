@@ -1,6 +1,14 @@
 # Working Method and Handoff
 
-_Last updated: 19 December 2026_
+_Last updated: 19 December 2026 — after PR #404 merge_
+
+### Latest handoff update
+
+- Latest main commit: `cbea5bb98b3f52259fb9e4cc8e401febade483d1` (PR #404 merged).
+- PR #404 natural-language server-status intent matching is merged; its Tests and Container build workflows passed on head `e1ef1174c6e1ca1e3ee4aa2bf806332a0031d86a`.
+- Beta publication run #49 is in progress from source commit `a1e112cb40eff1177ebdeaad2dcba62e8a55e1a1`; do not treat it as published until the run succeeds and its image digest is verified. The image will not include PR #404 because that merge occurred after the workflow was dispatched.
+- Open PRs #395–#397 remain unmerged. Their prior Python Tests and Container build runs passed on their recorded heads, but they are based on older main and require reconciliation. #395 and #397 overlap in database/worker code; #396 overlaps newer Ask Orinoco changes. Do not merge until rebased/reconciled and their disposable live acceptance gates pass.
+- Next: verify beta #49; rebase/rebuild each safe PR independently on current main; preserve newer mainline fixes; update this handoff after each meaningful merge or release.
 
 This file is the durable continuity note for anyone (including a future ChatGPT session) continuing Orinoco development. Read it before proposing a new plan or asking the project owner to repeat decisions.
 
