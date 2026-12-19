@@ -4503,8 +4503,8 @@ def create_discord_staff_grant(
         raise ValueError("A valid tenant must be a verified numeric Game Panel customer account ID.")
     if not isinstance(role, str) or role not in {"owner", "admin", "staff"}:
         raise ValueError("Unsupported Discord staff role.")
-    if not isinstance(scope, str) or scope not in {"all", "selected", "delegated"}:
-        raise ValueError("Unsupported Discord staff scope.")
+    if not isinstance(scope, str) or scope not in {"all", "selected"}:
+        raise ValueError("Unsupported Discord staff scope. Delegated grants are unavailable until grantor-authority enforcement is connected.")
     if not isinstance(reason, str):
         raise ValueError("A grant reason is required.")
     reason = re.sub(r"[\x00-\x1f\x7f]+", " ", reason).strip()[:500]
@@ -4517,8 +4517,8 @@ def create_discord_staff_grant(
     resources = sorted(set(resource_ids))
     if scope == "all" and resources:
         raise ValueError("All-server grants must not carry a resource allowlist.")
-    if scope in {"selected", "delegated"} and not resources:
-        raise ValueError("Selected and delegated grants require at least one exact server.")
+    if scope == "selected" and not resources:
+        raise ValueError("Selected grants require at least one exact server.")
     if len(resources) > 500:
         raise ValueError("A staff grant cannot include more than 500 selected servers.")
     if not isinstance(capabilities, (list, tuple, set)):
