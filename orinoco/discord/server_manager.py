@@ -517,7 +517,7 @@ def register_server_manager(client: discord.Client) -> None:
                         extra={"event_code": "discord.server_support_failed", "stage": stage, "correlation_id": correlation_id},
                     )
                     await modal_interaction.followup.send(
-                        "I couldn't verify your linked Game Panel account just now. Please reopen /server and try again. Reference: {correlation_id}.",
+                        f"I couldn't verify your linked Game Panel account just now. Please reopen /server and try again. Reference: {correlation_id}.",
                         ephemeral=True,
                     )
                     return
@@ -965,7 +965,7 @@ def register_server_manager(client: discord.Client) -> None:
                     )
                     if not response_delivery_attempted:
                         await modal_interaction.followup.send(
-                            "I couldn't complete that support request just now. No server changes were made. Please try again. Reference: {correlation_id}.",
+                            f"I couldn't complete that support request just now. No server changes were made. Please try again. Reference: {correlation_id}.",
                             ephemeral=True,
                         )
 
