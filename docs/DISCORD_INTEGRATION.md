@@ -1,6 +1,6 @@
 # Discord Integration
 
-**Status: Discord text integration and Discord-native customer account linking are merged on main.** Automated checks pass; live Discord gateway and disposable Game Panel acceptance are still pending. Community-staff server administration without a personal Game Panel account is a planned design requirement, not an implemented feature; see [Discord Community Staff Access](DISCORD_COMMUNITY_ACCESS.md).
+**Status: Discord text integration and Discord-native customer account linking are merged on main.** Automated checks pass; live Discord gateway and disposable Game Panel acceptance are still pending. Community-staff access has partial groundwork in PR [#374](https://github.com/lcswolf/orinoco-ai/pull/374): Admin grants/audit and read-only `/staff_servers` discovery. Staff support/status workflows, delegated grants, privileged interaction enforcement and staging acceptance are not complete; see [Discord Community Staff Access](DISCORD_COMMUNITY_ACCESS.md).
 
 ## Scope and module behaviour
 
@@ -126,7 +126,7 @@ See [Customer-requested Discord actions and audit history](CUSTOMER_ACTIONS.md) 
 
 ## Community staff access without a personal Game Panel account
 
-The agreed design is documented in [Discord Community Staff Access](DISCORD_COMMUNITY_ACCESS.md) and tracked by [issue #369](https://github.com/lcswolf/orinoco-ai/issues/369). This capability is **planned, not implemented**. The intended model allows an explicitly authorised Discord community moderator to request help for, and administer only, the exact server scope granted through Orinoco Admin. A personal Game Panel account is not required: Orinoco will use its own least-privilege integration after resolving and revalidating the authorised customer/server relationship. Discord roles, guild ownership and display names are not proof of hosting authority. Read-only support is separate from state-changing actions, which remain subject to the shared permissions/approval engine, customer consent and fresh checks. Do not advertise this capability or enable it in a live guild until implementation, tests and disposable staging acceptance are complete.
+The agreed design is documented in [Discord Community Staff Access](DISCORD_COMMUNITY_ACCESS.md) and tracked by [issue #369](https://github.com/lcswolf/orinoco-ai/issues/369). This capability is **partially implemented, not customer-ready**. The intended model allows an explicitly authorised Discord community moderator to request help for, and administer only, the exact server scope granted through Orinoco Admin. A personal Game Panel account is not required: Orinoco will use its own least-privilege integration after resolving and revalidating the authorised customer/server relationship. Discord roles, guild ownership and display names are not proof of hosting authority. Read-only support is separate from state-changing actions, which remain subject to the shared permissions/approval engine, customer consent and fresh checks. Do not advertise staff support or server administration, or enable this capability in a live guild, until the remaining implementation, tests and disposable staging acceptance are complete.
 
 ## Voice is separate and not implemented
 
