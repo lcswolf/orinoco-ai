@@ -53,6 +53,7 @@ def test_exact_reviewed_strategy_can_be_resolved_without_executing_it():
         installation_method="pterodactyl_egg",
         egg_uuid=EGG,
         strategies=[strategy],
+        now=NOW + timedelta(minutes=1),
     )
     assert result.status == "matched"
     assert result.strategy is strategy
@@ -106,6 +107,7 @@ def test_exact_installation_method_is_required():
         installation_method="manual_files",
         egg_uuid=EGG,
         strategies=[_strategy()],
+        now=NOW + timedelta(minutes=1),
     )
     assert result.status == "unsupported"
 
@@ -178,6 +180,7 @@ def test_multiple_exact_matches_are_ambiguous():
         installation_method="pterodactyl_egg",
         egg_uuid=EGG,
         strategies=[_strategy(), _strategy(strategy_id="paper_egg_reinstall_alt")],
+        now=NOW + timedelta(minutes=1),
     )
     assert result.status == "ambiguous"
     assert result.strategy is None
@@ -206,6 +209,7 @@ def test_registry_is_bounded_and_requires_typed_entries():
             installation_method="pterodactyl_egg",
             egg_uuid=EGG,
             strategies=[_strategy()] * 257,
+            now=NOW + timedelta(minutes=1),
         )
     with pytest.raises(ValueError):
         resolve_update_strategy(
@@ -213,6 +217,7 @@ def test_registry_is_bounded_and_requires_typed_entries():
             installation_method="pterodactyl_egg",
             egg_uuid=EGG,
             strategies=[object()],
+            now=NOW + timedelta(minutes=1),
         )
 
 
