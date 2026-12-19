@@ -1634,6 +1634,11 @@ async def create_discord_staff_grant_admin(
     )
     from orinoco.hosting.pterodactyl import PterodactylError
     try:
+        if payload.scope == "delegated":
+            raise HTTPException(
+                status_code=422,
+                detail="Delegated staff grants are not available until grantor-authority enforcement is connected.",
+            )
         # Tenant IDs are immutable Game Panel account IDs, resolved through the
         # operator credential. Never accept a display name or an unverified label.
         tenant = await get_application_user_identity(payload.tenant_id)
