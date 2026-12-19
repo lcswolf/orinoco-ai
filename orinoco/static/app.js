@@ -3166,7 +3166,7 @@ function updateDiscordStaffResourceState() {
   discordStaffResources.disabled = all;
   discordStaffResources.placeholder = all
     ? "Not used for all-server scope"
-    : "Required for selected/delegated scope";
+    : "Required for selected-server scope";
 }
 if (discordStaffScope && discordStaffResources) {
   discordStaffScope.addEventListener("change", updateDiscordStaffResourceState);
