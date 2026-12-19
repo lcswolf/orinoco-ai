@@ -1,3 +1,11 @@
+> **Current source baseline (19 December 2026):** main includes PR #404, merged as `cbea5bb98b3f52259fb9e4cc8e401febade483d1`. It expands deterministic customer server-status intent matching to common phrases such as “up”, “working”, “alive” and “reachable”. Tests and Container build passed on PR head `e1ef1174c6e1ca1e3ee4aa2bf806332a0031d86a`.
+>
+> **Beta publication:** GitHub Actions publish run #49 was manually dispatched from source commit `a1e112cb40eff1177ebdeaad2dcba62e8a55e1a1` and was still in progress at the latest handoff. It predates PR #404, so the resulting image will not contain that change. Record the final version, immutable tag and registry digest only after successful completion.
+>
+> **Open PRs:** #395 durable Discord status subscriptions, #396 Ask Orinoco support boundaries, and #397 Discord staff grants/read-only discovery remain unmerged. Their previous Tests and Container build workflows passed on their recorded heads, but all three are based on older main and need reconciliation. #395 and #397 overlap in database/worker code; #396 must preserve newer Ask Orinoco changes. Disposable live acceptance remains outstanding, so optional subscriptions and staff grants stay disabled.
+>
+> **Next actions:** verify beta run #49 and record its digest; rebase/reconcile #395–#397 one at a time against current main; rerun exact-head checks; do not merge privileged/optional features before their dedicated disposable live acceptance. Keep core beta testing independent of these tracks.
+
 # Project Status
 
 > **Source baseline reviewed (19 December 2026):** main commit `8956d1f2f45fbc09742b0db79b37825126663b7f` includes merged PR #398. That PR adds correlation IDs and explicit stage/event codes to recoverable Ask Orinoco support failures. Its exact-head Python tests, dependency audits, frontend syntax checks, Python compilation, container build and startup/service smoke test passed. Post-merge main-branch Tests and Container build workflows are still running at the time of this update. No beta image has been published from this source baseline.
