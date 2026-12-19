@@ -1,3 +1,11 @@
+> **Current source baseline (19 December 2026):** main is `ae40bb62900a4dd999bc364d56f33f6c9740fa26`. PRs #404 and #405 are merged. The post-merge Python Tests workflow passed with **1,630 tests**; a matching container build is not yet verified.
+>
+> **Beta status:** publish run #49 succeeded from older source `a1e112cb40eff1177ebdeaad2dcba62e8a55e1a1`. It predates #404/#405 and must not be treated as the current tester build. A fresh beta is still required after the candidate is reconciled and its full checks/container smoke pass.
+>
+> **Open engineering work:** #395 status subscriptions, #396 Ask Orinoco support boundaries, and #397 staff grants/read-only discovery remain open and are behind current main. #396 has conflicts; #395/#397 overlap in database and Discord worker code. Reconcile these deliberately, retaining the new functionality for beta testers with clear experimental labels/settings. Enablement in the isolated beta environment is expected; production remains out of scope.
+>
+> **Beta approach:** include experimental features in beta, mark them clearly in the admin UI, and let the owner deliberately enable them on disposable test infrastructure. Do not hold the entire beta for production readiness.
+>
 > **Current source baseline (19 December 2026):** main includes PR #404, merged as `cbea5bb98b3f52259fb9e4cc8e401febade483d1`. It expands deterministic customer server-status intent matching to common phrases such as “up”, “working”, “alive” and “reachable”. Tests and Container build passed on PR head `e1ef1174c6e1ca1e3ee4aa2bf806332a0031d86a`.
 >
 > **Beta publication:** GitHub Actions publish run #49 was manually dispatched from source commit `a1e112cb40eff1177ebdeaad2dcba62e8a55e1a1` and was still in progress at the latest handoff. It predates PR #404, so the resulting image will not contain that change. Record the final version, immutable tag and registry digest only after successful completion.
