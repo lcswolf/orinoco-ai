@@ -206,6 +206,20 @@ def expected_worker_components(environ: dict[str, str] | None = None) -> tuple[s
         token_configured = bool(values.get("DISCORD_TOKEN", "").strip())
     if discord_enabled and token_configured:
         expected.extend(("discord", "discord_queue"))
+        if environ is None:
+            from orinoco.runtime_settings import get_runtime_setting
+
+            status_posts_enabled = (
+                bool(get_runtime_setting("modules.hosting_support"))
+                and bool(get_runtime_setting("discord.status_posts_enabled"))
+            )
+        else:
+            status_posts_enabled = (
+                values.get("ENABLE_HOSTING_SUPPORT", "false").strip().lower() in {"true", "1", "yes", "on"}
+                and values.get("ORINOCO_DISCORD_STATUS_POSTS_ENABLED", "false").strip().lower() in {"true", "1", "yes", "on"}
+            )
+        if status_posts_enabled:
+            expected.append("discord_status_posts")
     return tuple(expected)
 
 
