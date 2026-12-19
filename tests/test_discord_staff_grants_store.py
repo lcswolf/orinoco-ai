@@ -160,3 +160,10 @@ def test_duplicate_revocation_is_idempotent_and_wrong_tenant_filter_is_empty(tmp
         reason="Repeat revoke.",
         database_path=database,
     )
+
+
+
+def test_store_rejects_delegated_scope_until_grantor_authority_is_enforced(tmp_path):
+    database, admin = _admin(tmp_path)
+    with pytest.raises(ValueError, match="Delegated grants are unavailable"):
+        _create(database, admin, scope="delegated", resource_ids=["server-a"])
