@@ -43,23 +43,24 @@ Start with the [Documentation Index](docs/README.md).
 - Developers: [Development Guide](docs/DEVELOPMENT.md) and [Contributing](CONTRIBUTING.md)
 - Technical overview: [Architecture](docs/ARCHITECTURE.md)
 - Current capabilities and release gates: [Project Status](docs/PROJECT_STATUS.md)
+- Team workflow and continuity note: [Working Method and Handoff](docs/WORKING_METHOD.md)
 - Latest source audit and documentation corrections: [Post-merge audit](docs/POST_MERGE_AUDIT.md)
 
 **Important:** setup guides are previews, not production deployment recipes. Do not deploy to a live multi-user service until the release gates in Project Status have been completed.
 
 ## Current build and image status
 
-The source baseline reviewed for this beta-preparation update is main commit `8956d1f2f45fbc09742b0db79b37825126663b7f`, which includes merged PR #398.
+The current community-test baseline is beta `0.1.0-beta.48`, built from main commit `c29a9c9d720325506566e71db2af0726d9e58172`.
 
-- PR #398 adds correlation IDs and explicit stage/event codes to recoverable Ask Orinoco failures in live status refresh, workload assessment, startup-log inspection and release lookup. Its exact-head Python tests, dependency audits, frontend syntax checks, Python compilation, container build and startup/service smoke test all passed before merge.
-- The latest main-branch Python tests and container build/smoke checks for #398's merge commit are running; do not treat the PR checks as a substitute for these post-merge checks.
-- PR #395 (durable Discord status subscriptions), #396 (Ask Orinoco support boundaries) and #397 (Discord staff grants/read-only discovery) remain open and unmerged. Their automated checks have passed on their respective PR heads, but disposable live acceptance is still outstanding. #397 must be reconciled with #395 before it can merge because both touch shared database and Discord worker code.
-- No beta image has been published from this source baseline. The image publishing workflow is manual: [Publish Orinoco container image](https://github.com/lcswolf/orinoco-ai/actions/workflows/publish-container.yml). After the post-merge main checks pass, publish the **beta** channel from reviewed main, then record and verify the immutable `sha-<commit>` tag and registry digest before installing it on a disposable test instance.
-- Do not reuse an older beta tag or digest as proof that it contains the current source. A pull-request container build is not a published image.
-- Start beta acceptance with the app-only checks (startup, health/readiness, first-admin setup, web chat, persistence, backup/restore and rollback). Enable Discord only after those pass, using a dedicated test bot and private test guild. Keep customer power actions, staff grants and recurring status subscriptions disabled until their specific acceptance gates pass.
+- The beta image was published successfully to GHCR as `ghcr.io/lcswolf/orinoco-ai:latest-beta`, with immutable source tag `ghcr.io/lcswolf/orinoco-ai:sha-c29a9c9d720325506566e71db2af0726d9e58172`.
+- PR #398's support-failure correlation improvements and PR #399's beta-readiness documentation are merged. Main-branch tests and CodeQL checks for the current source baseline passed.
+- Real beta use has now exposed a shared local-inference timeout: a short Discord request failed at the 90-second quick-effort limit, and web chat showed HTTP 500 at approximately the same point. The support bundle reports about 94.5 seconds average reply time across 20 samples (about 7.12 tokens/second).
+- PR #400 proposes raising only the quick-effort timeout from 90 to 150 seconds while retaining the 192-token output cap. Its Python tests and container build workflows passed; it remains open pending review/merge. The HTTP 500 versus expected timeout response discrepancy still needs investigation.
+- Use the published beta as a learning baseline rather than waiting for every planned feature. Fix demonstrated defects, keep security/privacy/tenant boundaries non-negotiable, and ship another beta when focused checks pass.
+- The manual [image publishing workflow](https://github.com/lcswolf/orinoco-ai/actions/workflows/publish-container.yml) publishes beta images from reviewed main. Verify the immutable `sha-<commit>` tag and registry digest before installation; a PR container build is not a published image.
+- Test the core app first, then Discord with a dedicated bot/private guild. Keep customer power actions, staff grants and recurring status subscriptions disabled until their own safety and live acceptance gates pass.
 
-Orinoco remains a staging-preview project, not production-ready. A green CI run does not establish live Panel/Wings, Discord gateway, WHMCS or website acceptance.
-
+Orinoco is an active staging beta, not production-ready. Automated checks and real-world beta feedback are complementary; neither substitutes for the other. See [Working Method and Handoff](docs/WORKING_METHOD.md) for the project's operating approach and current handoff.
 ## Repository map
 
 | Path | Purpose |
