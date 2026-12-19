@@ -1,6 +1,6 @@
 # Discord community staff access
 
-**Status: partially implemented groundwork — not a customer-ready staff administration feature.** PR [#374](https://github.com/lcswolf/orinoco-ai/pull/374) adds explicit grant storage, Admin grant/revoke/audit controls, fail-closed policy evaluation and read-only `/staff_servers` discovery. Live staff support/status actions, delegated-grant enforcement, general interaction-boundary checks and disposable staging acceptance remain outstanding. This document records the broader target design tracked by issue [#369](https://github.com/lcswolf/orinoco-ai/issues/369).
+**Status: partially implemented groundwork — not a customer-ready staff administration feature.** draft PR [#397](https://github.com/lcswolf/orinoco-ai/pull/397) adds explicit grant storage, Admin grant/revoke/audit controls, fail-closed policy evaluation and read-only `/staff_servers` discovery. Live staff support/status actions, delegated-grant enforcement, general interaction-boundary checks and disposable staging acceptance remain outstanding. This document records the broader target design tracked by issue [#369](https://github.com/lcswolf/orinoco-ai/issues/369).
 
 ## Goal
 

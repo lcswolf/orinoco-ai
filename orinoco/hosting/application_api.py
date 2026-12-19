@@ -31,26 +31,23 @@ def configured_operator_panel_origin() -> str:
         ) from None
 
 
-async def verify_application_user_identity(account_id: str, username: str) -> bool:
-    """Cross-check a customer-authenticated identity using the operator Application API key."""
-    if not re.fullmatch(r"[1-9][0-9]{0,19}", str(account_id)):
-        return False
-    expected_username = username.strip().lower()
-    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{2,31}", expected_username):
-        return False
+async def get_application_user_identity(account_id: str) -> dict[str, str] | None:
+    """Resolve one canonical customer account through the operator-owned Application API."""
+    if not isinstance(account_id, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", account_id):
+        return None
     try:
         token = get_operator_secret("pterodactyl_application_api_key")
     except RuntimeError:
         raise ApplicationAPIConfigurationError(
-            "The administrator Pterodactyl Application API key cannot be decrypted."
+            "The administrator Application API key cannot be decrypted."
         ) from None
     if not token:
         raise ApplicationAPIConfigurationError(
-            "The administrator Pterodactyl Application API key is not configured."
+            "The administrator Application API key is not configured."
         )
     if not isinstance(token, str) or not token.startswith("ptla_") or len(token) > 512:
         raise ApplicationAPIConfigurationError(
-            "The saved administrator key must be a Pterodactyl Application API key beginning with ptla_."
+            "The saved administrator key must be a valid Game Panel Application API key (ptla_…)."
         )
     origin = configured_operator_panel_origin()
     headers = {
@@ -74,31 +71,107 @@ async def verify_application_user_identity(account_id: str, username: str) -> bo
                         "The administrator Application API key was rejected or lacks user-read permission."
                     )
                 if response.status_code == 404:
-                    return False
+                    return None
+                if response.status_code == 429:
+                    raise PterodactylError("The Panel is rate-limiting customer identity checks.")
                 if response.status_code < 200 or response.status_code >= 300:
-                    raise PterodactylError("The Panel administrator API request failed.")
+                    raise PterodactylError("The Panel administrator account lookup failed.")
                 body = bytearray()
                 async for chunk in response.aiter_bytes():
-                    if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
-                        raise PterodactylError("The Panel administrator API response was too large.")
+                    if len(body) + len(chunk) > 64 * 1024:
+                        raise PterodactylError("The Panel administrator account response was too large.")
                     body.extend(chunk)
     except (httpx.HTTPError, OSError):
-        raise PterodactylError("Orinoco could not reach the configured Pterodactyl Panel.") from None
+        raise PterodactylError("Orinoco could not reach the configured Game Panel.") from None
     try:
         payload = httpx.Response(200, content=bytes(body)).json()
         attributes = payload.get("attributes") if isinstance(payload, dict) else None
     except ValueError:
-        raise PterodactylError("The Panel returned an invalid administrator API response.") from None
+        raise PterodactylError("The Panel returned invalid customer identity data.") from None
     if not isinstance(attributes, dict):
-        raise PterodactylError("The Panel returned an invalid administrator account response.")
+        raise PterodactylError("The Panel returned an invalid customer identity.")
     returned_id = attributes.get("id")
-    returned_username = attributes.get("username")
-    return (
-        not isinstance(returned_id, bool)
-        and str(returned_id) == str(account_id)
-        and isinstance(returned_username, str)
-        and returned_username.strip().lower() == expected_username
-    )
+    username = attributes.get("username")
+    if (
+        isinstance(returned_id, bool)
+        or str(returned_id) != account_id
+        or not isinstance(username, str)
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{2,31}", username.strip())
+    ):
+        raise PterodactylError("The Panel returned an invalid customer identity.")
+    return {"id": account_id, "username": username.strip().lower()}
+
+
+async def verify_application_user_identity(account_id: str, username: str) -> bool:
+    """Cross-check a customer-authenticated identity using the operator Application API key."""
+    expected_username = username.strip().lower() if isinstance(username, str) else ""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{2,31}", expected_username):
+        return False
+    identity = await get_application_user_identity(str(account_id))
+    return identity is not None and identity["username"] == expected_username
+
+
+
+async def list_application_user_server_identifiers(account_id: str) -> list[str]:
+    """Return exact server identifiers currently owned by one verified Panel account."""
+    if not isinstance(account_id, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", account_id):
+        return []
+    if await get_application_user_identity(account_id) is None:
+        return []
+    token = get_operator_secret("pterodactyl_application_api_key")
+    if not isinstance(token, str) or not token.startswith("ptla_") or len(token) > 512:
+        raise ApplicationAPIConfigurationError("The administrator Application API key is unavailable.")
+    origin = configured_operator_panel_origin()
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "Application/vnd.pterodactyl.v1+json",
+        "Content-Type": "application/json",
+    }
+    identifiers: set[str] = set()
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(10.0, connect=4.0),
+            trust_env=False,
+            follow_redirects=False,
+        ) as client:
+            for page in range(1, MAX_LIST_PAGES + 1):
+                path = f"/api/application/servers?filter[owner_id]={account_id}&per_page=100&page={page}"
+                async with client.stream("GET", origin + path, headers=headers) as response:
+                    if response.is_redirect:
+                        raise PterodactylError("The Panel redirected the administrator server inventory request.")
+                    if response.status_code in {401, 403}:
+                        raise ApplicationAPIConfigurationError(
+                            "The administrator Application API key was rejected or lacks server-read permission."
+                        )
+                    if response.status_code == 429:
+                        raise PterodactylError("The Panel is rate-limiting customer server inventory reads.")
+                    if response.status_code < 200 or response.status_code >= 300:
+                        raise PterodactylError("The Panel customer server inventory request failed.")
+                    body = bytearray()
+                    async for chunk in response.aiter_bytes():
+                        if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
+                            raise PterodactylError("The Panel server inventory response was too large.")
+                        body.extend(chunk)
+                try:
+                    payload = httpx.Response(200, content=bytes(body)).json()
+                except ValueError:
+                    raise PterodactylError("The Panel returned invalid customer server inventory JSON.") from None
+                records, total_pages = _safe_panel_list_attributes(payload, label="customer server")
+                for record in records:
+                    owner_id = record.get("owner_id")
+                    identifier = record.get("identifier")
+                    if str(owner_id) != account_id:
+                        continue
+                    if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
+                        raise PterodactylError("The Panel returned an invalid customer server identifier.")
+                    identifiers.add(identifier)
+                    if len(identifiers) > MAX_LIST_ITEMS:
+                        raise PterodactylError("The customer account has more servers than Orinoco can safely authorise.")
+                if page >= total_pages:
+                    return sorted(identifiers)
+    except (httpx.HTTPError, OSError):
+        raise PterodactylError("Orinoco could not reach the configured Game Panel.") from None
+    raise PterodactylError("The Panel customer server inventory exceeded the safe pagination limit.")
 
 
 def _safe_panel_list_attributes(payload: object, *, label: str) -> tuple[list[dict[str, object]], int]:

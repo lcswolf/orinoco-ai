@@ -3079,6 +3079,218 @@ async function loadDiscordChannelPolicies() {
   }
 }
 
+async function loadDiscordStaffGrants() {
+  const list = document.getElementById("discord-staff-grant-list");
+  const feedback = document.getElementById("discord-staff-feedback");
+  if (!list) return;
+  list.replaceChildren();
+  try {
+    const response = await fetch("/api/admin/discord/staff-grants", {
+      headers: { Accept: "application/json" },
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load Discord staff grants.");
+    if (!result.grants.length) {
+      const empty = document.createElement("p");
+      empty.className = "settings-description";
+      empty.textContent = "No Discord staff grants have been created. Privileged Discord access remains deny-by-default.";
+      list.appendChild(empty);
+      return;
+    }
+    for (const grant of result.grants) {
+      const item = document.createElement("article");
+      item.className = "discord-channel-policy";
+      const summary = document.createElement("div");
+      const heading = document.createElement("strong");
+      heading.textContent = grant.role.toUpperCase() + " · Discord " + grant.discord_user_id;
+      const detail = document.createElement("p");
+      detail.className = "settings-description";
+      const resources = grant.scope === "all" ? "All servers in verified customer account" : grant.resource_ids.join(", ");
+      detail.textContent = "Verified Game Panel account " + grant.tenant_id + " · " + grant.scope +
+        " · " + resources + " · " + grant.capabilities.join(", ") +
+        " · " + (grant.revoked_at ? "Revoked" : (grant.expires_at ? "Expires " + new Date(grant.expires_at).toLocaleString() : "No expiry"));
+      const reason = document.createElement("p");
+      reason.className = "settings-description";
+      reason.textContent = "Reason: " + grant.reason + " · Granted by admin account " + grant.granted_by_admin_user_id;
+      summary.append(heading, detail, reason);
+
+      const actions = document.createElement("div");
+      actions.className = "settings-actions";
+      const auditToggle = document.createElement("button");
+      auditToggle.className = "dialog-cancel";
+      auditToggle.type = "button";
+      auditToggle.textContent = "View audit";
+      const revoke = document.createElement("button");
+      revoke.className = "dialog-cancel";
+      revoke.type = "button";
+      revoke.textContent = "Revoke";
+      revoke.disabled = Boolean(grant.revoked_at);
+      const audit = document.createElement("div");
+      audit.className = "settings-description";
+      audit.hidden = true;
+      auditToggle.addEventListener("click", async () => {
+        if (!audit.hidden) { audit.hidden = true; return; }
+        auditToggle.disabled = true;
+        try {
+          const history = await fetch("/api/admin/discord/staff-grants/" + encodeURIComponent(grant.grant_id) + "/events", {
+            headers: { Accept: "application/json" },
+          });
+          const data = await history.json();
+          if (!history.ok) throw new Error(data.detail || "Could not load grant audit.");
+          audit.replaceChildren();
+          for (const event of data.events) {
+            const line = document.createElement("p");
+            line.textContent = event.event_type.toUpperCase() + " · Admin " +
+              event.actor_admin_user_id + " · " + new Date(event.occurred_at).toLocaleString() +
+              " · " + event.reason;
+            audit.appendChild(line);
+          }
+          audit.hidden = false;
+        } catch (error) {
+          showFeedback(feedback, error.message || "Could not load grant audit.", true);
+        } finally {
+          auditToggle.disabled = false;
+        }
+      });
+      revoke.addEventListener("click", async () => {
+        if (!window.confirm("Revoke this Discord staff grant immediately?")) return;
+        revoke.disabled = true;
+        try {
+          const csrf = await getCsrfToken();
+          const deletion = await fetch("/api/admin/discord/staff-grants/" + encodeURIComponent(grant.grant_id), {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+            body: JSON.stringify({ reason: "Revoked by an Orinoco administrator in the Admin Panel." }),
+          });
+          const data = await deletion.json();
+          if (!deletion.ok) throw new Error(data.detail || "Could not revoke staff grant.");
+          showFeedback(feedback, "Staff grant revoked and recorded in the audit history.");
+          await loadDiscordStaffGrants();
+        } catch (error) {
+          showFeedback(feedback, error.message || "Could not revoke staff grant.", true);
+          revoke.disabled = false;
+        }
+      });
+      actions.append(auditToggle, revoke);
+      item.append(summary, actions, audit);
+      list.appendChild(item);
+    }
+  } catch (error) {
+    showFeedback(feedback, error.message || "Could not load Discord staff grants.", true);
+    const failed = document.createElement("p");
+    failed.className = "settings-description";
+    failed.textContent = "Staff grant list could not be loaded.";
+    list.appendChild(failed);
+  }
+}
+
+const discordStaffScope = document.getElementById("discord-staff-scope");
+const discordStaffResources = document.getElementById("discord-staff-resources");
+function updateDiscordStaffResourceState() {
+  if (!discordStaffScope || !discordStaffResources) return;
+  const all = discordStaffScope.value === "all";
+  discordStaffResources.disabled = all;
+  discordStaffResources.placeholder = all
+    ? "Not used for all-server scope"
+    : "Required for selected-server scope";
+}
+if (discordStaffScope && discordStaffResources) {
+  discordStaffScope.addEventListener("change", updateDiscordStaffResourceState);
+  updateDiscordStaffResourceState();
+}
+
+const discordStaffGrantForm = document.getElementById("discord-staff-grant-form");
+if (discordStaffGrantForm) {
+  discordStaffGrantForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = document.getElementById("discord-staff-grant-submit");
+    const feedback = document.getElementById("discord-staff-feedback");
+    button.disabled = true;
+    try {
+      const scope = document.getElementById("discord-staff-scope").value;
+      const resources = scope === "all" ? [] : document.getElementById("discord-staff-resources").value
+        .split(",").map(value => value.trim()).filter(Boolean);
+      const capabilities = document.getElementById("discord-staff-capabilities").value
+        .split(",").map(value => value.trim()).filter(Boolean);
+      const expiryValue = document.getElementById("discord-staff-expiry").value;
+      const expiresAt = expiryValue ? new Date(expiryValue) : null;
+      if (expiryValue && Number.isNaN(expiresAt.getTime())) throw new Error("Choose a valid expiry date and time.");
+      const csrf = await getCsrfToken();
+      const response = await fetch("/api/admin/discord/staff-grants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+        body: JSON.stringify({
+          discord_user_id: document.getElementById("discord-staff-user-id").value.trim(),
+          tenant_id: document.getElementById("discord-staff-tenant").value.trim(),
+          role: document.getElementById("discord-staff-role").value,
+          scope,
+          resource_ids: resources,
+          capabilities,
+          reason: document.getElementById("discord-staff-reason").value.trim(),
+          expires_at: expiresAt ? expiresAt.toISOString() : null,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "Could not create Discord staff grant.");
+      discordStaffGrantForm.reset();
+      updateDiscordStaffResourceState();
+      showFeedback(feedback, "Staff grant saved. It currently enables read-only server discovery only; live status and server administration remain unavailable.");
+      await loadDiscordStaffGrants();
+    } catch (error) {
+      showFeedback(feedback, error.message || "Could not create Discord staff grant.", true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+document.getElementById("discord-staff-refresh")?.addEventListener("click", loadDiscordStaffGrants);
+document.getElementById("discord-staff-audit-refresh")?.addEventListener("click", loadDiscordStaffAccessEvents);
+
+
+async function loadDiscordStaffAccessEvents() {
+  const list = document.getElementById("discord-staff-access-audit");
+  if (!list) return;
+  list.replaceChildren();
+  try {
+    const response = await fetch("/api/admin/discord/staff-access-events?limit=100", {
+      headers: { Accept: "application/json" }, cache: "no-store",
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.detail || "Could not load staff access activity.");
+    if (!result.events.length) {
+      const empty = document.createElement("p");
+      empty.className = "settings-description";
+      empty.textContent = "No Discord staff command access has been recorded yet.";
+      list.appendChild(empty);
+      return;
+    }
+    for (const event of result.events) {
+      const item = document.createElement("article");
+      item.className = "discord-channel-policy";
+      const heading = document.createElement("strong");
+      heading.textContent = event.outcome.toUpperCase() + " · " + event.command_name +
+        " · Discord " + event.discord_user_id;
+      const detail = document.createElement("p");
+      detail.className = "settings-description";
+      const target = event.server_identifier
+        ? "Server " + event.server_identifier
+        : (event.tenant_id ? "Game Panel account " + event.tenant_id : "No tenant resolved");
+      detail.textContent = "Guild " + (event.guild_id || "Direct message") + " · " +
+        target + " · " + event.capability + " · " + event.reason_code;
+      const time = document.createElement("p");
+      time.className = "settings-description";
+      time.textContent = new Date(event.occurred_at).toLocaleString();
+      item.append(heading, detail, time);
+      list.appendChild(item);
+    }
+  } catch (error) {
+    const failed = document.createElement("p");
+    failed.className = "settings-description";
+    failed.textContent = error.message || "Could not load staff access activity.";
+    list.appendChild(failed);
+  }
+}
+
 async function loadDiscordBotCredentialStatus() {
   const status = document.getElementById("discord-credential-status");
   const remove = document.getElementById("discord-credential-remove");
