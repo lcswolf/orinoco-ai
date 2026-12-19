@@ -22,6 +22,17 @@ A useful pull request should include:
 
 Do not describe planned, partially implemented or untested functionality as complete. Distinguish automated tests from live Panel, browser, hardware and model-quality testing.
 
+## Main branch and review policy
+
+- Propose changes through a pull request; do not push feature work directly to `main`.
+- Keep pull requests focused and based on the current `main` branch. Rebase or rebuild stale work rather than force-merging a branch that has materially diverged.
+- Complete and record a maintainer self-review before merging: check the diff, permissions/data boundaries, migrations, rollback impact and test evidence. Request a second set of eyes when available, but do not make an unavailable independent reviewer a hard blocker for this single-maintainer project.
+- Keep Python tests, dependency/security audits, CodeQL and container build/smoke checks required. Do not bypass or weaken a failing check merely to merge.
+- Prefer squash merges for focused work. Record why any exceptional merge strategy is needed.
+- Keep automation changes reviewable too. Bots should propose generated dependency-lock changes in a pull request rather than committing directly to `main`.
+- Delete a feature branch only after its pull request is merged or closed and any unique unmerged work has been checked. Do not bulk-delete branches based only on age or naming.
+- Repository administrators must enforce these rules using GitHub branch protection or a repository ruleset. Documentation alone does not enforce them; see [Main branch protection](docs/BRANCH_PROTECTION.md).
+
 ## Documentation requirements
 
 Documentation is part of the feature, not a follow-up task.
