@@ -79,7 +79,7 @@ HOSTING_CHAT_GUIDANCE = (
 
 _RESOURCE_INTENT = re.compile(
     r"\b(?:online|offline|running|stopped|status|state|cpu|memory|ram|disk|"
-    r"usage|resources?|traffic|network|uptime|performance|healthy|ping|ar-lein|all-lein|"
+    r"usage|resources?|traffic|network|uptime|performance|healthy|ping|up|down|alive|working|reachable|ar-lein|all-lein|"
     r"rhedeg|statws|cof|disg|defnydd|rhwydwaith|traffig|amser)\b",
     re.IGNORECASE,
 )
