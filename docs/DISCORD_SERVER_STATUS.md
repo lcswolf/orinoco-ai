@@ -1,6 +1,6 @@
 # Discord server status posts
 
-**Status: design and adaptive cadence foundation; Discord publication is not yet wired.**
+**Status: implementation in draft PR #365; disabled by default and not yet staging-tested.**
 
 ## Goal
 
@@ -19,7 +19,7 @@ Let a customer configure a channel in their own Discord guild where Orinoco main
 
 Persist a status configuration keyed by Discord guild and status channel, with the Discord message ID, linked Orinoco customer ID, Pterodactyl server identifier, enabled state, and scheduling/freshness metadata. Enforce uniqueness and ownership in the database, not only in Discord command handlers.
 
-A guild administrator may select the status channel, but that alone does not grant access to a game server. The linked customer must explicitly select a server from their authenticated Pterodactyl inventory and confirm that its minimal status information may be published to that guild. Revalidate account activity, current Panel origin, credential, accessible server inventory, guild configuration, and bot channel permissions before each publication. Unlinking an account, losing server access, disabling the configuration, or removing the bot must stop future updates.
+A guild administrator may select the status channel, but that alone does not grant access to a game server. The linked customer must invoke `/status_post` with the exact server identifier from their authenticated Game Panel inventory; that explicit command is the customer's consent to publish minimal process status to the current guild and channel. Revalidate account activity, current Panel origin, credential, accessible server inventory, guild membership, and the stored guild/channel/message relationship before each refresh. Unlinking an account, losing server access, disabling the configuration, or removing the bot must stop future updates.
 
 Never publish credentials, allocation IPs, internal addresses, raw provider payloads, or data belonging to another customer. Only normalized, allow-listed fields are eligible for the status embed.
 
@@ -37,7 +37,7 @@ The new pure policy in `orinoco/discord/status_scheduler.py` establishes:
 
 The scheduler integration must measure effective cgroup CPU and memory pressure, Discord support queue depth/age, provider latency/failures, and Discord rate-limit responses. When critical pressure occurs, status work is the first workload deferred; it must not consume support-worker capacity. Record the reason for deferral with low-cardinality structured events, without customer identifiers or secrets.
 
-The existing `hosting_monitoring_worker` already has durable leases, customer fairness, provider back-off and resource-aware scheduling. Before integrating, assess how to extend/reuse those primitives for guild status work without changing the semantics of the existing customer-opted-in Pterodactyl monitoring feature. Its current 10-minute minimum is not the Discord status cadence and must not be silently changed.
+The status publisher reuses the existing shared `hosting_monitoring_capacity_leases` budget and provider back-off state without changing the existing customer-opted-in monitoring feature's 10-minute minimum. Status subscriptions use their own durable due-time and lease records, with a global concurrency cap and per-customer fairness.
 
 ## Status data and rendering
 
@@ -54,11 +54,20 @@ Use Discord embeds with bounded text and safe mention settings (no accidental @e
 
 ## Delivery phases
 
-1. **Foundation (current):** pure adaptive cadence policy and unit tests.
-2. **Persistence:** guild-scoped configuration, durable leases, fairness, ownership and opt-out tests.
-3. **Setup UX:** guild-only setup/disable commands with permission checks and explicit customer/server consent.
-4. **Publisher:** one-message edit/update, sanitised embeds, freshness and failure states.
-5. **Integration tests:** fake Discord and Panel providers only; test multiple guilds, tenant isolation, queue pressure, retries, deleted channels/messages, permissions and shutdown.
-6. **Rollout:** feature flag off by default; test against a dedicated staging guild and disposable server only after automated checks pass.
+1. **Implemented in draft PR #365:** schema v30 persistence, guild/customer/server isolation, durable leases, shared capacity reservations, opt-out and unlink handling.
+2. **Implemented in draft PR #365:** publisher, one-message edit/update, safe mentions, stale/inconclusive state, private stop notifications, adaptive cadence and a disabled-by-default worker feature flag.
+3. **Automated validation:** fake Panel/Discord tests cover publisher refresh, access loss, membership, stale leases, rate limits, message deletion and safe rendering. Additional command/worker lifecycle acceptance coverage is still required.
+4. **Staging:** not yet performed. Verify with a dedicated staging guild and disposable server only after all checks and review pass.
+5. **Rollout:** feature flag remains off by default. No production guild or customer server is enabled by this PR.
 
 No production guild, customer game server, beta release, deployment, or merge is part of this development slice.
+
+
+## Operator setting and commands
+
+The administrator setting `discord.status_posts_enabled` maps to `ORINOCO_DISCORD_STATUS_POSTS_ENABLED` and defaults to `false`. It is independent of the existing Discord integration and hosting-support module switches. Keep it disabled until the staging acceptance run is complete.
+
+- `/status_post server_identifier`: guild-only; the linked customer explicitly opts in to one status message in the current text channel.
+- `/status_post_off server_identifier`: stops only the invoking customer's matching status post in the current guild and channel.
+
+The publisher edits the stored message only. It does not create replacement messages during routine refreshes and does not invoke the LLM queue. It reports the Game Panel process state, not external game connectivity.
