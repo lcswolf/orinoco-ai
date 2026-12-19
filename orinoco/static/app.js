@@ -3279,7 +3279,7 @@ async function loadDiscordStaffAccessEvents() {
         target + " · " + event.capability + " · " + event.reason_code;
       const time = document.createElement("p");
       time.className = "settings-description";
-      time.textContent = new Date(Number(event.occurred_at) * 1000).toLocaleString();
+      time.textContent = new Date(event.occurred_at).toLocaleString();
       item.append(heading, detail, time);
       list.appendChild(item);
     }
