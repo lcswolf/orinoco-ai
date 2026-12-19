@@ -226,3 +226,35 @@ def test_json_log_includes_only_allowlisted_pterodactyl_permission_diagnostics()
     assert payload["required_permission"] == "control.restart"
     assert payload["granted_permissions"] == ["control.start"]
     assert "customer_name" not in payload
+
+
+
+def test_json_log_preserves_valid_discord_support_stage_and_correlation_id() -> None:
+    record = logging.LogRecord(
+        "orinoco.discord.server_manager", logging.WARNING, __file__, 12,
+        "Ask Orinoco support failed at model_generation (RuntimeError).", (), None,
+    )
+    record.event_code = "discord.server_support_failed"
+    record.stage = "model_generation"
+    record.correlation_id = "a1b2c3d4e5f6"
+    record.prompt = "PRIVATE_CUSTOMER_PROMPT"
+    payload = json.loads(JsonFormatter().format(record))
+
+    assert payload["event_code"] == "discord.server_support_failed"
+    assert payload["stage"] == "model_generation"
+    assert payload["correlation_id"] == "a1b2c3d4e5f6"
+    assert "prompt" not in payload
+    assert "PRIVATE_CUSTOMER_PROMPT" not in json.dumps(payload)
+
+
+def test_json_log_rejects_malformed_support_correlation_metadata() -> None:
+    record = logging.LogRecord(
+        "orinoco.discord.server_manager", logging.WARNING, __file__, 12,
+        "support failed", (), None,
+    )
+    record.stage = "model_generation\nforged"
+    record.correlation_id = "token=secret"
+    payload = json.loads(JsonFormatter().format(record))
+
+    assert "stage" not in payload
+    assert "correlation_id" not in payload
