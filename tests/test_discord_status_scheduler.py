@@ -85,3 +85,39 @@ def test_boolean_is_not_accepted_as_interval():
 def test_fractional_interval_is_rejected():
     with pytest.raises(ValueError):
         compute_status_poll_decision(current_interval_seconds=300.5)
+
+
+def test_provider_retry_after_is_honoured_and_bounded_separately_from_discord():
+    provider = compute_status_poll_decision(provider_retry_after_seconds=720)
+    assert provider.interval_seconds == 720
+    assert provider.reason == "provider_rate_limit"
+
+    discord = compute_status_poll_decision(discord_retry_after_seconds=180)
+    assert discord.interval_seconds == 300
+    assert discord.reason == "discord_rate_limit"
+
+    capped = compute_status_poll_decision(provider_retry_after_seconds=9000)
+    assert capped.interval_seconds == 3600
+    assert capped.reason == "provider_rate_limit"
+
+
+def test_provider_latency_and_long_support_work_delay_nonessential_refreshes():
+    moderate = compute_status_poll_decision(provider_latency_ms=2500)
+    assert moderate.interval_seconds == MODERATE_INTERVAL_SECONDS
+    assert moderate.reason == "moderate_load"
+
+    high = compute_status_poll_decision(
+        provider_latency_ms=5500,
+        support_processing_seconds=300,
+    )
+    assert high.interval_seconds == HIGH_INTERVAL_SECONDS
+    assert high.reason == "high_load"
+
+
+def test_provider_retry_after_and_pressure_inputs_reject_invalid_values():
+    with pytest.raises(ValueError):
+        compute_status_poll_decision(provider_retry_after_seconds=-1)
+    with pytest.raises(ValueError):
+        compute_status_poll_decision(provider_latency_ms=True)
+    with pytest.raises(ValueError):
+        compute_status_poll_decision(cpu_pressure_ratio=True)
