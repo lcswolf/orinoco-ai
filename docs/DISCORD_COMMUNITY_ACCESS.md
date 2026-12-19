@@ -1,10 +1,10 @@
 # Discord community staff access
 
-**Status: planned design requirement — not implemented or available to customers yet.** This document records the agreed direction for issue [#369](https://github.com/lcswolf/orinoco-ai/issues/369). It must be revised against the shipped implementation before this feature is described as available.
+**Status: partially implemented groundwork — not a customer-ready staff administration feature.** PR [#374](https://github.com/lcswolf/orinoco-ai/pull/374) adds explicit grant storage, Admin grant/revoke/audit controls, fail-closed policy evaluation and read-only `/staff_servers` discovery. Live staff support/status actions, delegated-grant enforcement, general interaction-boundary checks and disposable staging acceptance remain outstanding. This document records the broader target design tracked by issue [#369](https://github.com/lcswolf/orinoco-ai/issues/369).
 
 ## Goal
 
-Let an explicitly authorised Discord community moderator or staff member request help from Orinoco and administer the exact game server(s) they have been granted, without requiring that person to own or link a personal Cymru Hosting Game Panel account.
+The target is to let an explicitly authorised Discord community moderator or staff member request help from Orinoco and, later, administer only the exact game server(s) they have been granted, without requiring that person to own or link a personal Cymru Hosting Game Panel account. The current implementation is limited to grant management and read-only server discovery; it does not yet provide staff support workflows or server administration.
 
 This is distinct from ordinary customer self-service. A staff grant is an Orinoco authorisation record; it is not a Game Panel login, credential, or general customer account.
 
