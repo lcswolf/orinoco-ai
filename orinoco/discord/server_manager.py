@@ -95,12 +95,30 @@ def _find_authorised_server(
     return None
 
 
+_SAFE_STATUS_LABELS = {
+    "running": "Running",
+    "offline": "Offline",
+    "starting": "Starting",
+    "stopping": "Stopping",
+    "installing": "Installing",
+    "install_failed": "Installation failed",
+    "suspended": "Suspended",
+}
+
+
+def _safe_status_label(value: object) -> str:
+    """Map untrusted Panel state text to a fixed, harmless display label."""
+    if not isinstance(value, str):
+        return "Unknown"
+    key = value.strip().casefold().replace("-", "_").replace(" ", "_")
+    return _SAFE_STATUS_LABELS.get(key, "Unknown")
+
+
 def _format_fresh_resource_summary(status: object) -> str:
-    """Format only well-typed live Panel resource fields; tolerate partial payloads."""
+    """Format only allow-listed live Panel state and well-typed resource fields."""
     if not isinstance(status, dict):
         return "Status: unknown"
-    state = status.get("current_state")
-    state_text = str(state).strip().title() if isinstance(state, str) and state.strip() else "unknown"
+    state_text = _safe_status_label(status.get("current_state"))
     resources = status.get("resources")
     if not isinstance(resources, dict):
         resources = {}
@@ -134,8 +152,7 @@ def _format_simple_status_answer(status: object) -> str:
             "The older menu snapshot may be stale, so I won't present it as current. "
             "Please try again shortly."
         )
-    state = status.get("current_state")
-    if not isinstance(state, str) or not state.strip():
+    if _safe_status_label(status.get("current_state")) == "Unknown":
         return (
             "The Game Panel responded, but did not provide a reliable current state. "
             "Please try the status check again shortly."
