@@ -160,7 +160,7 @@ Record each result as Pass / Fail / Not tested. Do not claim customer-facing rea
 
 ## 10. Ask Orinoco support-modal regression acceptance
 
-The `/server` status menu and **Ask Orinoco** support modal are separate workflows. A successful status lookup does not prove that the follow-up support request works. Issue [#289](https://github.com/lcswolf/orinoco-ai/issues/289) tracks the modal failure investigation. PR [#366](https://github.com/lcswolf/orinoco-ai/pull/366) adds final customer/account/credential/origin/server-inventory revalidation before customer-specific context reaches inference; that security fix alone does not establish that the original modal failure is resolved.
+The `/server` status menu and **Ask Orinoco** support modal are separate workflows. A successful status lookup does not prove that the follow-up support request works. Issue [#289](https://github.com/lcswolf/orinoco-ai/issues/289) tracks the modal failure investigation. The earlier PR [#366](https://github.com/lcswolf/orinoco-ai/pull/366) was closed without merging; the current implementation and injectable regression work are in draft PR [#372](https://github.com/lcswolf/orinoco-ai/pull/372), which adds final customer/account/credential/origin/server-inventory revalidation before customer-specific context reaches inference. That code and its automated tests still do not establish live disposable-Panel/Discord acceptance.
 
 Run these checks only with synthetic Discord identities and disposable Game Panel accounts/servers:
 
