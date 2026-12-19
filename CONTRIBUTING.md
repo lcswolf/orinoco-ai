@@ -26,7 +26,7 @@ Do not describe planned, partially implemented or untested functionality as comp
 
 - Propose changes through a pull request; do not push feature work directly to `main`.
 - Keep pull requests focused and based on the current `main` branch. Rebase or rebuild stale work rather than force-merging a branch that has materially diverged.
-- Require at least one independent approval before merging, with all required CI checks passing against the latest proposed commit.
+- Complete and record a maintainer self-review before merging: check the diff, permissions/data boundaries, migrations, rollback impact and test evidence. Request a second set of eyes when available, but do not make an unavailable independent reviewer a hard blocker for this single-maintainer project.
 - Keep Python tests, dependency/security audits, CodeQL and container build/smoke checks required. Do not bypass or weaken a failing check merely to merge.
 - Prefer squash merges for focused work. Record why any exceptional merge strategy is needed.
 - Keep automation changes reviewable too. Bots should propose generated dependency-lock changes in a pull request rather than committing directly to `main`.
