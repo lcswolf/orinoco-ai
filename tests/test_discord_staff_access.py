@@ -230,3 +230,24 @@ def test_delegation_rejects_malformed_grantor_permission_containers():
     assert evaluate_staff_delegation(
         malformed_resources, **base
     ).reason == "grantor_resource_scope_invalid"
+
+
+def test_staff_delegation_rejects_unhashable_scope_values_without_raising():
+    from orinoco.discord.staff_access import evaluate_staff_delegation
+
+    grantor = _grant(
+        scope="all",
+        resource_ids=frozenset(),
+        capabilities=frozenset({"support.ask", "staff.delegate"}),
+    )
+    decision = evaluate_staff_delegation(
+        grantor,
+        tenant_id="42",
+        target_role="staff",
+        target_scope=["delegated"],
+        resource_ids=frozenset({"server-a"}),
+        capabilities=frozenset({"support.ask"}),
+        now=NOW,
+    )
+    assert decision.allowed is False
+    assert decision.reason == "delegated_scope_must_be_resource_scoped"
