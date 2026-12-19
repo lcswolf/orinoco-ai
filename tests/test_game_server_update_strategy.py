@@ -9,7 +9,7 @@ from orinoco.game_servers.update_strategy import (
     resolve_update_strategy,
 )
 
-NOW = datetime(2026, 12, 18, tzinfo=UTC)
+NOW = datetime.now(UTC)
 EGG = "12345678-1234-1234-1234-123456789abc"
 
 
