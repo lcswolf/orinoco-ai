@@ -93,7 +93,7 @@ A hidden Pterodactyl variable is not a secret vault: processes inside the contai
 
 ## Hybrid bot/AI routing
 
-The Discord adapter handles exact, low-risk requests locally before admitting a message to the shared AI queue:
+The Discord adapter handles exact, low-risk requests locally before admitting a message to the shared AI queue. The customer-server intent recogniser also accepts common natural status wording (for example, "is my server up/working/alive/reachable?") so these requests reach the existing linked-account, fresh-inventory and read-only status path without spending a full model turn. This is a conservative phrase-coverage improvement, not an AI-generated action: ownership, server selection and provider permissions remain application-validated.
 - Exact whole-message greetings, thanks and help requests use fixed English/Welsh replies.
 - Questions about Orinoco's own runtime health are answered from the existing read-only health snapshot.
 - These paths still pass the configured channel/DM policy, message-size and rate-limit checks. Current authorisation is rechecked immediately before a reply.
