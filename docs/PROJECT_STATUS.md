@@ -1,31 +1,16 @@
-> **Current source baseline (19 December 2026):** main is `d2dee047f5ce467130968ec350d9072d0df85257`, including PR #395 (durable Discord server status subscriptions). PR #395's exact-head Python tests and container build passed before merge. Post-merge main Python Tests and Container build are running.
+> **Verified source baseline (19 December 2026):** main is `7c5d27f20b37006faf606d4e0766774ebfae7f77`. The latest main-branch Tests workflow run (50552434010) completed successfully. A current-main container build/smoke result has not yet been verified in this handoff. No new beta publication or live deployment acceptance is claimed here.
 >
-> **Beta policy:** the Discord status-post feature is available in the beta code and remains disabled by default until the owner enables it in the isolated test environment. Experimental admin settings should be visibly marked BETA/Experimental and remain available for deliberate beta testing. Production rollout is a separate decision.
+> **Open PRs requiring mainline reconciliation:** #396 (Ask Orinoco support boundaries) is 2 commits ahead and 11 behind main; #397 (Discord staff grants/read-only discovery) is 10 commits ahead and 11 behind main. Both branches share the old merge base `ce95fea49b0ae04d970d77c3ade3cc9baf76a1aa`. #396 changes the server manager plus new support modules/tests. #397 changes the database, admin routes, hosting API, Discord worker, frontend and tests. Their previously green CI runs apply to their old heads only, not to current main. Preserve the newer mainline files when rebuilding.
 >
-> **Open engineering work:** PR #397 (staff grants/read-only discovery) now conflicts with main after #395 changed the shared database and Discord worker. PR #396 (Ask Orinoco support boundaries) also conflicts with main and needs rebuilding to preserve newer server-manager behavior. Neither is merged or live-accepted. Continue with synthetic tenant-boundary tests and disposable Discord/Game Panel acceptance; do not claim independent security review or live acceptance.
+> **Beta policy:** experimental features should be included in beta builds and carry clear BETA/Experimental labels in admin settings. Keep them available for deliberate testing in the isolated beta environment. Production rollout is a separate later decision.
 >
-> **Beta publication:** beta run #49 was built from older source and is not the current tester build. A fresh beta still needs to be published from reviewed main after the current post-merge checks and subsequent reconciled feature checks pass.
-
+> **Next milestone:** reconcile and rebuild #397 and #396 against current main, run exact-head tests and container checks, then publish a fresh beta from reviewed main. The publishing workflow is manually triggered; record the immutable source-SHA tag and registry digest and verify that exact image on a disposable instance.
+>
+> **Evidence boundary:** automated CI is not live acceptance. No independent security review, disposable Panel/Discord acceptance, new beta publication or production readiness is claimed by this status update.
 
 # Project Status
 
-> **Source baseline reviewed (19 December 2026):** main commit `8956d1f2f45fbc09742b0db79b37825126663b7f` includes merged PR #398. That PR adds correlation IDs and explicit stage/event codes to recoverable Ask Orinoco support failures. Its exact-head Python tests, dependency audits, frontend syntax checks, Python compilation, container build and startup/service smoke test passed. Post-merge main-branch Tests and Container build workflows are still running at the time of this update. No beta image has been published from this source baseline.
->
-> **Next milestone: deployable beta.** Once post-merge checks pass, publish the beta image from reviewed main using the manual [image publishing workflow](https://github.com/lcswolf/orinoco-ai/actions/workflows/publish-container.yml). Record the immutable source-SHA tag and registry digest, then verify that exact image on a disposable instance. Begin with app-only acceptance before enabling Discord. This is a staging beta, not a production release.
->
-> **Open feature work:** #395 durable Discord status subscriptions, #396 Ask Orinoco support boundaries, and #397 Discord staff grants/read-only discovery remain unmerged. Their automated PR checks passed on their respective heads, but live disposable acceptance remains outstanding. #397 must be reconciled with #395 before merge because they overlap in shared database and Discord worker code. Keep optional/privileged features disabled until their individual acceptance checks pass.
-
-> **Current beta baseline (19 December 2026):** beta `0.1.0-beta.48` is published from main commit `c29a9c9d720325506566e71db2af0726d9e58172`. The immutable source-SHA image tag and registry digest were verified during publishing. Main tests and CodeQL checks passed.
->
-> **Evidence from real beta use:** the 19 December support bundle and screenshots show web chat and Discord both failing on local Ollama inference. The short Discord request hit `llm.request_failed`, `error_code=timeout`, `failure_stage=transport`; web chat returned HTTP 500 after roughly 90 seconds. The bundle reports approximately 94.5 seconds average reply time across 20 samples (about 7.12 tokens/second).
->
-> **Current fix:** PR #400 raises the quick-effort inference timeout from 90 to 150 seconds while retaining the 192-token output cap. Its Python tests and container build passed; the PR is open and not yet merged. Investigate why web chat returned HTTP 500 rather than the expected service-unavailable response.
->
-> **Working principle:** do not wait for theoretical perfection. When a coherent build has passed focused automated checks, publish a beta and test it with real users. Use support bundles, correlation IDs and reproducible reports to drive the next fixes. Keep privacy, tenant isolation, permissions, secret handling and rollback safeguards non-negotiable. See [Working Method and Handoff](WORKING_METHOD.md) for the durable project handoff. **Maintenance reminder:** read this handoff at the start of every development session and update it after each meaningful merge, beta publication or real-world test finding.
->
-> **Other open work:** #395 durable Discord status subscriptions, #396 Ask Orinoco support boundaries and #397 Discord staff grants/read-only discovery remain separate feature tracks. Do not let these block core beta learning; keep privileged/optional functionality disabled until its specific disposable live acceptance passes.
->
-**Overall status: active development / community beta.** The immediate objective is to learn from real use of the published beta, fix evidenced issues quickly and publish focused follow-up betas. This does not waive tenant-isolation, permission, privacy or rollback checks for privileged features. Orinoco is not production-ready.
+**Overall status: active development / community beta.** The immediate engineering focus is safely reconciling the two open Discord feature tracks with current main while keeping the core beta release path moving. Orinoco is not production-ready.
 
 This page separates confirmed project decisions from implementation work. A planned feature is not considered implemented until code, tests and documentation exist. A green CI build is not proof of a successful registry pull or live deployment.
 
