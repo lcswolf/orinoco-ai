@@ -122,6 +122,8 @@ class JsonFormatter(logging.Formatter):
             ("build_id", r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"),
             ("error_code", r"[a-z0-9_.-]{1,64}"),
             ("failure_stage", r"[a-z0-9_.-]{1,64}"),
+            ("stage", r"[a-z0-9_.-]{1,64}"),
+            ("correlation_id", r"[A-Za-z0-9_-]{8,64}"),
             ("response_shape", r"[a-z0-9_.-]{1,64}"),
             ("model", r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}"),
         ):

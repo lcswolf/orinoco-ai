@@ -427,6 +427,8 @@ def _safe_recent_log_events(
         for key, pattern in (
             ("error_code", r"[a-z0-9_.-]{1,64}"),
             ("failure_stage", r"[a-z0-9_.-]{1,64}"),
+            ("stage", r"[a-z0-9_.-]{1,64}"),
+            ("correlation_id", r"[A-Za-z0-9_-]{8,64}"),
             ("response_shape", r"[a-z0-9_.-]{1,64}"),
             ("model", r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}"),
         ):
@@ -528,6 +530,13 @@ def build_error_log() -> str:
                 latency_ms = record.get("latency_ms")
                 if isinstance(latency_ms, (int, float)):
                     detail += f" Elapsed: {latency_ms} ms."
+            elif event_code in {"discord.server_support_failed", "discord.server_support_upload_registration_failed"}:
+                stage = record.get("stage")
+                correlation_id = record.get("correlation_id")
+                if isinstance(stage, str) and re.fullmatch(r"[a-z0-9_.-]{1,64}", stage):
+                    detail += f" Stage: {stage}."
+                if isinstance(correlation_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{8,64}", correlation_id):
+                    detail += f" Correlation ID: {correlation_id}."
             elif event_code == "hosting.power_permission_denied":
                 required = record.get("required_permission")
                 if isinstance(required, str) and required in {"control.start", "control.stop", "control.restart"}:
@@ -628,11 +637,15 @@ def _format_redacted_console_log(events: str, line_limit: int = 500) -> str:
         for key, output_key, pattern in (
             ("error_code", "error", r"[a-z0-9_.-]{1,64}"),
             ("failure_stage", "stage", r"[a-z0-9_.-]{1,64}"),
+            ("stage", "stage", r"[a-z0-9_.-]{1,64}"),
             ("model", "model", r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}"),
         ):
             value = record.get(key)
             if isinstance(value, str) and re.fullmatch(pattern, value):
                 detail += f" {output_key}={value}"
+        correlation_id = record.get("correlation_id")
+        if isinstance(correlation_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{8,64}", correlation_id):
+            detail += f" correlation_id={correlation_id}"
         if event_code == "hosting.power_permission_denied":
             required = record.get("required_permission")
             if isinstance(required, str) and required in {"control.start", "control.stop", "control.restart"}:

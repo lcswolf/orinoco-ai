@@ -325,3 +325,10 @@ def test_ask_orinoco_short_circuits_simple_status_before_model_generation():
     assert "response_delivery_attempted = True" in direct
     assert "await modal_interaction.followup.send(" in direct
     assert "return" in direct
+
+
+
+def test_ask_orinoco_shows_safe_reference_for_support_failures():
+    source = _source()
+    assert "Reference: {correlation_id}." in source
+    assert "correlation_id = uuid.uuid4().hex[:12]" in source

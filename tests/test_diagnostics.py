@@ -653,3 +653,54 @@ def test_performance_history_is_shared_between_worker_processes(tmp_path):
     assert report["recent"][0]["cpu_count"] == 4
     assert "PRIVATE_PROMPT" not in exported
     assert "PRIVATE_REPLY" not in exported
+
+
+
+def test_discord_support_stage_and_correlation_id_survive_safe_exports(tmp_path, monkeypatch):
+    database = tmp_path / "data" / "orinoco.sqlite3"
+    log_dir = database.parent / "logs"
+    log_dir.mkdir(parents=True)
+    (log_dir / "discord-worker.log").write_text(json.dumps({
+        "timestamp": "2026-12-19T12:00:00+00:00",
+        "level": "WARNING",
+        "logger": "orinoco.discord.server_manager",
+        "event_code": "discord.server_support_failed",
+        "request_id": "-",
+        "stage": "model_generation",
+        "correlation_id": "a1b2c3d4e5f6",
+        "message": "PRIVATE_CUSTOMER_PROMPT",
+        "exception": "PRIVATE_TRACEBACK",
+    }) + "\n", encoding="utf-8")
+    monkeypatch.setattr(diagnostics, "get_database_path", lambda: database)
+
+    exported = diagnostics.build_error_log()
+    events, _ = diagnostics._safe_recent_log_events(log_dir / "discord-worker.log")
+    console = diagnostics._format_redacted_console_log(events)
+
+    assert "discord.server_support_failed" in exported
+    assert "Stage: model_generation" in exported
+    assert "Correlation ID: a1b2c3d4e5f6" in exported
+    payload = json.loads(events)
+    assert payload["stage"] == "model_generation"
+    assert payload["correlation_id"] == "a1b2c3d4e5f6"
+    assert "stage=model_generation" in console
+    assert "correlation_id=a1b2c3d4e5f6" in console
+    assert "PRIVATE_CUSTOMER_PROMPT" not in exported + events + console
+    assert "PRIVATE_TRACEBACK" not in exported + events + console
+
+
+def test_discord_support_export_rejects_malformed_stage_and_correlation_id(tmp_path):
+    log_file = tmp_path / "orinoco.log"
+    log_file.write_text(json.dumps({
+        "event_code": "discord.server_support_failed",
+        "level": "WARNING",
+        "logger": "orinoco.discord.server_manager",
+        "stage": "model_generation\\nforged",
+        "correlation_id": "token=secret",
+    }) + "\n", encoding="utf-8")
+
+    exported, _ = diagnostics._safe_recent_log_events(log_file)
+    payload = json.loads(exported)
+
+    assert "stage" not in payload
+    assert "correlation_id" not in payload
