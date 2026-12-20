@@ -272,3 +272,81 @@ def test_customer_discord_and_server_support_copy_uses_game_panel_branding():
     assert "Your Game Panel connection" in actions
     assert "The Pterodactyl Client API key was rejected" not in provider
     assert "The Game Panel Client API key was rejected" in provider
+
+
+def test_definition_snapshot_can_be_linked_to_request_and_checksum_is_pinned(request_database):
+    import hashlib
+    import json
+
+    from orinoco.egg_catalogue import _ensure_definition_store, validate_egg_definition
+    from orinoco.hosting.server_setup_requests import (
+        ServerSetupRequestError,
+        attach_validated_definition,
+        create_customer_request,
+        list_admin_requests,
+        list_customer_requests,
+    )
+
+    customer = create_user("setupdefinition", "a-long-test-password-123", database_path=request_database)
+    created = create_customer_request(customer.id, game="Minecraft", database_path=request_database)
+    request_id = created["request"]["request_id"]
+    definition = {
+        "name": "Minecraft Test",
+        "author": "support@example.invalid",
+        "description": "Test definition",
+        "startup": "java -jar server.jar",
+        "config": {"files": {}, "startup": {}, "logs": {}, "stop": "stop"},
+        "scripts": {"installation": {"script": "echo install", "container": "ghcr.io/example/installers:java", "entrypoint": "bash"}},
+        "docker_images": {"Java 21": "ghcr.io/example/yolks:java_21"},
+    }
+    definition = validate_egg_definition(definition)
+    encoded = json.dumps(definition, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    _ensure_definition_store(request_database)
+    with __import__("sqlite3").connect(request_database) as connection:
+        connection.execute(
+            "INSERT INTO egg_definition_versions "
+            "(catalogue_id, egg_name, source_url, upstream_hash, sha256, definition_json, fetched_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ("42", definition["name"], "https://raw.githubusercontent.com/pterodactyl/eggs/main/test.json", "", digest, encoded, "2026-12-20T00:00:00+00:00"),
+        )
+
+    linked = attach_validated_definition(
+        request_id, catalogue_id="42", version_id=1, sha256=digest, database_path=request_database,
+    )
+    assert linked["internal_status"] == "ready_for_game_panel"
+    assert linked["definition_catalogue_id"] == "42"
+    assert linked["definition_version_id"] == 1
+    assert linked["definition_sha256"] == digest
+    assert "definition_sha256" not in list_customer_requests(customer.id, database_path=request_database)[0]
+    admin = next(item for item in list_admin_requests(database_path=request_database) if item["request_id"] == request_id)
+    assert admin["definition_sha256"] == digest
+
+    with pytest.raises(ServerSetupRequestError, match="checksum"):
+        attach_validated_definition(
+            request_id, catalogue_id="42", version_id=1, sha256="0" * 64, database_path=request_database,
+        )
+
+
+def test_definition_link_rejects_closed_requests_and_unknown_versions(request_database):
+    from orinoco.egg_catalogue import _ensure_definition_store
+    from orinoco.hosting.server_setup_requests import (
+        ServerSetupRequestError,
+        attach_validated_definition,
+        create_customer_request,
+        update_admin_request,
+    )
+
+    customer = create_user("setupdefinitionclosed", "a-long-test-password-123", database_path=request_database)
+    created = create_customer_request(customer.id, game="Valheim", database_path=request_database)
+    request_id = created["request"]["request_id"]
+    _ensure_definition_store(request_database)
+    with pytest.raises(ServerSetupRequestError, match="version or checksum"):
+        attach_validated_definition(
+            request_id, catalogue_id="42", version_id=1, sha256="a" * 64, database_path=request_database,
+        )
+    update_admin_request(request_id, status="cancelled", database_path=request_database)
+    with pytest.raises(ServerSetupRequestError, match="Closed requests"):
+        attach_validated_definition(
+            request_id, catalogue_id="42", version_id=1, sha256="a" * 64, database_path=request_database,
+        )
