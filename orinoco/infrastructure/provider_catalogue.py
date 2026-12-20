@@ -63,9 +63,9 @@ PROVIDER_DIRECTORY: tuple[ProviderDirectoryEntry, ...] = (
     ),
     ProviderDirectoryEntry(
         "ovhcloud", "OVHcloud", ProviderFamily.DEDICATED_AND_CLOUD,
-        IntegrationStage.RESEARCH_REQUIRED,
-        ("https://docs.ovhcloud.com/en/guides/manage-and-operate/api/console-preview",),
-        True, "Regional API endpoints and both v1/v2 branches; verify product-specific routes and signing/auth.",
+        IntegrationStage.ADAPTER_AVAILABLE,
+        ("https://docs.ovhcloud.com/en/guides/manage-and-operate/api/first-steps", "https://docs.ovhcloud.com/en/guides/manage-and-operate/api/apiv2"),
+        True, "Read-only dedicated-server v1 inventory adapter using the documented three-key request signature. v2 cursor pagination is a separate API branch.",
     ),
     ProviderDirectoryEntry(
         "digitalocean", "DigitalOcean", ProviderFamily.CLOUD,
