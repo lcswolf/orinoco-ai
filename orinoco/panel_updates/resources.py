@@ -25,8 +25,8 @@ class ResourceThreshold:
     def __post_init__(self) -> None:
         if not (math.isfinite(self.warning) and math.isfinite(self.critical)):
             raise ValueError("Resource thresholds must be finite.")
-        if not 0 <= self.warning < self.critical:
-            raise ValueError("Thresholds must satisfy 0 <= warning < critical.")
+        if not 0 <= self.warning < self.critical <= 100:
+            raise ValueError("Thresholds must satisfy 0 <= warning < critical <= 100.")
 
 
 @dataclass(frozen=True, slots=True)
