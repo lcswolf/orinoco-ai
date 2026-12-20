@@ -1,6 +1,6 @@
 # Orinoco-managed Panel and Wings migration
 
-**Status: proposed design for PR #430; not implemented or safe for production yet.**
+**Status: design plus an initial protocol-validation foundation in PR #430; not implemented or safe for production yet.**
 
 ## Goal
 
@@ -74,6 +74,10 @@ A restore must require explicit administrator confirmation and a clear warning t
 - A lost connection must not cause the agent to guess whether a migration succeeded. On reconnect it reports the durable job state.
 - The agent rejects all operations outside the allowlist and validates all release identifiers and local installation paths.
 - The application must never use customer-scoped Client API credentials for infrastructure administration.
+
+## Implementation progress
+
+The first code foundation now defines a version-one maintenance job envelope with HMAC-SHA256 authentication, a five-minute maximum lifetime, agent/target identity checks, a fixed operation allowlist, an empty-argument contract (so commands and filesystem paths cannot be smuggled in), and a durable SQLite replay ledger with unique job and nonce constraints. Unit tests cover valid jobs, replay across process restarts, wrong-agent delivery, expiry, tampering, short keys and rejected operations. This is validation code only: it does not yet dispatch jobs, run a host agent, persist agent registrations, expose API routes or execute any Panel/Wings operation. The allowlisted operation names are protocol identifiers, not implemented capabilities.
 
 ## Delivery stages
 
