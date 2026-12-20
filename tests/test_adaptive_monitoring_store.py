@@ -1,0 +1,140 @@
+from datetime import timedelta
+
+import pytest
+
+from orinoco.db import create_user, initialise_database
+from orinoco.hosting.adaptive_monitoring import ApprovalActor
+from orinoco.hosting.adaptive_monitoring_store import (
+    create_persisted_diagnostic_approval,
+    get_active_diagnostic_approval,
+    revoke_diagnostic_approval,
+)
+
+
+PASSWORD = "a-long-test-password-123"
+
+
+def setup_users(database):
+    initialise_database(database)
+    owner = create_user("owner.user", PASSWORD, role="user", database_path=database)
+    staff = create_user("staff.admin", PASSWORD, role="admin", database_path=database)
+    other = create_user("other.user", PASSWORD, role="user", database_path=database)
+    return owner, staff, other
+
+
+def test_owner_approval_is_persisted_and_scoped_to_tenant_server(tmp_path):
+    database = tmp_path / "orinoco.sqlite3"
+    owner, _, _ = setup_users(database)
+    approval = create_persisted_diagnostic_approval(
+        tenant_id=owner.id,
+        approver_user_id=owner.id,
+        actor=ApprovalActor.OWNER,
+        server_identifier="server123",
+        reason="Investigate startup errors",
+        categories={"console_excerpt"},
+        duration=timedelta(hours=2),
+        database_path=database,
+    )
+    loaded = get_active_diagnostic_approval(
+        tenant_id=owner.id, server_identifier="server123", database_path=database
+    )
+    assert loaded == approval
+    assert get_active_diagnostic_approval(
+        tenant_id=owner.id, server_identifier="other123", database_path=database
+    ) is None
+
+
+def test_owner_cannot_approve_for_another_customer(tmp_path):
+    database = tmp_path / "orinoco.sqlite3"
+    owner, _, other = setup_users(database)
+    with pytest.raises(PermissionError, match="customer account owner"):
+        create_persisted_diagnostic_approval(
+            tenant_id=owner.id,
+            approver_user_id=other.id,
+            actor=ApprovalActor.OWNER,
+            server_identifier="server123",
+            reason="Investigate",
+            categories={"console_excerpt"},
+            duration=timedelta(hours=1),
+            database_path=database,
+        )
+
+
+def test_staff_requires_active_admin_and_cannot_override_customer_consent(tmp_path):
+    database = tmp_path / "orinoco.sqlite3"
+    owner, staff, other = setup_users(database)
+    with pytest.raises(PermissionError, match="administrator"):
+        create_persisted_diagnostic_approval(
+            tenant_id=owner.id,
+            approver_user_id=other.id,
+            actor=ApprovalActor.STAFF,
+            server_identifier="server123",
+            reason="Support investigation",
+            categories={"host_metrics"},
+            duration=timedelta(hours=1),
+            customer_consent_required=False,
+            database_path=database,
+        )
+    with pytest.raises(PermissionError, match="cannot be overridden"):
+        create_persisted_diagnostic_approval(
+            tenant_id=owner.id,
+            approver_user_id=staff.id,
+            actor=ApprovalActor.STAFF,
+            server_identifier="server123",
+            reason="Support investigation",
+            categories={"host_metrics"},
+            duration=timedelta(hours=1),
+            customer_consent_required=True,
+            database_path=database,
+        )
+
+
+def test_owner_and_admin_can_revoke_but_other_customer_cannot(tmp_path):
+    database = tmp_path / "orinoco.sqlite3"
+    owner, staff, other = setup_users(database)
+    approval = create_persisted_diagnostic_approval(
+        tenant_id=owner.id,
+        approver_user_id=owner.id,
+        actor=ApprovalActor.OWNER,
+        server_identifier="server123",
+        reason="Investigate",
+        categories={"console_excerpt"},
+        duration=timedelta(hours=1),
+        database_path=database,
+    )
+    with pytest.raises(PermissionError, match="Only the customer owner"):
+        revoke_diagnostic_approval(
+            approval_id=approval.approval_id,
+            requester_user_id=other.id,
+            database_path=database,
+        )
+    assert revoke_diagnostic_approval(
+        approval_id=approval.approval_id,
+        requester_user_id=staff.id,
+        database_path=database,
+    )
+    assert get_active_diagnostic_approval(
+        tenant_id=owner.id, server_identifier="server123", database_path=database
+    ) is None
+
+
+def test_expired_approval_is_not_returned(tmp_path):
+    database = tmp_path / "orinoco.sqlite3"
+    owner, _, _ = setup_users(database)
+    approval = create_persisted_diagnostic_approval(
+        tenant_id=owner.id,
+        approver_user_id=owner.id,
+        actor=ApprovalActor.OWNER,
+        server_identifier="server123",
+        reason="Investigate",
+        categories={"console_excerpt"},
+        duration=timedelta(hours=1),
+        database_path=database,
+    )
+    from datetime import UTC, datetime
+    assert get_active_diagnostic_approval(
+        tenant_id=owner.id,
+        server_identifier="server123",
+        now=datetime.now(UTC) + timedelta(hours=2),
+        database_path=database,
+    ) is None
