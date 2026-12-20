@@ -87,9 +87,9 @@ def test_server_rejects_invalid_public_ip_and_provider():
             service_id="srv-2", name="node", status="active",
             public_ips=("not-an-ip",),
         )
-    with pytest.raises(ValueError, match="SupplierProvider"):
+    with pytest.raises(ValueError, match="lowercase provider slug"):
         SupplierServer(
-            provider="leaseweb", account_ref="primary",
+            provider="INVALID PROVIDER", account_ref="primary",
             service_id="srv-2", name="node", status="active",
         )
 
