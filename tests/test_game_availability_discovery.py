@@ -45,6 +45,8 @@ def test_named_game_matching_catalogue_is_only_upstream_not_installed(monkeypatc
     assert "Valheim" in result
     assert "listed upstream only" in result
     assert "does not confirm" in result
+    assert "administrator can usually prepare it quickly" in result
+    assert "Do not promise an exact turnaround" in result
 
 
 def test_missing_named_game_is_research_required_not_unsupported(monkeypatch):
