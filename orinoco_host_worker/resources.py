@@ -18,6 +18,12 @@ def _positive_int(value: int | None, name: str) -> int:
     return value
 
 
+def _nonnegative_int(value: int, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer.")
+    return value
+
+
 def recommend_capacity(
     *,
     memory_total_bytes: int,
@@ -34,9 +40,9 @@ def recommend_capacity(
     CPU values are scheduling guidance, not guaranteed dedicated cores.
     """
     total = _positive_int(memory_total_bytes, "memory_total_bytes")
-    available = _positive_int(memory_available_bytes, "memory_available_bytes")
+    available = _nonnegative_int(memory_available_bytes, "memory_available_bytes")
     cpus = _positive_int(cpu_count, "cpu_count")
-    free_disk = _positive_int(disk_free_bytes, "disk_free_bytes")
+    free_disk = _nonnegative_int(disk_free_bytes, "disk_free_bytes")
     if available > total:
         raise ValueError("memory_available_bytes cannot exceed physical memory.")
     if disk_total_bytes is not None:
