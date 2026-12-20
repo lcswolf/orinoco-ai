@@ -106,7 +106,8 @@ def build_game_availability_reference(message: str, *, database_path=None) -> st
             if not isinstance(name, str) or not name.strip():
                 continue
             candidate = _normalise(name)
-            if len(candidate) >= 4 and f" {candidate} " in normalised_message:
+            ark_alias = candidate.startswith("ark ") and " ark " in normalised_message
+            if (len(candidate) >= 4 and f" {candidate} " in normalised_message) or ark_alias:
                 matches.append(entry)
 
     if matches:
