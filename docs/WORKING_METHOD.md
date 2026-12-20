@@ -101,7 +101,32 @@ The AI may still interpret a natural-language request that maps to a bot capabil
 
 This creates a clear division of responsibility: deterministic bot capabilities execute; the AI interprets, explains, gathers missing details and selects among approved capabilities. The AI must not independently invent commands, bypass the capability registry, call privileged APIs directly or duplicate an existing fast-path operation with model generation.
 
-#### Acceptance criteria for capability handoff
+#### Runtime capability discovery and efficiency
+
+The capability registry is the application-owned contract for every integration, not merely explanatory prompt text. Reuse and extend the existing `orinoco.actions.capabilities` registry rather than creating a second catalogue.
+
+- Each adapter registers a stable capability ID, concise purpose, supported operation(s), input schema, target scope, implementation status, runtime-enabled state, permission requirements, risk class, confirmation policy and result contract.
+- Integrations expose only capabilities that are actually installed, configured, enabled and authorised in the current tenant/session. Runtime state must be checked again by the executor; a cached capability list is discovery data, never an authorisation grant.
+- The router should first attempt deterministic intent matching and direct handlers for exact, low-risk operations. If required arguments are missing, ask a focused question without invoking the model where practical.
+- For requests needing language understanding, provide the model only a compact shortlist of relevant capability descriptions and schemas, not the entire integration catalogue, unrelated settings, or implementation details. The model returns a typed capability selection and arguments; application code validates them.
+- Do not call the model to explain, format or repeat data that a deterministic handler can return directly. Keep model fallback for ambiguity, multi-step planning, unusual phrasing or explanation that genuinely benefits from reasoning.
+- Apply bounded timeouts, token/context budgets and cancellation to the model path. A deterministic capability timeout must not silently fall through to a potentially unsafe alternative action.
+- Add privacy-safe measurements by route and integration: deterministic resolution count, model invocation/avoidance count, input/output tokens, routing and total latency, handler duration, validation failures, confirmation rate and verified outcome. Do not log raw customer prompts, secrets or unnecessary personal data.
+- Use the same registry contract for future integrations (for example billing, ticketing, monitoring, cloud services and other game platforms). An integration becomes discoverable by registering its approved capabilities and schemas; it must not require hard-coded model prompt rewrites or give the model direct credentials.
+
+This is an optimisation target, not a claim that every current request already bypasses inference. Measure baseline and beta results before claiming CPU, latency or token savings.
+
+#### Additional acceptance criteria for discovery and efficiency
+
+- A newly registered test adapter appears in discovery without editing model prompts or the central router's integration-specific branches.
+- Disabled, unconfigured, unsupported or unauthorised capabilities are not offered as executable options and are rejected again at execution time.
+- An exact deterministic request returns from its handler without constructing an Ollama request.
+- Ambiguous requests receive only relevant capability metadata; irrelevant integrations are excluded from model context.
+- Model output is parsed as structured data and schema-validated; malformed or invented capability IDs cannot reach an executor.
+- Tests prove that capability discovery does not leak another tenant's integrations, server IDs, credentials or private data.
+- Benchmarks compare deterministic and model-assisted paths for latency, model calls, token use and CPU consumption on the same representative request set.
+
+### Acceptance criteria for capability handoff
 
 - A request already covered by a deterministic read-only capability bypasses model inference.
 - Natural-language requests can be mapped to registered capabilities without granting the model execution authority.
