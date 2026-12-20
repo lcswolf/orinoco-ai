@@ -34,7 +34,24 @@ The first recovery policy is deliberately conservative:
 
 The initial Orinoco-side watchdog policy is implemented in `orinoco/panel_updates/watchdog.py`, with tests for failure thresholds, unknown observations, cooldowns, hourly restart limits, circuit-breaker recovery and invalid policy limits. It returns a recovery decision only; no systemd action or live node connection is implemented yet.
 
-### Node onboarding and lifecycle
+#### Node resource monitoring
+
+Each approved node agent should periodically report a bounded resource snapshot to Orinoco. The initial metric set is:
+- CPU utilisation and one-minute load average normalised by logical CPU count;
+- physical memory and swap utilisation;
+- filesystem capacity and inode utilisation (reported per monitored mount in the eventual agent protocol);
+- cumulative network receive/transmit bytes and interface error counters;
+- sample timestamp, agent version and collection status.
+
+Resource readings are distinct from Wings application health. A node can have healthy Wings while memory, disk or inode capacity is under pressure. Orinoco should retain time-series history so administrators can see trends, identify recurring saturation and distinguish a brief spike from sustained pressure. The UI should show current values, recent trend, last sample time and stale/unknown status.
+
+The initial policy evaluator is implemented in `orinoco/panel_updates/resources.py`. Default warning/critical thresholds are CPU 85/95%, memory 85/95%, swap 50/80%, disk 80/90%, inode 80/90%, and normalised load 1.5/3.0. These are starting defaults, not universal capacity targets; administrators must be able to tune them per node. Missing or invalid telemetry must be shown as unknown, never silently treated as zero. Network counters are collected as counters and converted to rates only when consecutive valid samples are available.
+
+Resource alerts should support sustained-condition windows, deduplication, recovery notifications and per-node thresholds before production rollout. High resource use is initially alert-only: it must not automatically reboot a host, kill customer processes, resize resources or restart Wings. Any future remediation must be a separate, explicitly allowlisted and audited operation with its own safety policy. Telemetry must be bounded, authenticated, rate-limited and must not include customer process command lines, environment variables, file contents or other customer data.
+
+The resource evaluator validates and classifies supplied samples only. The host agent, authenticated telemetry transport, persistent history, alerting and UI are not implemented yet.
+
+## Node onboarding and lifecycle
 
 Node registration must use an administrator-created, short-lived, single-use enrollment token bound to the intended node identity. The worker establishes an authenticated outbound connection, proves possession of its node credential, and reports a minimal inventory (agent version, Wings version, OS/architecture, service state and health). Administrators review and approve the node before it becomes managed. Credentials are individually revocable and rotatable; never reuse customer Client API keys or expose an unauthenticated registration endpoint.
 
