@@ -119,7 +119,7 @@ def collect_snapshot(*, now: datetime | None = None) -> dict[str, Any]:
         "root_disk_free_bytes": disk.free,
         "wings_service_state": _wings_state(),
     }
-    if memory_total is not None and memory_available is not None:
+    if memory_total is not None and memory_total > 0 and memory_available is not None:
         record["capacity_recommendation"] = recommend_capacity(
             memory_total_bytes=memory_total,
             memory_available_bytes=min(memory_available, memory_total),
