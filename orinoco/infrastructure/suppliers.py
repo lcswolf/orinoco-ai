@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from ipaddress import ip_address
 
 
 class SupplierProvider(StrEnum):
@@ -34,7 +35,13 @@ class SupplierCapabilities:
     checked_at: str | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.provider, SupplierProvider):
+            raise ValueError("provider must be a supported SupplierProvider.")
         _required_text(self.account_ref, "account_ref")
+        if not isinstance(self.available, frozenset) or any(
+            not isinstance(item, SupplierCapability) for item in self.available
+        ):
+            raise ValueError("available must be a frozenset of SupplierCapability values.")
         if self.checked_at is not None:
             _required_text(self.checked_at, "checked_at")
 
@@ -62,6 +69,8 @@ class SupplierServer:
     os_version: str | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.provider, SupplierProvider):
+            raise ValueError("provider must be a supported SupplierProvider.")
         _required_text(self.account_ref, "account_ref")
         _required_text(self.service_id, "service_id")
         _required_text(self.name, "name")
@@ -74,6 +83,10 @@ class SupplierServer:
             raise ValueError("public_ips must be a tuple of strings.")
         for address in self.public_ips:
             _required_text(address, "public_ips entry")
+            try:
+                ip_address(address)
+            except ValueError as exc:
+                raise ValueError("public_ips entries must be valid IP addresses.") from exc
         for field_name in ("cpu_count", "memory_bytes", "disk_bytes"):
             value = getattr(self, field_name)
             if value is not None and (
