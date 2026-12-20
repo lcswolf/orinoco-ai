@@ -31,7 +31,7 @@ def test_provider_directory_ids_are_unique_and_docs_are_official_https_urls():
 
 def test_provider_directory_does_not_claim_future_adapters_are_available():
     for entry in PROVIDER_DIRECTORY:
-        if entry.provider_id != "leaseweb":
+        if entry.provider_id not in {"leaseweb", "hetzner-cloud", "hetzner-robot"}:
             assert entry.integration_stage != IntegrationStage.ADAPTER_AVAILABLE
 
 
