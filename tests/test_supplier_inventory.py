@@ -78,3 +78,26 @@ def test_capability_record_requires_account_reference():
             provider=SupplierProvider.ONEPROVIDER,
             account_ref="",
         )
+
+
+def test_server_rejects_invalid_public_ip_and_provider():
+    with pytest.raises(ValueError, match="valid IP"):
+        SupplierServer(
+            provider=SupplierProvider.LEASEWEB, account_ref="primary",
+            service_id="srv-2", name="node", status="active",
+            public_ips=("not-an-ip",),
+        )
+    with pytest.raises(ValueError, match="SupplierProvider"):
+        SupplierServer(
+            provider="leaseweb", account_ref="primary",
+            service_id="srv-2", name="node", status="active",
+        )
+
+
+def test_capabilities_reject_untyped_capability_values():
+    with pytest.raises(ValueError, match="SupplierCapability"):
+        SupplierCapabilities(
+            provider=SupplierProvider.LEASEWEB,
+            account_ref="primary",
+            available=frozenset({"power_actions"}),
+        )
