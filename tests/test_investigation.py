@@ -241,3 +241,36 @@ def test_result_details_are_immutable_and_reject_non_finite_numbers():
         result.details["online"] = False
     with pytest.raises(ValueError):
         CheckResult("healthy", details={"latency": nan})
+
+
+
+@pytest.mark.anyio
+async def test_investigation_report_serializes_bounded_evidence_without_scope_or_provider_text(context):
+    from datetime import datetime, timezone
+
+    async def quick(_):
+        return CheckResult(
+            "degraded",
+            observed_at=datetime(2026, 12, 20, 1, 0, tzinfo=timezone.utc),
+            details={"players_online": 3, "players_max": 20},
+        )
+
+    report = await InvestigationCoordinator().investigate(
+        context, [CheckSpec("quick", 1, quick)]
+    )
+    exported = report.as_dict()
+
+    assert exported == {
+        "schema_version": 1,
+        "status": "degraded",
+        "steps": [{
+            "check": "quick",
+            "level": 1,
+            "status": "degraded",
+            "observed_at": "2026-12-20T01:00:00+00:00",
+            "cached": False,
+            "details": {"players_online": 3, "players_max": 20},
+        }],
+    }
+    assert "customer-1" not in repr(exported)
+    assert "server-1" not in repr(exported)
