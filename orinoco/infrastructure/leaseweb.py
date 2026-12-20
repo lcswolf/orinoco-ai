@@ -39,6 +39,10 @@ class LeasewebInventoryClient:
         self._client = http_client or httpx.Client(timeout=15.0, trust_env=False)
         self._owns_client = http_client is None
 
+    @property
+    def provider_id(self) -> str:
+        return "leaseweb"
+
     def close(self) -> None:
         if self._owns_client:
             self._client.close()
