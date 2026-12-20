@@ -69,3 +69,14 @@ def test_lookup_returns_no_execution_parameters_and_current_schema_version():
     assert match.parameters == ()
     assert match.schema_version == "2026-12"
     assert match.scope == "global"
+
+
+def test_language_neutral_lookup_resolves_unique_aliases_and_rejects_ambiguity():
+    index = ApprovedIntentPhraseIndex(
+        allowed_intents={"server_status", "player_list"}, schema_version="1"
+    )
+    index.add_approved("check server", intent_id="server_status", language="en")
+    assert index.lookup("check server").intent_id == "server_status"
+
+    index.add_approved("check server", intent_id="player_list", language="cy")
+    assert index.lookup("check server") is None
