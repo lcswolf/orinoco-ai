@@ -68,6 +68,17 @@ def create_persisted_diagnostic_approval(
             approval_id=approval_id,
             customer_consent_required=customer_consent_required,
         )
+        # Replacing consent must not leave an older approval able to
+        # become active again if the newest approval is later revoked.
+        connection.execute(
+            """
+            UPDATE hosting_diagnostic_approvals
+            SET revoked_at = ?
+            WHERE tenant_user_id = ? AND server_identifier = ?
+              AND revoked_at IS NULL AND expires_at > ?
+            """,
+            (now.isoformat(), tenant_id, server_identifier, now.isoformat()),
+        )
         connection.execute(
             """
             INSERT INTO hosting_diagnostic_approvals
