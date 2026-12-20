@@ -116,10 +116,13 @@ def build_game_availability_reference(message: str, *, database_path=None) -> st
             "GAME HOSTING DISCOVERY: The fresh cached upstream installation-definition "
             "catalogue contains a matching entry for "
             + ", ".join(names)
-            + ". This confirms a definition is listed upstream only; it does not confirm "
-            "that it is imported into the Cymru Hosting Game Panel, reviewed for this "
-            "installation, tested, or commercially offered. Explain that an administrator "
-            "must review the definition before it can be offered for setup."
+            + ". This confirms a compatible starting definition is available from the "
+            "upstream catalogue. It does not confirm that the definition is already "
+            "installed in the Cymru Hosting Game Panel, reviewed for this installation, "
+            "tested, or commercially offered. Tell the customer that if it is not already "
+            "in the Game Panel, an administrator can usually prepare it quickly after a "
+            "brief compatibility and safety review. Do not promise an exact turnaround "
+            "or imply it is ready before the administrator has approved it."
         )
 
     if not fresh:
