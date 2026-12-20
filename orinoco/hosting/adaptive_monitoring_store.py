@@ -175,3 +175,63 @@ def revoke_diagnostic_approval(
             (now, approval_id),
         )
         return cursor.rowcount == 1
+
+
+
+def list_diagnostic_approvals(
+    *,
+    tenant_id: int | None = None,
+    limit: int = 100,
+    include_inactive: bool = False,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[dict[str, object]]:
+    """List minimal approval metadata for authorised customer/admin routes."""
+    if tenant_id is not None and (
+        isinstance(tenant_id, bool) or not isinstance(tenant_id, int) or tenant_id <= 0
+    ):
+        raise ValueError("Approval tenant is invalid.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+        raise ValueError("Approval list limit must be between 1 and 200.")
+    where = [] if include_inactive else ["a.revoked_at IS NULL", "a.expires_at > ?"]
+    params: list[object] = []
+    if not include_inactive:
+        params.append(datetime.now(UTC).isoformat())
+    if tenant_id is not None:
+        where.append("a.tenant_user_id = ?")
+        params.append(tenant_id)
+    query = """
+        SELECT a.approval_id, a.tenant_user_id, a.server_identifier,
+               a.actor_type, a.approver_user_id, a.reason, a.categories_json,
+               a.approved_at, a.expires_at, a.revoked_at,
+               tenant.username AS tenant_username, approver.username AS approver_username
+        FROM hosting_diagnostic_approvals a
+        JOIN users tenant ON tenant.id = a.tenant_user_id
+        JOIN users approver ON approver.id = a.approver_user_id
+    """
+    if where:
+        query += " WHERE " + " AND ".join(where)
+    query += " ORDER BY a.created_at DESC LIMIT ?"
+    params.append(limit)
+    with _database(database_path) as connection:
+        rows = connection.execute(query, params).fetchall()
+    results: list[dict[str, object]] = []
+    for row in rows:
+        try:
+            categories = sorted(frozenset(json.loads(str(row["categories_json"]))))
+        except (TypeError, ValueError, json.JSONDecodeError):
+            categories = []
+        results.append({
+            "approval_id": str(row["approval_id"]),
+            "tenant_id": int(row["tenant_user_id"]),
+            "tenant_username": str(row["tenant_username"]),
+            "server_identifier": str(row["server_identifier"]),
+            "actor_type": str(row["actor_type"]),
+            "approver_user_id": int(row["approver_user_id"]),
+            "approver_username": str(row["approver_username"]),
+            "reason": str(row["reason"]),
+            "categories": categories,
+            "approved_at": str(row["approved_at"]),
+            "expires_at": str(row["expires_at"]),
+            "revoked_at": str(row["revoked_at"]) if row["revoked_at"] else None,
+        })
+    return results
