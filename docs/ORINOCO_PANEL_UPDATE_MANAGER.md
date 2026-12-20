@@ -20,6 +20,26 @@ Use a separate, small maintenance agent installed by the infrastructure operator
 
 Prefer an outbound agent connection/polling model so infrastructure management ports do not need to be exposed publicly. If the agent cannot authenticate or Orinoco is unavailable, no maintenance action is performed.
 
+## Infrastructure worker and Wings self-healing
+
+The Update Manager is also the foundation for a broader Orinoco Infrastructure Manager. Install a small, separately managed worker on the Panel host and on each Wings node. Orinoco remains the coordinator; the worker performs only fixed operations on its own host.
+
+The first recovery policy is deliberately conservative:
+- Perform an application-level Wings health check and a separate service/process check. A live systemd process alone does not prove the node is accepting work.
+- Require three consecutive confirmed failures before recommending an automatic restart. An unknown result, timeout caused by Orinoco, or missing heartbeat alone must not be treated as proof that Wings is down.
+- Permit at most two automatic restart attempts per node in a rolling hour, with a 15-minute cooldown between attempts. Open a circuit breaker and alert an administrator when the limit is reached.
+- After a restart, require successful health observations before declaring recovery. Keep the incident, restart reason, agent result and recovery outcome in the audit history.
+- Do not restart a healthy service, repeatedly restart a flapping node, or restart Panel services as part of the Wings watchdog.
+- A restart is a fixed `wings.restart` agent operation, never a shell command. The agent must verify its configured service identity and report the result. No caller-supplied service name or command is accepted.
+
+The initial Orinoco-side watchdog policy is implemented in `orinoco/panel_updates/watchdog.py`, with tests for failure thresholds, unknown observations, cooldowns, hourly restart limits, circuit-breaker recovery and invalid policy limits. It returns a recovery decision only; no systemd action or live node connection is implemented yet.
+
+### Node onboarding and lifecycle
+
+Node registration must use an administrator-created, short-lived, single-use enrollment token bound to the intended node identity. The worker establishes an authenticated outbound connection, proves possession of its node credential, and reports a minimal inventory (agent version, Wings version, OS/architecture, service state and health). Administrators review and approve the node before it becomes managed. Credentials are individually revocable and rotatable; never reuse customer Client API keys or expose an unauthenticated registration endpoint.
+
+New nodes start in a pending state. Orinoco must not provision customer servers, change allocations, import definitions or execute install scripts merely because a node was registered. Node removal first disables new maintenance jobs, then revokes credentials and records the final inventory.
+
 ## Update Manager UI
 
 Visible only to the installation owner and explicitly authorised Orinoco web administrators. Discord roles and customer accounts do not grant access.
@@ -81,8 +101,8 @@ The first code foundation now defines a version-one maintenance job envelope wit
 
 ## Delivery stages
 
-1. Read-only release checks and agent health/status.
-2. Mandatory backup creation, manifest, integrity verification and protected retention.
+1. Read-only release checks, agent health/status and node enrollment.
+2. Bounded Wings health monitoring, controlled restart requests, circuit breaker and incident history.\n3. Mandatory backup creation, manifest, integrity verification and protected retention.
 3. Restore Centre and database-aware restore rehearsals on a disposable environment.
 4. Panel 1.x-to-2.0 migration on a disposable environment.
 5. Per-node Wings compatibility and explicitly approved update workflow, only where required.
