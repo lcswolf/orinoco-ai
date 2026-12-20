@@ -38,24 +38,24 @@ def test_welsh_broad_game_question_is_recognised(monkeypatch):
     assert "Did you have a particular game in mind?" in result
 
 
-def test_named_game_matching_catalogue_is_only_upstream_not_installed(monkeypatch):
+def test_named_game_with_available_option_gets_confident_yes_and_admin_setup(monkeypatch):
     _status(monkeypatch, entries=[{"name": "Valheim"}])
     result = build_game_availability_reference("Do you support Valheim?")
     assert result is not None
     assert "Valheim" in result
-    assert "listed upstream only" in result
-    assert "does not confirm" in result
-    assert "administrator can usually prepare it quickly" in result
+    assert "Yes, we can set up a Valheim server for you." in result
+    assert "administrator can get it prepared" in result
     assert "Do not promise an exact turnaround" in result
+    assert "installation definitions" in result
 
 
 def test_missing_named_game_is_research_required_not_unsupported(monkeypatch):
     _status(monkeypatch, entries=[{"name": "Valheim"}])
     result = build_game_availability_reference("Can I host Factorio?")
     assert result is not None
-    assert "No matching entry" in result
-    assert "does not prove" in result
-    assert "must be researched" in result
+    assert "pass a request to our team" in result
+    assert "do not tell the customer it is impossible" in result
+    assert "Offer to escalate" in result
 
 
 def test_stale_catalogue_never_claims_availability(monkeypatch):
@@ -63,8 +63,8 @@ def test_stale_catalogue_never_claims_availability(monkeypatch):
     _status(monkeypatch, entries=[{"name": "Valheim"}], fetched_at=old)
     result = build_game_availability_reference("Do you support Valheim?")
     assert result is not None
-    assert "cannot currently be verified" in result
-    assert "do not guess" in result
+    assert "pass the request to the Cymru Hosting team" in result
+    assert "Do not guess" in result
 
 
 def test_unrelated_question_has_no_discovery_reference(monkeypatch):
