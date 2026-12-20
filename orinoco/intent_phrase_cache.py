@@ -121,17 +121,26 @@ class ApprovedIntentPhraseIndex:
             return None
 
         scopes = (guild_id, None) if guild_id is not None else (None,)
-        languages = (language, "any") if language != "any" else ("any",)
+        languages = (language, "any") if language != "any" else ("en", "cy", "any")
         for scope in scopes:
-            for selected_language in languages:
-                entry = self._entries.get((scope, selected_language, normalised))
-                if entry is not None:
-                    return IntentPhraseMatch(
-                        intent_id=entry.intent_id,
-                        language=entry.language,
-                        scope=f"guild:{scope}" if scope is not None else "global",
-                        schema_version=self._schema_version,
-                    )
+            matches = [
+                self._entries[(scope, selected_language, normalised)]
+                for selected_language in languages
+                if (scope, selected_language, normalised) in self._entries
+            ]
+            if not matches:
+                continue
+            # Unknown language is safe only when every matching alias agrees.
+            intent_ids = {entry.intent_id for entry in matches}
+            if len(intent_ids) != 1:
+                return None
+            entry = matches[0]
+            return IntentPhraseMatch(
+                intent_id=entry.intent_id,
+                language=entry.language,
+                scope=f"guild:{scope}" if scope is not None else "global",
+                schema_version=self._schema_version,
+            )
         return None
 
 
