@@ -84,6 +84,35 @@ For each beta, record:
 - **P2 — Operations and measurement:** measure end-to-end latency, model calls avoided, retrieval quality, escalation rate, answer correction rate and successful verified resolutions. Treat hit-counter-derived avoidance as a proxy until measured directly.
 - **P3 — Expansion:** broaden game/software coverage, proactive incident insights and additional integrations only after the core support loop is reliable.
 
+### Deterministic bot capabilities and AI-to-bot handoff
+
+The AI must not spend inference time doing work that a deterministic Orinoco capability can perform correctly and safely. The shared support router should identify supported operational intents before invoking the model and use the narrowest appropriate handler. Examples include help/command discovery, verified server status, known game-version lookups, approved FAQ answers and other bounded read-only operations. Keep the command and capability catalogue as the source of truth; do not duplicate its logic in prompts or model-generated instructions.
+
+The AI may still interpret a natural-language request that maps to a bot capability. In that case it acts as an intent interpreter/planner, not as the executor:
+
+1. Resolve the authenticated customer, linked Game Panel account, tenant and exact server. Never infer ownership from a username or Discord display name.
+2. Resolve the requested operation against a registered, allow-listed capability and its server/game-specific schema.
+3. Validate required arguments, target server type, permission, current capability availability and any game-specific syntax using deterministic code. For example, a Minecraft Bedrock whitelist request may resolve to the server-console command `allowlist add <player>` only when the selected server is confirmed as Bedrock and that command is supported by its configured adapter/version. Do not assume Java and Bedrock command syntax are interchangeable.
+4. Return a typed, structured handoff to the bot/hosting action layer: capability ID, tenant/customer ID, exact server ID, validated operation and arguments, risk/permission classification, expiry and correlation ID. Do not pass free-form model-generated shell or console text as an executable instruction.
+5. The bot/action layer revalidates identity, ownership, server state, permissions, allow-list membership and argument constraints immediately before execution. It constructs the final command from a trusted template and sends it through the existing authorised console/RCON adapter.
+6. Require explicit customer confirmation for mutating actions unless a separately reviewed policy defines a safe, narrow exception. Never let AI wording or confidence substitute for permission or confirmation.
+7. Return execution outcome to the AI/response layer. Report success only after the action adapter confirms acceptance and, where possible, a follow-up read verifies the intended state. On failure, explain the actual result; never claim the player was added merely because a command was generated or queued.
+8. Audit the request, approval, capability, target, actor, outcome and correlation ID without storing unnecessary chat content or secrets.
+
+This creates a clear division of responsibility: deterministic bot capabilities execute; the AI interprets, explains, gathers missing details and selects among approved capabilities. The AI must not independently invent commands, bypass the capability registry, call privileged APIs directly or duplicate an existing fast-path operation with model generation.
+
+#### Acceptance criteria for capability handoff
+
+- A request already covered by a deterministic read-only capability bypasses model inference.
+- Natural-language requests can be mapped to registered capabilities without granting the model execution authority.
+- Bedrock and Java command construction are separate, tested adapters; the Bedrock allow-list example is tested against a Bedrock fixture and is never applied to Java servers.
+- Missing player/server details trigger a targeted clarification rather than a guessed command.
+- Wrong tenant, unlinked account, wrong server type, revoked permission, expired approval or malformed arguments fail closed.
+- The executor ignores/rejects arbitrary command text and accepts only typed, validated capability requests.
+- Mutating operations require explicit confirmation and are re-authorised immediately before execution.
+- Success responses require a confirmed execution result and preferably post-action verification; failures and timeouts remain visibly distinct.
+- Tests cover duplicate requests/idempotency, retries, stale approvals, audit records and no-command-on-validation-failure.
+
 ### Acceptance criteria for the combined support path
 
 - Approved exact-match questions can be answered without a model call, with tenant scoping and freshness enforced.
