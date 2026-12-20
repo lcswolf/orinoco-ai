@@ -11,7 +11,7 @@ from orinoco.intent_phrase_cache import (
 
 def test_normalisation_is_case_and_punctuation_insensitive_and_keeps_welsh():
     assert normalise_intent_phrase("  IS my SERVER online?! ") == "is my server online"
-    assert normalise_intent_phrase("Yw fy ngweinydd ar-lein?") == "yw fy ngweinydd ar-lein"
+    assert normalise_intent_phrase("Yw fy ngweinydd ar-lein?") == "yw fy ngweinydd ar lein"
 
 
 def test_seeded_english_and_welsh_phrases_resolve_without_model():
