@@ -75,9 +75,9 @@ PROVIDER_DIRECTORY: tuple[ProviderDirectoryEntry, ...] = (
     ),
     ProviderDirectoryEntry(
         "akamai-cloud", "Akamai Cloud (Linode)", ProviderFamily.CLOUD,
-        IntegrationStage.RESEARCH_REQUIRED,
-        ("https://techdocs.akamai.com/linode-api/reference/api",),
-        True, "Linode instance inventory and read-only OAuth scopes documented.",
+        IntegrationStage.ADAPTER_AVAILABLE,
+        ("https://techdocs.akamai.com/linode-api/reference/get-linode-instances", "https://techdocs.akamai.com/linode-api/reference/get-started"),
+        True, "Read-only Linode instance inventory adapter; Personal Access Token should use linodes:read_only.",
     ),
     ProviderDirectoryEntry(
         "scaleway", "Scaleway", ProviderFamily.DEDICATED_AND_CLOUD,
