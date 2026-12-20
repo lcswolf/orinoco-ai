@@ -5082,6 +5082,27 @@ const adminSetupRequestStatuses = [
   ["cancelled", "Cancelled"],
 ];
 
+async function openEggManagerForSetupRequest(gameName, requestId) {
+  if (!currentUser || currentUser.role !== "admin") return;
+  const panel = document.getElementById("egg-manager-panel");
+  if (!panel) return;
+  eggCatalogueState.requestId = String(requestId || "");
+  panel.hidden = false;
+  panel.scrollIntoView({ behavior: "smooth", block: "start" });
+  const search = document.getElementById("egg-catalogue-search");
+  if (search) search.value = String(gameName || "").slice(0, 120);
+  await loadEggCatalogue();
+  await loadCustomDefinitions();
+  if (search) {
+    search.value = String(gameName || "").slice(0, 120);
+    renderEggCatalogue();
+  }
+  eggManagerMessage(
+    "Searching the trusted installation catalogue for " + String(gameName || "this request") +
+    ". Fetch and review a suitable definition, then link its exact version to this request."
+  );
+}
+
 async function loadServerSetupAdminQueue() {
   const list = document.getElementById("server-setup-queue-list");
   const feedback = document.getElementById("server-setup-queue-feedback");
@@ -5111,6 +5132,12 @@ async function loadServerSetupAdminQueue() {
       const details = document.createElement("p");
       details.textContent = [item.runtime && "Runtime: " + item.runtime, item.mod_loader && "Loader: " + item.mod_loader, item.details].filter(Boolean).join(" · ");
       card.append(title, details);
+      const findSetup = document.createElement("button");
+      findSetup.type = "button";
+      findSetup.className = "document-refresh";
+      findSetup.textContent = "Find setup in trusted catalogue";
+      findSetup.addEventListener("click", () => openEggManagerForSetupRequest(item.game, item.request_id));
+      card.append(findSetup);
       for (const message of item.messages || []) {
         const line = document.createElement("p");
         line.className = "settings-description";
