@@ -188,7 +188,12 @@ class ModuleManager:
 
     async def stop_all(self) -> Mapping[str, ModuleState]:
         """Stop running modules in reverse dependency order with resource cleanup."""
-        running = {key for key, value in self._states.items() if value == ModuleState.RUNNING}
+        # Core is the host that owns this manager, not an optional lifecycle
+        # participant. The process may shut down, but Core is never disabled.
+        running = {
+            key for key, value in self._states.items()
+            if value == ModuleState.RUNNING and key != CORE_MODULE_ID
+        }
         order = self._resolve_running_order(running)
         for module_id in reversed(order):
             self._states[module_id] = ModuleState.STOPPING
