@@ -14,12 +14,12 @@ MAX_CONSOLE_CHARS = 12_000
 MAX_CONSOLE_EVENT_CHARS = 4_000
 
 _REDACTIONS = (
-    (re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+"), "[REDACTED BEARER TOKEN]"),
-    (re.compile(r"(?i)\\bptlc_[A-Za-z0-9]{8,}\\b"), "[REDACTED API KEY]"),
-    (re.compile(r"(?i)\\b(password|passwd|pwd|secret|token|api[_ -]?key)\\s*[:=]\\s*[^\\s,;]+"), r"\\1=[REDACTED]"),
-    (re.compile(r"(?i)://([^:/\\s]+):([^@/\\s]+)@"), r"://[REDACTED]@"),
-    (re.compile(r"(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b"), "[REDACTED EMAIL]"),
-    (re.compile(r"(?<![\\w.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\w.])"), "[REDACTED IP]"),
+    (re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+"), "[REDACTED BEARER TOKEN]"),
+    (re.compile(r"(?i)\bptlc_[A-Za-z0-9]{8,}\b"), "[REDACTED API KEY]"),
+    (re.compile(r"(?i)\b(password|passwd|pwd|secret|token|api[_ -]?key)\s*[:=]\s*[^\s,;]+"), r"\1=[REDACTED]"),
+    (re.compile(r"(?i)://([^:/\s]+):([^@/\s]+)@"), r"://[REDACTED]@"),
+    (re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"), "[REDACTED EMAIL]"),
+    (re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])"), "[REDACTED IP]"),
 )
 
 
