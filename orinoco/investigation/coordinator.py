@@ -11,6 +11,12 @@ from typing import Callable, Sequence
 from orinoco.investigation.contracts import CheckContext, CheckResult, CheckSpec
 
 
+_SAFE_REPORT_DETAIL_KEYS = frozenset({
+    "players_online", "players_max", "online", "latency_ms",
+    "cpu_percent", "memory_bytes", "disk_bytes",
+})
+
+
 @dataclass(frozen=True, slots=True)
 class InvestigationStep:
     check: str
@@ -44,7 +50,12 @@ class InvestigationReport:
                     "status": step.result.status,
                     "observed_at": step.result.observed_at.astimezone(timezone.utc).isoformat(),
                     "cached": step.cached,
-                    "details": dict(step.result.details),
+                    "details": {
+                        key: value
+                        for key, value in step.result.details.items()
+                        if key in _SAFE_REPORT_DETAIL_KEYS
+                        and isinstance(value, (int, float, bool))
+                    },
                 }
                 for step in self.steps
             ],
