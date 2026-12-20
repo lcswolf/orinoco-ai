@@ -30,12 +30,10 @@ class PanelVersion:
         match = _VERSION_RE.fullmatch(value.strip())
         if not match:
             raise ValueError("Panel version is missing or not a supported semantic version.")
-        return cls(
-            int(match.group("major")),
-            int(match.group("minor")),
-            int(match.group("patch")),
-            match.group("suffix") or "",
-        )
+        components = tuple(int(match.group(name)) for name in ("major", "minor", "patch"))
+        if any(component > 2_147_483_647 for component in components):
+            raise ValueError("Panel version components exceed the supported numeric range.")
+        return cls(*components, match.group("suffix") or "")
 
     @property
     def family(self) -> str:
