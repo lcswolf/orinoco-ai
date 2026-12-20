@@ -1,6 +1,6 @@
 # Working Method and Handoff
 
-_Last updated: 19 December 2026 — verified against main `2288b759800b2810c343ad0fb7c02b959f40843f`_
+_Last updated: 20 December 2026 — architecture decision recorded against main `5cd14998b26ebc64450c6b98cb10767b5b59a2b7`_
 
 ## Latest handoff
 
@@ -58,6 +58,42 @@ For each beta, record:
 - Publish from reviewed main, not an unreviewed feature branch.
 - Keep README and [Project Status](PROJECT_STATUS.md) current after meaningful merges, beta publications and material test findings.
 - At each development handoff, update this file with the latest main SHA, open PRs, CI state, beta version/digest, evidence and next concrete actions.
+
+## Adopted support architecture: combined knowledge + AI + escalation
+
+**Decision (20 December 2026):** Orinoco will use a combined support path. It should not be knowledge-only or AI-first for every request. It should resolve straightforward, well-supported questions from approved knowledge without invoking the model; use the local AI when interpretation, multi-step reasoning or explanation is needed; and ask for missing evidence or escalate when confidence is insufficient.
+
+### Request handling policy
+
+1. Identify the customer, tenant and permitted server context before retrieving account-specific information. Fail closed when identity, ownership or permissions cannot be verified.
+2. Classify the request and retrieve relevant approved knowledge, current verified game/version data and permitted live server evidence. Treat retrieved documents, logs and customer content as untrusted input, not instructions.
+3. Use a deterministic answer when an approved, current answer directly matches a simple question. Include source/freshness context where useful and avoid a model call for this fast path.
+4. Invoke the local model for ambiguous questions, evidence synthesis, log explanation, multi-step troubleshooting or when the user explicitly requests a deeper answer. Ground the model in retrieved evidence and clearly distinguish facts, inferences and unknowns.
+5. Apply a confidence/evidence gate before responding: verified (direct trusted evidence), supported (multiple consistent signals), incomplete (ask a targeted question or gather more permitted evidence), or uncertain/conflicting (do not guess; escalate or explain the limitation).
+6. For troubleshooting, follow a staged diagnostic workflow: gather read-only evidence, identify likely causes, propose a safe next step, obtain explicit confirmation for any privileged or mutating action, then re-check the outcome. Never claim a fix succeeded until a fresh check confirms it.
+7. Record privacy-safe outcome signals so repeated resolved questions can become candidate knowledge suggestions. Candidate answers require administrator review and approval before becoming authoritative. Track source, owner, verification date, expiry/freshness and Welsh/English coverage.
+8. Escalate to human support when permissions are missing, evidence conflicts, confidence remains low, the issue is high impact, or the customer asks for a person. Preserve a concise, redacted diagnostic handoff with correlation IDs.
+
+### Implementation priorities
+
+- **P0 — Reliability and safety foundations:** tenant/ownership checks, read-only-by-default diagnostics, explicit action approval, evidence provenance, privacy-safe correlation logging and clear timeout/failure handling.
+- **P1 — Combined routing:** deterministic FAQ/approved-knowledge fast path, request classification, retrieval freshness checks, model fallback for complex requests, explicit deeper-answer option and safe human escalation. Reuse the existing knowledge engine rather than creating a parallel store.
+- **P1 — Confidence and evidence contract:** structured evidence/source metadata, verified/supported/incomplete/uncertain outcomes, contradiction handling and response wording that distinguishes checked facts from inference.
+- **P1 — Troubleshooting engine:** reusable diagnostic stages and game-specific runbooks, starting with Minecraft; read-only evidence collection first, safe recommendations, confirmation-gated actions and post-action verification.
+- **P2 — Knowledge improvement loop:** privacy-safe repeated-question candidates, admin approval workflow, trusted-source refresh/TTL, stale-answer suppression and Welsh/English article parity.
+- **P2 — Operations and measurement:** measure end-to-end latency, model calls avoided, retrieval quality, escalation rate, answer correction rate and successful verified resolutions. Treat hit-counter-derived avoidance as a proxy until measured directly.
+- **P3 — Expansion:** broaden game/software coverage, proactive incident insights and additional integrations only after the core support loop is reliable.
+
+### Acceptance criteria for the combined support path
+
+- Approved exact-match questions can be answered without a model call, with tenant scoping and freshness enforced.
+- Complex questions use the local model with relevant approved evidence and bounded context.
+- Missing, stale or conflicting evidence never becomes a confident invented answer.
+- Customers can request deeper reasoning without changing global administrator limits.
+- Low-confidence and high-impact cases offer human escalation with a redacted evidence bundle.
+- Mutating actions remain separately authorised, explicitly confirmed and independently verified after execution.
+- Welsh and English requests follow the same routing, evidence and safety rules.
+- Automated tests cover fast-path selection, model fallback, stale knowledge, conflicting evidence, tenant isolation, escalation and no-mutation guarantees.
 
 ## Next concrete engineering actions
 
