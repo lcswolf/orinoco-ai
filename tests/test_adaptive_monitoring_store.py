@@ -181,3 +181,42 @@ def test_lookup_revalidates_active_owner_and_staff_roles(tmp_path):
     assert get_active_diagnostic_approval(
         tenant_id=owner.id, server_identifier="server456", database_path=database
     ) is None
+
+
+
+def test_replacement_approval_revokes_previous_grant_without_resurrection(tmp_path):
+    database = tmp_path / "orinoco.sqlite3"
+    owner, _, _ = setup_users(database)
+    first = create_persisted_diagnostic_approval(
+        tenant_id=owner.id,
+        approver_user_id=owner.id,
+        actor=ApprovalActor.OWNER,
+        server_identifier="server123",
+        reason="First approval",
+        categories={"console_excerpt"},
+        duration=timedelta(days=1),
+        database_path=database,
+    )
+    second = create_persisted_diagnostic_approval(
+        tenant_id=owner.id,
+        approver_user_id=owner.id,
+        actor=ApprovalActor.OWNER,
+        server_identifier="server123",
+        reason="Replacement approval",
+        categories={"host_metrics"},
+        duration=timedelta(days=1),
+        database_path=database,
+    )
+    active = get_active_diagnostic_approval(
+        tenant_id=owner.id, server_identifier="server123", database_path=database
+    )
+    assert active == second
+    assert revoke_diagnostic_approval(
+        approval_id=second.approval_id,
+        requester_user_id=owner.id,
+        database_path=database,
+    )
+    assert get_active_diagnostic_approval(
+        tenant_id=owner.id, server_identifier="server123", database_path=database
+    ) is None
+    assert first.approval_id != second.approval_id
