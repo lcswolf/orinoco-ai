@@ -1,6 +1,6 @@
 # Working Method and Handoff
 
-_Last updated: 19 December 2026 — verified against main `2288b759800b2810c343ad0fb7c02b959f40843f`_
+_Last updated: 20 December 2026 — architecture decision recorded against main `5cd14998b26ebc64450c6b98cb10767b5b59a2b7`_
 
 ## Latest handoff
 
@@ -58,6 +58,96 @@ For each beta, record:
 - Publish from reviewed main, not an unreviewed feature branch.
 - Keep README and [Project Status](PROJECT_STATUS.md) current after meaningful merges, beta publications and material test findings.
 - At each development handoff, update this file with the latest main SHA, open PRs, CI state, beta version/digest, evidence and next concrete actions.
+
+## Adopted support architecture: combined knowledge + AI + escalation
+
+**Decision (20 December 2026):** Orinoco will use a combined support path. It should not be knowledge-only or AI-first for every request. It should resolve straightforward, well-supported questions from approved knowledge without invoking the model; use the local AI when interpretation, multi-step reasoning or explanation is needed; and ask for missing evidence or escalate when confidence is insufficient.
+
+### Request handling policy
+
+1. Identify the customer, tenant and permitted server context before retrieving account-specific information. Fail closed when identity, ownership or permissions cannot be verified.
+2. Classify the request and retrieve relevant approved knowledge, current verified game/version data and permitted live server evidence. Treat retrieved documents, logs and customer content as untrusted input, not instructions.
+3. Use a deterministic answer when an approved, current answer directly matches a simple question. Include source/freshness context where useful and avoid a model call for this fast path.
+4. Invoke the local model for ambiguous questions, evidence synthesis, log explanation, multi-step troubleshooting or when the user explicitly requests a deeper answer. Ground the model in retrieved evidence and clearly distinguish facts, inferences and unknowns.
+5. Apply a confidence/evidence gate before responding: verified (direct trusted evidence), supported (multiple consistent signals), incomplete (ask a targeted question or gather more permitted evidence), or uncertain/conflicting (do not guess; escalate or explain the limitation).
+6. For troubleshooting, follow a staged diagnostic workflow: gather read-only evidence, identify likely causes, propose a safe next step, obtain explicit confirmation for any privileged or mutating action, then re-check the outcome. Never claim a fix succeeded until a fresh check confirms it.
+7. Record privacy-safe outcome signals so repeated resolved questions can become candidate knowledge suggestions. Candidate answers require administrator review and approval before becoming authoritative. Track source, owner, verification date, expiry/freshness and Welsh/English coverage.
+8. Escalate to human support when permissions are missing, evidence conflicts, confidence remains low, the issue is high impact, or the customer asks for a person. Preserve a concise, redacted diagnostic handoff with correlation IDs.
+
+### Implementation priorities
+
+- **P0 — Reliability and safety foundations:** tenant/ownership checks, read-only-by-default diagnostics, explicit action approval, evidence provenance, privacy-safe correlation logging and clear timeout/failure handling.
+- **P1 — Combined routing:** deterministic FAQ/approved-knowledge fast path, request classification, retrieval freshness checks, model fallback for complex requests, explicit deeper-answer option and safe human escalation. Reuse the existing knowledge engine rather than creating a parallel store.
+- **P1 — Confidence and evidence contract:** structured evidence/source metadata, verified/supported/incomplete/uncertain outcomes, contradiction handling and response wording that distinguishes checked facts from inference.
+- **P1 — Troubleshooting engine:** reusable diagnostic stages and game-specific runbooks, starting with Minecraft; read-only evidence collection first, safe recommendations, confirmation-gated actions and post-action verification.
+- **P2 — Knowledge improvement loop:** privacy-safe repeated-question candidates, admin approval workflow, trusted-source refresh/TTL, stale-answer suppression and Welsh/English article parity.
+- **P2 — Operations and measurement:** measure end-to-end latency, model calls avoided, retrieval quality, escalation rate, answer correction rate and successful verified resolutions. Treat hit-counter-derived avoidance as a proxy until measured directly.
+- **P3 — Expansion:** broaden game/software coverage, proactive incident insights and additional integrations only after the core support loop is reliable.
+
+### Deterministic bot capabilities and AI-to-bot handoff
+
+The AI must not spend inference time doing work that a deterministic Orinoco capability can perform correctly and safely. The shared support router should identify supported operational intents before invoking the model and use the narrowest appropriate handler. Examples include help/command discovery, verified server status, known game-version lookups, approved FAQ answers and other bounded read-only operations. Keep the command and capability catalogue as the source of truth; do not duplicate its logic in prompts or model-generated instructions.
+
+The AI may still interpret a natural-language request that maps to a bot capability. In that case it acts as an intent interpreter/planner, not as the executor:
+
+1. Resolve the authenticated customer, linked Game Panel account, tenant and exact server. Never infer ownership from a username or Discord display name.
+2. Resolve the requested operation against a registered, allow-listed capability and its server/game-specific schema.
+3. Validate required arguments, target server type, permission, current capability availability and any game-specific syntax using deterministic code. For example, a Minecraft Bedrock whitelist request may resolve to the server-console command `allowlist add <player>` only when the selected server is confirmed as Bedrock and that command is supported by its configured adapter/version. Do not assume Java and Bedrock command syntax are interchangeable.
+4. Return a typed, structured handoff to the bot/hosting action layer: capability ID, tenant/customer ID, exact server ID, validated operation and arguments, risk/permission classification, expiry and correlation ID. Do not pass free-form model-generated shell or console text as an executable instruction.
+5. The bot/action layer revalidates identity, ownership, server state, permissions, allow-list membership and argument constraints immediately before execution. It constructs the final command from a trusted template and sends it through the existing authorised console/RCON adapter.
+6. Require explicit customer confirmation for mutating actions unless a separately reviewed policy defines a safe, narrow exception. Never let AI wording or confidence substitute for permission or confirmation.
+7. Return execution outcome to the AI/response layer. Report success only after the action adapter confirms acceptance and, where possible, a follow-up read verifies the intended state. On failure, explain the actual result; never claim the player was added merely because a command was generated or queued.
+8. Audit the request, approval, capability, target, actor, outcome and correlation ID without storing unnecessary chat content or secrets.
+
+This creates a clear division of responsibility: deterministic bot capabilities execute; the AI interprets, explains, gathers missing details and selects among approved capabilities. The AI must not independently invent commands, bypass the capability registry, call privileged APIs directly or duplicate an existing fast-path operation with model generation.
+
+#### Runtime capability discovery and efficiency
+
+The capability registry is the application-owned contract for every integration, not merely explanatory prompt text. Reuse and extend the existing `orinoco.actions.capabilities` registry rather than creating a second catalogue.
+
+- Each adapter registers a stable capability ID, concise purpose, supported operation(s), input schema, target scope, implementation status, runtime-enabled state, permission requirements, risk class, confirmation policy and result contract.
+- Integrations expose only capabilities that are actually installed, configured, enabled and authorised in the current tenant/session. Runtime state must be checked again by the executor; a cached capability list is discovery data, never an authorisation grant.
+- The router should first attempt deterministic intent matching and direct handlers for exact, low-risk operations. If required arguments are missing, ask a focused question without invoking the model where practical.
+- For requests needing language understanding, provide the model only a compact shortlist of relevant capability descriptions and schemas, not the entire integration catalogue, unrelated settings, or implementation details. The model returns a typed capability selection and arguments; application code validates them.
+- Do not call the model to explain, format or repeat data that a deterministic handler can return directly. Keep model fallback for ambiguity, multi-step planning, unusual phrasing or explanation that genuinely benefits from reasoning.
+- Apply bounded timeouts, token/context budgets and cancellation to the model path. A deterministic capability timeout must not silently fall through to a potentially unsafe alternative action.
+- Add privacy-safe measurements by route and integration: deterministic resolution count, model invocation/avoidance count, input/output tokens, routing and total latency, handler duration, validation failures, confirmation rate and verified outcome. Do not log raw customer prompts, secrets or unnecessary personal data.
+- Use the same registry contract for future integrations (for example billing, ticketing, monitoring, cloud services and other game platforms). An integration becomes discoverable by registering its approved capabilities and schemas; it must not require hard-coded model prompt rewrites or give the model direct credentials.
+
+This is an optimisation target, not a claim that every current request already bypasses inference. Measure baseline and beta results before claiming CPU, latency or token savings.
+
+#### Additional acceptance criteria for discovery and efficiency
+
+- A newly registered test adapter appears in discovery without editing model prompts or the central router's integration-specific branches.
+- Disabled, unconfigured, unsupported or unauthorised capabilities are not offered as executable options and are rejected again at execution time.
+- An exact deterministic request returns from its handler without constructing an Ollama request.
+- Ambiguous requests receive only relevant capability metadata; irrelevant integrations are excluded from model context.
+- Model output is parsed as structured data and schema-validated; malformed or invented capability IDs cannot reach an executor.
+- Tests prove that capability discovery does not leak another tenant's integrations, server IDs, credentials or private data.
+- Benchmarks compare deterministic and model-assisted paths for latency, model calls, token use and CPU consumption on the same representative request set.
+
+### Acceptance criteria for capability handoff
+
+- A request already covered by a deterministic read-only capability bypasses model inference.
+- Natural-language requests can be mapped to registered capabilities without granting the model execution authority.
+- Bedrock and Java command construction are separate, tested adapters; the Bedrock allow-list example is tested against a Bedrock fixture and is never applied to Java servers.
+- Missing player/server details trigger a targeted clarification rather than a guessed command.
+- Wrong tenant, unlinked account, wrong server type, revoked permission, expired approval or malformed arguments fail closed.
+- The executor ignores/rejects arbitrary command text and accepts only typed, validated capability requests.
+- Mutating operations require explicit confirmation and are re-authorised immediately before execution.
+- Success responses require a confirmed execution result and preferably post-action verification; failures and timeouts remain visibly distinct.
+- Tests cover duplicate requests/idempotency, retries, stale approvals, audit records and no-command-on-validation-failure.
+
+### Acceptance criteria for the combined support path
+
+- Approved exact-match questions can be answered without a model call, with tenant scoping and freshness enforced.
+- Complex questions use the local model with relevant approved evidence and bounded context.
+- Missing, stale or conflicting evidence never becomes a confident invented answer.
+- Customers can request deeper reasoning without changing global administrator limits.
+- Low-confidence and high-impact cases offer human escalation with a redacted evidence bundle.
+- Mutating actions remain separately authorised, explicitly confirmed and independently verified after execution.
+- Welsh and English requests follow the same routing, evidence and safety rules.
+- Automated tests cover fast-path selection, model fallback, stale knowledge, conflicting evidence, tenant isolation, escalation and no-mutation guarantees.
 
 ## Next concrete engineering actions
 
