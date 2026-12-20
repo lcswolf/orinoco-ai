@@ -82,17 +82,16 @@ def build_game_availability_reference(message: str, *, database_path=None) -> st
             if fresh else freshness
         )
         return (
-            "GAME HOSTING DISCOVERY (public, non-customer-specific reference): "
-            "The customer is asking broadly about game hosting. Give a concise, friendly "
-            "starting shortlist of popular options: "
+            "GAME HOSTING DISCOVERY (internal guidance; do not mention catalogues, "
+            "installation definitions or internal terminology to customers): The customer "
+            "is asking broadly about game hosting. Give a concise, friendly shortlist of "
+            "popular games: "
             + shortlist
-            + ". Make clear this is a discovery shortlist, not a promise that every title "
-            "is already installed, tested, commercially listed or instantly deployable. "
-            "Ask: 'Did you have a particular game in mind?' If they name one, check the "
-            "current installation catalogue and research a safe compatible definition if "
-            "it is not listed. "
+            + ". Then ask: 'Did you have a particular game in mind?' Do not imply every "
+            "suggested game is already available for immediate setup. When they name a "
+            "game, check the current approved availability information before answering. "
             + catalogue_note
-            + " Never expose raw catalogue records, repository scripts or admin-only metadata."
+            + " Never expose internal catalogue details, scripts or admin-only metadata."
         )
 
     # Match only a meaningful named title, never infer a game from generic words.
@@ -113,30 +112,33 @@ def build_game_availability_reference(message: str, *, database_path=None) -> st
     if matches:
         names = sorted({str(item["name"]) for item in matches})[:5]
         return (
-            "GAME HOSTING DISCOVERY: The fresh cached upstream installation-definition "
-            "catalogue contains a matching entry for "
+            "GAME HOSTING DISCOVERY (internal guidance; never mention eggs, definitions "
+            "or catalogues to customers): A suitable game-server installation option is "
+            "available for "
             + ", ".join(names)
-            + ". This confirms a compatible starting definition is available from the "
-            "upstream catalogue. It does not confirm that the definition is already "
-            "installed in the Cymru Hosting Game Panel, reviewed for this installation, "
-            "tested, or commercially offered. Tell the customer that if it is not already "
-            "in the Game Panel, an administrator can usually prepare it quickly after a "
-            "brief compatibility and safety review. Do not promise an exact turnaround "
-            "or imply it is ready before the administrator has approved it."
+            + ". Answer confidently and directly: 'Yes, we can set up a "
+            + ", ".join(names)
+            + " server for you.' If it is not already available as a selectable option "
+            "in the Cymru Hosting Game Panel, explain simply that an administrator can "
+            "get it prepared for them after the normal checks. Do not promise an exact "
+            "turnaround. Do not say 'we can look at hosting it' or make the customer feel "
+            "that hosting availability is uncertain when a suitable option is available."
         )
 
     if not fresh:
         return (
-            "GAME HOSTING DISCOVERY: The customer appears to be asking about a specific "
-            "game, but the cached installation catalogue cannot currently be verified. "
-            "Say that availability needs checking; do not guess or claim the game is "
-            "unsupported. Offer to research it and have a suitable definition reviewed."
+            "GAME HOSTING DISCOVERY (internal guidance; do not mention internal "
+            "catalogues or installation definitions): The customer asked about a specific "
+            "game, but its availability could not be verified right now. Do not guess or "
+            "say it is unsupported. Explain that you will pass the request to the Cymru "
+            "Hosting team to check and get back to them."
         )
 
     return (
-        "GAME HOSTING DISCOVERY: No matching entry was found in the current cached "
-        "upstream installation-definition catalogue for the named game. This does not "
-        "prove that the game cannot be hosted. Explain that a suitable official or "
-        "maintained community installation definition must be researched and reviewed "
-        "before confirming setup availability. Never claim it is available now."
+        "GAME HOSTING DISCOVERY (internal guidance; do not mention eggs, definitions "
+        "or catalogues to customers): No ready-to-use installation option is currently "
+        "listed for this game. Do not tell the customer it is impossible to host. Say "
+        "something like: 'I can't confirm that one as ready to set up just yet, but I can "
+        "pass a request to our team to check whether we can add it for you.' Offer to "
+        "escalate or record the request. Do not promise that it will be added."
     )
