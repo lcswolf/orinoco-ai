@@ -22,6 +22,11 @@
 >
 > **Current PR #455 validation gate:** run the full Python suite, dependency/security checks and container build on the latest branch head; add focused tests for corrupt approval records, inactive approvers, expiry/revocation races and migration from schema v30; then integrate approval checks at both request and collection boundaries before enabling any enhanced collection.
 
+> **Verified working log update (20 December 2026, later session):** PR #455 now adds customer-facing authenticated API endpoints to grant, inspect and revoke enhanced-diagnostics consent for a freshly verified server in the customer's own Game Panel account. The grant is explicit, CSRF-protected, tenant/server scoped, category-allowlisted and expires within seven days. It returns `collection_enabled: false`: consent storage does not activate collection. Staff-only Admin API endpoints list approval metadata and allow administrators to revoke a grant. Approval replacement revokes older active grants first, preventing an older approval from becoming active again after the newest is revoked. Added route tests for customer grant/read/revoke and staff list/revoke, plus store regression coverage.
+>
+> **Still not implemented:** Discord owner approval DMs, enhanced diagnostic collectors, snapshot persistence/retention, scheduler orchestration, staff grant workflow, and live integration. Staff can inspect/revoke; they cannot grant on behalf of a customer. No collection is activated by these endpoints.
+>
+
 # Project Status
 
 **Overall status: active development / community beta.** The immediate engineering focus is safely reconciling the two open Discord feature tracks with current main while keeping the core beta release path moving. Orinoco is not production-ready.
