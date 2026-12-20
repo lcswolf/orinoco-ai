@@ -44,7 +44,9 @@ def test_named_game_with_available_option_gets_confident_yes_and_admin_setup(mon
     assert result is not None
     assert "Valheim" in result
     assert "Yes, we can set up a Valheim server for you." in result
-    assert "administrator can get it prepared" in result
+    assert "Yes, we can get one set up for you." in result
+    assert "Do not explain internal preparation steps" in result
+    assert "mention administrators" in result
     assert "Do not promise an exact turnaround" in result
     assert "installation definitions" in result
 
