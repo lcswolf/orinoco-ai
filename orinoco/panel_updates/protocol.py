@@ -6,6 +6,7 @@ Orinoco application container access to host resources.
 from __future__ import annotations
 
 import hashlib
+from contextlib import closing
 import hmac
 import json
 import re
@@ -86,7 +87,7 @@ class ReplayGuard:
     def __init__(self, database: Path | str) -> None:
         self.database = Path(database)
         self.database.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS maintenance_job_replays (
                     job_id TEXT PRIMARY KEY,
@@ -94,6 +95,11 @@ class ReplayGuard:
                     accepted_at INTEGER NOT NULL
                 )"""
             )
+            connection.commit()
+        try:
+            self.database.chmod(0o600)
+        except OSError:
+            pass
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database, timeout=10)
@@ -104,11 +110,12 @@ class ReplayGuard:
         """Atomically consume an authenticated job ID and nonce exactly once."""
         accepted_at = int(time.time()) if now is None else now
         try:
-            with self._connect() as connection:
-                connection.execute(
-                    "INSERT INTO maintenance_job_replays(job_id, nonce, accepted_at) VALUES (?, ?, ?)",
-                    (job.job_id, job.nonce, accepted_at),
-                )
+            with closing(self._connect()) as connection:
+                with connection:
+                    connection.execute(
+                        "INSERT INTO maintenance_job_replays(job_id, nonce, accepted_at) VALUES (?, ?, ?)",
+                        (job.job_id, job.nonce, accepted_at),
+                    )
         except sqlite3.IntegrityError as exc:
             raise JobValidationError("Job or nonce has already been used.") from exc
 
