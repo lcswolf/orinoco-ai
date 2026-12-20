@@ -8,6 +8,19 @@ Orinoco should support both Pterodactyl and Pelican during the transition. Do no
 
 The customer-facing product name remains **Cymru Hosting Game Panel** or **Game Panel**. Provider names are implementation and administrator details.
 
+## Customer interaction model (product requirement)
+
+Orinoco is a conversational service layer for customers, not a second customer portal.
+
+- **Discord:** the customer-facing assistant for support, diagnostics, notifications and explicitly approved server actions.
+- **Cymru Hosting website:** an embedded chat widget for sales and support, with customer verification before account- or server-specific assistance.
+- **Cymru Hosting Game Panel:** the only customer management UI. Use it when a task needs a visual interface or is not yet safely supported through conversation.
+- **Orinoco admin UI:** private to authorised Cymru Hosting staff. It is not exposed as a customer dashboard, and customers do not receive separate Orinoco accounts or logins.
+
+The goal is for customers to describe what they need in ordinary English or Welsh and have Orinoco guide or complete supported tasks conversationally. Do not send customers to a separate Orinoco portal, create a customer-facing Orinoco dashboard, or imply that every Game Panel operation is already available through chat. When a capability is missing, explain the limitation and direct the customer to the relevant Game Panel screen or Cymru Hosting support.
+
+For every customer action, resolve the authenticated Discord/website identity to the correct Cymru Hosting customer and server, then re-check ownership and the exact provider permission at execution time. Never use operator credentials to bypass customer permissions. Mutating actions require a clear preview of the target server, exact change and impact, followed by explicit confirmation. Long-running jobs need durable progress and an audit trail.
+
 ## Current Orinoco baseline (verified in repository)
 
 - `orinoco/hosting/pterodactyl.py` is a customer-scoped Client API adapter. It performs bounded server/resource reads and tightly allowlisted file reads.
