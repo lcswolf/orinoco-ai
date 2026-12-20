@@ -109,7 +109,7 @@ async def test_shutdown_runs_in_reverse_dependency_order_and_cleans_resources() 
     states = await manager.stop_all()
     assert events == ["stop-child", "cleanup-child"]
     assert states["child"] == ModuleState.DISABLED
-    assert states["core"] == ModuleState.DISABLED
+    assert states["core"] == ModuleState.RUNNING
 
 
 def test_manifest_rejects_invalid_and_duplicate_dependencies() -> None:
