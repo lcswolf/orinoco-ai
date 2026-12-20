@@ -1,5 +1,7 @@
 """Tests for the trusted built-in module registry and lifecycle manager."""
 
+import asyncio
+
 import pytest
 
 from orinoco.modules import (
@@ -71,8 +73,7 @@ def test_resolve_rejects_missing_disabled_and_cyclic_dependencies() -> None:
         cyclic.resolve()
 
 
-@pytest.mark.asyncio
-async def test_partial_start_failure_cleans_up_and_does_not_block_unrelated_modules() -> None:
+def test_partial_start_failure_cleans_up_and_does_not_block_unrelated_modules() -> None:
     cleaned: list[str] = []
 
     async def broken(context) -> None:
@@ -84,7 +85,7 @@ async def test_partial_start_failure_cleans_up_and_does_not_block_unrelated_modu
         _definition("dependent", requires=("broken",), enabled=True),
         _definition("independent", enabled=True),
     )
-    states = await manager.start_all()
+    states = asyncio.run(manager.start_all())
     assert cleaned == ["released"]
     assert states["broken"] == ModuleState.ERROR
     assert states["dependent"] == ModuleState.ERROR
@@ -92,8 +93,7 @@ async def test_partial_start_failure_cleans_up_and_does_not_block_unrelated_modu
     assert states["core"] == ModuleState.RUNNING
 
 
-@pytest.mark.asyncio
-async def test_shutdown_runs_in_reverse_dependency_order_and_cleans_resources() -> None:
+def test_shutdown_runs_in_reverse_dependency_order_and_cleans_resources() -> None:
     events: list[str] = []
 
     async def start(context) -> None:
@@ -105,8 +105,8 @@ async def test_shutdown_runs_in_reverse_dependency_order_and_cleans_resources() 
     manager = _manager(
         _definition("child", requires=("core",), enabled=True, start=start, stop=stop),
     )
-    await manager.start_all()
-    states = await manager.stop_all()
+    asyncio.run(manager.start_all())
+    states = asyncio.run(manager.stop_all())
     assert events == ["stop-child", "cleanup-child"]
     assert states["child"] == ModuleState.DISABLED
     assert states["core"] == ModuleState.RUNNING
