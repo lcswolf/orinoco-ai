@@ -41,7 +41,7 @@ PROVIDER_DIRECTORY: tuple[ProviderDirectoryEntry, ...] = (
         "leaseweb", "Leaseweb", ProviderFamily.DEDICATED_AND_CLOUD,
         IntegrationStage.ADAPTER_AVAILABLE,
         ("https://developer.leaseweb.com/docs/",),
-        True, "Read-only Bare Metal inventory adapter in progress.",
+        True, "Read-only Bare Metal inventory adapter.",
     ),
     ProviderDirectoryEntry(
         "oneprovider", "OneProvider", ProviderFamily.DEDICATED,
@@ -51,15 +51,15 @@ PROVIDER_DIRECTORY: tuple[ProviderDirectoryEntry, ...] = (
     ),
     ProviderDirectoryEntry(
         "hetzner-cloud", "Hetzner Cloud", ProviderFamily.CLOUD,
-        IntegrationStage.RESEARCH_REQUIRED,
+        IntegrationStage.ADAPTER_AVAILABLE,
         ("https://docs.hetzner.cloud/reference/cloud",),
         True, "Project-scoped API tokens; cloud inventory is separate from Hetzner Robot dedicated-server APIs.",
     ),
     ProviderDirectoryEntry(
         "hetzner-robot", "Hetzner Robot (Dedicated)", ProviderFamily.DEDICATED,
         IntegrationStage.RESEARCH_REQUIRED,
-        ("https://docs.hetzner.cloud/",),
-        False, "Dedicated-server API is separate from Hetzner Cloud; verify Robot API schema before implementation.",
+        ("https://robot.hetzner.com/doc/webservice/en.html",),
+        True, "Separate Robot Webservice uses HTTPS Basic Auth and GET /server for inventory; dedicated-server API is separate from Hetzner Cloud.",
     ),
     ProviderDirectoryEntry(
         "ovhcloud", "OVHcloud", ProviderFamily.DEDICATED_AND_CLOUD,
