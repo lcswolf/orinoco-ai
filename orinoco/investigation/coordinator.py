@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from collections import OrderedDict
 from dataclasses import dataclass
+from datetime import timezone
 from time import monotonic
 from typing import Callable, Sequence
 
@@ -41,7 +42,7 @@ class InvestigationReport:
                     "check": step.check,
                     "level": step.level,
                     "status": step.result.status,
-                    "observed_at": step.result.observed_at.astimezone().isoformat(),
+                    "observed_at": step.result.observed_at.astimezone(timezone.utc).isoformat(),
                     "cached": step.cached,
                     "details": dict(step.result.details),
                 }
