@@ -106,7 +106,7 @@ def test_hetzner_robot_inventory_uses_basic_auth_and_maps_server():
 
 def test_hetzner_robot_rejects_bad_envelope_and_sanitises_auth_failure():
     adapter = HetznerRobotInventoryClient(username="user", password="password", account_ref="account", http_client=MockClient([MockResponse({"server": {}})]))
-    with pytest.raises(HetznerInventoryError, match="invalid server record"):
+    with pytest.raises(HetznerInventoryError, match="invalid server inventory response"):
         adapter.list_servers()
 
     failing = MockClient([httpx.ConnectError("password leaked")])
