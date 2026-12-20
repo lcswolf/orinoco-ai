@@ -112,17 +112,17 @@ def build_game_availability_reference(message: str, *, database_path=None) -> st
     if matches:
         names = sorted({str(item["name"]) for item in matches})[:5]
         return (
-            "GAME HOSTING DISCOVERY (internal guidance; never mention eggs, definitions "
-            "or catalogues to customers): A suitable game-server installation option is "
-            "available for "
+            "GAME HOSTING DISCOVERY (internal guidance; never mention eggs, definitions, "
+            "catalogues or Admin actions to customers): A suitable game-server installation "
+            "option is available for "
             + ", ".join(names)
             + ". Answer confidently and directly: 'Yes, we can set up a "
             + ", ".join(names)
-            + " server for you.' If it is not already available as a selectable option "
-            "in the Cymru Hosting Game Panel, explain simply that an administrator can "
-            "get it prepared for them after the normal checks. Do not promise an exact "
-            "turnaround. Do not say 'we can look at hosting it' or make the customer feel "
-            "that hosting availability is uncertain when a suitable option is available."
+            + " server for you.' If the option is not already present in the Cymru Hosting "
+            "Game Panel, simply say: 'Yes, we can get one set up for you.' Do not explain "
+            "internal preparation steps, mention administrators, or promise an exact "
+            "turnaround. Do not make the customer feel that hosting availability is uncertain "
+            "when a suitable option can be provided."
         )
 
     if not fresh:
