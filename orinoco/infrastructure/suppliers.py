@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 from ipaddress import ip_address
+import re
 
 
 class SupplierProvider(StrEnum):
@@ -29,14 +30,13 @@ class SupplierCapability(StrEnum):
 class SupplierCapabilities:
     """Capabilities verified for one connected account, not assumed from docs."""
 
-    provider: SupplierProvider
+    provider: SupplierProvider | str
     account_ref: str
     available: frozenset[SupplierCapability] = frozenset()
     checked_at: str | None = None
 
     def __post_init__(self) -> None:
-        if not isinstance(self.provider, SupplierProvider):
-            raise ValueError("provider must be a supported SupplierProvider.")
+        _provider_key(self.provider)
         _required_text(self.account_ref, "account_ref")
         if not isinstance(self.available, frozenset) or any(
             not isinstance(item, SupplierCapability) for item in self.available
@@ -97,9 +97,17 @@ class SupplierServer:
     @property
     def stable_key(self) -> str:
         """Stable identity; IP address and hostname are intentionally not used."""
-        return f"{self.provider.value}:{self.account_ref}:{self.service_id}"
+        return f"{_provider_key(self.provider)}:{self.account_ref}:{self.service_id}"
 
 
 def _required_text(value: str, field_name: str) -> None:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{field_name} must be a non-empty string.")
+
+
+def _provider_key(value: SupplierProvider | str) -> str:
+    """Return a stable provider slug while allowing third-party adapters."""
+    raw = value.value if isinstance(value, SupplierProvider) else value
+    if not isinstance(raw, str) or not re.fullmatch(r"[a-z][a-z0-9-]{1,62}", raw):
+        raise ValueError("provider must be a supported provider enum or a lowercase provider slug.")
+    return raw
