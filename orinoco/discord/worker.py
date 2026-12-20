@@ -106,6 +106,7 @@ from orinoco.discord.status_posts import (
     should_defer_status_work,
 )
 from orinoco.discord.game_versions import build_discord_game_version_context
+from orinoco.game_servers.discovery import build_game_availability_reference
 
 from orinoco.discord.runtime_status import (
     format_orinoco_runtime_status,
@@ -1841,6 +1842,9 @@ class OrinocoDiscordClient(discord.Client):
             )
             return
 
+        game_availability_reference = build_game_availability_reference(
+            content, database_path=get_database_path()
+        )
         game_version_reference, game_version_guidance = (
             await build_discord_game_version_context(
                 content, database_path=get_database_path()
@@ -1855,7 +1859,7 @@ class OrinocoDiscordClient(discord.Client):
             database_path=get_database_path(),
             additional_reference_sections=[
                 section for section in (
-                    manual_minecraft_reference, hosting_reference, game_version_reference
+                    manual_minecraft_reference, hosting_reference, game_availability_reference, game_version_reference
                 )
                 if section is not None
             ] or None,
