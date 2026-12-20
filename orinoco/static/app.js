@@ -1822,7 +1822,7 @@ document.getElementById("support-knowledge-reset")?.addEventListener("click", re
 
 // Administrator-managed trusted public knowledge sources.
 // Administrator Egg Manager: browse the cached official catalogue and review snapshots.
-const eggCatalogueState = { entries: [], selectedId: null };
+const eggCatalogueState = { entries: [], selectedId: null, requestId: null };
 const eggCatalogueList = document.getElementById("egg-catalogue-list");
 const eggCatalogueStatus = document.getElementById("egg-catalogue-status");
 const eggCatalogueSearch = document.getElementById("egg-catalogue-search");
@@ -1988,6 +1988,39 @@ async function loadEggReview(catalogueId) {
         window.location.assign("/api/admin/eggs/catalogue/" + encodeURIComponent(catalogueId) + "/export/" + encodeURIComponent(version.id));
       });
       item.append(exportButton);
+      if (eggCatalogueState.requestId) {
+        const linkButton = document.createElement("button");
+        linkButton.type = "button";
+        linkButton.className = "document-refresh";
+        linkButton.textContent = "Link this version to setup request";
+        linkButton.addEventListener("click", async () => {
+          linkButton.disabled = true;
+          try {
+            const csrf = await getCsrfToken();
+            const response = await fetch(
+              "/api/admin/server-setup-requests/" + encodeURIComponent(eggCatalogueState.requestId) + "/definition",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, Accept: "application/json" },
+                body: JSON.stringify({
+                  catalogue_id: catalogueId,
+                  version_id: version.id,
+                  sha256: version.sha256
+                })
+              }
+            );
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(payload.detail || "Could not link this definition to the request.");
+            eggManagerMessage("Validated definition linked to the setup request. The exact version and SHA-256 are now pinned; import and Game Panel verification remain separate steps.");
+            await loadServerSetupAdminQueue();
+          } catch (error) {
+            eggManagerMessage(error.message || "Could not link this definition to the request.", true);
+          } finally {
+            linkButton.disabled = false;
+          }
+        });
+        item.append(linkButton);
+      }
       eggReviewContent.append(item);
     }
     eggReviewPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
