@@ -67,9 +67,11 @@ class Observation:
     critical: bool = False
 
     def __post_init__(self) -> None:
-        if not self.source or len(self.source) > 64:
+        if not isinstance(self.source, str) or not self.source or len(self.source) > 64:
             raise ValueError("Observation source is invalid.")
-        if self.observed_at.tzinfo is None or self.observed_at.utcoffset() is None:
+        if self.healthy not in {True, False, None} or not isinstance(self.critical, bool):
+            raise ValueError("Observation health flags are invalid.")
+        if not isinstance(self.observed_at, datetime) or self.observed_at.tzinfo is None or self.observed_at.utcoffset() is None:
             raise ValueError("Observation timestamp must include a timezone.")
 
 
@@ -135,10 +137,12 @@ class DiagnosticApproval:
     approval_id: str
 
     def __post_init__(self) -> None:
-        if self.tenant_id <= 0:
+        if isinstance(self.tenant_id, bool) or not isinstance(self.tenant_id, int) or self.tenant_id <= 0:
             raise ValueError("Approval tenant is invalid.")
-        if not self.server_identifier.isascii() or not self.server_identifier.isalnum() or not 1 <= len(self.server_identifier) <= 64:
+        if not isinstance(self.server_identifier, str) or not self.server_identifier.isascii() or not self.server_identifier.isalnum() or not 1 <= len(self.server_identifier) <= 64:
             raise ValueError("Approval server identifier is invalid.")
+        if not isinstance(self.actor, ApprovalActor):
+            raise ValueError("Approval actor type is invalid.")
         if not self.approver_id or len(self.approver_id) > 128:
             raise ValueError("Approval actor identity is invalid.")
         if not self.reason.strip() or len(self.reason) > 500:
@@ -170,6 +174,10 @@ def create_diagnostic_approval(
     customer_consent_required: bool = False,
 ) -> DiagnosticApproval:
     """Validate a scoped owner/staff approval; staff cannot override required consent."""
+    if not isinstance(actor, ApprovalActor):
+        raise ValueError("Approval actor type is invalid.")
+    if isinstance(tenant_id, bool) or not isinstance(tenant_id, int) or tenant_id <= 0:
+        raise ValueError("Approval tenant is invalid.")
     if actor is ApprovalActor.STAFF and customer_consent_required:
         raise PermissionError("Customer consent is required and cannot be overridden by staff approval.")
     if duration <= timedelta(0) or duration > MAX_APPROVAL_DURATION:
