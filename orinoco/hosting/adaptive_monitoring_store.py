@@ -100,12 +100,18 @@ def get_active_diagnostic_approval(
     with _database(database_path) as connection:
         row = connection.execute(
             """
-            SELECT approval_id, tenant_user_id, server_identifier, actor_type,
-                   approver_user_id, reason, categories_json, approved_at, expires_at
-            FROM hosting_diagnostic_approvals
-            WHERE tenant_user_id = ? AND server_identifier = ?
-              AND revoked_at IS NULL AND approved_at <= ? AND expires_at > ?
-            ORDER BY approved_at DESC LIMIT 1
+            SELECT a.approval_id, a.tenant_user_id, a.server_identifier, a.actor_type,
+                   a.approver_user_id, a.reason, a.categories_json, a.approved_at, a.expires_at
+            FROM hosting_diagnostic_approvals a
+            JOIN users tenant ON tenant.id = a.tenant_user_id AND tenant.active = 1
+            JOIN users approver ON approver.id = a.approver_user_id AND approver.active = 1
+            WHERE a.tenant_user_id = ? AND a.server_identifier = ?
+              AND a.revoked_at IS NULL AND a.approved_at <= ? AND a.expires_at > ?
+              AND (
+                  (a.actor_type = 'owner' AND a.approver_user_id = a.tenant_user_id)
+                  OR (a.actor_type = 'staff' AND approver.role = 'admin')
+              )
+            ORDER BY a.approved_at DESC LIMIT 1
             """,
             (tenant_id, server_identifier, current.isoformat(), current.isoformat()),
         ).fetchone()
