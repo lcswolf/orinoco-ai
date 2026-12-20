@@ -60,3 +60,10 @@ def test_snapshot_refuses_symlink_target(tmp_path: Path, monkeypatch):
     with pytest.raises(OSError):
         write_snapshot(tmp_path, now=NOW)
     assert outside.read_text(encoding="utf-8") == "untouched"
+
+
+def test_installer_copies_all_worker_runtime_modules():
+    installer = Path(__file__).resolve().parents[1] / "scripts" / "install-host-worker.sh"
+    content = installer.read_text(encoding="utf-8")
+    for module in ("__init__.py", "worker.py", "resources.py"):
+        assert f'"$WORKER_SOURCE/{module}"' in content
