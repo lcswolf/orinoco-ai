@@ -14,6 +14,18 @@ The `/server` command opens a private, time-limited server selector for the acti
 - The modal rechecks the linked account before passing a request to the chat service, does not persist the exchange or auto-save memories, and instructs the model not to claim unverified access or completed changes.
 - Menus are bound to the requesting Discord user and expire after three minutes.
 
+## Planned extensions (not implemented yet)
+
+Issue [#415](https://github.com/lcswolf/orinoco-ai/issues/415) tracks the next selected-server controls:
+
+- **Console snapshot:** a private, bounded snapshot button using the documented receive-only console WebSocket flow. It must revalidate the linked customer and exact server permission, accept only log/stat/auth lifecycle events, redact sensitive values and never send console commands or power events. Output must be returned ephemerally in the customer's DM, never a guild channel. The customer must explicitly choose whether to attach the snapshot to an Ask Orinoco support request. See [console/log snapshot requirements](https://github.com/lcswolf/orinoco-ai/issues/413) and the [Game Panel API capability audit](GAME_PANEL_API_CAPABILITY_AUDIT.md).
+
+- **Update:** a separate action for supported game software, with a verified version target, impact preview and a documented backup/rollback path. Startup-log or protocol hints alone are not authoritative update targets.
+
+- **Reinstall:** a separate high-impact workflow, never a one-click action. It requires an explicit explanation of possible data/settings impact, fresh permission and backup preflight, and a requester-bound, expiring confirmation. If the effect on customer data is uncertain, the operation remains unavailable.
+
+Update and reinstall must use customer-scoped capabilities and documented provider operations. Unsupported game types should show a clear unavailable explanation, not a non-functional button. Neither feature is available until implementation, automated tests and disposable-beta acceptance are complete.
+
 ## Not yet enabled
 
 This manager is workload-neutral: Pterodactyl can host game servers, bots, applications and other services. Orinoco must not assume a selected server is Minecraft or even a game server. The manager currently provides generic Start, Restart and Stop actions plus support chat; workload-specific diagnostics and tasks must be added as separate, explicitly supported integrations. It does not execute arbitrary console commands, edit files, install plugins, change application settings, or reset data.
