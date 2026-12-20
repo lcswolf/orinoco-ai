@@ -17,12 +17,17 @@ fail() { printf 'Host worker installer: %s\n' "$1" >&2; exit 1; }
 [[ -f /etc/os-release ]] || fail "cannot identify operating system."
 # shellcheck disable=SC1091
 . /etc/os-release
-[[ "${ID:-}" == "ubuntu" ]] || fail "only Ubuntu is supported by this bootstrap preview."
-[[ "${VERSION_ID:-}" =~ ^[0-9]+\.[0-9]+$ ]] || fail "unsupported or unreadable Ubuntu release."
+[[ "${ID:-}" == "ubuntu" && "${VERSION_ID:-}" == "24.04" ]] || fail "this bootstrap preview supports Ubuntu 24.04 only."
 [[ -d "$WORKER_SOURCE" && -f "$WORKER_SOURCE/worker.py" ]] || fail "worker source is missing; run from a complete repository checkout."
 [[ -f "$UNIT_SOURCE/orinoco-host-worker.service" && -f "$UNIT_SOURCE/orinoco-host-worker.timer" ]] || fail "systemd unit files are missing."
 command -v python3 >/dev/null 2>&1 || fail "python3 is required."
 command -v systemctl >/dev/null 2>&1 || fail "systemd is required."
+command -v apt-get >/dev/null 2>&1 || fail "apt-get is required on the supported Ubuntu release."
+
+if ! python3 -c 'import venv' >/dev/null 2>&1; then
+  apt-get update
+  DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv
+fi
 
 if ! id "$SERVICE_USER" >/dev/null 2>&1; then
   useradd --system --home-dir /var/lib/orinoco-host-worker --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
