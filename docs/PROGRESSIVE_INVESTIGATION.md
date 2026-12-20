@@ -128,3 +128,56 @@ The new tests cover quick-success short-circuiting, selective escalation, quick-
 
 
 The game-server bridge is an adapter seam only: it opens no sockets and does not supply a concrete Minecraft, Bedrock, A2S or RCON transport. Fake-adapter tests verify scope denial, capability handling, safe state mapping, minimal result details and short-lived cache reuse.
+
+
+## Bot-first, AI-on-demand runtime routing
+
+Orinoco is a Discord/application bot with an AI specialist behind it. The model is not the default execution engine for every interaction. Deterministic application code owns routine work; local inference is an optional, bounded capability invoked only when language understanding, synthesis or deeper reasoning materially improves the result.
+
+### Default routing ladder
+
+1. **Deterministic handler:** route slash commands, buttons and modals; perform identity, guild-scope and permission checks; apply moderation policy; format routine responses. These paths must not call the model.
+2. **Exact approved answer:** check command help, exact FAQs, known playbooks and fresh cached facts. A valid hit returns immediately without inference.
+3. **High-confidence local retrieval:** retrieve a small number of approved, current, tenant-safe knowledge entries. Return directly when the answer is sufficiently grounded.
+4. **Lightweight AI assistance:** invoke the local model for novel natural-language questions, language matching, concise synthesis or interpretation that cannot safely be handled by a deterministic response.
+5. **Deeper reasoning:** escalate only for ambiguous, multi-step or evidence-heavy requests, or when the customer explicitly asks for a deeper explanation. Apply the adaptive effort ceiling and resource-pressure policy from the adaptive reasoning design.
+
+Do not add a second model call merely to classify request complexity. Use cheap deterministic signals, route metadata and the existing request context.
+
+### Keep the bot independent of inference
+
+The following must remain available when Ollama is stopped, slow or overloaded:
+
+- Discord command registration and routing, help menus and welcome/onboarding flows.
+- Guild and user identity resolution, role/permission enforcement and moderation rules.
+- Routine server status, scheduled status posts, polling, alerts and provider API operations.
+- Exact FAQ/cache answers, safe deterministic playbooks and response formatting.
+- Queue admission, cancellation, rate limiting, audit and health reporting.
+
+The model must never decide whether a user is authorised. Permission checks happen in trusted application code, server-side, for every interaction and again immediately before sensitive data access or an action.
+
+### Inference budget and back-pressure
+
+- Use bounded global and per-guild queues, concurrency, request deadlines, context sizes and output-token budgets.
+- Deduplicate equivalent in-flight work where safe; do not start repeated inference for duplicate Discord deliveries.
+- Prioritise interactive customer support over background refreshes, summaries and knowledge maintenance.
+- Under CPU or memory pressure, reduce effort, defer or reject non-essential AI work with a clear retry/fallback response. Keep deterministic bot operations responsive.
+- Recover gradually after sustained pressure; avoid oscillating between full speed and overload.
+- Pass only the minimum relevant, redacted, guild/customer-scoped evidence to the model. Never attach unrelated chat history or another guild's data by default.
+- Cache only reusable, non-personal results with explicit provenance, tenant scope and expiry. Never share customer-specific answers, logs, account data or server snapshots as public knowledge.
+- If inference fails, return the best available deterministic guidance or a clear handoff; never fabricate an AI answer.
+
+### Observability
+
+Expose aggregate, privacy-safe measurements to the private Admin UI: route counts, FAQ/cache hits, model calls avoided, inference reason category, queue wait, latency, token/context budget, timeout/fallback counts and resource-pressure downgrades. Do not expose prompts, private reasoning, credentials or unnecessary customer conversation content.
+
+### Verification requirements
+
+- Mocked tests prove routine commands, permissions, moderation and exact FAQ/cache hits do not invoke the model.
+- Routing tests prove only designated routes invoke inference and that deep reasoning is bounded by administrator limits.
+- Failure tests cover model unavailable, timeout, queue saturation, cancellation and recovery.
+- Load tests show deterministic bot interactions remain responsive while inference is saturated and background work backs off.
+- Privacy tests prove the model receives only minimal redacted context and that cache/retrieval results cannot cross guild or customer boundaries.
+- No production Discord guild or customer server is contacted in CI.
+
+This is the runtime implementation counterpart to the local knowledge fast path in #339 and adaptive reasoning limits in #335. It also applies to the multi-guild command and community work in #418 and #419.
