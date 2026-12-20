@@ -29,6 +29,7 @@ ALLOWED_OPERATIONS: Final[frozenset[str]] = frozenset({
     "panel.backup.verify",
     "panel.restore.inventory",
     "wings.inspect",
+    "wings.restart",
 })
 _IDENTIFIER = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
 MAX_TTL_SECONDS: Final[int] = 300
