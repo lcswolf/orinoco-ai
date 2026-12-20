@@ -252,7 +252,12 @@ async def test_investigation_report_serializes_bounded_evidence_without_scope_or
         return CheckResult(
             "degraded",
             observed_at=datetime(2026, 12, 20, 1, 0, tzinfo=timezone.utc),
-            details={"players_online": 3, "players_max": 20},
+            details={
+                "players_online": 3,
+                "players_max": 20,
+                "provider_message": "customer-1 server-1 secret details",
+                "debug_note": "must not be exported",
+            },
         )
 
     report = await InvestigationCoordinator().investigate(
