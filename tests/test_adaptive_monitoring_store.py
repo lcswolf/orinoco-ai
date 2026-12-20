@@ -138,3 +138,46 @@ def test_expired_approval_is_not_returned(tmp_path):
         now=datetime.now(UTC) + timedelta(hours=2),
         database_path=database,
     ) is None
+
+
+
+def test_lookup_revalidates_active_owner_and_staff_roles(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "orinoco.sqlite3"
+    owner, staff, _ = setup_users(database)
+    owner_approval = create_persisted_diagnostic_approval(
+        tenant_id=owner.id,
+        approver_user_id=owner.id,
+        actor=ApprovalActor.OWNER,
+        server_identifier="server123",
+        reason="Owner approval",
+        categories={"console_excerpt"},
+        duration=timedelta(hours=1),
+        database_path=database,
+    )
+    with sqlite3.connect(database) as connection:
+        connection.execute("UPDATE users SET active = 0 WHERE id = ?", (owner.id,))
+    assert get_active_diagnostic_approval(
+        tenant_id=owner.id, server_identifier="server123", database_path=database
+    ) is None
+
+    # Re-enable the tenant and create a staff approval, then demote its approver.
+    with sqlite3.connect(database) as connection:
+        connection.execute("UPDATE users SET active = 1 WHERE id = ?", (owner.id,))
+    staff_approval = create_persisted_diagnostic_approval(
+        tenant_id=owner.id,
+        approver_user_id=staff.id,
+        actor=ApprovalActor.STAFF,
+        server_identifier="server456",
+        reason="Staff-authorised investigation",
+        categories={"host_metrics"},
+        duration=timedelta(hours=1),
+        customer_consent_required=False,
+        database_path=database,
+    )
+    with sqlite3.connect(database) as connection:
+        connection.execute("UPDATE users SET role = 'user' WHERE id = ?", (staff.id,))
+    assert get_active_diagnostic_approval(
+        tenant_id=owner.id, server_identifier="server456", database_path=database
+    ) is None
