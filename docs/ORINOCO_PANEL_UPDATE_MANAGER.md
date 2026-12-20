@@ -32,7 +32,7 @@ The page should show:
 - migration stage, progress, last successful checkpoint and actionable failure details;
 - post-migration health: Panel web check, queue worker, scheduler, node connectivity and Wings service health.
 
-The UI must distinguish **Check for updates** (read-only) from **Prepare migration** and **Start migration** (state-changing). The final action requires a fresh administrator confirmation after preflight and backup verification. Show a clear maintenance warning and expected service interruption before confirmation.
+The UI must distinguish **Check for updates** (read-only) from **Prepare migration** and **Start migration** (state-changing). The final action requires a fresh administrator confirmation after preflight and backup verification. Show a clear maintenance warning and expected service interruption before confirmation. A verified pre-change backup is a hard prerequisite for every migration or infrastructure update; there must be no bypass or force option. Include a dedicated Restore Centre so administrators can inspect, verify and restore retained recovery points.
 
 Do not automatically migrate on a timer. It is acceptable to check release availability periodically and notify the administrator, but the migration itself is manually approved.
 
@@ -42,15 +42,32 @@ Do not automatically migrate on a timer. It is acceptable to check release avail
 2. **Preflight:** verify the installed Panel is on a supported 1.x release and first update it to the latest required 1.x release using the official 1.x procedure. Verify OS, PHP 8.3+, required extensions, database version, disk space, file ownership, web server configuration, Redis and queue services.
 3. **Compatibility:** check installed billing modules, custom themes and extensions against Panel 2.0 changes. Flag unsupported or unknown integrations as blockers for operator review; do not assume compatibility.
 4. **Nodes:** contact each registered Wings agent and check its version, architecture, configuration and connectivity. Do not update Wings blindly. Require the documented supported version for the selected Panel target and provide a per-node action/confirmation where a Wings update is necessary.
-5. **Back up:** create and verify database, .env (including APP_KEY), application files and relevant web server configuration backups. Store them outside the Panel directory with restrictive permissions. A backup is not considered ready merely because a command exited zero; verification must succeed.
+5. **Back up (mandatory):** automatically create a complete pre-change recovery point before every migration or update. Include the Panel database, .env (including APP_KEY), application files, relevant web-server configuration and the configuration/state required to recover affected Wings nodes. Record exact component versions, timestamps, file inventory, sizes and cryptographic hashes in a manifest. Store backups outside the Panel installation with restrictive permissions and, where configured, copy them to independent off-host storage. A backup is not considered ready merely because a command exited zero: verify archive readability, hashes, database integrity and required files. Block the operation if any required backup or verification step fails.
 6. **Isolated rehearsal:** require a successful rehearsal on an isolated copy before production migration. The copy must not be able to contact live Wings nodes, mail, backup storage or webhooks; use separate Redis and keep its queue worker and cron stopped.
 7. **Migrate:** follow the official side-by-side 1.x-to-2.0 procedure. Install 2.0 in a separate directory, migrate the database, apply the documented web server changes, and switch directories only at the documented point. Retain the old 1.x directory and backups.
 8. **Verify:** check Panel web/login, queue worker, cron, all Wings node connections, server console, file manager, SFTP, backups and connected billing/provisioning workflows. Record each check independently.
 9. **Complete or recover:** mark success only when all required checks pass. On failure, stop and present the exact failed stage. Never automatically restore an old application directory against a migrated database. Rollback must follow the official database-aware procedure and require explicit administrator approval.
 
+## Restore Centre
+
+Restore is a first-class administrator feature, not an emergency shell-only procedure. The Restore Centre must:
+- list recovery points with creation time, source host, Panel/Wings versions, backup scope, size, off-host copy status and verification result;
+- allow an administrator to run a fresh integrity verification before restore, and clearly mark missing, corrupt, incomplete or incompatible backups as unavailable;
+- show exactly which components will be restored and which data will be overwritten before the final confirmation;
+- restore the database and matching application/configuration versions as one coordinated recovery operation, never old Panel files against a newer migrated database;
+- restore Wings configuration/binary only for explicitly selected registered nodes and only from a compatible recovery point;
+- preserve a separate snapshot of the current failed state before attempting recovery, where technically possible;
+- stop relevant services in a controlled order, restore files and database, apply the matching documented schema state, then restart and verify services;
+- verify Panel login, database integrity, queue worker, scheduler, node connectivity and Wings health after restore;
+- record the initiating administrator, selected recovery point, components restored, timestamps, result and any manual follow-up in the audit log.
+
+A restore must require explicit administrator confirmation and a clear warning that changes made after the selected recovery point may be lost. Never prune the last known-good verified recovery point, and never delete the pre-migration backup as part of a successful migration.
+
 ## Safety and audit
 
 - Every job has a unique ID, requesting administrator, target hosts, pinned versions, timestamps, stage transitions and final result.
+- A migration/update cannot proceed without a verified backup manifest and a restorable recovery point. Backup verification failure is a hard stop.
+- Retention policy must preserve the last known-good verified backup and the pre-migration recovery point until a later successful backup and an explicit retention check.
 - Record actions and outcomes in the Orinoco administrator audit log. Never log credentials, private keys, .env contents, database dumps or customer data.
 - Use a distributed lock so only one Panel migration can run at a time; node operations are individually locked.
 - Enforce job timeouts, bounded output, cancellation only at safe checkpoints and explicit handling of interrupted jobs.
@@ -61,10 +78,11 @@ Do not automatically migrate on a timer. It is acceptable to check release avail
 ## Delivery stages
 
 1. Read-only release checks and agent health/status.
-2. Preflight report and verified backup workflow.
-3. Panel 1.x-to-2.0 migration on a disposable environment.
-4. Per-node Wings compatibility and explicitly approved update workflow, only where required.
-5. Full Orinoco UI integration, audit trail, failure recovery and live acceptance.
+2. Mandatory backup creation, manifest, integrity verification and protected retention.
+3. Restore Centre and database-aware restore rehearsals on a disposable environment.
+4. Panel 1.x-to-2.0 migration on a disposable environment.
+5. Per-node Wings compatibility and explicitly approved update workflow, only where required.
+6. Full Orinoco UI integration, audit trail, failure recovery and live acceptance.
 
 ## Official references
 
