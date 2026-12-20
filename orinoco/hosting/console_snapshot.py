@@ -1,0 +1,78 @@
+"""Safe parsing primitives for private, receive-only Game Panel console snapshots.
+
+This module does not open sockets or send WebSocket messages. The transport layer
+must authenticate separately, request only documented log output, enforce a
+strict deadline, and never emit command or power events.
+"""
+from __future__ import annotations
+
+import re
+from collections.abc import MutableSequence
+
+MAX_CONSOLE_LINES = 80
+MAX_CONSOLE_CHARS = 12_000
+MAX_CONSOLE_EVENT_CHARS = 4_000
+
+_REDACTIONS = (
+    (re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+"), "[REDACTED BEARER TOKEN]"),
+    (re.compile(r"(?i)\bptlc_[A-Za-z0-9]{8,}\b"), "[REDACTED API KEY]"),
+    (re.compile(r"(?i)\b(password|passwd|pwd|secret|token|api[_ -]?key)\s*[:=]\s*[^\s,;]+"), r"\1=[REDACTED]"),
+    (re.compile(r"(?i)://([^:/\s]+):([^@/\s]+)@"), r"://[REDACTED]@"),
+    (re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"), "[REDACTED EMAIL]"),
+    (re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])"), "[REDACTED IP]"),
+)
+
+
+def redact_console_text(value: str) -> str:
+    """Redact common credentials and personal identifiers before any display."""
+    if not isinstance(value, str):
+        raise TypeError("Console output must be text.")
+    safe = value.replace("\x00", "")
+    for pattern, replacement in _REDACTIONS:
+        safe = pattern.sub(replacement, safe)
+    return safe
+
+
+def consume_console_event(
+    payload: object,
+    lines: MutableSequence[str],
+    *,
+    max_lines: int = MAX_CONSOLE_LINES,
+    max_chars: int = MAX_CONSOLE_CHARS,
+) -> str:
+    """Consume one documented inbound event; never accepts outbound actions.
+
+    Returns a small event classification for the transport loop. Console output
+    is redacted and appended within strict line/character budgets. Stats and
+    status payloads are intentionally ignored.
+    """
+    if not isinstance(payload, dict):
+        raise ValueError("Malformed console event.")
+    event = payload.get("event")
+    args = payload.get("args", [])
+    if not isinstance(event, str) or not isinstance(args, list):
+        raise ValueError("Malformed console event.")
+
+    if event == "auth success":
+        return "authenticated"
+    if event == "token expiring":
+        return "token_expiring"
+    if event == "token expired":
+        return "token_expired"
+    if event in {"status", "stats"}:
+        return "ignored"
+    if event != "console output":
+        raise ValueError("Unsupported console event.")
+    if not args or not isinstance(args[0], str):
+        raise ValueError("Malformed console output.")
+
+    text = redact_console_text(args[0][:MAX_CONSOLE_EVENT_CHARS])
+    if not text:
+        return "output"
+    current_chars = sum(len(line) for line in lines)
+    remaining = max(0, max_chars - current_chars)
+    if remaining <= 0 or len(lines) >= max_lines:
+        return "truncated"
+    text = text[:remaining]
+    lines.append(text)
+    return "truncated" if len(text) < len(args[0]) else "output"
