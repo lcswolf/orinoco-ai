@@ -26,6 +26,29 @@ class InvestigationReport:
     def final_result(self) -> CheckResult:
         return self.steps[-1].result
 
+    def as_dict(self) -> dict[str, object]:
+        """Return a bounded, provider-neutral report suitable for API/UI handoff.
+
+        CheckResult already validates scalar detail fields and timestamps. This
+        serializer deliberately excludes tenant/resource identifiers, provider
+        payloads, exception text and generated recommendations.
+        """
+        return {
+            "schema_version": 1,
+            "status": self.final_result.status,
+            "steps": [
+                {
+                    "check": step.check,
+                    "level": step.level,
+                    "status": step.result.status,
+                    "observed_at": step.result.observed_at.astimezone().isoformat(),
+                    "cached": step.cached,
+                    "details": dict(step.result.details),
+                }
+                for step in self.steps
+            ],
+        }
+
 
 class InvestigationBusy(RuntimeError):
     """Raised when the bounded investigation admission queue is full."""
