@@ -53,7 +53,7 @@ class SupplierCapabilities:
 class SupplierServer:
     """Sanitised inventory record for a supplier-owned machine."""
 
-    provider: SupplierProvider
+    provider: SupplierProvider | str
     account_ref: str
     service_id: str
     name: str
@@ -69,8 +69,7 @@ class SupplierServer:
     os_version: str | None = None
 
     def __post_init__(self) -> None:
-        if not isinstance(self.provider, SupplierProvider):
-            raise ValueError("provider must be a supported SupplierProvider.")
+        _provider_key(self.provider)
         _required_text(self.account_ref, "account_ref")
         _required_text(self.service_id, "service_id")
         _required_text(self.name, "name")
