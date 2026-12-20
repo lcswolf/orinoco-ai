@@ -146,7 +146,7 @@ def test_lookup_revalidates_active_owner_and_staff_roles(tmp_path):
 
     database = tmp_path / "orinoco.sqlite3"
     owner, staff, _ = setup_users(database)
-    owner_approval = create_persisted_diagnostic_approval(
+    create_persisted_diagnostic_approval(
         tenant_id=owner.id,
         approver_user_id=owner.id,
         actor=ApprovalActor.OWNER,
@@ -165,7 +165,7 @@ def test_lookup_revalidates_active_owner_and_staff_roles(tmp_path):
     # Re-enable the tenant and create a staff approval, then demote its approver.
     with sqlite3.connect(database) as connection:
         connection.execute("UPDATE users SET active = 1 WHERE id = ?", (owner.id,))
-    staff_approval = create_persisted_diagnostic_approval(
+    create_persisted_diagnostic_approval(
         tenant_id=owner.id,
         approver_user_id=staff.id,
         actor=ApprovalActor.STAFF,
