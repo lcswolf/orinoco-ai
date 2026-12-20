@@ -55,6 +55,22 @@ The resource evaluator validates and classifies supplied samples only. The host 
 
 Node registration must use an administrator-created, short-lived, single-use enrollment token bound to the intended node identity. The worker establishes an authenticated outbound connection, proves possession of its node credential, and reports a minimal inventory (agent version, Wings version, OS/architecture, service state and health). Administrators review and approve the node before it becomes managed. Credentials are individually revocable and rotatable; never reuse customer Client API keys or expose an unauthenticated registration endpoint.
 
+### Add Node wizard and generated installer
+
+The administrator UI should provide an **Add Node** wizard that makes secure worker installation straightforward without turning enrollment into remote root access.
+
+1. Select the node role (Wings node or Panel host), then choose a supported operating system/package target. A node worker must not receive Panel-host capabilities; a Panel worker must not receive node-only privileges unless explicitly required.
+2. Orinoco creates a pending node record and a short-lived, single-use enrollment credential bound to that record, selected role and intended node identity. The UI shows the expiry and allows revocation. Regenerating a credential invalidates the previous one.
+3. The UI generates a copyable, role-specific bootstrap command using a pinned installer release. The command must not contain a long-lived API key, admin password or reusable secret. The installer prompts for the one-time credential through a non-echoing terminal input (or another protected input channel), rather than putting it in shell history or process arguments.
+4. The bootstrap process checks OS/architecture compatibility, downloads the exact installer/package over TLS, verifies its signature and pinned checksum, displays what it will install, and requires local administrator confirmation before making changes. Do not use an unauthenticated `curl | bash` pattern or execute mutable `latest` scripts.
+5. The installer creates a dedicated unprivileged service account, installs the worker and narrowly scoped privileged helper, configures outbound-only authenticated communication, enables the service, and submits enrollment. It must not open an inbound management port.
+6. The new worker reports its identity, OS/architecture, agent version, Wings version (where applicable), service health and resource inventory. Orinoco shows it as **Pending approval** until an authorised administrator reviews and approves it.
+7. The wizard reports each stage and gives actionable, redacted errors. It must support safe retry and cleanup of a failed partial install without silently enrolling a different host.
+
+The installer is a bootstrap mechanism only. It must not install Wings itself, create customer servers, alter allocations, import customer data, or run game server installation scripts. Installing or provisioning Wings is a separate, explicitly selected infrastructure workflow with its own preflight, confirmation and recovery plan. If the selected node is not already running Wings, show that state clearly rather than implying it is ready to host customer servers.
+
+The UI should offer a fresh command/credential on demand, show copy buttons for the command and one-time token separately, and clearly warn that the token must be treated as a secret. Tokens should expire quickly (for example, within ten minutes), be single-use, be stored hashed where practical, and be invalidated after successful enrollment, expiry or administrator revocation. Record who created/approved enrollment and when. Never place the credential in URLs, logs, analytics, support bundles or command output.
+
 New nodes start in a pending state. Orinoco must not provision customer servers, change allocations, import definitions or execute install scripts merely because a node was registered. Node removal first disables new maintenance jobs, then revokes credentials and records the final inventory.
 
 ## Update Manager UI
