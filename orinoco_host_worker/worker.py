@@ -18,6 +18,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .resources import recommend_capacity
+
 DEFAULT_STATE_DIR = Path("/var/lib/orinoco-host-worker")
 MAX_RECORD_BYTES = 4096
 
@@ -45,6 +47,25 @@ def _memory_bytes(path: Path = Path("/proc/meminfo")) -> int | None:
         return None
     return None
 
+
+
+def _memory_available_bytes(path: Path = Path("/proc/meminfo")) -> int | None:
+    try:
+        for line in path.read_text(encoding="ascii").splitlines()[:100]:
+            if line.startswith("MemAvailable:"):
+                value = int(line.split()[1]) * 1024
+                return value if 0 <= value <= (1 << 60) else None
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+
+def _load_1m() -> float | None:
+    try:
+        value = os.getloadavg()[0]
+        return value if 0 <= value < 1_000_000 else None
+    except (AttributeError, OSError):
+        return None
 
 def _uptime_seconds(path: Path = Path("/proc/uptime")) -> int | None:
     try:
@@ -76,6 +97,10 @@ def collect_snapshot(*, now: datetime | None = None) -> dict[str, Any]:
         raise ValueError("Heartbeat time must include a timezone.")
     os_id, os_version = _read_os_release()
     disk = shutil.disk_usage("/")
+    cpu_count = max(1, min(4096, os.cpu_count() or 1))
+    memory_total = _memory_bytes()
+    memory_available = _memory_available_bytes()
+    load_1m = _load_1m()
     record: dict[str, Any] = {
         "schema_version": 1,
         "worker_version": "0.1.0",
@@ -86,12 +111,23 @@ def collect_snapshot(*, now: datetime | None = None) -> dict[str, Any]:
         "architecture": platform.machine()[:64],
         "python_version": platform.python_version()[:32],
         "uptime_seconds": _uptime_seconds(),
-        "cpu_count": max(1, min(4096, os.cpu_count() or 1)),
-        "memory_total_bytes": _memory_bytes(),
+        "cpu_count": cpu_count,
+        "cpu_load_1m": load_1m,
+        "memory_total_bytes": memory_total,
+        "memory_available_bytes": memory_available,
         "root_disk_total_bytes": disk.total,
         "root_disk_free_bytes": disk.free,
         "wings_service_state": _wings_state(),
     }
+    if memory_total is not None and memory_available is not None:
+        record["capacity_recommendation"] = recommend_capacity(
+            memory_total_bytes=memory_total,
+            memory_available_bytes=min(memory_available, memory_total),
+            cpu_count=cpu_count,
+            disk_total_bytes=disk.total,
+            disk_free_bytes=disk.free,
+            load_1m=load_1m,
+        )
     return record
 
 
