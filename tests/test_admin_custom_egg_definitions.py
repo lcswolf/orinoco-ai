@@ -142,3 +142,15 @@ def test_admin_ui_uses_branded_game_panel_language():
     assert "Pterodactyl" not in visible_text
     assert "Egg Manager" not in visible_text
     assert "Nests" not in visible_text
+
+
+def test_admin_setup_queue_links_requests_to_trusted_catalogue_search():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    script = (root / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert 'textContent = "Find setup in trusted catalogue"' in script
+    assert "openEggManagerForSetupRequest(item.game)" in script
+    assert 'search.value = String(gameName || "").slice(0, 120)' in script
+    assert "Fetch definition, review the checksum and export the validated snapshot" in script
