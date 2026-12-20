@@ -46,7 +46,6 @@ def test_small_host_is_conservative_and_flags_pressure():
         {"memory_total_bytes": 0, "memory_available_bytes": 1, "cpu_count": 1, "disk_free_bytes": 1},
         {"memory_total_bytes": 10, "memory_available_bytes": 11, "cpu_count": 1, "disk_free_bytes": 1},
         {"memory_total_bytes": 10, "memory_available_bytes": 1, "cpu_count": 0, "disk_free_bytes": 1},
-        {"memory_total_bytes": 10, "memory_available_bytes": 1, "cpu_count": 1, "disk_free_bytes": 0},
         {"memory_total_bytes": 10, "memory_available_bytes": 1, "cpu_count": 1, "disk_free_bytes": 11, "disk_total_bytes": 10},
         {"memory_total_bytes": 10, "memory_available_bytes": 1, "cpu_count": 1, "disk_free_bytes": 1, "load_1m": float("nan")},
     ],
@@ -54,3 +53,16 @@ def test_small_host_is_conservative_and_flags_pressure():
 def test_invalid_capacity_inputs_fail_closed(kwargs):
     with pytest.raises(ValueError):
         recommend_capacity(**kwargs)
+
+
+def test_zero_available_memory_and_disk_produce_review_not_crash():
+    plan = recommend_capacity(
+        memory_total_bytes=4 * GIB,
+        memory_available_bytes=0,
+        cpu_count=4,
+        disk_total_bytes=100 * GIB,
+        disk_free_bytes=0,
+    )
+    assert plan["memory"]["recommended_game_memory_bytes"] == 0
+    assert plan["disk"]["recommended_game_storage_bytes"] == 0
+    assert plan["requires_staff_review"] is True
