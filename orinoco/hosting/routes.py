@@ -31,6 +31,13 @@ from orinoco.db import (
     mark_hosting_monitoring_notification_read,
 )
 from orinoco.hosting.credentials import decrypt_client_token, encrypt_client_token
+from orinoco.hosting.adaptive_monitoring import ApprovalActor
+from orinoco.hosting.adaptive_monitoring_store import (
+    create_persisted_diagnostic_approval,
+    get_active_diagnostic_approval,
+    revoke_diagnostic_approval,
+    list_diagnostic_approvals,
+)
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.hosting.pterodactyl import (
     PterodactylError,
@@ -76,6 +83,12 @@ class MonitoringNotificationsRequest(BaseModel):
 
 class MonitoringOptInRequest(BaseModel):
     interval_seconds: int | None = Field(default=None, strict=True)
+
+
+class DiagnosticApprovalRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+    categories: list[str] = Field(min_length=1, max_length=6)
+    duration_seconds: int = Field(default=86400, ge=60, le=604800, strict=True)
 
 
 @router.get("/actions")
@@ -262,6 +275,104 @@ async def opt_in_hosting_monitoring(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return {"subscription": subscription, "message": "Monitoring opt-in saved. Checks will begin on the next scheduler release."}
+
+
+@router.get("/monitoring/{identifier}/diagnostics/approval")
+async def read_diagnostic_approval(identifier: str, request: Request) -> dict[str, object]:
+    """Return the signed-in customer's own active enhanced-diagnostics approval."""
+    user = get_session_user(request)
+    approval = get_active_diagnostic_approval(
+        tenant_id=user.id, server_identifier=identifier, database_path=get_database_path()
+    )
+    if approval is None:
+        return {"approval": None}
+    return {
+        "approval": {
+            "approval_id": approval.approval_id,
+            "server_identifier": approval.server_identifier,
+            "reason": approval.reason,
+            "categories": sorted(approval.categories),
+            "approved_at": approval.approved_at.isoformat(),
+            "expires_at": approval.expires_at.isoformat(),
+        }
+    }
+
+
+@router.post("/monitoring/{identifier}/diagnostics/approval", status_code=201)
+async def approve_enhanced_diagnostics(
+    identifier: str,
+    payload: DiagnosticApprovalRequest,
+    request: Request,
+) -> dict[str, object]:
+    """Record explicit owner consent for bounded future diagnostics on one owned server."""
+    _require_csrf(request)
+    user = get_session_user(request)
+    if not hosting_support_enabled():
+        raise HTTPException(status_code=503, detail="Hosting Support is not enabled by the operator.")
+    if not identifier.isascii() or not identifier.isalnum() or not 1 <= len(identifier) <= 64:
+        raise HTTPException(status_code=422, detail="That server identifier is invalid.")
+    record = get_hosting_client_credential(user.id, database_path=get_database_path())
+    if record is None:
+        raise HTTPException(status_code=409, detail="Connect your Cymru Hosting Game Panel account first.")
+    try:
+        token = decrypt_client_token(record["encrypted_token"])
+        origin = configured_panel_origin()
+        if origin != record["panel_origin"]:
+            raise RuntimeError("The Game Panel connection details have changed. Please reconnect your account.")
+        servers = await list_accessible_servers(origin, token)
+    except (PterodactylError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    matches = [server for server in servers if server.get("identifier") == identifier]
+    latest = get_hosting_client_credential(user.id, database_path=get_database_path())
+    if (
+        len(matches) != 1 or latest is None
+        or latest["panel_origin"] != record["panel_origin"]
+        or latest["encrypted_token"] != record["encrypted_token"]
+    ):
+        raise HTTPException(status_code=404, detail="That server is not available to this account.")
+    try:
+        approval = create_persisted_diagnostic_approval(
+            tenant_id=user.id,
+            approver_user_id=user.id,
+            actor=ApprovalActor.OWNER,
+            server_identifier=identifier,
+            reason=payload.reason,
+            categories=set(payload.categories),
+            duration=timedelta(seconds=payload.duration_seconds),
+            customer_consent_required=True,
+            database_path=get_database_path(),
+        )
+    except (ValueError, PermissionError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {
+        "approval": {
+            "approval_id": approval.approval_id,
+            "server_identifier": approval.server_identifier,
+            "categories": sorted(approval.categories),
+            "approved_at": approval.approved_at.isoformat(),
+            "expires_at": approval.expires_at.isoformat(),
+        },
+        "collection_enabled": False,
+        "message": "Consent saved. Enhanced collection is not active until the operator enables the reviewed diagnostic workflow.",
+    }
+
+
+@router.delete("/monitoring/{identifier}/diagnostics/approval/{approval_id}")
+async def revoke_own_diagnostic_approval(
+    identifier: str, approval_id: str, request: Request
+) -> dict[str, bool]:
+    """Let the customer owner revoke their own enhanced-diagnostics approval."""
+    _require_csrf(request)
+    user = get_session_user(request)
+    approval = get_active_diagnostic_approval(
+        tenant_id=user.id, server_identifier=identifier, database_path=get_database_path()
+    )
+    if approval is None or approval.approval_id != approval_id:
+        raise HTTPException(status_code=404, detail="That diagnostic approval was not found.")
+    revoked = revoke_diagnostic_approval(
+        approval_id=approval_id, requester_user_id=user.id, database_path=get_database_path()
+    )
+    return {"revoked": revoked}
 
 
 @router.delete("/monitoring/{identifier}")
