@@ -141,6 +141,18 @@ def test_staff_authorisation_needs_matching_owner_consent_to_allow_collection():
         approval_id="approval-staff",
         customer_consent_required=True,
     )
+    stale_staff = create_diagnostic_approval(
+        tenant_id=7,
+        server_identifier="server123",
+        actor=ApprovalActor.STAFF,
+        approver_id="staff:42",
+        reason="Stale staff authorisation",
+        categories={"host_metrics"},
+        approved_at=NOW - timedelta(hours=1),
+        duration=timedelta(hours=2),
+        approval_id="approval-staff-stale",
+        customer_consent_required=True,
+    )
     common = {
         "tenant_id": 7,
         "server_identifier": "server123",
@@ -148,6 +160,12 @@ def test_staff_authorisation_needs_matching_owner_consent_to_allow_collection():
         "now": NOW + timedelta(minutes=30),
     }
     assert not diagnostic_collection_allowed(staff, **common)
+    assert not diagnostic_collection_allowed(
+        owner,
+        staff_authorization=stale_staff,
+        require_staff_authorization=True,
+        **common,
+    )
     assert not diagnostic_collection_allowed(
         owner, require_staff_authorization=True, **common
     )
