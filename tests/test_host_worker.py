@@ -110,3 +110,24 @@ def test_systemd_worker_is_unprivileged_and_network_restricted():
     assert "OnUnitActiveSec=90s" in timer
     assert "RandomizedDelaySec=15s" in timer
 
+
+def test_uninstaller_rejects_symlinked_privileged_paths():
+    uninstaller = Path(__file__).resolve().parents[1] / "scripts" / "uninstall-host-worker.sh"
+    content = uninstaller.read_text(encoding="utf-8")
+    assert '[[ ! -L "$protected_path" ]]' in content
+    for protected_path in (
+        '"/opt"',
+        '"/var/lib"',
+        '"/etc/systemd/system"',
+        '"/etc/systemd/system/orinoco-host-worker.service"',
+        '"/etc/systemd/system/orinoco-host-worker.timer"',
+    ):
+        assert protected_path in content
+
+
+def test_uninstaller_preserves_state_by_default_and_requires_explicit_purge():
+    uninstaller = Path(__file__).resolve().parents[1] / "scripts" / "uninstall-host-worker.sh"
+    content = uninstaller.read_text(encoding="utf-8")
+    assert '[[ "${1:-}" == "" || "${1:-}" == "--purge-state" ]]' in content
+    assert 'rm -rf -- "$STATE_DIR"' in content
+    assert 'chown root:root "$STATE_DIR"' in content
