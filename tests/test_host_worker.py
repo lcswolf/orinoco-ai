@@ -76,6 +76,7 @@ def test_installer_rejects_symlinked_privileged_paths():
     for protected_path in (
         '"$INSTALL_DIR"',
         '"$INSTALL_DIR/venv"',
+        '"$INSTALL_DIR/orinoco_host_worker"',
         '"$STATE_DIR"',
         "/etc/systemd/system/orinoco-host-worker.service",
         "/etc/systemd/system/orinoco-host-worker.timer",
