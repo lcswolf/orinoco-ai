@@ -319,7 +319,6 @@ def test_account_deactivation_revokes_diagnostic_approval_permanently(tmp_path):
         server_identifier="server123",
         database_path=database,
     ) is None
-\n
 
 
 def test_panel_credential_rotation_revokes_diagnostic_approval(tmp_path):
@@ -349,7 +348,6 @@ def test_panel_credential_rotation_revokes_diagnostic_approval(tmp_path):
         server_identifier="server123",
         database_path=database,
     ) is None
-\n
 
 def test_stale_panel_credential_cannot_create_owner_diagnostic_approval(tmp_path):
     database = tmp_path / "orinoco.sqlite3"
