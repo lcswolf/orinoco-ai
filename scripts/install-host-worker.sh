@@ -51,10 +51,10 @@ fi
 if id "$SERVICE_USER" >/dev/null 2>&1; then
   IFS=: read -r _ _ service_uid _ _ service_home service_shell < <(getent passwd "$SERVICE_USER")
   [[ "$service_uid" =~ ^[0-9]+$ && "$service_uid" -lt 1000 ]] || fail "existing worker account is not a system account."
-  [[ "$service_home" == "$STATE_DIR" && "$service_shell" == "/usr/sbin/nologin" ]] || fail "existing worker account has unexpected home or shell settings."
+  [[ "$service_home" == "/nonexistent" && "$service_shell" == "/usr/sbin/nologin" ]] || fail "existing worker account has unexpected home or shell settings."
   [[ "$(id -gn "$SERVICE_USER")" == "$SERVICE_GROUP" ]] || fail "existing worker account has an unexpected primary group."
 else
-  useradd --system --user-group --home-dir "$STATE_DIR" --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
+  useradd --system --user-group --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
 fi
 
 install -d -o root -g root -m 0755 "$INSTALL_DIR"
