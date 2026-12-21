@@ -35,7 +35,7 @@ Expected behaviour:
 - Timer is enabled and active.
 - Service runs as the dedicated unprivileged `orinoco-worker` account and exits after writing one heartbeat.
 - Heartbeat file is mode `600`, owned by `orinoco-worker:orinoco-worker`.
-- Timer schedules an initial run after boot and then approximately every 90 seconds with up to 15 seconds of jitter.
+- Timer schedules an initial run 30 seconds after boot and then approximately every 90 seconds with up to 15 seconds of jitter. It uses monotonic boot/activation timers; no missed-calendar-run persistence is claimed.
 - The snapshot contains bounded host facts only. RAM is host `MemAvailable`, disk is the root filesystem, and CPU capacity is advisory; none of these values verifies Panel allocations or game-storage capacity.
 
 Inspect the unit and recent logs if the expected state differs:
@@ -46,7 +46,7 @@ sudo systemctl cat orinoco-host-worker.timer
 sudo journalctl -u orinoco-host-worker.service -n 50 --no-pager
 ```
 
-## Reboot and persistent-timer acceptance
+## Reboot and boot-triggered timer acceptance
 
 Record the heartbeat timestamp, reboot the disposable VM, reconnect after it starts, and verify a fresh heartbeat is written:
 
