@@ -1,24 +1,16 @@
-> **Verified source baseline (19 December 2026):** main is `2288b759800b2810c343ad0fb7c02b959f40843f` (PR #408 documentation handoff merge). Main push-triggered Tests workflow run 50554880569 completed successfully, including dependency audits, frontend syntax validation, Python compilation and the full test suite. A current-main container build/smoke result has not been verified for this commit.
+> **Verified code baseline before this documentation refresh (21 December 2026):** main was `bb2932b9a838d900cb74df2d5c418b3c2522264b`, following the merge of PR #460 (pypdf minimum 7.4.1). The preceding main commit `6c787582eb1a39cbb87ea24e7e0205ffb096b855` passed the Tests and Container build workflows. The post-merge Tests, dependency-lock compilation and Container build for `bb2932b` were in progress when this note was prepared; see [GitHub Actions](https://github.com/lcswolf/orinoco-ai/actions) for their final outcomes.
 >
-> **Open integration PRs:** #396 (Ask Orinoco support boundaries) is 2 commits ahead and 13 behind; #397 (Discord staff grants/read-only discovery) is 10 ahead and 13 behind. Both diverge from merge base `ce95fea49b0ae04d970d77c3ade3cc9baf76a1aa`. Their earlier Tests/container runs passed only on old heads. #396 needs semantic reconciliation of the server manager; #397 overlaps database, admin routes, hosting API, Discord worker and UI. Do not force-merge or overwrite current mainline files.
+> **Dependency maintenance:** PR #460 is merged after review and successful dependency-lock, test and container checks. PR #456 was asked to rebase after the merge; do not merge it until the refreshed head has all required checks. PRs #457–#459 had successful Python tests and container builds, but their dependency-lock compilation workflows were cancelled, so they are not verified for merge.
 >
-> **Recently merged:** PR #400 raised the quick-effort local inference timeout to 150 seconds while retaining the 192-token output cap. This is a timeout allowance, not a speed improvement; beta latency and the HTTP 500/timeout response mapping still need live retesting.
+> **Current open development:** adaptive diagnostic consent (#455), host-worker bootstrap/resource planning (#438/#440), supplier inventory (#441), Game Panel infrastructure management (#430), modular architecture (#424) and related Discord/support work remain open. Green PR-level tests alone do not establish integration completeness or live acceptance. Draft work remains draft until reviewed and explicitly marked ready.
 >
-> **Resolved issue:** #289 is closed as completed after verifying linked-customer/server revalidation, fresh read-only status, the model-free simple-status path, correlation-linked diagnostics and duplicate-response protection. Live beta acceptance remains separate.
+> **Release/image boundary:** beta `0.1.0-beta.48` from `c29a9c9d720325506566e71db2af0726d9e58172` is the last published image baseline recorded in the README. No GHCR digest proving that a published image matches current main has been verified. No new image, release or deployment is claimed.
 >
-> **Knowledge base (#339):** main includes bounded SQLite storage, Welsh-aware retrieval, approved-only context, freshness/verification, admin curation and aggregate metrics. Remaining scope: privacy-safe candidate FAQ suggestions, fuller trusted-source refresh/priority/TTL and measured end-to-end inference avoidance.
->
-> **Health (#65):** main includes an in-container watchdog and privacy-safe worker heartbeats. The remaining independent boundary is external host-level uptime/heartbeat and private alerting if the VPS/container disappears; coordinate with #61.
->
-> **Governance (#363):** main branch protection/rulesets remain unconfigured. The available GitHub integration cannot write these repository settings. Required check names and direct-push dependency-lock workflow policy still need reconciliation before enabling protection.
->
-> **Beta policy:** experimental features belong in beta builds with clear BETA/Experimental labels and deliberate admin enablement. Production rollout is separate.
->
-> **Evidence boundary:** no current-main container build, new beta publication, live Game Panel/Discord acceptance, independent security review or production readiness is claimed.
+> **Security boundary:** hash-locked dependency installs and CI vulnerability audits are part of the automated checks. Full Dependabot and Code Scanning alert inventories have not been independently verified in this status refresh; do not interpret passing dependency-audit workflows as proof that GitHub has no outstanding alerts.
 
 # Project Status
 
-**Overall status: active development / community beta.** The immediate engineering focus is safely reconciling the two open Discord feature tracks with current main while keeping the core beta release path moving. Orinoco is not production-ready.
+**Overall status: active development / community beta.** The immediate engineering focus is consolidating the adaptive diagnostics and host-worker tracks, validating dependency updates, and keeping documentation aligned with the source and published-image evidence. Orinoco is not production-ready.
 
 This page separates confirmed project decisions from implementation work. A planned feature is not considered implemented until code, tests and documentation exist. A green CI build is not proof of a successful registry pull or live deployment.
 
