@@ -1097,6 +1097,9 @@ def test_staff_can_list_and_revoke_diagnostic_approvals(
     from orinoco.hosting.adaptive_monitoring_store import create_persisted_diagnostic_approval
 
     owner = create_user("diagnosticcustomer", "a-long-test-password-123", database_path=hosting_environment)
+    _seed_customer_credential(owner, hosting_environment)
+    from orinoco.db import get_hosting_client_credential
+    owner_credential = get_hosting_client_credential(owner.id, database_path=hosting_environment)
     staff = create_user(
         "diagnosticstaff", "another-long-password-456", role="admin",
         database_path=hosting_environment,
@@ -1105,6 +1108,8 @@ def test_staff_can_list_and_revoke_diagnostic_approvals(
         tenant_id=owner.id,
         approver_user_id=owner.id,
         actor=ApprovalActor.OWNER,
+        expected_panel_origin=owner_credential["panel_origin"],
+        expected_encrypted_token=owner_credential["encrypted_token"],
         server_identifier="abc123",
         reason="Customer approved review",
         categories={"console_excerpt"},
