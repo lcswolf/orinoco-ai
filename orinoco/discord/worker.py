@@ -617,12 +617,14 @@ class OrinocoDiscordClient(discord.Client):
                 or not re.fullmatch(r"[A-Za-z0-9]{1,64}", server_identifier)
                 or not reason.strip()
                 or len(reason.strip()) > 500
+                or len(categories) > 256
             ):
                 await interaction.response.send_message(
                     "Enter a valid server identifier and a reason of 1–500 characters.",
                     ephemeral=True,
                 )
                 return
+            safe_reason = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", reason).strip()
             selected_categories = frozenset(
                 item.strip().casefold() for item in categories.split(",") if item.strip()
             )
@@ -714,7 +716,7 @@ class OrinocoDiscordClient(discord.Client):
                     approver_user_id=tenant_user_id,
                     actor=ApprovalActor.OWNER,
                     server_identifier=server_identifier,
-                    reason=reason.strip(),
+                    reason=safe_reason,
                     categories=selected_categories,
                     duration=timedelta(hours=int(duration_hours)),
                     customer_consent_required=True,
