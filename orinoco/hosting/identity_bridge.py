@@ -15,6 +15,7 @@ from orinoco.db import (
 from orinoco.hosting.credentials import decrypt_client_token
 from orinoco.hosting.pterodactyl import (
     PterodactylError,
+    configured_panel_origin,
     get_client_account,
     list_accessible_servers,
 )
@@ -57,6 +58,11 @@ async def resolve_verified_discord_server_owner(
         or parsed.query
         or parsed.fragment
     ):
+        return None
+    try:
+        if configured_panel_origin() != panel_origin:
+            return None
+    except Exception:
         return None
     if (
         not isinstance(verified_panel_account_id, str)
