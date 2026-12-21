@@ -17,9 +17,13 @@ Orinoco is designed for individuals, communities and hosting teams who want an a
 - **Administrator controls** for accounts, assistant identity, module status and operational diagnostics.
 - **Administrator performance monitoring** showing recent Ollama token counts and model-call timings.
 - **Optional Discord text integration** with secure account linking, per-channel policies and private conversation continuity.
-- **Customer-consented hosting monitoring** with adaptive read-only checks, a shared capacity budget for scheduled/manual refreshes and optional private Orinoco inbox alerts.
+- **Customer-opt-in baseline hosting monitoring** with read-only checks, a shared capacity budget for scheduled/manual refreshes and optional private Orinoco inbox alerts. Enhanced diagnostics remain disabled until the consent and collector workflow is complete.
 - **Flexible deployment:** standalone Docker Compose or Pterodactyl Panel using the same Orinoco image.
 - **Encrypted backups and recovery tooling**, with optional S3-compatible off-site uploads.
+
+
+
+The next implementation candidates are draft PR [#467](https://github.com/lcswolf/orinoco-ai/pull/467) (time-limited diagnostic consent primitives) and [#468](https://github.com/lcswolf/orinoco-ai/pull/468) (local Ubuntu host worker and advisory capacity estimates). They are not yet release features: #467 still needs private Discord owner approval, canonical identity bridging and collector-time enforcement; #468 still needs fresh CI after its latest hardening and disposable Ubuntu acceptance. Follow-up implementation gates are tracked in [#469](https://github.com/lcswolf/orinoco-ai/issues/469) and [#470](https://github.com/lcswolf/orinoco-ai/issues/470).
 
 Discord text and Discord-native Game Panel linking are implemented, but live gateway and disposable Panel/Wings acceptance remain outstanding. General questions do not require linking; customer-specific hosting support does. Customer power actions remain disabled by default. Voice is not implemented. See [Discord Integration](docs/DISCORD_INTEGRATION.md), [Discord Pterodactyl Linking](docs/DISCORD_PTERODACTYL_LINKING.md), [Discord Staging Runbook](docs/DISCORD_STAGING.md) and [Project Status](docs/PROJECT_STATUS.md).
 
@@ -58,7 +62,7 @@ Start with the [Documentation Index](docs/README.md).
 - The last published beta image recorded here remains beta `0.1.0-beta.48`, built from `c29a9c9d720325506566e71db2af0726d9e58172`. This is historical and is not a verified image for current main.
 - No current-main GHCR tag/digest or new beta publication has been verified. Do not treat the moving `latest-beta` tag as proof that an image contains current main.
 - The manual [image publishing workflow](https://github.com/lcswolf/orinoco-ai/actions/workflows/publish-container.yml) publishes beta images from reviewed main. Before installation, record and verify the immutable `sha-<commit>` tag and registry digest. A PR container build or a green main container build does not publish an image.
-- Merged documentation #464 defines adaptive monitoring and diagnostic consent, including private owner approval, scoped staff authorisation, seven-day maximum approval and automatic return to baseline. Merged documentation #465 defines host-worker scheduling, resilience, bounded diagnostics and disposable Ubuntu acceptance. Both are design contracts; neither claims those systems are fully implemented.
+- Merged documentation #464 defines adaptive monitoring and diagnostic consent, including private owner approval, scoped staff authorisation, seven-day maximum approval and automatic return to baseline. Merged documentation #465 defines host-worker scheduling, resilience, bounded diagnostics and disposable Ubuntu acceptance. Draft implementation PR #467 rebases the durable consent primitives onto current main; its exact-head Tests and Container build passed. Draft PR #468 combines the local Ubuntu host-worker bootstrap with conservative capacity recommendations; its exact-head Tests and Container build also passed. The worker still requires disposable Ubuntu acceptance, and both remain drafts pending their end-to-end safety gates.
 - Orinoco remains an active community/staging beta, not production-ready. Automated checks, disposable staging acceptance and live customer-facing acceptance are separate gates.
 
 See [Project Status](docs/PROJECT_STATUS.md) for implementation boundaries and the next acceptance priorities.
