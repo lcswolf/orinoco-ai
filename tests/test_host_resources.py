@@ -17,6 +17,8 @@ def test_large_host_keeps_os_worker_and_safety_reserves():
     assert memory["os_reserve_bytes"] >= GIB
     assert memory["worker_reserve_bytes"] == 256 * MIB
     assert memory["safety_headroom_bytes"] >= 512 * MIB
+    assert memory["scope"] == "host_memavailable_snapshot"
+    assert memory["configured_server_allocations_included"] is False
     assert 0 < memory["recommended_additional_memory_bytes"] < 16 * GIB
     assert plan["cpu"]["recommended_cpu_capacity"] < 16
     assert plan["cpu"]["capacity_is_dedicated"] is False
