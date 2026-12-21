@@ -35,6 +35,7 @@ def _mock_verified_panel(monkeypatch, *, account_id="101", owner=True, servers=N
             {"identifier": "srv123", "is_server_owner": owner}
         ]
 
+    monkeypatch.setattr(identity_bridge, "configured_panel_origin", lambda: "https://panel.example.test")
     monkeypatch.setattr(identity_bridge, "decrypt_client_token", lambda _value: "ptlc-fresh-token")
     monkeypatch.setattr(identity_bridge, "get_client_account", account)
     monkeypatch.setattr(identity_bridge, "list_accessible_servers", server_list)
@@ -168,6 +169,7 @@ def test_bridge_fails_closed_when_panel_verification_errors(tmp_path, monkeypatc
     async def unavailable(*_args, **_kwargs):
         raise RuntimeError("sensitive provider detail")
 
+    monkeypatch.setattr(identity_bridge, "configured_panel_origin", lambda: "https://panel.example.test")
     monkeypatch.setattr(identity_bridge, "decrypt_client_token", lambda _value: "ptlc-fresh-token")
     monkeypatch.setattr(identity_bridge, "get_client_account", unavailable)
 
