@@ -67,3 +67,17 @@ def test_installer_copies_all_worker_runtime_modules():
     content = installer.read_text(encoding="utf-8")
     for module in ("__init__.py", "worker.py", "resources.py"):
         assert f'"$WORKER_SOURCE/{module}"' in content
+
+
+def test_installer_rejects_symlinked_privileged_paths():
+    installer = Path(__file__).resolve().parents[1] / "scripts" / "install-host-worker.sh"
+    content = installer.read_text(encoding="utf-8")
+    assert '[[ ! -L "$protected_path" ]]' in content
+    for protected_path in (
+        '"$INSTALL_DIR"',
+        '"$INSTALL_DIR/venv"',
+        '"$STATE_DIR"',
+        "/etc/systemd/system/orinoco-host-worker.service",
+        "/etc/systemd/system/orinoco-host-worker.timer",
+    ):
+        assert protected_path in content
