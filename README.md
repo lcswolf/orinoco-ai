@@ -50,15 +50,15 @@ Start with the [Documentation Index](docs/README.md).
 
 ## Current build and image status
 
-**Current main code commit:** `a440be6086f5430b8516803bf2d02da8b7d0b2a6` (21 December 2026, PR #461 merged).
+**Current code baseline:** `a440be6086f5430b8516803bf2d02da8b7d0b2a6` (PR #461 merged). Main also includes the documentation-only merges #464 (`52ed86c`) and #465 (`1d847c4`); current main HEAD is `1d847c4fe277ac38933557742f79aa270cd0f56f`.
 
 - PR #460 raised the pypdf declared minimum to 7.4.1. PR #461 then refreshed the runtime and development hash locks to pypdf 7.4.2; the optional Discord lock did not change.
 - PR #461's exact-head Python tests, container build/startup smoke and dependency-lock compile/install/audit workflows all passed before merge.
-- Main-branch post-merge Tests, Container build and dependency-lock workflows for `a440be6` were running at the time of this update. See [GitHub Actions](https://github.com/lcswolf/orinoco-ai/actions) for their final outcomes.
+- The exact-head Tests workflows passed for documentation PRs #464 and #465. The post-merge Tests workflow for #465 is running; no new release or image is implied by these documentation merges. See [GitHub Actions](https://github.com/lcswolf/orinoco-ai/actions) for final outcomes.
 - The last published beta image recorded here remains beta `0.1.0-beta.48`, built from `c29a9c9d720325506566e71db2af0726d9e58172`. This is historical and is not a verified image for current main.
 - No current-main GHCR tag/digest or new beta publication has been verified. Do not treat the moving `latest-beta` tag as proof that an image contains current main.
 - The manual [image publishing workflow](https://github.com/lcswolf/orinoco-ai/actions/workflows/publish-container.yml) publishes beta images from reviewed main. Before installation, record and verify the immutable `sha-<commit>` tag and registry digest. A PR container build or a green main container build does not publish an image.
-- PR #462 proposes the adaptive monitoring/diagnostic-consent design contract; PR #463 proposes the host-worker scheduling/resilience design. Both are documentation-only and awaiting exact-head checks.
+- Merged documentation #464 defines adaptive monitoring and diagnostic consent, including private owner approval, scoped staff authorisation, seven-day maximum approval and automatic return to baseline. Merged documentation #465 defines host-worker scheduling, resilience, bounded diagnostics and disposable Ubuntu acceptance. Both are design contracts; neither claims those systems are fully implemented.
 - Orinoco remains an active community/staging beta, not production-ready. Automated checks, disposable staging acceptance and live customer-facing acceptance are separate gates.
 
 See [Project Status](docs/PROJECT_STATUS.md) for implementation boundaries and the next acceptance priorities.
