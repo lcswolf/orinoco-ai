@@ -1,5 +1,21 @@
 # Post-merge repository audit
 
+## Latest follow-up (21 December 2026)
+
+- PR #460 merged: pypdf minimum raised from 7.2.0 to 7.4.1. Tests, container build and dependency-lock verification passed on its PR head.
+- Main merge commit: `bb2932b9a838d900cb74df2d5c418b3c2522264b`. Its post-merge Tests, Container build and lock compilation/installation all passed.
+- The dependency-lock workflow's final proposal step failed because GitHub Actions is not permitted by repository policy to create pull requests. The workflow successfully compiled and installed the lock files, audited runtime dependencies, and pushed `automation/dependency-locks` at `499fd5eba00fe50a97cce4c69abe44deeac254cc`.
+- PR #461 was opened manually from that preserved branch. It updates pypdf to 7.4.2 in `requirements.lock` and `requirements-dev.lock`; the optional Discord lock is unchanged. Exact-head Tests, Container build and lock workflow checks were queued/in progress at this audit update. Review and merge only after all finish successfully.
+- PRs #456–#459 remain open. Their original Python test and container jobs passed, but their dependency-lock compilation jobs were cancelled. They require refreshed hashes and exact-head checks before merging.
+- Documentation refreshes updated README, Project Status, this audit and the working handoff. The recorded published image baseline is still beta `0.1.0-beta.48`; no current-main image digest or new beta publication is verified.
+- PR #455 remains a draft foundation for expiring diagnostic consent; it does not activate data collection. PR #438/#440 remain a stacked host-worker implementation track. Other feature drafts remain subject to integration and live acceptance gates.
+- No live Panel/Wings or Discord gateway acceptance, independent security review, new beta deployment or production readiness is claimed.
+
+**Repository policy follow-up:** enable “Allow GitHub Actions to create and approve pull requests” only if the owner wants the existing workflow to open PRs automatically. Otherwise use a dedicated least-privilege GitHub App/PAT secret or retain the documented manual PR step. Do not broaden permissions beyond what is needed.
+
+---
+
+
 ## Latest follow-up (5 December 2026)
 
 PRs #174–#187 have now been merged into main. The latest merged code commit is `ad89172dde9024be19b1c461625ed73d3866aa51`.
