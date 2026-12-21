@@ -81,6 +81,9 @@ def test_installer_rejects_symlinked_privileged_paths():
         '/var',
         '/var/lib',
         '"$STATE_DIR"',
+        "/etc",
+        "/etc/systemd",
+        "/etc/systemd/system",
         "/etc/systemd/system/orinoco-host-worker.service",
         "/etc/systemd/system/orinoco-host-worker.timer",
     ):
