@@ -26,7 +26,7 @@ command -v apt-get >/dev/null 2>&1 || fail "apt-get is required on the supported
 
 # Never let a pre-existing symlink redirect this privileged bootstrap outside
 # its fixed installation, state or systemd paths.
-for protected_path in \\
+for protected_path in \
   "$INSTALL_DIR" \\
   "$INSTALL_DIR/venv" \\
   "$STATE_DIR" \\
