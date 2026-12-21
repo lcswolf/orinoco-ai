@@ -80,6 +80,7 @@ def test_installer_rejects_symlinked_privileged_paths():
         '"$INSTALL_DIR/orinoco_host_worker"',
         '/var',
         '/var/lib',
+        '"$STATE_DIR/heartbeat.json"',
         '"$STATE_DIR"',
         "/etc",
         "/etc/systemd",
@@ -136,4 +137,5 @@ def test_uninstaller_preserves_state_by_default_and_requires_explicit_purge():
     content = uninstaller.read_text(encoding="utf-8")
     assert '[[ "${1:-}" == "" || "${1:-}" == "--purge-state" ]]' in content
     assert 'rm -rf -- "$STATE_DIR"' in content
+    assert 'chown root:root "$STATE_DIR/heartbeat.json"' in content
     assert 'chown root:root "$STATE_DIR"' in content
