@@ -5,7 +5,6 @@ Description=Schedule Orinoco Host Worker heartbeat
 OnBootSec=30s
 OnUnitActiveSec=90s
 RandomizedDelaySec=15s
-Persistent=true
 Unit=orinoco-host-worker.service
 
 [Install]
