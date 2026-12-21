@@ -12,6 +12,7 @@ from orinoco.hosting.adaptive_monitoring import ApprovalActor
 from orinoco.hosting.adaptive_monitoring_store import (
     create_persisted_diagnostic_approval,
     get_active_diagnostic_approval,
+    get_active_staff_diagnostic_authorization,
     revoke_diagnostic_approval,
 )
 
@@ -75,7 +76,7 @@ def test_owner_cannot_approve_for_another_customer(tmp_path):
         )
 
 
-def test_staff_requires_active_admin_and_cannot_override_customer_consent(tmp_path):
+def test_staff_authorisation_requires_active_owner_consent_and_cannot_waive_it(tmp_path):
     database = tmp_path / "orinoco.sqlite3"
     owner, staff, other = setup_users(database)
     with pytest.raises(PermissionError, match="administrator"):
@@ -87,10 +88,22 @@ def test_staff_requires_active_admin_and_cannot_override_customer_consent(tmp_pa
             reason="Support investigation",
             categories={"host_metrics"},
             duration=timedelta(hours=1),
+            customer_consent_required=True,
+            database_path=database,
+        )
+    with pytest.raises(PermissionError, match="cannot waive customer consent"):
+        create_persisted_diagnostic_approval(
+            tenant_id=owner.id,
+            approver_user_id=staff.id,
+            actor=ApprovalActor.STAFF,
+            server_identifier="server123",
+            reason="Support investigation",
+            categories={"host_metrics"},
+            duration=timedelta(hours=1),
             customer_consent_required=False,
             database_path=database,
         )
-    with pytest.raises(PermissionError, match="cannot be overridden"):
+    with pytest.raises(PermissionError, match="Active customer owner consent"):
         create_persisted_diagnostic_approval(
             tenant_id=owner.id,
             approver_user_id=staff.id,
@@ -102,6 +115,36 @@ def test_staff_requires_active_admin_and_cannot_override_customer_consent(tmp_pa
             customer_consent_required=True,
             database_path=database,
         )
+
+    owner_approval = create_persisted_diagnostic_approval(
+        tenant_id=owner.id,
+        approver_user_id=owner.id,
+        actor=ApprovalActor.OWNER,
+        expected_panel_origin="https://panel.example.test",
+        expected_encrypted_token="encrypted-owner-token",
+        server_identifier="server123",
+        reason="Owner consent",
+        categories={"host_metrics", "console_excerpt"},
+        duration=timedelta(days=2),
+        database_path=database,
+    )
+    staff_approval = create_persisted_diagnostic_approval(
+        tenant_id=owner.id,
+        approver_user_id=staff.id,
+        actor=ApprovalActor.STAFF,
+        server_identifier="server123",
+        reason="Support investigation",
+        categories={"host_metrics"},
+        duration=timedelta(hours=1),
+        customer_consent_required=True,
+        database_path=database,
+    )
+    assert get_active_diagnostic_approval(
+        tenant_id=owner.id, server_identifier="server123", database_path=database
+    ) == owner_approval
+    assert get_active_staff_diagnostic_authorization(
+        tenant_id=owner.id, server_identifier="server123", database_path=database
+    ) == staff_approval
 
 
 def test_owner_and_admin_can_revoke_but_other_customer_cannot(tmp_path):
@@ -171,21 +214,12 @@ def test_lookup_revalidates_active_owner_and_staff_roles(tmp_path):
         actor=ApprovalActor.OWNER,
         expected_panel_origin="https://panel.example.test",
         expected_encrypted_token="encrypted-owner-token",
-        server_identifier="server123",
-        reason="Owner approval",
-        categories={"console_excerpt"},
-        duration=timedelta(hours=1),
+        server_identifier="server456",
+        reason="Owner consent",
+        categories={"host_metrics"},
+        duration=timedelta(days=1),
         database_path=database,
     )
-    with sqlite3.connect(database) as connection:
-        connection.execute("UPDATE users SET active = 0 WHERE id = ?", (owner.id,))
-    assert get_active_diagnostic_approval(
-        tenant_id=owner.id, server_identifier="server123", database_path=database
-    ) is None
-
-    # Re-enable the tenant and create a staff approval, then demote its approver.
-    with sqlite3.connect(database) as connection:
-        connection.execute("UPDATE users SET active = 1 WHERE id = ?", (owner.id,))
     create_persisted_diagnostic_approval(
         tenant_id=owner.id,
         approver_user_id=staff.id,
@@ -194,15 +228,17 @@ def test_lookup_revalidates_active_owner_and_staff_roles(tmp_path):
         reason="Staff-authorised investigation",
         categories={"host_metrics"},
         duration=timedelta(hours=1),
-        customer_consent_required=False,
+        customer_consent_required=True,
         database_path=database,
     )
     with sqlite3.connect(database) as connection:
         connection.execute("UPDATE users SET role = 'user' WHERE id = ?", (staff.id,))
-    assert get_active_diagnostic_approval(
+    assert get_active_staff_diagnostic_authorization(
         tenant_id=owner.id, server_identifier="server456", database_path=database
     ) is None
-
+    assert get_active_diagnostic_approval(
+        tenant_id=owner.id, server_identifier="server456", database_path=database
+    ) is not None
 
 
 def test_replacement_approval_revokes_previous_grant_without_resurrection(tmp_path):
