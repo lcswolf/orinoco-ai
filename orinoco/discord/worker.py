@@ -591,7 +591,7 @@ class OrinocoDiscordClient(discord.Client):
         @app_commands.describe(
             server_identifier="Exact server identifier shown by /servers",
             reason="Why enhanced diagnostics are needed (max 500 characters)",
-            categories="Comma-separated categories: panel_status, game_probe, console_excerpt, approved_server_files, container_readonly, host_metrics",
+            categories="Comma-separated category names; see the supported list in the response",
             duration_hours="Approval duration from 1 to 168 hours",
         )
         async def diagnostics_approve(
