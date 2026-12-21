@@ -330,6 +330,13 @@ async def approve_enhanced_diagnostics(
         or latest["encrypted_token"] != record["encrypted_token"]
     ):
         raise HTTPException(status_code=404, detail="That server is not available to this account.")
+    # A Client API key may belong to a sub-user with access to this server.
+    # Visibility is not sufficient for an owner-consent action.
+    if matches[0].get("is_server_owner") is not True:
+        raise HTTPException(
+            status_code=403,
+            detail="Only the Game Panel server owner can approve enhanced diagnostics.",
+        )
     try:
         approval = create_persisted_diagnostic_approval(
             tenant_id=user.id,
