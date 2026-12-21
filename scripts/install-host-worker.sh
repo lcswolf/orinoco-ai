@@ -24,6 +24,17 @@ command -v python3 >/dev/null 2>&1 || fail "python3 is required."
 command -v systemctl >/dev/null 2>&1 || fail "systemd is required."
 command -v apt-get >/dev/null 2>&1 || fail "apt-get is required on the supported Ubuntu release."
 
+# Never let a pre-existing symlink redirect this privileged bootstrap outside
+# its fixed installation, state or systemd paths.
+for protected_path in \\
+  "$INSTALL_DIR" \\
+  "$INSTALL_DIR/venv" \\
+  "$STATE_DIR" \\
+  /etc/systemd/system/orinoco-host-worker.service \\
+  /etc/systemd/system/orinoco-host-worker.timer; do
+  [[ ! -L "$protected_path" ]] || fail "refusing symlink at protected path: $protected_path"
+done
+
 if ! python3 -c 'import venv' >/dev/null 2>&1; then
   apt-get update
   DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv
