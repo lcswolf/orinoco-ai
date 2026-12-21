@@ -51,7 +51,7 @@ sudo journalctl -u orinoco-host-worker.service -n 50 --no-pager
 Record the heartbeat timestamp, reboot the disposable VM, reconnect after it starts, and verify a fresh heartbeat is written:
 
 ```bash
-before=$(sudo stat -c '%Y' /var/lib/orinoco-host-worker/heartbeat.json)
+sudo sh -c "stat -c '%Y' /var/lib/orinoco-host-worker/heartbeat.json > /root/orinoco-heartbeat-before-reboot.txt"
 sudo reboot
 ```
 
@@ -60,8 +60,10 @@ After the VM is reachable again, wait at least 45 seconds and run:
 ```bash
 sudo systemctl is-enabled orinoco-host-worker.timer
 sudo systemctl is-active orinoco-host-worker.timer
+before=$(sudo cat /root/orinoco-heartbeat-before-reboot.txt)
 after=$(sudo stat -c '%Y' /var/lib/orinoco-host-worker/heartbeat.json)
 test "$after" -gt "$before"
+sudo rm -f /root/orinoco-heartbeat-before-reboot.txt
 sudo systemctl show orinoco-host-worker.service --property=Result --value
 ```
 
