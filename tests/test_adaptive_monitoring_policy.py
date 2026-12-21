@@ -101,8 +101,8 @@ def test_owner_can_approve_scoped_diagnostics_for_up_to_seven_days():
     )
 
 
-def test_staff_approval_is_scoped_and_cannot_override_required_customer_consent():
-    with pytest.raises(PermissionError):
+def test_staff_authorisation_cannot_waive_customer_consent():
+    with pytest.raises(PermissionError, match="cannot waive customer consent"):
         create_diagnostic_approval(
             tenant_id=7,
             server_identifier="server123",
@@ -113,27 +113,57 @@ def test_staff_approval_is_scoped_and_cannot_override_required_customer_consent(
             approved_at=NOW,
             duration=timedelta(hours=2),
             approval_id="approval-staff-blocked",
-            customer_consent_required=True,
+            customer_consent_required=False,
         )
 
 
-def test_staff_can_approve_when_policy_allows_staff_authorisation():
-    approval = create_diagnostic_approval(
+def test_staff_authorisation_needs_matching_owner_consent_to_allow_collection():
+    owner = create_diagnostic_approval(
+        tenant_id=7,
+        server_identifier="server123",
+        actor=ApprovalActor.OWNER,
+        approver_id="user:7",
+        reason="Customer consent",
+        categories={"host_metrics", "console_excerpt"},
+        approved_at=NOW,
+        duration=timedelta(days=2),
+        approval_id="approval-owner",
+    )
+    staff = create_diagnostic_approval(
         tenant_id=7,
         server_identifier="server123",
         actor=ApprovalActor.STAFF,
         approver_id="staff:42",
-        reason="Customer requested support escalation",
+        reason="Support escalation",
         categories={"host_metrics"},
         approved_at=NOW,
         duration=timedelta(hours=2),
         approval_id="approval-staff",
+        customer_consent_required=True,
+    )
+    common = {
+        "tenant_id": 7,
+        "server_identifier": "server123",
+        "category": "host_metrics",
+        "now": NOW + timedelta(minutes=30),
+    }
+    assert not diagnostic_collection_allowed(staff, **common)
+    assert not diagnostic_collection_allowed(
+        owner, require_staff_authorization=True, **common
     )
     assert diagnostic_collection_allowed(
-        approval,
+        owner,
+        staff_authorization=staff,
+        require_staff_authorization=True,
+        **common,
+    )
+    assert not diagnostic_collection_allowed(
+        owner,
+        staff_authorization=staff,
+        require_staff_authorization=True,
+        category="console_excerpt",
         tenant_id=7,
         server_identifier="server123",
-        category="host_metrics",
         now=NOW + timedelta(minutes=30),
     )
 
