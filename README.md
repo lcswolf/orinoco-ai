@@ -50,13 +50,15 @@ Start with the [Documentation Index](docs/README.md).
 
 ## Current build and image status
 
-**Code baseline before this documentation-only refresh:** main commit `bb2932b9a838d900cb74df2d5c418b3c2522264b` (21 December 2026, after PR #460). The README and Project Status were then refreshed in two documentation commits.
+**Current main code commit:** `a440be6086f5430b8516803bf2d02da8b7d0b2a6` (21 December 2026, PR #461 merged).
 
-- PR #460 updates the declared pypdf minimum to 7.4.1, which includes upstream memory-limit and decoded-stream retention fixes. Its dependency-lock compilation, Python tests and container build all passed on the PR head before merge.
-- Main's preceding source baseline, `6c787582eb1a39cbb87ea24e7e0205ffb096b855`, passed the Tests and Container build workflows. The post-merge checks for `bb2932b` were running when this documentation refresh began; check the linked [Actions page](https://github.com/lcswolf/orinoco-ai/actions) for the latest result.
-- The last beta image previously recorded in this README is beta `0.1.0-beta.48`, built from `c29a9c9d720325506566e71db2af0726d9e58172`. This is a historical published baseline, **not** a verified image for current main.
+- PR #460 raised the pypdf declared minimum to 7.4.1. PR #461 then refreshed the runtime and development hash locks to pypdf 7.4.2; the optional Discord lock did not change.
+- PR #461's exact-head Python tests, container build/startup smoke and dependency-lock compile/install/audit workflows all passed before merge.
+- Main-branch post-merge Tests, Container build and dependency-lock workflows for `a440be6` were running at the time of this update. See [GitHub Actions](https://github.com/lcswolf/orinoco-ai/actions) for their final outcomes.
+- The last published beta image recorded here remains beta `0.1.0-beta.48`, built from `c29a9c9d720325506566e71db2af0726d9e58172`. This is historical and is not a verified image for current main.
 - No current-main GHCR tag/digest or new beta publication has been verified. Do not treat the moving `latest-beta` tag as proof that an image contains current main.
 - The manual [image publishing workflow](https://github.com/lcswolf/orinoco-ai/actions/workflows/publish-container.yml) publishes beta images from reviewed main. Before installation, record and verify the immutable `sha-<commit>` tag and registry digest. A PR container build or a green main container build does not publish an image.
+- PR #462 proposes the adaptive monitoring/diagnostic-consent design contract; PR #463 proposes the host-worker scheduling/resilience design. Both are documentation-only and awaiting exact-head checks.
 - Orinoco remains an active community/staging beta, not production-ready. Automated checks, disposable staging acceptance and live customer-facing acceptance are separate gates.
 
 See [Project Status](docs/PROJECT_STATUS.md) for implementation boundaries and the next acceptance priorities.
