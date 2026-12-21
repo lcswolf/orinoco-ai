@@ -4,7 +4,7 @@
 
 Orinoco is designed for individuals, communities and hosting teams who want an assistant they can run and manage themselves. It uses Ollama for local language-model inference and a custom web interface built for Orinoco.
 
-> **Project status: active development / staging preview.** Main includes Discord-native Cymru Hosting Game Panel account linking, customer-scoped server support, confirmation-gated server actions, action audit history, persistent credential encryption setup, the batched integration-credential status fix and the Discord runtime-status/promotion fix. Automated checks are green; live Discord gateway and disposable Panel/Wings acceptance remain outstanding. Orinoco is not production-ready.
+> **Project status: active development / staging preview.** Main includes Discord-native Cymru Hosting Game Panel account linking, customer-scoped server support, confirmation-gated server actions, action audit history, persistent credential encryption setup, and the merged diagnostic-consent and verified Panel-owner identity foundations (#467 and #471). Enhanced collection remains disabled pending the complete owner-request, collector-boundary and evidence-retention workflow. Live Discord gateway and disposable Panel/Wings acceptance remain outstanding. Orinoco is not production-ready.
 
 ## What Orinoco provides
 
@@ -23,7 +23,7 @@ Orinoco is designed for individuals, communities and hosting teams who want an a
 
 
 
-The next implementation candidates are draft PR [#467](https://github.com/lcswolf/orinoco-ai/pull/467) (time-limited diagnostic consent primitives) and [#468](https://github.com/lcswolf/orinoco-ai/pull/468) (local Ubuntu host worker and advisory capacity estimates). They are not yet release features: #467 still needs private Discord owner approval, canonical identity bridging and collector-time enforcement; #468 still needs fresh CI after its latest hardening and disposable Ubuntu acceptance. Follow-up implementation gates are tracked in [#469](https://github.com/lcswolf/orinoco-ai/issues/469) and [#470](https://github.com/lcswolf/orinoco-ai/issues/470).
+The diagnostic consent primitives (#467) and verified cross-surface Game Panel owner identity bridge (#471) are merged foundations, not an active enhanced-diagnostics collector. The complete incident-triggered private owner request, collector-time enforcement, bounded evidence retention and fair scheduling workflow remains tracked in [#469](https://github.com/lcswolf/orinoco-ai/issues/469); enhanced collection stays disabled until it passes. Draft PR [#468](https://github.com/lcswolf/orinoco-ai/pull/468) adds the local Ubuntu 24.04 host worker and advisory capacity estimates, with a disposable systemd install/recovery/rollback CI job; a real disposable VM reboot/persistent-timer acceptance remains outstanding. Secure remote pairing and authorised host diagnostics remain tracked in [#470](https://github.com/lcswolf/orinoco-ai/issues/470).
 
 Discord text and Discord-native Game Panel linking are implemented, but live gateway and disposable Panel/Wings acceptance remain outstanding. General questions do not require linking; customer-specific hosting support does. Customer power actions remain disabled by default. Voice is not implemented. See [Discord Integration](docs/DISCORD_INTEGRATION.md), [Discord Pterodactyl Linking](docs/DISCORD_PTERODACTYL_LINKING.md), [Discord Staging Runbook](docs/DISCORD_STAGING.md) and [Project Status](docs/PROJECT_STATUS.md).
 
