@@ -65,6 +65,8 @@ def test_owner_cannot_approve_for_another_customer(tmp_path):
             tenant_id=owner.id,
             approver_user_id=other.id,
             actor=ApprovalActor.OWNER,
+            expected_panel_origin="https://panel.example.test",
+            expected_encrypted_token="encrypted-owner-token",
             server_identifier="server123",
             reason="Investigate",
             categories={"console_excerpt"},
