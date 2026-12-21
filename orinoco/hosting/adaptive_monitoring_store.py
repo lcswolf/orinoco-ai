@@ -81,6 +81,36 @@ def create_persisted_diagnostic_approval(
         if actor is ApprovalActor.STAFF and str(approver["role"]) != "admin":
             raise PermissionError("An active administrator account is required for staff approval.")
 
+        if actor is ApprovalActor.STAFF:
+            if not customer_consent_required:
+                raise PermissionError("Staff authorisation cannot waive customer consent.")
+            owner_row = connection.execute(
+                """
+                SELECT categories_json, expires_at
+                FROM hosting_diagnostic_approvals
+                WHERE tenant_user_id = ? AND server_identifier = ?
+                  AND actor_type = 'owner' AND revoked_at IS NULL
+                  AND approved_at <= ? AND expires_at > ?
+                ORDER BY approved_at DESC LIMIT 1
+                """,
+                (tenant_id, server_identifier, now.isoformat(), now.isoformat()),
+            ).fetchone()
+            if owner_row is None:
+                raise PermissionError("Active customer owner consent is required before staff authorisation.")
+            try:
+                owner_categories = frozenset(json.loads(str(owner_row["categories_json"])))
+                owner_expiry = datetime.fromisoformat(str(owner_row["expires_at"]))
+            except (TypeError, ValueError, json.JSONDecodeError):
+                raise PermissionError("Customer consent could not be verified safely.") from None
+            if (
+                not categories
+                or not frozenset(categories) <= owner_categories
+                or now + duration > owner_expiry
+            ):
+                raise PermissionError(
+                    "Staff authorisation must stay within the customer's approved categories and expiry."
+                )
+
         approval = create_diagnostic_approval(
             tenant_id=tenant_id,
             server_identifier=server_identifier,
@@ -95,14 +125,17 @@ def create_persisted_diagnostic_approval(
         )
         # Replacing consent must not leave an older approval able to
         # become active again if the newest approval is later revoked.
+        revoke_actor_types = ("owner", "staff") if actor is ApprovalActor.OWNER else ("staff",)
+        placeholders = ",".join("?" for _ in revoke_actor_types)
         connection.execute(
-            """
+            f"""
             UPDATE hosting_diagnostic_approvals
             SET revoked_at = ?
             WHERE tenant_user_id = ? AND server_identifier = ?
+              AND actor_type IN ({placeholders})
               AND revoked_at IS NULL AND expires_at > ?
             """,
-            (now.isoformat(), tenant_id, server_identifier, now.isoformat()),
+            (now.isoformat(), tenant_id, server_identifier, *revoke_actor_types, now.isoformat()),
         )
         connection.execute(
             """
@@ -143,10 +176,7 @@ def get_active_diagnostic_approval(
             JOIN users approver ON approver.id = a.approver_user_id AND approver.active = 1
             WHERE a.tenant_user_id = ? AND a.server_identifier = ?
               AND a.revoked_at IS NULL AND a.approved_at <= ? AND a.expires_at > ?
-              AND (
-                  (a.actor_type = 'owner' AND a.approver_user_id = a.tenant_user_id)
-                  OR (a.actor_type = 'staff' AND approver.role = 'admin')
-              )
+              AND a.actor_type = 'owner' AND a.approver_user_id = a.tenant_user_id
             ORDER BY a.approved_at DESC LIMIT 1
             """,
             (tenant_id, server_identifier, current.isoformat(), current.isoformat()),
@@ -177,6 +207,68 @@ def get_active_diagnostic_approval(
         return None
 
 
+def get_active_staff_diagnostic_authorization(
+    *,
+    tenant_id: int,
+    server_identifier: str,
+    now: datetime | None = None,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> DiagnosticApproval | None:
+    """Return staff scope only when matching customer consent is still active."""
+    current = now or datetime.now(UTC)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("Authorization lookup time must include a timezone.")
+    with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT staff.approval_id, staff.tenant_user_id, staff.server_identifier,
+                   staff.actor_type, staff.approver_user_id, staff.reason,
+                   staff.categories_json, staff.approved_at, staff.expires_at,
+                   owner.categories_json AS owner_categories,
+                   owner.expires_at AS owner_expires_at
+            FROM hosting_diagnostic_approvals staff
+            JOIN users tenant ON tenant.id = staff.tenant_user_id AND tenant.active = 1
+            JOIN users approver ON approver.id = staff.approver_user_id
+              AND approver.active = 1 AND approver.role = 'admin'
+            JOIN hosting_diagnostic_approvals owner
+              ON owner.tenant_user_id = staff.tenant_user_id
+             AND owner.server_identifier = staff.server_identifier
+             AND owner.actor_type = 'owner' AND owner.approver_user_id = owner.tenant_user_id
+             AND owner.revoked_at IS NULL
+             AND owner.approved_at <= ? AND owner.expires_at > ?
+            WHERE staff.tenant_user_id = ? AND staff.server_identifier = ?
+              AND staff.actor_type = 'staff' AND staff.revoked_at IS NULL
+              AND staff.approved_at <= ? AND staff.expires_at > ?
+              AND staff.expires_at <= owner.expires_at
+            ORDER BY staff.approved_at DESC LIMIT 1
+            """,
+            (
+                current.isoformat(), current.isoformat(), tenant_id, server_identifier,
+                current.isoformat(), current.isoformat(),
+            ),
+        ).fetchone()
+    if row is None:
+        return None
+    try:
+        categories = frozenset(json.loads(str(row["categories_json"])))
+        owner_categories = frozenset(json.loads(str(row["owner_categories"])))
+        if not categories or not categories <= owner_categories:
+            return None
+        return DiagnosticApproval(
+            tenant_id=int(row["tenant_user_id"]),
+            server_identifier=str(row["server_identifier"]),
+            actor=ApprovalActor.STAFF,
+            approver_id=f"user:{int(row['approver_user_id'])}",
+            reason=str(row["reason"]),
+            categories=categories,
+            approved_at=datetime.fromisoformat(str(row["approved_at"])),
+            expires_at=datetime.fromisoformat(str(row["expires_at"])),
+            approval_id=str(row["approval_id"]),
+        )
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return None
+
+
 def revoke_diagnostic_approval(
     *,
     approval_id: str,
@@ -192,7 +284,8 @@ def revoke_diagnostic_approval(
     with _database(database_path) as connection:
         row = connection.execute(
             """
-            SELECT a.tenant_user_id, u.role, u.active
+            SELECT a.tenant_user_id, a.server_identifier, a.actor_type,
+                   u.role, u.active
             FROM hosting_diagnostic_approvals a
             JOIN users u ON u.id = ?
             WHERE a.approval_id = ?
@@ -203,6 +296,7 @@ def revoke_diagnostic_approval(
             return False
         if requester_user_id != int(row["tenant_user_id"]) and str(row["role"]) != "admin":
             raise PermissionError("Only the customer owner or an administrator can revoke this approval.")
+        connection.execute("BEGIN IMMEDIATE")
         cursor = connection.execute(
             """
             UPDATE hosting_diagnostic_approvals SET revoked_at = ?
@@ -210,6 +304,15 @@ def revoke_diagnostic_approval(
             """,
             (now, approval_id),
         )
+        if cursor.rowcount == 1 and str(row["actor_type"]) == "owner":
+            connection.execute(
+                """
+                UPDATE hosting_diagnostic_approvals SET revoked_at = ?
+                WHERE tenant_user_id = ? AND server_identifier = ?
+                  AND actor_type = 'staff' AND revoked_at IS NULL
+                """,
+                (now, int(row["tenant_user_id"]), str(row["server_identifier"])),
+            )
         return cursor.rowcount == 1
 
 
