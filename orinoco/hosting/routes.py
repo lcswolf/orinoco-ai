@@ -346,6 +346,8 @@ async def approve_enhanced_diagnostics(
             reason=payload.reason,
             categories=set(payload.categories),
             duration=timedelta(seconds=payload.duration_seconds),
+            expected_panel_origin=str(record["panel_origin"]),
+            expected_encrypted_token=str(record["encrypted_token"]),
             customer_consent_required=True,
             database_path=get_database_path(),
         )
