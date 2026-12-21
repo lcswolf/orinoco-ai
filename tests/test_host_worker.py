@@ -80,7 +80,6 @@ def test_installer_rejects_symlinked_privileged_paths():
         '"$INSTALL_DIR/orinoco_host_worker"',
         '/var',
         '/var/lib',
-        '"$STATE_DIR/heartbeat.json"',
         '"$STATE_DIR"',
         "/etc",
         "/etc/systemd",
@@ -125,6 +124,7 @@ def test_uninstaller_rejects_symlinked_privileged_paths():
     for protected_path in (
         '/opt',
         '/var/lib',
+        '"$STATE_DIR/heartbeat.json"',
         '/etc/systemd/system',
         '/etc/systemd/system/orinoco-host-worker.service',
         '/etc/systemd/system/orinoco-host-worker.timer',
