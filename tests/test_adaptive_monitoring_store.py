@@ -409,3 +409,45 @@ def test_stale_panel_credential_cannot_create_owner_diagnostic_approval(tmp_path
             database_path=database,
         )
 
+def test_owner_revocation_also_revokes_staff_authorisation(tmp_path):
+    database = tmp_path / "orinoco.sqlite3"
+    owner, staff, _ = setup_users(database)
+    owner_approval = create_persisted_diagnostic_approval(
+        tenant_id=owner.id,
+        approver_user_id=owner.id,
+        actor=ApprovalActor.OWNER,
+        expected_panel_origin="https://panel.example.test",
+        expected_encrypted_token="encrypted-owner-token",
+        server_identifier="server123",
+        reason="Owner consent",
+        categories={"host_metrics"},
+        duration=timedelta(days=2),
+        database_path=database,
+    )
+    create_persisted_diagnostic_approval(
+        tenant_id=owner.id,
+        approver_user_id=staff.id,
+        actor=ApprovalActor.STAFF,
+        server_identifier="server123",
+        reason="Staff authorisation",
+        categories={"host_metrics"},
+        duration=timedelta(hours=1),
+        customer_consent_required=True,
+        database_path=database,
+    )
+    assert get_active_staff_diagnostic_authorization(
+        tenant_id=owner.id, server_identifier="server123", database_path=database
+    ) is not None
+
+    assert revoke_diagnostic_approval(
+        approval_id=owner_approval.approval_id,
+        requester_user_id=owner.id,
+        database_path=database,
+    )
+    assert get_active_diagnostic_approval(
+        tenant_id=owner.id, server_identifier="server123", database_path=database
+    ) is None
+    assert get_active_staff_diagnostic_authorization(
+        tenant_id=owner.id, server_identifier="server123", database_path=database
+    ) is None
+
