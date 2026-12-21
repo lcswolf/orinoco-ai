@@ -263,7 +263,8 @@ jobs:
           test ! -e /opt/orinoco-host-worker
           test ! -e /etc/systemd/system/orinoco-host-worker.service
           test ! -e /etc/systemd/system/orinoco-host-worker.timer
-          test -f /var/lib/orinoco-host-worker/heartbeat.json
+          sudo test -f /var/lib/orinoco-host-worker/heartbeat.json
+          test "$(sudo stat -c '%U:%G %a' /var/lib/orinoco-host-worker/heartbeat.json)" = "root:root 600"
           if id orinoco-worker >/dev/null 2>&1; then
             echo "Worker service account remains after rollback."
             exit 1
