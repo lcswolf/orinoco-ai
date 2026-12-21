@@ -163,3 +163,108 @@ jobs:
           cat /tmp/orinoco-ready.json
           test "$ready_code" = "503"
           grep -q "model_missing" /tmp/orinoco-ready.json
+
+  host-worker-ubuntu-acceptance:
+    name: Install, recover and roll back host worker on Ubuntu 24.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Detect host worker implementation
+        id: detect
+        shell: bash
+        run: |
+          if [[ -d orinoco_host_worker && -f scripts/install-host-worker.sh && -f scripts/uninstall-host-worker.sh ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Confirm disposable Ubuntu systemd host
+        if: steps.detect.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$( . /etc/os-release; printf '%s' "$VERSION_ID" )" = "24.04"
+          test "$(ps -p 1 -o comm= | tr -d ' ')" = "systemd"
+          sudo systemctl show --property=Version --value
+
+      - name: Validate installer and uninstaller syntax
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          bash -n scripts/install-host-worker.sh
+          bash -n scripts/uninstall-host-worker.sh
+
+      - name: Reject a symlinked install target before privileged writes
+        if: steps.detect.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          target="$RUNNER_TEMP/host-worker-symlink-target"
+          sudo ln -s "$target" /opt/orinoco-host-worker
+          if sudo bash scripts/install-host-worker.sh; then
+            echo "Installer unexpectedly accepted a symlinked install target."
+            exit 1
+          fi
+          test ! -e "$target"
+          sudo rm /opt/orinoco-host-worker
+
+      - name: Install and verify the real systemd timer and service
+        if: steps.detect.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo bash scripts/install-host-worker.sh
+          sudo systemctl is-enabled --quiet orinoco-host-worker.timer
+          sudo systemctl is-active --quiet orinoco-host-worker.timer
+          sudo systemctl start orinoco-host-worker.service
+          sudo test -f /var/lib/orinoco-host-worker/heartbeat.json
+          test "$(sudo stat -c '%a' /var/lib/orinoco-host-worker/heartbeat.json)" = "600"
+          test "$(sudo stat -c '%U:%G' /var/lib/orinoco-host-worker/heartbeat.json)" = "orinoco-worker:orinoco-worker"
+          sudo python3 -c "import json; p='/var/lib/orinoco-host-worker/heartbeat.json'; d=json.load(open(p)); assert d['schema_version']==1 and d['worker_version']=='0.1.0'"
+
+      - name: Verify a failed run can recover cleanly
+        if: steps.detect.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo systemctl stop orinoco-host-worker.timer
+          sudo cp /opt/orinoco-host-worker/orinoco_host_worker/worker.py "$RUNNER_TEMP/worker.py"
+          printf 'raise SystemExit(23)\n' | sudo tee /opt/orinoco-host-worker/orinoco_host_worker/worker.py >/dev/null
+          if sudo systemctl start orinoco-host-worker.service; then
+            echo "The intentionally failing worker unexpectedly succeeded."
+            exit 1
+          fi
+          sudo cp "$RUNNER_TEMP/worker.py" /opt/orinoco-host-worker/orinoco_host_worker/worker.py
+          sudo systemctl reset-failed orinoco-host-worker.service
+          sudo systemctl start orinoco-host-worker.service
+          sudo test -f /var/lib/orinoco-host-worker/heartbeat.json
+          sudo systemctl start orinoco-host-worker.timer
+          sudo systemctl is-active --quiet orinoco-host-worker.timer
+
+      - name: Verify rollback preserves state and removes executable service
+        if: steps.detect.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo bash scripts/uninstall-host-worker.sh
+          test ! -e /opt/orinoco-host-worker
+          test ! -e /etc/systemd/system/orinoco-host-worker.service
+          test ! -e /etc/systemd/system/orinoco-host-worker.timer
+          test -f /var/lib/orinoco-host-worker/heartbeat.json
+          if id orinoco-worker >/dev/null 2>&1; then
+            echo "Worker service account remains after rollback."
+            exit 1
+          fi
+
+      - name: Verify reinstall after rollback
+        if: steps.detect.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo bash scripts/install-host-worker.sh
+          sudo systemctl start orinoco-host-worker.service
+          sudo test -f /var/lib/orinoco-host-worker/heartbeat.json
+          sudo bash scripts/uninstall-host-worker.sh
