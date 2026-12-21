@@ -50,7 +50,7 @@ Start with the [Documentation Index](docs/README.md).
 
 ## Current build and image status
 
-**Current code baseline:** `a440be6086f5430b8516803bf2d02da8b7d0b2a6` (PR #461 merged). Main also includes the documentation-only merges #464 (`52ed86c`) and #465 (`1d847c4`); current main HEAD is `04282ba41dc097053c6d7e2df99c80b90e447d9f`.
+**Current code baseline:** `a440be6086f5430b8516803bf2d02da8b7d0b2a6` (PR #461 merged). Main also includes the documentation-only merges #464 (`52ed86c`) and #465 (`1d847c4`).
 
 - PR #460 raised the pypdf declared minimum to 7.4.1. PR #461 then refreshed the runtime and development hash locks to pypdf 7.4.2; the optional Discord lock did not change.
 - PR #461's exact-head Python tests, container build/startup smoke and dependency-lock compile/install/audit workflows all passed before merge.
