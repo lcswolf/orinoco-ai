@@ -1014,3 +1014,118 @@ def test_pterodactyl_startup_log_reader_rejects_symlinks_before_reading(monkeypa
         asyncio.run(adapter.get_server_file_contents(
             "https://panel.example.test", "ptlc_test", "owned123", "/logs/latest.log"
         ))
+
+
+
+def test_customer_can_explicitly_approve_and_revoke_scoped_diagnostics(
+    hosting_environment, monkeypatch
+):
+    import orinoco.hosting.routes as routes
+
+    async def list_servers(_origin, _token):
+        return [{"identifier": "abc123", "name": "My Minecraft Server", "is_server_owner": True}]
+
+    monkeypatch.setattr(routes, "list_accessible_servers", list_servers)
+    user = create_user("diagnosticowner", "a-long-test-password-123", database_path=hosting_environment)
+    _seed_customer_credential(user, hosting_environment)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "diagnosticowner", "a-long-test-password-123")
+        approved = client.post(
+            "/api/hosting/monitoring/abc123/diagnostics/approval",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={
+                "reason": "Investigate repeated startup failures",
+                "categories": ["console_excerpt", "host_metrics"],
+                "duration_seconds": 3600,
+            },
+        )
+        assert approved.status_code == 201, approved.text
+        approval = approved.json()["approval"]
+        assert approval["server_identifier"] == "abc123"
+        assert set(approval["categories"]) == {"console_excerpt", "host_metrics"}
+        assert approved.json()["collection_enabled"] is False
+
+        current = client.get("/api/hosting/monitoring/abc123/diagnostics/approval")
+        assert current.status_code == 200
+        assert current.json()["approval"]["approval_id"] == approval["approval_id"]
+
+        revoked = client.delete(
+            f"/api/hosting/monitoring/abc123/diagnostics/approval/{approval['approval_id']}",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        assert revoked.status_code == 200
+        assert revoked.json() == {"revoked": True}
+        assert client.get("/api/hosting/monitoring/abc123/diagnostics/approval").json() == {
+            "approval": None
+        }
+
+
+
+def test_non_owner_panel_subuser_cannot_approve_diagnostics(hosting_environment, monkeypatch):
+    import orinoco.hosting.routes as routes
+
+    async def list_servers(_origin, _token):
+        return [{"identifier": "abc123", "name": "Shared server", "is_server_owner": False}]
+
+    monkeypatch.setattr(routes, "list_accessible_servers", list_servers)
+    user = create_user("diagnosticsubuser", "a-long-test-password-123", database_path=hosting_environment)
+    _seed_customer_credential(user, hosting_environment)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "diagnosticsubuser", "a-long-test-password-123")
+        response = client.post(
+            "/api/hosting/monitoring/abc123/diagnostics/approval",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={
+                "reason": "Try to investigate shared server",
+                "categories": ["console_excerpt"],
+                "duration_seconds": 3600,
+            },
+        )
+        assert response.status_code == 403
+        assert "server owner" in response.json()["detail"].lower()
+        assert client.get("/api/hosting/monitoring/abc123/diagnostics/approval").json() == {
+            "approval": None
+        }
+
+def test_staff_can_list_and_revoke_diagnostic_approvals(
+    hosting_environment, monkeypatch
+):
+    from datetime import timedelta
+    from orinoco.hosting.adaptive_monitoring import ApprovalActor
+    from orinoco.hosting.adaptive_monitoring_store import create_persisted_diagnostic_approval
+
+    owner = create_user("diagnosticcustomer", "a-long-test-password-123", database_path=hosting_environment)
+    _seed_customer_credential(owner, hosting_environment)
+    from orinoco.db import get_hosting_client_credential
+    owner_credential = get_hosting_client_credential(owner.id, database_path=hosting_environment)
+    staff = create_user(
+        "diagnosticstaff", "another-long-password-456", role="admin",
+        database_path=hosting_environment,
+    )
+    approval = create_persisted_diagnostic_approval(
+        tenant_id=owner.id,
+        approver_user_id=owner.id,
+        actor=ApprovalActor.OWNER,
+        expected_panel_origin=owner_credential["panel_origin"],
+        expected_encrypted_token=owner_credential["encrypted_token"],
+        server_identifier="abc123",
+        reason="Customer approved review",
+        categories={"console_excerpt"},
+        duration=timedelta(hours=1),
+        database_path=hosting_environment,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "diagnosticstaff", "another-long-password-456")
+        listed = client.get("/api/admin/diagnostic-approvals")
+        assert listed.status_code == 200
+        assert listed.json()["approvals"][0]["approval_id"] == approval.approval_id
+
+        revoked = client.delete(
+            f"/api/admin/diagnostic-approvals/{approval.approval_id}",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        assert revoked.status_code == 200
+        assert revoked.json() == {"revoked": True}

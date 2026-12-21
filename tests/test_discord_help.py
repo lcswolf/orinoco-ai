@@ -51,6 +51,9 @@ def test_help_groups_commands_and_includes_safe_usage_examples():
         command("select_account", "Choose your active account"),
         command("share_servers", "Choose whether to share server names"),
         command("approve_action", "Confirm a pending server action"),
+        command("diagnostics_approve", "Approve enhanced diagnostics for your server"),
+        command("diagnostics_revoke", "Revoke enhanced diagnostics consent"),
+        command("diagnostics_status", "View diagnostic consent and expiry"),
     ])
     assert "**Account**" in result
     assert "**Servers**" in result
@@ -58,6 +61,10 @@ def test_help_groups_commands_and_includes_safe_usage_examples():
     assert "/select_account username:<username-from-accounts>" in result
     assert "/approve_action approval_id:<confirmation-reference>" in result
     assert "/share_servers" in result
+    assert "**Diagnostics**" in result
+    assert "/diagnostics_approve" in result
+    assert "/diagnostics_revoke" in result
+    assert "/diagnostics_status" in result
 
 
 def test_welsh_help_includes_welsh_category_labels_and_examples():

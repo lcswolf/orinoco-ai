@@ -11,6 +11,7 @@ def format_public_command_help(commands: Iterable[Any], *, language: str = "en")
     public_names = {
         "help", "link", "accounts", "select_account", "servers", "share_servers",
         "unlink", "approve_action", "reject_action", "status", "server",
+        "diagnostics_approve", "diagnostics_revoke", "diagnostics_status",
     }
     public_commands = [
         command for command in commands
@@ -22,8 +23,9 @@ def format_public_command_help(commands: Iterable[Any], *, language: str = "en")
         "Account": {"link", "accounts", "select_account", "unlink", "status"},
         "Servers": {"servers", "server", "share_servers"},
         "Server actions": {"approve_action", "reject_action"},
+        "Diagnostics": {"diagnostics_approve", "diagnostics_revoke", "diagnostics_status"},
     }
-    labels = {"Account": "Cyfrif", "Servers": "Gweinyddwyr", "Server actions": "Camau gweinydd"} if language == "cy" else {}
+    labels = {"Account": "Cyfrif", "Servers": "Gweinyddwyr", "Server actions": "Camau gweinydd", "Diagnostics": "Diagnosteg"} if language == "cy" else {}
     welsh_descriptions = {
         "help": "Dangos gorchmynion cyhoeddus Orinoco",
         "link": "Cysylltu cyfrif Game Panel a hunaniaeth Discord",
@@ -36,6 +38,9 @@ def format_public_command_help(commands: Iterable[Any], *, language: str = "en")
         "approve_action": "Cadarnhau cais gweithredu gweinydd arfaethedig",
         "reject_action": "Canslo cais gweithredu gweinydd",
         "status": "Gwirio cysylltiadau cyfrif Game Panel",
+        "diagnostics_approve": "Rhoi caniatâd dros dro i ddiagnosteg uwch ar eich gweinydd",
+        "diagnostics_revoke": "Dirymu caniatâd diagnosteg uwch",
+        "diagnostics_status": "Gweld caniatâd diagnosteg a dyddiadau dod i ben",
     }
     examples = {
         "link": "/link", "accounts": "/accounts",
@@ -45,6 +50,9 @@ def format_public_command_help(commands: Iterable[Any], *, language: str = "en")
         "approve_action": "/approve_action approval_id:<confirmation-reference>",
         "reject_action": "/reject_action approval_id:<confirmation-reference>",
         "status": "/status", "help": "/help",
+        "diagnostics_approve": "/diagnostics_approve server_identifier:<id> reason:<reason> categories:console_excerpt,host_metrics duration_hours:24",
+        "diagnostics_revoke": "/diagnostics_revoke approval_id:<approval-reference>",
+        "diagnostics_status": "/diagnostics_status",
     }
     if language == "cy":
         lines = [
@@ -67,7 +75,7 @@ def format_public_command_help(commands: Iterable[Any], *, language: str = "en")
         name = str(getattr(command, "qualified_name", command.name))
         category = next((key for key, names in categories.items() if name in names), "Other")
         grouped.setdefault(category, []).append(command)
-    for category in ("Account", "Servers", "Server actions", "Other"):
+    for category in ("Account", "Servers", "Server actions", "Diagnostics", "Other"):
         entries = grouped.get(category, [])
         if not entries:
             continue
