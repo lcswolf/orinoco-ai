@@ -1,21 +1,18 @@
 # Working Method and Handoff
 
-_Last updated: 20 December 2026 — architecture decision recorded against main `5cd14998b26ebc64450c6b98cb10767b5b59a2b7`_
+_Last updated: 21 December 2026 — main baseline before this documentation refresh `bb2932b9a838d900cb74df2d5c418b3c2522264b`; documentation commits follow._
 
 ## Latest handoff
 
-- Current main: `2288b759800b2810c343ad0fb7c02b959f40843f` (PR #408 documentation handoff merge).
-- Main Tests run 50554880569 passed on this exact commit: dependency audits, frontend syntax, Python compilation and full tests. Current-main container build/smoke remains unverified.
-- PR #400 is merged (merge commit `d2025743617c8efd6f23b9982aa38eea2f4d35df`): quick-effort inference timeout is 150 seconds with the 192-token output cap unchanged. This does not make inference faster; retest on beta.
-- PR #396: 2 ahead / 13 behind main; merge base `ce95fea49b0ae04d970d77c3ade3cc9baf76a1aa`. Requires server-manager semantic reconciliation and exact-head CI.
-- PR #397: 10 ahead / 13 behind main; same merge base. Requires careful database migration, admin API, hosting API, Discord worker and UI reconciliation plus exact-head CI.
-- Old PR #396/#397 Tests and Container build successes are not validation of a rebuilt current-main candidate. Do not force-merge either branch.
-- Issue #289 is closed as completed; automated regression coverage is in main, while live beta acceptance remains outstanding.
-- Issue #339 has an implemented approved knowledge fast path; remaining candidate FAQ suggestions, trusted-source refresh and measured latency evidence are tracked separately.
-- Issue #65 has an in-container watchdog/heartbeats; external host-level heartbeat and private alerting remain outstanding, coordinated with #61.
-- Issue #363 remains open: main protection/rulesets are absent and cannot be configured through the available GitHub integration.
-- Beta policy: experimental features must be BETA/Experimental-labelled and available for deliberate testing in isolated beta; production rollout remains separate.
-- No current-main container build, new beta publication, live staging acceptance, independent security review or production readiness is claimed.
+- Main code baseline: `bb2932b9a838d900cb74df2d5c418b3c2522264b`, after PR #460 (pypdf minimum raised to 7.4.1). Main Tests, Container build and dependency-lock compilation/installation all passed on this commit. The dependency-lock workflow's final proposal step failed because repository Actions policy blocks the built-in token from creating pull requests; the verified lock proposal branch was preserved.
+- Documentation commits refreshed README, Project Status and this handoff/audit trail. Latest main HEAD should be checked in GitHub before starting another change.
+- PR #461 is open from `automation/dependency-locks`. It updates `requirements.lock` and `requirements-dev.lock` from pypdf 7.2.0 to 7.4.2; `requirements-discord.lock` is unchanged. Tests, container and dependency-lock workflows were queued/in progress at the latest check. Do not merge until all three finish successfully and the exact head is reviewed.
+- PRs #456–#459 are Dependabot dependency updates. Their Python tests and container builds passed on their original heads, but dependency-lock jobs were cancelled. Rebase and regenerate hash locks before merge; no stale-head approval.
+- PR #455 is still draft. It contains the first durable, scoped, expiring enhanced-diagnostics consent storage and authenticated customer/admin routes, but does not activate collection or provide Discord owner DMs, collector orchestration, snapshot retention or scheduler integration. Keep all enhanced collection disabled until both request and collection boundaries enforce consent and expiry.
+- PR #438 is the host-worker bootstrap foundation; PR #440 is stacked on #438 and adds conservative capacity recommendations. Do not merge #440 directly to main; validate the combined branch after #438 is reconciled. PR #437 documents scheduling/resilience and remains draft.
+- Other active drafts include supplier inventory (#441), Game Panel infrastructure management (#430), modular architecture (#424), Discord support/catalogue work (#426), progressive investigation reports (#412), and Discord staff/support boundaries (#396/#397).
+- The current recorded published beta baseline remains beta `0.1.0-beta.48` from `c29a9c9d720325506566e71db2af0726d9e58172`. No current-main GHCR digest, new beta publication, live Panel/Wings acceptance or production readiness is claimed.
+- Main protection/rulesets and the repository setting allowing GitHub Actions to create pull requests have not been verified as enabled. The available GitHub integration cannot change repository Actions settings; an owner must enable the setting or configure a dedicated least-privilege GitHub App/PAT secret if automatic PR creation is required.
 
 ## How we work
 
