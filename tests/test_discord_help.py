@@ -51,6 +51,9 @@ def test_help_groups_commands_and_includes_safe_usage_examples():
         command("select_account", "Choose your active account"),
         command("share_servers", "Choose whether to share server names"),
         command("approve_action", "Confirm a pending server action"),
+        command("diagnostics_approve", "Approve enhanced diagnostics for your server"),
+        command("diagnostics_revoke", "Revoke enhanced diagnostics consent"),
+        command("diagnostics_status", "View diagnostic consent and expiry"),
     ])
     assert "**Account**" in result
     assert "**Servers**" in result
