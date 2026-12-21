@@ -2,7 +2,7 @@ from datetime import timedelta
 
 import pytest
 
-from orinoco.db import create_user, initialise_database
+from orinoco.db import create_user, initialise_database, set_user_active
 from orinoco.hosting.adaptive_monitoring import ApprovalActor
 from orinoco.hosting.adaptive_monitoring_store import (
     create_persisted_diagnostic_approval,
@@ -267,3 +267,27 @@ def test_corrupt_persisted_categories_fail_closed(tmp_path):
     assert get_active_diagnostic_approval(
         tenant_id=owner.id, server_identifier="server123", database_path=database
     ) is None
+
+
+def test_account_deactivation_revokes_diagnostic_approval_permanently(tmp_path):
+    database = tmp_path / "orinoco.sqlite3"
+    owner, _, _ = setup_users(database)
+    approval = create_persisted_diagnostic_approval(
+        tenant_id=owner.id,
+        approver_user_id=owner.id,
+        actor=ApprovalActor.OWNER,
+        server_identifier="server123",
+        reason="Investigate startup errors",
+        categories={"console_excerpt"},
+        duration=timedelta(hours=2),
+        database_path=database,
+    )
+
+    assert set_user_active(owner.id, False, database_path=database)
+    assert set_user_active(owner.id, True, database_path=database)
+    assert get_active_diagnostic_approval(
+        tenant_id=owner.id,
+        server_identifier="server123",
+        database_path=database,
+    ) is None
+\n
