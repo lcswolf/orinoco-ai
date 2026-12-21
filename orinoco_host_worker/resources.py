@@ -93,6 +93,8 @@ def recommend_capacity(
             "worker_reserve_bytes": worker_reserve,
             "safety_headroom_bytes": safety_headroom,
             "recommended_additional_memory_bytes": recommended_memory,
+            "scope": "host_memavailable_snapshot",
+            "configured_server_allocations_included": False,
         },
         "cpu": {
             "logical_cpus": cpus,
