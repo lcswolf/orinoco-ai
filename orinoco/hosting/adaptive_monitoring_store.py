@@ -27,6 +27,8 @@ def create_persisted_diagnostic_approval(
     reason: str,
     categories: set[str] | frozenset[str],
     duration: timedelta,
+    expected_panel_origin: str | None = None,
+    expected_encrypted_token: str | None = None,
     customer_consent_required: bool = True,
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> DiagnosticApproval:
@@ -37,6 +39,13 @@ def create_persisted_diagnostic_approval(
         raise ValueError("Approver identity is invalid.")
     if not isinstance(actor, ApprovalActor):
         raise ValueError("Approval actor type is invalid.")
+    if actor is ApprovalActor.OWNER and (
+        not isinstance(expected_panel_origin, str)
+        or not expected_panel_origin.startswith("https://")
+        or not isinstance(expected_encrypted_token, str)
+        or not expected_encrypted_token
+    ):
+        raise ValueError("A verified active Panel credential is required for owner consent.")
 
     now = datetime.now(UTC)
     approval_id = secrets.token_urlsafe(24)
@@ -53,6 +62,19 @@ def create_persisted_diagnostic_approval(
             raise PermissionError("The approving account is unavailable.")
         if actor is ApprovalActor.OWNER and approver_user_id != tenant_id:
             raise PermissionError("Only the customer account owner can grant owner approval.")
+        if actor is ApprovalActor.OWNER:
+            active_credential = connection.execute(
+                "SELECT panel_origin, encrypted_token FROM hosting_client_credentials WHERE user_id = ?",
+                (tenant_id,),
+            ).fetchone()
+            if (
+                active_credential is None
+                or str(active_credential["panel_origin"]) != expected_panel_origin
+                or str(active_credential["encrypted_token"]) != expected_encrypted_token
+            ):
+                raise PermissionError(
+                    "The active Game Panel credential changed. Verify the account again before approving."
+                )
         if actor is ApprovalActor.STAFF and str(approver["role"]) != "admin":
             raise PermissionError("An active administrator account is required for staff approval.")
 
