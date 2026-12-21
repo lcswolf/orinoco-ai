@@ -14,6 +14,7 @@ on:
       - "orinoco_host_worker/**"
       - "scripts/install-host-worker.sh"
       - "scripts/uninstall-host-worker.sh"
+      - "scripts/test-host-worker-recovery.sh"
       - "requirements.txt"
       - "requirements.lock"
       - ".dockerignore"
@@ -29,6 +30,7 @@ on:
       - "orinoco_host_worker/**"
       - "scripts/install-host-worker.sh"
       - "scripts/uninstall-host-worker.sh"
+      - "scripts/test-host-worker-recovery.sh"
       - "requirements.txt"
       - "requirements.lock"
       - ".dockerignore"
@@ -202,6 +204,7 @@ jobs:
         run: |
           bash -n scripts/install-host-worker.sh
           bash -n scripts/uninstall-host-worker.sh
+          bash -n scripts/test-host-worker-recovery.sh
 
       - name: Reject a symlinked install target before privileged writes
         if: steps.detect.outputs.present == 'true'
@@ -233,22 +236,7 @@ jobs:
 
       - name: Verify a failed run can recover cleanly
         if: steps.detect.outputs.present == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo systemctl stop orinoco-host-worker.timer
-          sudo cp /opt/orinoco-host-worker/orinoco_host_worker/worker.py "$RUNNER_TEMP/worker.py"
-          printf 'raise SystemExit(23)\n' | sudo tee /opt/orinoco-host-worker/orinoco_host_worker/worker.py >/dev/null
-          if sudo systemctl start orinoco-host-worker.service; then
-            echo "The intentionally failing worker unexpectedly succeeded."
-            exit 1
-          fi
-          sudo cp "$RUNNER_TEMP/worker.py" /opt/orinoco-host-worker/orinoco_host_worker/worker.py
-          sudo systemctl reset-failed orinoco-host-worker.service
-          sudo systemctl start orinoco-host-worker.service
-          sudo test -f /var/lib/orinoco-host-worker/heartbeat.json
-          sudo systemctl start orinoco-host-worker.timer
-          sudo systemctl is-active --quiet orinoco-host-worker.timer
+        run: sudo bash scripts/test-host-worker-recovery.sh
 
       - name: Verify rollback preserves state and removes executable service
         if: steps.detect.outputs.present == 'true'
