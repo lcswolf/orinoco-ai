@@ -24,6 +24,12 @@ def setup_users(database):
     owner = create_user("owner.user", PASSWORD, role="user", database_path=database)
     staff = create_user("staff.admin", PASSWORD, role="admin", database_path=database)
     other = create_user("other.user", PASSWORD, role="user", database_path=database)
+    save_hosting_client_credential(
+        owner.id,
+        "https://panel.example.test",
+        "encrypted-owner-token",
+        database_path=database,
+    )
     return owner, staff, other
 
 
@@ -34,6 +40,8 @@ def test_owner_approval_is_persisted_and_scoped_to_tenant_server(tmp_path):
         tenant_id=owner.id,
         approver_user_id=owner.id,
         actor=ApprovalActor.OWNER,
+        expected_panel_origin="https://panel.example.test",
+        expected_encrypted_token="encrypted-owner-token",
         server_identifier="server123",
         reason="Investigate startup errors",
         categories={"console_excerpt"},
@@ -101,6 +109,8 @@ def test_owner_and_admin_can_revoke_but_other_customer_cannot(tmp_path):
         tenant_id=owner.id,
         approver_user_id=owner.id,
         actor=ApprovalActor.OWNER,
+        expected_panel_origin="https://panel.example.test",
+        expected_encrypted_token="encrypted-owner-token",
         server_identifier="server123",
         reason="Investigate",
         categories={"console_excerpt"},
@@ -130,6 +140,8 @@ def test_expired_approval_is_not_returned(tmp_path):
         tenant_id=owner.id,
         approver_user_id=owner.id,
         actor=ApprovalActor.OWNER,
+        expected_panel_origin="https://panel.example.test",
+        expected_encrypted_token="encrypted-owner-token",
         server_identifier="server123",
         reason="Investigate",
         categories={"console_excerpt"},
@@ -155,6 +167,8 @@ def test_lookup_revalidates_active_owner_and_staff_roles(tmp_path):
         tenant_id=owner.id,
         approver_user_id=owner.id,
         actor=ApprovalActor.OWNER,
+        expected_panel_origin="https://panel.example.test",
+        expected_encrypted_token="encrypted-owner-token",
         server_identifier="server123",
         reason="Owner approval",
         categories={"console_excerpt"},
@@ -196,6 +210,8 @@ def test_replacement_approval_revokes_previous_grant_without_resurrection(tmp_pa
         tenant_id=owner.id,
         approver_user_id=owner.id,
         actor=ApprovalActor.OWNER,
+        expected_panel_origin="https://panel.example.test",
+        expected_encrypted_token="encrypted-owner-token",
         server_identifier="server123",
         reason="First approval",
         categories={"console_excerpt"},
@@ -206,6 +222,8 @@ def test_replacement_approval_revokes_previous_grant_without_resurrection(tmp_pa
         tenant_id=owner.id,
         approver_user_id=owner.id,
         actor=ApprovalActor.OWNER,
+        expected_panel_origin="https://panel.example.test",
+        expected_encrypted_token="encrypted-owner-token",
         server_identifier="server123",
         reason="Replacement approval",
         categories={"host_metrics"},
@@ -258,6 +276,8 @@ def test_corrupt_persisted_categories_fail_closed(tmp_path):
         tenant_id=owner.id,
         approver_user_id=owner.id,
         actor=ApprovalActor.OWNER,
+        expected_panel_origin="https://panel.example.test",
+        expected_encrypted_token="encrypted-owner-token",
         server_identifier="server123",
         reason="Investigate",
         categories={"console_excerpt"},
@@ -281,6 +301,8 @@ def test_account_deactivation_revokes_diagnostic_approval_permanently(tmp_path):
         tenant_id=owner.id,
         approver_user_id=owner.id,
         actor=ApprovalActor.OWNER,
+        expected_panel_origin="https://panel.example.test",
+        expected_encrypted_token="encrypted-owner-token",
         server_identifier="server123",
         reason="Investigate startup errors",
         categories={"console_excerpt"},
@@ -305,6 +327,8 @@ def test_panel_credential_rotation_revokes_diagnostic_approval(tmp_path):
         tenant_id=owner.id,
         approver_user_id=owner.id,
         actor=ApprovalActor.OWNER,
+        expected_panel_origin="https://panel.example.test",
+        expected_encrypted_token="encrypted-owner-token",
         server_identifier="server123",
         reason="Investigate startup errors",
         categories={"console_excerpt"},
@@ -324,3 +348,28 @@ def test_panel_credential_rotation_revokes_diagnostic_approval(tmp_path):
         database_path=database,
     ) is None
 \n
+
+def test_stale_panel_credential_cannot_create_owner_diagnostic_approval(tmp_path):
+    database = tmp_path / "orinoco.sqlite3"
+    owner, _, _ = setup_users(database)
+    save_hosting_client_credential(
+        owner.id,
+        "https://panel.example.test",
+        "encrypted-new-token",
+        database_path=database,
+    )
+
+    with pytest.raises(PermissionError, match="active Game Panel credential changed"):
+        create_persisted_diagnostic_approval(
+            tenant_id=owner.id,
+            approver_user_id=owner.id,
+            actor=ApprovalActor.OWNER,
+            expected_panel_origin="https://panel.example.test",
+            expected_encrypted_token="encrypted-owner-token",
+            server_identifier="server123",
+            reason="Investigate startup errors",
+            categories={"console_excerpt"},
+            duration=timedelta(hours=2),
+            database_path=database,
+        )
+
