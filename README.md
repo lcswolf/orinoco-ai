@@ -17,9 +17,13 @@ Orinoco is designed for individuals, communities and hosting teams who want an a
 - **Administrator controls** for accounts, assistant identity, module status and operational diagnostics.
 - **Administrator performance monitoring** showing recent Ollama token counts and model-call timings.
 - **Optional Discord text integration** with secure account linking, per-channel policies and private conversation continuity.
-- **Customer-consented hosting monitoring** with adaptive read-only checks, a shared capacity budget for scheduled/manual refreshes and optional private Orinoco inbox alerts.
+- **Customer-opt-in baseline hosting monitoring** with read-only checks, a shared capacity budget for scheduled/manual refreshes and optional private Orinoco inbox alerts. Enhanced diagnostics remain disabled until the consent and collector workflow is complete.
 - **Flexible deployment:** standalone Docker Compose or Pterodactyl Panel using the same Orinoco image.
 - **Encrypted backups and recovery tooling**, with optional S3-compatible off-site uploads.
+
+
+
+The next implementation candidates are draft PR [#467](https://github.com/lcswolf/orinoco-ai/pull/467) (time-limited diagnostic consent primitives) and [#468](https://github.com/lcswolf/orinoco-ai/pull/468) (local Ubuntu host worker and advisory capacity estimates). They are not yet release features: #467 still needs private Discord owner approval, canonical identity bridging and collector-time enforcement; #468 still needs fresh CI after its latest hardening and disposable Ubuntu acceptance. Follow-up implementation gates are tracked in [#469](https://github.com/lcswolf/orinoco-ai/issues/469) and [#470](https://github.com/lcswolf/orinoco-ai/issues/470).
 
 Discord text and Discord-native Game Panel linking are implemented, but live gateway and disposable Panel/Wings acceptance remain outstanding. General questions do not require linking; customer-specific hosting support does. Customer power actions remain disabled by default. Voice is not implemented. See [Discord Integration](docs/DISCORD_INTEGRATION.md), [Discord Pterodactyl Linking](docs/DISCORD_PTERODACTYL_LINKING.md), [Discord Staging Runbook](docs/DISCORD_STAGING.md) and [Project Status](docs/PROJECT_STATUS.md).
 
