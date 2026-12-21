@@ -282,6 +282,7 @@ def revoke_diagnostic_approval(
         raise ValueError("Requester identity is invalid.")
     now = datetime.now(UTC).isoformat()
     with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
             """
             SELECT a.tenant_user_id, a.server_identifier, a.actor_type,
@@ -296,7 +297,6 @@ def revoke_diagnostic_approval(
             return False
         if requester_user_id != int(row["tenant_user_id"]) and str(row["role"]) != "admin":
             raise PermissionError("Only the customer owner or an administrator can revoke this approval.")
-        connection.execute("BEGIN IMMEDIATE")
         cursor = connection.execute(
             """
             UPDATE hosting_diagnostic_approvals SET revoked_at = ?
