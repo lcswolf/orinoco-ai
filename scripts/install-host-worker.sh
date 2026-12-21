@@ -10,6 +10,7 @@ UNIT_SOURCE="${REPO_ROOT}/deploy/host-worker"
 INSTALL_DIR="/opt/orinoco-host-worker"
 STATE_DIR="/var/lib/orinoco-host-worker"
 SERVICE_USER="orinoco-worker"
+SERVICE_GROUP="orinoco-worker"
 
 fail() { printf 'Host worker installer: %s\n' "$1" >&2; exit 1; }
 
@@ -47,11 +48,17 @@ if ! python3 -c 'import venv' >/dev/null 2>&1; then
   DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv
 fi
 
-if ! id "$SERVICE_USER" >/dev/null 2>&1; then
-  useradd --system --home-dir /var/lib/orinoco-host-worker --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
+if id "$SERVICE_USER" >/dev/null 2>&1; then
+  IFS=: read -r _ _ service_uid _ _ service_home service_shell < <(getent passwd "$SERVICE_USER")
+  [[ "$service_uid" =~ ^[0-9]+$ && "$service_uid" -lt 1000 ]] || fail "existing worker account is not a system account."
+  [[ "$service_home" == "$STATE_DIR" && "$service_shell" == "/usr/sbin/nologin" ]] || fail "existing worker account has unexpected home or shell settings."
+  [[ "$(id -gn "$SERVICE_USER")" == "$SERVICE_GROUP" ]] || fail "existing worker account has an unexpected primary group."
+else
+  useradd --system --user-group --home-dir "$STATE_DIR" --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
 fi
+
 install -d -o root -g root -m 0755 "$INSTALL_DIR"
-install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 0700 "$STATE_DIR"
+install -d -o "$SERVICE_USER" -g "$SERVICE_GROUP" -m 0700 "$STATE_DIR"
 install -d -o root -g root -m 0755 "$INSTALL_DIR/orinoco_host_worker"
 install -o root -g root -m 0644 "$WORKER_SOURCE/__init__.py" "$INSTALL_DIR/orinoco_host_worker/__init__.py"
 install -o root -g root -m 0644 "$WORKER_SOURCE/worker.py" "$INSTALL_DIR/orinoco_host_worker/worker.py"
