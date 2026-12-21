@@ -171,15 +171,17 @@ def create_diagnostic_approval(
     approved_at: datetime,
     duration: timedelta,
     approval_id: str,
-    customer_consent_required: bool = False,
+    customer_consent_required: bool = True,
 ) -> DiagnosticApproval:
     """Validate a scoped owner/staff approval; staff cannot override required consent."""
     if not isinstance(actor, ApprovalActor):
         raise ValueError("Approval actor type is invalid.")
     if isinstance(tenant_id, bool) or not isinstance(tenant_id, int) or tenant_id <= 0:
         raise ValueError("Approval tenant is invalid.")
-    if actor is ApprovalActor.STAFF and customer_consent_required:
-        raise PermissionError("Customer consent is required and cannot be overridden by staff approval.")
+    if not isinstance(customer_consent_required, bool):
+        raise ValueError("Customer-consent policy flag must be boolean.")
+    if actor is ApprovalActor.STAFF and not customer_consent_required:
+        raise PermissionError("Staff authorisation cannot waive customer consent.")
     if duration <= timedelta(0) or duration > MAX_APPROVAL_DURATION:
         raise ValueError("Approval duration must be between zero and seven days.")
     selected = frozenset(categories)
@@ -204,18 +206,33 @@ def diagnostic_collection_allowed(
     category: str,
     now: datetime | None = None,
     resource_pressure: bool = False,
+    staff_authorization: DiagnosticApproval | None = None,
+    require_staff_authorization: bool = False,
 ) -> bool:
-    """Fail closed on missing, expired, mismatched or resource-deferred approvals."""
+    """Require customer consent; optionally require a separate active staff authorisation."""
     current = now or datetime.now(UTC)
     if current.tzinfo is None or current.utcoffset() is None:
         raise ValueError("Collection time must include a timezone.")
-    if approval is None or resource_pressure:
+    if (
+        approval is None
+        or approval.actor is not ApprovalActor.OWNER
+        or resource_pressure
+        or approval.tenant_id != tenant_id
+        or approval.server_identifier != server_identifier
+        or category not in approval.categories
+        or not approval.approved_at <= current < approval.expires_at
+    ):
         return False
-    return (
-        approval.tenant_id == tenant_id
-        and approval.server_identifier == server_identifier
-        and category in approval.categories
-        and approval.approved_at <= current < approval.expires_at
+    if not require_staff_authorization:
+        return True
+    return bool(
+        staff_authorization is not None
+        and staff_authorization.actor is ApprovalActor.STAFF
+        and staff_authorization.tenant_id == tenant_id
+        and staff_authorization.server_identifier == server_identifier
+        and category in staff_authorization.categories
+        and staff_authorization.approved_at <= current < staff_authorization.expires_at
+        and staff_authorization.expires_at <= approval.expires_at
     )
 
 
