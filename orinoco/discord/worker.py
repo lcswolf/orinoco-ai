@@ -624,7 +624,7 @@ class OrinocoDiscordClient(discord.Client):
                     ephemeral=True,
                 )
                 return
-            safe_reason = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", reason).strip()
+            safe_reason = re.sub(r"[\x00-\x1f\x7f]+", " ", reason).strip()
             selected_categories = frozenset(
                 item.strip().casefold() for item in categories.split(",") if item.strip()
             )
