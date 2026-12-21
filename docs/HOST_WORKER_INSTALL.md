@@ -55,43 +55,47 @@ sudo sh -c "stat -c '%Y' /var/lib/orinoco-host-worker/heartbeat.json > /root/ori
 sudo reboot
 ```
 
-After the VM is reachable again, wait at least 45 seconds and run:
+After the VM is reachable again, wait at least 45 seconds and run these commands **one at a time**:
 
 ```bash
 sudo systemctl is-enabled orinoco-host-worker.timer
 sudo systemctl is-active orinoco-host-worker.timer
-before=$(sudo cat /root/orinoco-heartbeat-before-reboot.txt)
-after=$(sudo stat -c '%Y' /var/lib/orinoco-host-worker/heartbeat.json)
-test "$after" -gt "$before"
-sudo rm -f /root/orinoco-heartbeat-before-reboot.txt
+sudo cat /root/orinoco-heartbeat-before-reboot.txt
+sudo stat -c '%Y' /var/lib/orinoco-host-worker/heartbeat.json
 sudo systemctl show orinoco-host-worker.service --property=Result --value
+```
+
+The post-reboot timestamp must be a larger integer than the saved pre-reboot timestamp, the timer must be active, and the service result must be `success`. Avoid combining shell assignments with copied terminal output; inspect each timestamp separately if a comparison command reports an empty value. Remove the saved timestamp after recording the result:
+
+```bash
+sudo rm -f /root/orinoco-heartbeat-before-reboot.txt
 ```
 
 A missing or stale heartbeat is a failed acceptance result. Capture the service/timer status and bounded journal output locally for investigation; do not post unredacted host details publicly.
 
 ## Controlled failure and recovery
 
-This test deliberately makes the local worker exit unsuccessfully, then restores the original file. Run only on the disposable VM:
+The recovery test now manages its own temporary backup and cleanup. It injects the expected exit code 23, verifies systemd detects the failure, restores the original worker, checks a successful run and newer heartbeat, then restores the timer's prior enabled/active state. The original worker is restored automatically even if an assertion fails.
+
+Run this single command only on the disposable VM:
 
 ```bash
-sudo systemctl stop orinoco-host-worker.timer
-sudo cp /opt/orinoco-host-worker/orinoco_host_worker/worker.py /root/orinoco-worker.py.backup
-printf 'raise SystemExit(23)\n' | sudo tee /opt/orinoco-host-worker/orinoco_host_worker/worker.py >/dev/null
-sudo systemctl start orinoco-host-worker.service
+sudo bash scripts/test-host-worker-recovery.sh
 ```
 
-The start command should fail. Restore the worker and verify a successful run:
+Expected output includes:
+- `PASS: systemd detected the deliberate worker failure.`
+- `PASS: original worker recovered and heartbeat advanced (... -> ...).`
+
+If the script reports a failure, inspect the service and timer without manually editing the installed worker:
 
 ```bash
-sudo cp /root/orinoco-worker.py.backup /opt/orinoco-host-worker/orinoco_host_worker/worker.py
-sudo systemctl reset-failed orinoco-host-worker.service
-sudo systemctl start orinoco-host-worker.service
-sudo systemctl start orinoco-host-worker.timer
+sudo systemctl status --no-pager -l orinoco-host-worker.service
+sudo journalctl -u orinoco-host-worker.service -n 50 --no-pager
 sudo systemctl is-active orinoco-host-worker.timer
-sudo systemctl show orinoco-host-worker.service --property=Result --value
 ```
 
-Expected result: the failed run is visible in the journal; after restoring the module, the oneshot can run successfully again and the timer can be re-enabled. This is not a test of remote recovery or service restarts.
+The script restores the original worker and the timer's previous state on exit. If cleanup itself reports a problem, do not proceed to rollback; inspect the journal and restore from the repository checkout before continuing. This is not a test of remote recovery or service restarts.
 
 ## Rollback
 
