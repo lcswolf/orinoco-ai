@@ -1023,7 +1023,7 @@ def test_customer_can_explicitly_approve_and_revoke_scoped_diagnostics(
     import orinoco.hosting.routes as routes
 
     async def list_servers(_origin, _token):
-        return [{"identifier": "abc123", "name": "My Minecraft Server"}]
+        return [{"identifier": "abc123", "name": "My Minecraft Server", "is_server_owner": True}]
 
     monkeypatch.setattr(routes, "list_accessible_servers", list_servers)
     user = create_user("diagnosticowner", "a-long-test-password-123", database_path=hosting_environment)
@@ -1060,6 +1060,34 @@ def test_customer_can_explicitly_approve_and_revoke_scoped_diagnostics(
             "approval": None
         }
 
+
+
+def test_non_owner_panel_subuser_cannot_approve_diagnostics(hosting_environment, monkeypatch):
+    import orinoco.hosting.routes as routes
+
+    async def list_servers(_origin, _token):
+        return [{"identifier": "abc123", "name": "Shared server", "is_server_owner": False}]
+
+    monkeypatch.setattr(routes, "list_accessible_servers", list_servers)
+    user = create_user("diagnosticsubuser", "a-long-test-password-123", database_path=hosting_environment)
+    _seed_customer_credential(user, hosting_environment)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "diagnosticsubuser", "a-long-test-password-123")
+        response = client.post(
+            "/api/hosting/monitoring/abc123/diagnostics/approval",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={
+                "reason": "Try to investigate shared server",
+                "categories": ["console_excerpt"],
+                "duration_seconds": 3600,
+            },
+        )
+        assert response.status_code == 403
+        assert "server owner" in response.json()["detail"].lower()
+        assert client.get("/api/hosting/monitoring/abc123/diagnostics/approval").json() == {
+            "approval": None
+        }
 
 def test_staff_can_list_and_revoke_diagnostic_approvals(
     hosting_environment, monkeypatch
