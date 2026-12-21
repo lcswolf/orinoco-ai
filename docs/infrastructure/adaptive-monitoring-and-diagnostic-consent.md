@@ -21,7 +21,7 @@ This document defines the first policy contract for issues #451–#453. It is a 
 - Proposed normal proactive heartbeat: every 1 minute, with jitter and hard per-node concurrency/resource limits.
 - Compact snapshot retention: 3 days (staff-configurable within the agreed 2–3 day range).
 - May run additional lightweight checks and anomaly detection.
-- Detailed file, log and container evidence collection remains subject to consent or an authorised staff investigation.
+- Detailed file, log and container evidence collection always requires explicit customer owner consent; workflows that require staff authorisation need a separate active staff grant as well.
 - The scheduler must back off when a node is under resource pressure.
 
 ### Incident investigation
@@ -34,18 +34,18 @@ This document defines the first policy contract for issues #451–#453. It is a 
 
 ## Authorisation
 
-Detailed monitoring has two approval routes:
+Detailed monitoring requires customer consent. Staff authorisation is a separate additional control, never an alternative consent route:
 
-1. **Server owner:** send a private Discord DM to the verified owner/responsible contact. Explain the detected issue, proposed diagnostic categories, expected resource impact and expiry. Offer approve, decline, or request staff help.
-2. **Authorised staff:** a staff member may approve a specific diagnostic scope when owner consent is unavailable or staff investigation is required, subject to customer contract, privacy policy and applicable law. Staff approval must not override a consent requirement.
+1. **Server owner:** send a private Discord DM to the freshly verified owner of the exact Panel account/server. Explain the detected issue, proposed diagnostic categories, expected resource impact and expiry. Offer approve, decline, or request staff help. If DM delivery fails, do not fall back to a public channel and do not start enhanced collection.
+2. **Authorised staff:** an active administrator may approve a specific investigation scope only after valid owner consent exists for the same tenant/server and categories. Staff scope cannot exceed the owner's categories or expiry. Staff demotion, owner revocation, owner consent replacement or expiry invalidates the dependent staff authorisation.
 
-No optional elevated file/log/container collection begins without a valid approval. A short, policy-capped lightweight anomaly confirmation may run automatically. Critical baseline monitoring always continues.
+No optional elevated file/log/container collection begins without valid owner consent. Where the policy marks a collector action as staff-authorised, a separate matching staff grant is also required. A short, policy-capped lightweight anomaly confirmation may run automatically. Critical baseline monitoring always continues.
 
 ### Approval record
 
-Every approval must capture:
+Persist customer consent and staff authorisation as distinct records, each with its own actor, role and audit lifecycle. Every record must capture:
 
-- Approver identity and role (owner or staff).
+- Approver identity and role (owner consent or staff authorisation).
 - Tenant, server, node and incident identifiers.
 - Explicit diagnostic categories and collector profile.
 - Reason and incident reference.
@@ -59,7 +59,7 @@ Approval is scoped, time-limited and revocable. The AI cannot create, broaden, r
 ## Maximum duration and expiry
 
 - Maximum approval duration: 7 days.
-- Owner or staff may select a shorter period.
+- The owner may select a shorter consent period; any staff authorisation must expire no later than the owner consent.
 - No silent renewal. A fresh approval is required to continue.
 - At expiry or revocation, elevated collection stops automatically and the scheduler returns to baseline.
 - If the fault remains unresolved, retain the incident state and compact permitted summary, then offer staff escalation or a new approval. Do not continue elevated collection indefinitely.
@@ -119,7 +119,7 @@ State transitions must be durable, idempotent and auditable. Duplicate alerts or
 - No arbitrary shell, container exec/attach/control, file modification, server restart or remediation in this diagnostic workflow.
 - Tenant/server scope is checked at request time and again at the collector boundary.
 - DM failure never falls back to a public channel.
-- Staff approvals are role-checked, scoped and audited.
+- Staff authorisations are role-checked, scoped to an existing owner consent, and audited separately.
 
 ## Acceptance tests
 
@@ -127,7 +127,7 @@ State transitions must be durable, idempotent and auditable. Duplicate alerts or
 - Proactive cadence and three-day retention.
 - Jitter, fair scheduling and resource-pressure deferral.
 - Owner DM approval, decline, unavailable DM and duplicate delivery.
-- Staff approval, unauthorised staff rejection and policy-required owner consent.
+- Staff authorisation without owner consent, category/expiry mismatch, staff demotion, and policy-required dual approval.
 - Scope tampering, expiry, revocation and attempted renewal without fresh approval.
 - Hard byte/time/concurrency quotas under persistent faults.
 - Recovery requires consecutive relevant checks; one successful ping is insufficient.
