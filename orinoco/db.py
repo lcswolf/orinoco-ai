@@ -2857,6 +2857,50 @@ def get_discord_panel_account(
     }
 
 
+def get_discord_panel_owner_credentials(
+    panel_origin: str,
+    panel_account_id: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[dict[str, str]]:
+    """Return active Discord-linked credentials for one exact verified Panel identity.
+
+    The caller must first obtain panel_account_id from a fresh authenticated
+    Client API /account request using the other surface's credential. This
+    lookup is only a candidate resolver; callers must revalidate each returned
+    credential against the Panel and exact server before sending any message.
+    """
+    if (
+        not isinstance(panel_origin, str)
+        or not panel_origin.startswith("https://")
+        or len(panel_origin) > 512
+        or panel_origin != panel_origin.strip().rstrip("/")
+    ):
+        raise ValueError("Invalid configured Panel origin.")
+    panel_account_id = _validate_panel_account_id(panel_account_id)
+    with _database(database_path) as connection:
+        rows = connection.execute(
+            """
+            SELECT p.discord_user_id, p.encrypted_token
+            FROM discord_pterodactyl_accounts p
+            JOIN discord_guest_accounts g
+              ON g.discord_user_id = p.discord_user_id
+            JOIN users u ON u.id = g.user_id AND u.active = 1
+            WHERE p.panel_origin = ? AND p.panel_account_id = ?
+            ORDER BY p.last_verified_at DESC, p.discord_user_id ASC
+            LIMIT 2
+            """,
+            (panel_origin, panel_account_id),
+        ).fetchall()
+    return [
+        {
+            "discord_user_id": str(row["discord_user_id"]),
+            "encrypted_token": str(row["encrypted_token"]),
+        }
+        for row in rows
+    ]
+
+
 def set_discord_panel_default_account(
     discord_user_id: str,
     panel_account_id: str,
