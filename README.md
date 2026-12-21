@@ -50,7 +50,7 @@ Start with the [Documentation Index](docs/README.md).
 
 ## Current build and image status
 
-**Current source baseline:** main commit `bb2932b9a838d900cb74df2d5c418b3c2522264b` (21 December 2026, after PR #460).
+**Code baseline before this documentation-only refresh:** main commit `bb2932b9a838d900cb74df2d5c418b3c2522264b` (21 December 2026, after PR #460). The README and Project Status were then refreshed in two documentation commits.
 
 - PR #460 updates the declared pypdf minimum to 7.4.1, which includes upstream memory-limit and decoded-stream retention fixes. Its dependency-lock compilation, Python tests and container build all passed on the PR head before merge.
 - Main's preceding source baseline, `6c787582eb1a39cbb87ea24e7e0205ffb096b855`, passed the Tests and Container build workflows. The post-merge checks for `bb2932b` were running when this documentation refresh began; check the linked [Actions page](https://github.com/lcswolf/orinoco-ai/actions) for the latest result.
