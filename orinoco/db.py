@@ -1716,6 +1716,17 @@ def _invalidate_account_approvals(
                 (approval_id, now, reason),
             )
             invalidated += 1
+
+    # Enhanced diagnostics consent is tied to the current verified account
+    # identity/credential. Any trust or credential change revokes it atomically.
+    connection.execute(
+        """
+        UPDATE hosting_diagnostic_approvals
+        SET revoked_at = ?
+        WHERE tenant_user_id = ? AND revoked_at IS NULL
+        """,
+        (now, user_id),
+    )
     return invalidated
 
 
