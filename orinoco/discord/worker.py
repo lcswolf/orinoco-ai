@@ -24,6 +24,15 @@ from orinoco.hosting.context import (
     build_hosting_reference_section,
     requires_linked_hosting_account,
 )
+from orinoco.hosting.adaptive_monitoring import (
+    ALLOWED_DIAGNOSTIC_CATEGORIES,
+    ApprovalActor,
+)
+from orinoco.hosting.adaptive_monitoring_store import (
+    create_persisted_diagnostic_approval,
+    list_diagnostic_approvals,
+    revoke_diagnostic_approval,
+)
 from orinoco.hosting.power_actions import (
     PowerActionError,
     approve_and_execute_power_action,
@@ -573,6 +582,252 @@ class OrinocoDiscordClient(discord.Client):
                 logger.info("Discord Panel server listing failed (%s).", type(exc).__name__)
                 reply = "I couldn't retrieve the server list safely. Check the Panel connection and try again."
             await interaction.followup.send(reply[:1800], ephemeral=True)
+
+        @self.tree.command(
+            name="diagnostics_approve",
+            description="Approve time-limited enhanced diagnostics for one of your servers",
+        )
+        @app_commands.dm_only()
+        @app_commands.describe(
+            server_identifier="Exact server identifier shown by /servers",
+            reason="Why enhanced diagnostics are needed (max 500 characters)",
+            categories="Comma-separated categories: panel_status, game_probe, console_excerpt, approved_server_files, container_readonly, host_metrics",
+            duration_hours="Approval duration from 1 to 168 hours",
+        )
+        async def diagnostics_approve(
+            interaction: discord.Interaction,
+            server_identifier: str,
+            reason: str,
+            categories: str,
+            duration_hours: app_commands.Range[int, 1, 168] = 24,
+        ) -> None:
+            """Grant explicit, bounded consent only after a fresh Panel owner check."""
+            if (
+                not discord_integration_enabled()
+                or not self.dm_support_enabled
+                or not bool(get_runtime_setting("modules.hosting_support"))
+            ):
+                await interaction.response.send_message(
+                    "Enhanced diagnostics approval is currently unavailable. Nothing has been enabled.",
+                    ephemeral=True,
+                )
+                return
+            if (
+                not server_identifier.isascii()
+                or not re.fullmatch(r"[A-Za-z0-9]{1,64}", server_identifier)
+                or not reason.strip()
+                or len(reason.strip()) > 500
+            ):
+                await interaction.response.send_message(
+                    "Enter a valid server identifier and a reason of 1–500 characters.",
+                    ephemeral=True,
+                )
+                return
+            selected_categories = frozenset(
+                item.strip().casefold() for item in categories.split(",") if item.strip()
+            )
+            if (
+                not selected_categories
+                or len(selected_categories) > len(ALLOWED_DIAGNOSTIC_CATEGORIES)
+                or not selected_categories <= ALLOWED_DIAGNOSTIC_CATEGORIES
+            ):
+                allowed = ", ".join(sorted(ALLOWED_DIAGNOSTIC_CATEGORIES))
+                await interaction.response.send_message(
+                    f"Choose one or more supported categories: {allowed}. Nothing has been enabled.",
+                    ephemeral=True,
+                )
+                return
+
+            discord_id = str(interaction.user.id)
+            tenant_user_id = await asyncio.to_thread(
+                get_discord_panel_customer_user_id,
+                discord_id,
+                database_path=get_database_path(),
+            )
+            record = await asyncio.to_thread(
+                get_discord_panel_account,
+                discord_id,
+                None,
+                database_path=get_database_path(),
+            )
+            if tenant_user_id is None or record is None:
+                await interaction.response.send_message(
+                    "Link your Cymru Hosting Game Panel account privately with /link first.",
+                    ephemeral=True,
+                )
+                return
+
+            await interaction.response.defer(ephemeral=True, thinking=True)
+            try:
+                current_origin = configured_panel_origin()
+                if current_origin != str(record["panel_origin"]):
+                    raise RuntimeError("The configured Game Panel URL changed.")
+                token_value = decrypt_client_token(str(record["encrypted_token"]))
+                inventory = await list_accessible_servers(current_origin, token_value)
+                matches = [
+                    item for item in inventory
+                    if item.get("identifier") == server_identifier
+                ]
+                if len(matches) != 1:
+                    await interaction.followup.send(
+                        "That server is not visible to the currently linked Panel account. No approval was saved.",
+                        ephemeral=True,
+                    )
+                    return
+                if matches[0].get("is_server_owner") is not True:
+                    await interaction.followup.send(
+                        "Only the verified Game Panel server owner can approve enhanced diagnostics. "
+                        "A sub-user with shared access cannot grant this consent.",
+                        ephemeral=True,
+                    )
+                    return
+
+                # Revalidate the linked identity and selected Panel credential after
+                # the network request, immediately before persisting the approval.
+                current_user_id = await asyncio.to_thread(
+                    get_discord_panel_customer_user_id,
+                    discord_id,
+                    database_path=get_database_path(),
+                )
+                current_record = await asyncio.to_thread(
+                    get_discord_panel_account,
+                    discord_id,
+                    None,
+                    database_path=get_database_path(),
+                )
+                if (
+                    current_user_id != tenant_user_id
+                    or current_record is None
+                    or str(current_record["panel_account_id"]) != str(record["panel_account_id"])
+                    or str(current_record["panel_origin"]) != str(record["panel_origin"])
+                    or str(current_record["encrypted_token"]) != str(record["encrypted_token"])
+                ):
+                    await interaction.followup.send(
+                        "Your linked Panel account changed during verification. Nothing was approved; try again.",
+                        ephemeral=True,
+                    )
+                    return
+
+                approval = await asyncio.to_thread(
+                    create_persisted_diagnostic_approval,
+                    tenant_id=tenant_user_id,
+                    approver_user_id=tenant_user_id,
+                    actor=ApprovalActor.OWNER,
+                    server_identifier=server_identifier,
+                    reason=reason.strip(),
+                    categories=selected_categories,
+                    duration=timedelta(hours=int(duration_hours)),
+                    customer_consent_required=True,
+                    database_path=get_database_path(),
+                )
+                await interaction.followup.send(
+                    "**Enhanced diagnostics consent saved**\n"
+                    f"Server: {server_identifier}\n"
+                    f"Reason: {reason.strip()}\n"
+                    f"Categories: {', '.join(sorted(selected_categories))}\n"
+                    f"Expires: {approval.expires_at.isoformat()}\n"
+                    "This records consent only. Enhanced collection remains disabled until the "
+                    "separate collector and safety checks are released. Consent will not renew automatically.",
+                    ephemeral=True,
+                )
+            except (PterodactylError, RuntimeError, PermissionError, ValueError) as exc:
+                logger.info("Discord diagnostic consent request failed (%s).", type(exc).__name__)
+                await interaction.followup.send(
+                    "I couldn't verify ownership and save consent safely. Nothing has been enabled; "
+                    "check your Game Panel link or contact support.",
+                    ephemeral=True,
+                )
+
+        @self.tree.command(
+            name="diagnostics_revoke",
+            description="Revoke one of your enhanced diagnostics approvals",
+        )
+        @app_commands.dm_only()
+        @app_commands.describe(approval_id="Approval reference shown by /diagnostics_status")
+        async def diagnostics_revoke(
+            interaction: discord.Interaction,
+            approval_id: str,
+        ) -> None:
+            if not self.dm_support_enabled:
+                await interaction.response.send_message(
+                    "Discord DM support is currently disabled.", ephemeral=True
+                )
+                return
+            tenant_user_id = await asyncio.to_thread(
+                get_discord_panel_customer_user_id,
+                str(interaction.user.id),
+                database_path=get_database_path(),
+            )
+            if tenant_user_id is None:
+                await interaction.response.send_message(
+                    "No linked Game Panel account was found.", ephemeral=True
+                )
+                return
+            approvals = await asyncio.to_thread(
+                list_diagnostic_approvals,
+                tenant_id=tenant_user_id,
+                limit=200,
+                include_inactive=True,
+                database_path=get_database_path(),
+            )
+            if not any(item["approval_id"] == approval_id for item in approvals):
+                await interaction.response.send_message(
+                    "That approval reference does not belong to your linked account.", ephemeral=True
+                )
+                return
+            revoked = await asyncio.to_thread(
+                revoke_diagnostic_approval,
+                approval_id=approval_id,
+                requester_user_id=tenant_user_id,
+                database_path=get_database_path(),
+            )
+            await interaction.response.send_message(
+                "Enhanced diagnostics consent revoked. Collection remains disabled and will not resume automatically."
+                if revoked else "That approval is already revoked or inactive.",
+                ephemeral=True,
+            )
+
+        @self.tree.command(
+            name="diagnostics_status",
+            description="View your enhanced diagnostics approvals and expiry times",
+        )
+        @app_commands.dm_only()
+        async def diagnostics_status(interaction: discord.Interaction) -> None:
+            if not self.dm_support_enabled:
+                await interaction.response.send_message(
+                    "Discord DM support is currently disabled.", ephemeral=True
+                )
+                return
+            tenant_user_id = await asyncio.to_thread(
+                get_discord_panel_customer_user_id,
+                str(interaction.user.id),
+                database_path=get_database_path(),
+            )
+            if tenant_user_id is None:
+                await interaction.response.send_message(
+                    "No linked Game Panel account was found.", ephemeral=True
+                )
+                return
+            approvals = await asyncio.to_thread(
+                list_diagnostic_approvals,
+                tenant_id=tenant_user_id,
+                limit=50,
+                include_inactive=True,
+                database_path=get_database_path(),
+            )
+            if not approvals:
+                reply = "You have no enhanced diagnostics approvals."
+            else:
+                lines = []
+                for item in approvals:
+                    state = "revoked" if item["revoked_at"] else "expired" if item["expires_at"] <= datetime.now(UTC).isoformat() else "active"
+                    lines.append(
+                        f"• {item['server_identifier']} — {state}; expires {item['expires_at']}\n"
+                        f"  Approval reference: {item['approval_id']}\n"
+                        f"  Categories: {', '.join(item['categories'])}"
+                    )
+                reply = "**Your enhanced diagnostics approvals**\n" + "\n".join(lines)
+            await interaction.response.send_message(reply[:1800], ephemeral=True)
 
         @self.tree.command(
             name="share_servers",
