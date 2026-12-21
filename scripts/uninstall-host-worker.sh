@@ -18,6 +18,7 @@ for protected_path in \
   /var \
   /var/lib \
   "$STATE_DIR" \
+  "$STATE_DIR/heartbeat.json" \
   /etc \
   /etc/systemd \
   /etc/systemd/system \
@@ -42,6 +43,10 @@ rm -rf -- "$INSTALL_DIR"
 if [[ "${1:-}" == "--purge-state" ]]; then
   rm -rf -- "$STATE_DIR"
 elif [[ -d "$STATE_DIR" ]]; then
+  if [[ -f "$STATE_DIR/heartbeat.json" ]]; then
+    chown root:root "$STATE_DIR/heartbeat.json"
+    chmod 0600 "$STATE_DIR/heartbeat.json"
+  fi
   chown root:root "$STATE_DIR"
   chmod 0700 "$STATE_DIR"
 fi
