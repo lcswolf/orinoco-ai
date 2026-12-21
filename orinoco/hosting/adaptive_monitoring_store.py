@@ -50,6 +50,9 @@ def create_persisted_diagnostic_approval(
     now = datetime.now(UTC)
     approval_id = secrets.token_urlsafe(24)
     with _database(database_path) as connection:
+        # Acquire the write lock before reading the active credential so an
+        # account switch cannot race between credential verification and insert.
+        connection.execute("BEGIN IMMEDIATE")
         tenant = connection.execute(
             "SELECT active FROM users WHERE id = ?", (tenant_id,)
         ).fetchone()
