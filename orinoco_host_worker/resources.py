@@ -92,7 +92,7 @@ def recommend_capacity(
             "os_reserve_bytes": os_reserve,
             "worker_reserve_bytes": worker_reserve,
             "safety_headroom_bytes": safety_headroom,
-            "recommended_game_memory_bytes": recommended_memory,
+            "recommended_additional_memory_bytes": recommended_memory,
         },
         "cpu": {
             "logical_cpus": cpus,
@@ -104,8 +104,11 @@ def recommend_capacity(
             "total_bytes": disk_total,
             "free_now_bytes": free_disk,
             "operational_reserve_bytes": disk_reserve,
-            "recommended_game_storage_bytes": recommended_disk,
+            "recommended_root_storage_bytes": recommended_disk,
+            "scope": "root_filesystem_only",
+            "game_storage_capacity_verified": False,
         },
         "warnings": warnings,
         "requires_staff_review": bool(warnings),
+        "capacity_is_advisory": True,
     }
