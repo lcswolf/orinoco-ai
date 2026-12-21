@@ -1,0 +1,24 @@
+[Unit]
+Description=Orinoco Host Worker heartbeat
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=orinoco-worker
+Group=orinoco-worker
+WorkingDirectory=/opt/orinoco-host-worker
+ExecStart=/opt/orinoco-host-worker/venv/bin/python -m orinoco_host_worker.worker --state-dir /var/lib/orinoco-host-worker
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/var/lib/orinoco-host-worker
+UMask=0077
+TimeoutStartSec=15
