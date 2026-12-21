@@ -37,6 +37,10 @@ from orinoco.admin.settings_catalog import describe_settings, validate_settings_
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.discord.credentials import discord_bot_token_configured
 from orinoco.research.webpage import SafeFetchError, fetch_public_page
+from orinoco.hosting.adaptive_monitoring_store import (
+    list_diagnostic_approvals,
+    revoke_diagnostic_approval,
+)
 
 router = APIRouter(prefix="/api/admin", tags=["administration"])
 
@@ -170,6 +174,40 @@ def _user_response(user: User) -> dict[str, object]:
         "active": user.active,
         "created_at": user.created_at,
     }
+
+
+@router.get("/diagnostic-approvals")
+async def get_diagnostic_approvals(
+    request: Request,
+    limit: int = Query(default=100, ge=1, le=200),
+) -> dict[str, object]:
+    """Return scoped diagnostic-consent metadata to authorised staff only."""
+    _require_admin(request)
+    return {
+        "approvals": list_diagnostic_approvals(
+            limit=limit, include_inactive=True, database_path=get_database_path()
+        )
+    }
+
+
+@router.delete("/diagnostic-approvals/{approval_id}")
+async def admin_revoke_diagnostic_approval(
+    approval_id: str, request: Request
+) -> dict[str, bool]:
+    """Allow an administrator to revoke a diagnostic approval immediately."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    try:
+        revoked = revoke_diagnostic_approval(
+            approval_id=approval_id,
+            requester_user_id=admin.id,
+            database_path=get_database_path(),
+        )
+    except (ValueError, PermissionError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    if not revoked:
+        raise HTTPException(status_code=404, detail="That diagnostic approval was not found.")
+    return {"revoked": True}
 
 
 @router.get("/users")
