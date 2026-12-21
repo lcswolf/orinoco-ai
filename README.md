@@ -50,17 +50,17 @@ Start with the [Documentation Index](docs/README.md).
 
 ## Current build and image status
 
-The current community-test baseline is beta `0.1.0-beta.48`, built from main commit `c29a9c9d720325506566e71db2af0726d9e58172`.
+**Current source baseline:** main commit `bb2932b9a838d900cb74df2d5c418b3c2522264b` (21 December 2026, after PR #460).
 
-- The beta image was published successfully to GHCR as `ghcr.io/lcswolf/orinoco-ai:latest-beta`, with immutable source tag `ghcr.io/lcswolf/orinoco-ai:sha-c29a9c9d720325506566e71db2af0726d9e58172`.
-- PR #398's support-failure correlation improvements and PR #399's beta-readiness documentation are merged. Main-branch tests and CodeQL checks for the current source baseline passed.
-- Real beta use has now exposed a shared local-inference timeout: a short Discord request failed at the 90-second quick-effort limit, and web chat showed HTTP 500 at approximately the same point. The support bundle reports about 94.5 seconds average reply time across 20 samples (about 7.12 tokens/second).
-- PR #400 is merged: the quick-effort timeout is now 150 seconds while the 192-token output cap is unchanged. This addresses premature timeout at observed beta latency; it does not increase model speed. Retest both Discord and web chat, and investigate the HTTP 500 versus expected timeout response mapping.
-- Use the published beta as a learning baseline rather than waiting for every planned feature. Fix demonstrated defects, keep security/privacy/tenant boundaries non-negotiable, and ship another beta when focused checks pass.
-- The manual [image publishing workflow](https://github.com/lcswolf/orinoco-ai/actions/workflows/publish-container.yml) publishes beta images from reviewed main. Verify the immutable `sha-<commit>` tag and registry digest before installation; a PR container build is not a published image.
-- Test the core app first, then Discord with a dedicated bot/private guild. Keep customer power actions, staff grants and recurring status subscriptions disabled until their own safety and live acceptance gates pass.
+- PR #460 updates the declared pypdf minimum to 7.4.1, which includes upstream memory-limit and decoded-stream retention fixes. Its dependency-lock compilation, Python tests and container build all passed on the PR head before merge.
+- Main's preceding source baseline, `6c787582eb1a39cbb87ea24e7e0205ffb096b855`, passed the Tests and Container build workflows. The post-merge checks for `bb2932b` were running when this documentation refresh began; check the linked [Actions page](https://github.com/lcswolf/orinoco-ai/actions) for the latest result.
+- The last beta image previously recorded in this README is beta `0.1.0-beta.48`, built from `c29a9c9d720325506566e71db2af0726d9e58172`. This is a historical published baseline, **not** a verified image for current main.
+- No current-main GHCR tag/digest or new beta publication has been verified. Do not treat the moving `latest-beta` tag as proof that an image contains current main.
+- The manual [image publishing workflow](https://github.com/lcswolf/orinoco-ai/actions/workflows/publish-container.yml) publishes beta images from reviewed main. Before installation, record and verify the immutable `sha-<commit>` tag and registry digest. A PR container build or a green main container build does not publish an image.
+- Orinoco remains an active community/staging beta, not production-ready. Automated checks, disposable staging acceptance and live customer-facing acceptance are separate gates.
 
-Orinoco is an active staging beta, not production-ready. Automated checks and real-world beta feedback are complementary; neither substitutes for the other. See [Working Method and Handoff](docs/WORKING_METHOD.md) for the project's operating approach and current handoff. This note must be refreshed after every meaningful beta, merge or test finding, and checked at the start of each development session.
+See [Project Status](docs/PROJECT_STATUS.md) for implementation boundaries and the next acceptance priorities.
+
 ## Repository map
 
 | Path | Purpose |
