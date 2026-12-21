@@ -24,13 +24,19 @@ command -v python3 >/dev/null 2>&1 || fail "python3 is required."
 command -v systemctl >/dev/null 2>&1 || fail "systemd is required."
 command -v apt-get >/dev/null 2>&1 || fail "apt-get is required on the supported Ubuntu release."
 
-# Never let a pre-existing symlink redirect this privileged bootstrap outside
-# its fixed installation, state or systemd paths.
+# Check every existing path component before privileged writes. Checking only
+# the final target would miss a symlinked parent such as /opt or /etc/systemd.
 for protected_path in \
+  /opt \
   "$INSTALL_DIR" \
   "$INSTALL_DIR/venv" \
   "$INSTALL_DIR/orinoco_host_worker" \
+  /var \
+  /var/lib \
   "$STATE_DIR" \
+  /etc \
+  /etc/systemd \
+  /etc/systemd/system \
   /etc/systemd/system/orinoco-host-worker.service \
   /etc/systemd/system/orinoco-host-worker.timer; do
   [[ ! -L "$protected_path" ]] || fail "refusing symlink at protected path: $protected_path"
