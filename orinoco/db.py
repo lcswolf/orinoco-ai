@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 30
+CURRENT_SCHEMA_VERSION = 31
 
 
 class MemoryLimitExceeded(ValueError):
@@ -858,6 +858,33 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_discord_server_status_owner "
             "ON discord_server_status_subscriptions(discord_user_id, user_id, guild_id)"
+        )
+        # v31 stores scoped, revocable approvals for enhanced diagnostics.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS hosting_diagnostic_approvals (
+                approval_id TEXT PRIMARY KEY CHECK (length(approval_id) BETWEEN 16 AND 128),
+                tenant_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                server_identifier TEXT NOT NULL CHECK (length(server_identifier) BETWEEN 1 AND 64),
+                actor_type TEXT NOT NULL CHECK (actor_type IN ('owner', 'staff')),
+                approver_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 500),
+                categories_json TEXT NOT NULL,
+                approved_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT,
+                created_at TEXT NOT NULL,
+                CHECK (expires_at > approved_at)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_hosting_diagnostic_approvals_scope "
+            "ON hosting_diagnostic_approvals(tenant_user_id, server_identifier, expires_at, revoked_at)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_hosting_diagnostic_approvals_approver "
+            "ON hosting_diagnostic_approvals(approver_user_id, created_at DESC)"
         )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
