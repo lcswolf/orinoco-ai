@@ -213,6 +213,8 @@ def diagnostic_collection_allowed(
     current = now or datetime.now(UTC)
     if current.tzinfo is None or current.utcoffset() is None:
         raise ValueError("Collection time must include a timezone.")
+    if not isinstance(require_staff_authorization, bool):
+        raise ValueError("Staff-authorisation requirement must be boolean.")
     if (
         approval is None
         or approval.actor is not ApprovalActor.OWNER
@@ -231,7 +233,8 @@ def diagnostic_collection_allowed(
         and staff_authorization.tenant_id == tenant_id
         and staff_authorization.server_identifier == server_identifier
         and category in staff_authorization.categories
-        and staff_authorization.approved_at <= current < staff_authorization.expires_at
+        and approval.approved_at <= staff_authorization.approved_at <= current
+        and current < staff_authorization.expires_at
         and staff_authorization.expires_at <= approval.expires_at
     )
 
