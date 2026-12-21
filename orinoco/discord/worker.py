@@ -719,6 +719,8 @@ class OrinocoDiscordClient(discord.Client):
                     reason=safe_reason,
                     categories=selected_categories,
                     duration=timedelta(hours=int(duration_hours)),
+                    expected_panel_origin=str(record["panel_origin"]),
+                    expected_encrypted_token=str(record["encrypted_token"]),
                     customer_consent_required=True,
                     database_path=get_database_path(),
                 )
