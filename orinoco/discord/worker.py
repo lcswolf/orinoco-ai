@@ -727,7 +727,7 @@ class OrinocoDiscordClient(discord.Client):
                 await interaction.followup.send(
                     "**Enhanced diagnostics consent saved**\n"
                     f"Server: {server_identifier}\n"
-                    f"Reason: {reason.strip()}\n"
+                    f"Reason: {discord.utils.escape_mentions(safe_reason)}\n"
                     f"Categories: {', '.join(sorted(selected_categories))}\n"
                     f"Expires: {approval.expires_at.isoformat()}\n"
                     "This records consent only. Enhanced collection remains disabled until the "
