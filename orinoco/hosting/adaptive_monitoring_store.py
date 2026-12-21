@@ -1,0 +1,248 @@
+"""Durable, identity-checked storage for enhanced diagnostic approvals.
+
+The caller must still re-check the returned approval immediately before each
+collection. This module never starts a collector or changes a game server.
+"""
+from __future__ import annotations
+
+import json
+import secrets
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from orinoco.db import DEFAULT_DATABASE_PATH, _database
+from orinoco.hosting.adaptive_monitoring import (
+    ApprovalActor,
+    DiagnosticApproval,
+    create_diagnostic_approval,
+)
+
+
+def create_persisted_diagnostic_approval(
+    *,
+    tenant_id: int,
+    approver_user_id: int,
+    actor: ApprovalActor,
+    server_identifier: str,
+    reason: str,
+    categories: set[str] | frozenset[str],
+    duration: timedelta,
+    customer_consent_required: bool = True,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> DiagnosticApproval:
+    """Create an approval only after verifying the actor against the users table."""
+    if isinstance(tenant_id, bool) or not isinstance(tenant_id, int) or tenant_id <= 0:
+        raise ValueError("Approval tenant is invalid.")
+    if isinstance(approver_user_id, bool) or not isinstance(approver_user_id, int) or approver_user_id <= 0:
+        raise ValueError("Approver identity is invalid.")
+    if not isinstance(actor, ApprovalActor):
+        raise ValueError("Approval actor type is invalid.")
+
+    now = datetime.now(UTC)
+    approval_id = secrets.token_urlsafe(24)
+    with _database(database_path) as connection:
+        tenant = connection.execute(
+            "SELECT active FROM users WHERE id = ?", (tenant_id,)
+        ).fetchone()
+        approver = connection.execute(
+            "SELECT active, role FROM users WHERE id = ?", (approver_user_id,)
+        ).fetchone()
+        if tenant is None or not bool(tenant["active"]):
+            raise PermissionError("The customer account is unavailable.")
+        if approver is None or not bool(approver["active"]):
+            raise PermissionError("The approving account is unavailable.")
+        if actor is ApprovalActor.OWNER and approver_user_id != tenant_id:
+            raise PermissionError("Only the customer account owner can grant owner approval.")
+        if actor is ApprovalActor.STAFF and str(approver["role"]) != "admin":
+            raise PermissionError("An active administrator account is required for staff approval.")
+
+        approval = create_diagnostic_approval(
+            tenant_id=tenant_id,
+            server_identifier=server_identifier,
+            actor=actor,
+            approver_id=f"user:{approver_user_id}",
+            reason=reason,
+            categories=categories,
+            approved_at=now,
+            duration=duration,
+            approval_id=approval_id,
+            customer_consent_required=customer_consent_required,
+        )
+        # Replacing consent must not leave an older approval able to
+        # become active again if the newest approval is later revoked.
+        connection.execute(
+            """
+            UPDATE hosting_diagnostic_approvals
+            SET revoked_at = ?
+            WHERE tenant_user_id = ? AND server_identifier = ?
+              AND revoked_at IS NULL AND expires_at > ?
+            """,
+            (now.isoformat(), tenant_id, server_identifier, now.isoformat()),
+        )
+        connection.execute(
+            """
+            INSERT INTO hosting_diagnostic_approvals
+                (approval_id, tenant_user_id, server_identifier, actor_type,
+                 approver_user_id, reason, categories_json, approved_at,
+                 expires_at, revoked_at, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+            """,
+            (
+                approval.approval_id, tenant_id, server_identifier, actor.value,
+                approver_user_id, reason, json.dumps(sorted(approval.categories)),
+                approval.approved_at.isoformat(), approval.expires_at.isoformat(),
+                now.isoformat(),
+            ),
+        )
+    return approval
+
+
+def get_active_diagnostic_approval(
+    *,
+    tenant_id: int,
+    server_identifier: str,
+    now: datetime | None = None,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> DiagnosticApproval | None:
+    """Return the newest currently active approval for an exact tenant/server pair."""
+    current = now or datetime.now(UTC)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("Approval lookup time must include a timezone.")
+    with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT a.approval_id, a.tenant_user_id, a.server_identifier, a.actor_type,
+                   a.approver_user_id, a.reason, a.categories_json, a.approved_at, a.expires_at
+            FROM hosting_diagnostic_approvals a
+            JOIN users tenant ON tenant.id = a.tenant_user_id AND tenant.active = 1
+            JOIN users approver ON approver.id = a.approver_user_id AND approver.active = 1
+            WHERE a.tenant_user_id = ? AND a.server_identifier = ?
+              AND a.revoked_at IS NULL AND a.approved_at <= ? AND a.expires_at > ?
+              AND (
+                  (a.actor_type = 'owner' AND a.approver_user_id = a.tenant_user_id)
+                  OR (a.actor_type = 'staff' AND approver.role = 'admin')
+              )
+            ORDER BY a.approved_at DESC LIMIT 1
+            """,
+            (tenant_id, server_identifier, current.isoformat(), current.isoformat()),
+        ).fetchone()
+    if row is None:
+        return None
+    try:
+        categories = frozenset(json.loads(str(row["categories_json"])))
+        actor = ApprovalActor(str(row["actor_type"]))
+        approved_at = datetime.fromisoformat(str(row["approved_at"]))
+        expires_at = datetime.fromisoformat(str(row["expires_at"]))
+    except (TypeError, ValueError, json.JSONDecodeError):
+        # Corrupt approval data must never authorise collection.
+        return None
+    try:
+        return DiagnosticApproval(
+            tenant_id=int(row["tenant_user_id"]),
+            server_identifier=str(row["server_identifier"]),
+            actor=actor,
+            approver_id=f"user:{int(row['approver_user_id'])}",
+            reason=str(row["reason"]),
+            categories=categories,
+            approved_at=approved_at,
+            expires_at=expires_at,
+            approval_id=str(row["approval_id"]),
+        )
+    except (TypeError, ValueError):
+        return None
+
+
+def revoke_diagnostic_approval(
+    *,
+    approval_id: str,
+    requester_user_id: int,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> bool:
+    """Revoke an approval by its owner or an active administrator, idempotently."""
+    if not isinstance(approval_id, str) or not 16 <= len(approval_id) <= 128:
+        raise ValueError("Approval reference is invalid.")
+    if isinstance(requester_user_id, bool) or not isinstance(requester_user_id, int) or requester_user_id <= 0:
+        raise ValueError("Requester identity is invalid.")
+    now = datetime.now(UTC).isoformat()
+    with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT a.tenant_user_id, u.role, u.active
+            FROM hosting_diagnostic_approvals a
+            JOIN users u ON u.id = ?
+            WHERE a.approval_id = ?
+            """,
+            (requester_user_id, approval_id),
+        ).fetchone()
+        if row is None or not bool(row["active"]):
+            return False
+        if requester_user_id != int(row["tenant_user_id"]) and str(row["role"]) != "admin":
+            raise PermissionError("Only the customer owner or an administrator can revoke this approval.")
+        cursor = connection.execute(
+            """
+            UPDATE hosting_diagnostic_approvals SET revoked_at = ?
+            WHERE approval_id = ? AND revoked_at IS NULL
+            """,
+            (now, approval_id),
+        )
+        return cursor.rowcount == 1
+
+
+
+def list_diagnostic_approvals(
+    *,
+    tenant_id: int | None = None,
+    limit: int = 100,
+    include_inactive: bool = False,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> list[dict[str, object]]:
+    """List minimal approval metadata for authorised customer/admin routes."""
+    if tenant_id is not None and (
+        isinstance(tenant_id, bool) or not isinstance(tenant_id, int) or tenant_id <= 0
+    ):
+        raise ValueError("Approval tenant is invalid.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+        raise ValueError("Approval list limit must be between 1 and 200.")
+    where = [] if include_inactive else ["a.revoked_at IS NULL", "a.expires_at > ?"]
+    params: list[object] = []
+    if not include_inactive:
+        params.append(datetime.now(UTC).isoformat())
+    if tenant_id is not None:
+        where.append("a.tenant_user_id = ?")
+        params.append(tenant_id)
+    query = """
+        SELECT a.approval_id, a.tenant_user_id, a.server_identifier,
+               a.actor_type, a.approver_user_id, a.reason, a.categories_json,
+               a.approved_at, a.expires_at, a.revoked_at,
+               tenant.username AS tenant_username, approver.username AS approver_username
+        FROM hosting_diagnostic_approvals a
+        JOIN users tenant ON tenant.id = a.tenant_user_id
+        JOIN users approver ON approver.id = a.approver_user_id
+    """
+    if where:
+        query += " WHERE " + " AND ".join(where)
+    query += " ORDER BY a.created_at DESC LIMIT ?"
+    params.append(limit)
+    with _database(database_path) as connection:
+        rows = connection.execute(query, params).fetchall()
+    results: list[dict[str, object]] = []
+    for row in rows:
+        try:
+            categories = sorted(frozenset(json.loads(str(row["categories_json"]))))
+        except (TypeError, ValueError, json.JSONDecodeError):
+            categories = []
+        results.append({
+            "approval_id": str(row["approval_id"]),
+            "tenant_id": int(row["tenant_user_id"]),
+            "tenant_username": str(row["tenant_username"]),
+            "server_identifier": str(row["server_identifier"]),
+            "actor_type": str(row["actor_type"]),
+            "approver_user_id": int(row["approver_user_id"]),
+            "approver_username": str(row["approver_username"]),
+            "reason": str(row["reason"]),
+            "categories": categories,
+            "approved_at": str(row["approved_at"]),
+            "expires_at": str(row["expires_at"]),
+            "revoked_at": str(row["revoked_at"]) if row["revoked_at"] else None,
+        })
+    return results
