@@ -254,8 +254,12 @@ jobs:
         if: steps.detect.outputs.present == 'true'
         shell: bash
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           sudo bash scripts/uninstall-host-worker.sh
+          echo "Rollback filesystem state:"
+          sudo ls -lad /opt/orinoco-host-worker /etc/systemd/system/orinoco-host-worker.service /etc/systemd/system/orinoco-host-worker.timer /var/lib/orinoco-host-worker /var/lib/orinoco-host-worker/heartbeat.json 2>&1 || true
+          echo "Rollback account state:"
+          getent passwd orinoco-worker || true
           test ! -e /opt/orinoco-host-worker
           test ! -e /etc/systemd/system/orinoco-host-worker.service
           test ! -e /etc/systemd/system/orinoco-host-worker.timer
