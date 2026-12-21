@@ -12,8 +12,12 @@ fail() { printf 'Host worker recovery test: %s\n' "$1" >&2; exit 1; }
 [[ "$(id -u)" -eq 0 ]] || fail "run this test with sudo/root privileges."
 [[ -f "$WORKER_FILE" && ! -L "$WORKER_FILE" ]] || fail "installed worker file is missing or is a symlink."
 [[ -d "$STATE_DIR" && ! -L "$STATE_DIR" ]] || fail "worker state directory is missing or is a symlink."
+[[ -f "$STATE_DIR/heartbeat.json" && ! -L "$STATE_DIR/heartbeat.json" ]] || fail "current heartbeat is missing or is a symlink."
 [[ "$(stat -c '%U:%G' "$WORKER_FILE")" == "root:root" ]] || fail "installed worker file must be root-owned."
 command -v systemctl >/dev/null 2>&1 || fail "systemd is required."
+systemctl cat "$SERVICE_UNIT" >/dev/null 2>&1 || fail "worker service unit is not installed."
+systemctl cat "$TIMER_UNIT" >/dev/null 2>&1 || fail "worker timer unit is not installed."
+systemctl is-active --quiet "$SERVICE_UNIT" && fail "worker service is already active; retry when it is idle." || true
 
 timer_was_active=false
 timer_was_enabled=false
