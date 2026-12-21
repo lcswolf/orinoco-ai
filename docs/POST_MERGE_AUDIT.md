@@ -1,5 +1,20 @@
 # Post-merge repository audit
 
+## Latest follow-up (21 December 2026, later update)
+
+- PR #460 merged: pypdf declared minimum raised to 7.4.1.
+- PR #461 merged: generated runtime and development hash locks now pin pypdf 7.4.2; the optional Discord lock was unchanged. Exact-head Python tests, container build/startup smoke, dependency-lock compilation, hash-based installation and runtime/development/Discord pip-audit checks all passed.
+- PR #461 merge commit: `a440be6086f5430b8516803bf2d02da8b7d0b2a6`. Main post-merge Tests, Container build and dependency-lock workflows were running at the time of this note.
+- The dependency-lock automation successfully regenerated, installed and audited the lock files, then pushed `automation/dependency-locks`. GitHub blocked the Actions token from creating the pull request. PR #461 was opened manually, reviewed and merged. Owner action is required to enable the repository setting “Allow GitHub Actions to create and approve pull requests” or configure a dedicated least-privilege app/token if fully automatic PR creation is desired.
+- PR #462 proposes the adaptive monitoring and diagnostic-consent policy contract. PR #463 proposes host-worker scheduling/resilience. Both are documentation-only PRs with Python tests running at the latest check; the earlier drafts #454 and #437 were closed as superseded.
+- PR #455 remains a draft consent-storage/API foundation, not an active diagnostic collector. Owner Discord DMs, collector orchestration, snapshot retention and scheduler enforcement remain outstanding.
+- PRs #456–#459 remain open; original test/container checks passed but lock compilation was cancelled. Rebase and refresh lock files before merge.
+- PR #438/#440 remain a stacked host-worker implementation track. No live host installation or disposable Ubuntu acceptance is claimed.
+- The last recorded published image remains beta `0.1.0-beta.48`; no current-main GHCR digest or new beta publication is verified. No live Panel/Wings or Discord gateway acceptance, independent security review, new beta deployment or production readiness is claimed.
+
+---
+
+
 ## Latest follow-up (21 December 2026)
 
 - PR #460 merged: pypdf minimum raised from 7.2.0 to 7.4.1. Tests, container build and dependency-lock verification passed on its PR head.
