@@ -17,10 +17,13 @@ def test_large_host_keeps_os_worker_and_safety_reserves():
     assert memory["os_reserve_bytes"] >= GIB
     assert memory["worker_reserve_bytes"] == 256 * MIB
     assert memory["safety_headroom_bytes"] >= 512 * MIB
-    assert 0 < memory["recommended_game_memory_bytes"] < 16 * GIB
+    assert 0 < memory["recommended_additional_memory_bytes"] < 16 * GIB
     assert plan["cpu"]["recommended_cpu_capacity"] < 16
     assert plan["cpu"]["capacity_is_dedicated"] is False
-    assert plan["disk"]["recommended_game_storage_bytes"] < 400 * GIB
+    assert plan["disk"]["recommended_root_storage_bytes"] < 400 * GIB
+    assert plan["disk"]["scope"] == "root_filesystem_only"
+    assert plan["disk"]["game_storage_capacity_verified"] is False
+    assert plan["capacity_is_advisory"] is True
     assert plan["requires_staff_review"] is False
 
 
@@ -33,8 +36,8 @@ def test_small_host_is_conservative_and_flags_pressure():
         disk_free_bytes=8 * GIB,
         load_1m=2.0,
     )
-    assert plan["memory"]["recommended_game_memory_bytes"] == 0
-    assert plan["disk"]["recommended_game_storage_bytes"] == 0
+    assert plan["memory"]["recommended_additional_memory_bytes"] == 0
+    assert plan["disk"]["recommended_root_storage_bytes"] == 0
     assert "current_memory_pressure" in plan["warnings"]
     assert "current_cpu_pressure" in plan["warnings"]
     assert plan["requires_staff_review"] is True
@@ -63,6 +66,6 @@ def test_zero_available_memory_and_disk_produce_review_not_crash():
         disk_total_bytes=100 * GIB,
         disk_free_bytes=0,
     )
-    assert plan["memory"]["recommended_game_memory_bytes"] == 0
-    assert plan["disk"]["recommended_game_storage_bytes"] == 0
+    assert plan["memory"]["recommended_additional_memory_bytes"] == 0
+    assert plan["disk"]["recommended_root_storage_bytes"] == 0
     assert plan["requires_staff_review"] is True
