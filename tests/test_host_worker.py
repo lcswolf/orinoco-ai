@@ -82,3 +82,31 @@ def test_installer_rejects_symlinked_privileged_paths():
         "/etc/systemd/system/orinoco-host-worker.timer",
     ):
         assert protected_path in content
+
+def test_systemd_worker_is_unprivileged_and_network_restricted():
+    root = Path(__file__).resolve().parents[1]
+    service = (root / "deploy" / "host-worker" / "orinoco-host-worker.service").read_text(encoding="utf-8")
+    timer = (root / "deploy" / "host-worker" / "orinoco-host-worker.timer").read_text(encoding="utf-8")
+
+    assert "Type=oneshot" in service
+    assert "User=orinoco-worker" in service
+    assert "Group=orinoco-worker" in service
+    for directive in (
+        "NoNewPrivileges=true",
+        "PrivateTmp=true",
+        "ProtectSystem=strict",
+        "ProtectHome=true",
+        "ProtectKernelTunables=true",
+        "ProtectKernelModules=true",
+        "ProtectControlGroups=true",
+        "RestrictSUIDSGID=true",
+        "LockPersonality=true",
+        "MemoryDenyWriteExecute=true",
+        "RestrictAddressFamilies=AF_UNIX",
+        "ReadWritePaths=/var/lib/orinoco-host-worker",
+        "UMask=0077",
+    ):
+        assert directive in service
+    assert "OnUnitActiveSec=90s" in timer
+    assert "RandomizedDelaySec=15s" in timer
+
