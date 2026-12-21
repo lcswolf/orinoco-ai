@@ -122,11 +122,11 @@ def test_uninstaller_rejects_symlinked_privileged_paths():
     content = uninstaller.read_text(encoding="utf-8")
     assert '[[ ! -L "$protected_path" ]]' in content
     for protected_path in (
-        '"/opt"',
-        '"/var/lib"',
-        '"/etc/systemd/system"',
-        '"/etc/systemd/system/orinoco-host-worker.service"',
-        '"/etc/systemd/system/orinoco-host-worker.timer"',
+        '/opt',
+        '/var/lib',
+        '/etc/systemd/system',
+        '/etc/systemd/system/orinoco-host-worker.service',
+        '/etc/systemd/system/orinoco-host-worker.timer',
     ):
         assert protected_path in content
 
