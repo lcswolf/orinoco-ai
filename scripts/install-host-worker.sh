@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+# Local-checkout bootstrap only. Remote download/update and worker pairing are
+# intentionally deferred until release verification and registration exist.
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd -P)"
+WORKER_SOURCE="${REPO_ROOT}/orinoco_host_worker"
+UNIT_SOURCE="${REPO_ROOT}/deploy/host-worker"
+INSTALL_DIR="/opt/orinoco-host-worker"
+STATE_DIR="/var/lib/orinoco-host-worker"
+SERVICE_USER="orinoco-worker"
+
+fail() { printf 'Host worker installer: %s\n' "$1" >&2; exit 1; }
+
+[[ "$(id -u)" -eq 0 ]] || fail "run this installer with sudo/root privileges."
+[[ -f /etc/os-release ]] || fail "cannot identify operating system."
+# shellcheck disable=SC1091
+. /etc/os-release
+[[ "${ID:-}" == "ubuntu" && "${VERSION_ID:-}" == "24.04" ]] || fail "this bootstrap preview supports Ubuntu 24.04 only."
+[[ -d "$WORKER_SOURCE" && -f "$WORKER_SOURCE/worker.py" ]] || fail "worker source is missing; run from a complete repository checkout."
+[[ -f "$UNIT_SOURCE/orinoco-host-worker.service" && -f "$UNIT_SOURCE/orinoco-host-worker.timer" ]] || fail "systemd unit files are missing."
+command -v python3 >/dev/null 2>&1 || fail "python3 is required."
+command -v systemctl >/dev/null 2>&1 || fail "systemd is required."
+command -v apt-get >/dev/null 2>&1 || fail "apt-get is required on the supported Ubuntu release."
+
+if ! python3 -c 'import venv' >/dev/null 2>&1; then
+  apt-get update
+  DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv
+fi
+
+if ! id "$SERVICE_USER" >/dev/null 2>&1; then
+  useradd --system --home-dir /var/lib/orinoco-host-worker --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
+fi
+install -d -o root -g root -m 0755 "$INSTALL_DIR"
+install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 0700 "$STATE_DIR"
+install -d -o root -g root -m 0755 "$INSTALL_DIR/orinoco_host_worker"
+install -o root -g root -m 0644 "$WORKER_SOURCE/__init__.py" "$INSTALL_DIR/orinoco_host_worker/__init__.py"
+install -o root -g root -m 0644 "$WORKER_SOURCE/worker.py" "$INSTALL_DIR/orinoco_host_worker/worker.py"
+install -o root -g root -m 0644 "$WORKER_SOURCE/resources.py" "$INSTALL_DIR/orinoco_host_worker/resources.py"
+python3 -m venv "$INSTALL_DIR/venv"
+install -o root -g root -m 0644 "$UNIT_SOURCE/orinoco-host-worker.service" /etc/systemd/system/orinoco-host-worker.service
+install -o root -g root -m 0644 "$UNIT_SOURCE/orinoco-host-worker.timer" /etc/systemd/system/orinoco-host-worker.timer
+systemctl daemon-reload
+systemctl enable --now orinoco-host-worker.timer
+printf 'Host worker bootstrap installed. Local heartbeat timer enabled.\n'
+printf 'This preview does not pair with Orinoco or perform service recovery.\n'
