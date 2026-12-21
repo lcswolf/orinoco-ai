@@ -113,7 +113,9 @@ def test_systemd_worker_is_unprivileged_and_network_restricted():
         "UMask=0077",
     ):
         assert directive in service
+    assert "OnBootSec=30s" in timer
     assert "OnUnitActiveSec=90s" in timer
+    assert "Persistent=true" not in timer
     assert "RandomizedDelaySec=15s" in timer
 
 
