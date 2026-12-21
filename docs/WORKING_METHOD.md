@@ -1,17 +1,17 @@
 # Working Method and Handoff
 
-_Last updated: 21 December 2026 — main baseline before this documentation refresh `bb2932b9a838d900cb74df2d5c418b3c2522264b`; documentation commits follow._
+_Last updated: 21 December 2026 — main code baseline `a440be6086f5430b8516803bf2d02da8b7d0b2a6` (PR #461 merged)._
 
 ## Latest handoff
 
-- Main code baseline: `bb2932b9a838d900cb74df2d5c418b3c2522264b`, after PR #460 (pypdf minimum raised to 7.4.1). Main Tests, Container build and dependency-lock compilation/installation all passed on this commit. The dependency-lock workflow's final proposal step failed because repository Actions policy blocks the built-in token from creating pull requests; the verified lock proposal branch was preserved.
-- Documentation commits refreshed README, Project Status and this handoff/audit trail. Latest main HEAD should be checked in GitHub before starting another change.
-- PR #461 is open from `automation/dependency-locks`. It updates `requirements.lock` and `requirements-dev.lock` from pypdf 7.2.0 to 7.4.2; `requirements-discord.lock` is unchanged. Tests, container and dependency-lock workflows were queued/in progress at the latest check. Do not merge until all three finish successfully and the exact head is reviewed.
-- PRs #456–#459 are Dependabot dependency updates. Their Python tests and container builds passed on their original heads, but dependency-lock jobs were cancelled. Rebase and regenerate hash locks before merge; no stale-head approval.
-- PR #455 is still draft. It contains the first durable, scoped, expiring enhanced-diagnostics consent storage and authenticated customer/admin routes, but does not activate collection or provide Discord owner DMs, collector orchestration, snapshot retention or scheduler integration. Keep all enhanced collection disabled until both request and collection boundaries enforce consent and expiry.
-- PR #438 is the host-worker bootstrap foundation; PR #440 is stacked on #438 and adds conservative capacity recommendations. Do not merge #440 directly to main; validate the combined branch after #438 is reconciled. PR #437 documents scheduling/resilience and remains draft.
+- Main code baseline: `a440be6086f5430b8516803bf2d02da8b7d0b2a6`. PR #460 raised the pypdf minimum to 7.4.1; PR #461 refreshed runtime and development hash locks to 7.4.2. Exact-head tests, container smoke and dependency-lock compile/install/audit all passed on #461. Main post-merge checks for `a440be6` were running at this update.
+- PR #461 is merged. The generated lock proposal branch was `automation/dependency-locks`; its final workflow step could not create a PR because repository Actions policy blocks the built-in token. PR #461 was opened manually, fully checked and merged.
+- PR #462 proposes the agreed adaptive monitoring/diagnostic-consent policy as a single-file documentation change. PR #463 proposes the host-worker scheduling/resilience design. Both are based on the immediately preceding main commit; their Python test runs were still in progress at the latest check. The older drafts #454 and #437 were closed as superseded.
+- PRs #456–#459 remain open. Their original Python tests and container builds passed, but dependency-lock compilation was cancelled. Refresh hashes and rerun exact-head checks before merge.
+- PR #455 remains draft. It contains durable, scoped, expiring diagnostic-consent storage and authenticated customer/admin routes, but does not activate collection or provide owner Discord DMs, collector orchestration, snapshot retention or scheduler integration. Keep enhanced collection disabled until consent/expiry are enforced at both request and collection boundaries.
+- PR #438 is the host-worker bootstrap foundation; #440 is stacked on #438 and adds conservative capacity recommendations. Review the combined branch after #438 is reconciled. Do not merge #440 directly to main.
 - Other active drafts include supplier inventory (#441), Game Panel infrastructure management (#430), modular architecture (#424), Discord support/catalogue work (#426), progressive investigation reports (#412), and Discord staff/support boundaries (#396/#397).
-- The current recorded published beta baseline remains beta `0.1.0-beta.48` from `c29a9c9d720325506566e71db2af0726d9e58172`. No current-main GHCR digest, new beta publication, live Panel/Wings acceptance or production readiness is claimed.
+- Last published beta baseline recorded: `0.1.0-beta.48` from `c29a9c9d720325506566e71db2af0726d9e58172`. No current-main GHCR digest, new beta publication, live Panel/Wings acceptance or production readiness is claimed.
 - Main protection/rulesets and the repository setting allowing GitHub Actions to create pull requests have not been verified as enabled. The available GitHub integration cannot change repository Actions settings; an owner must enable the setting or configure a dedicated least-privilege GitHub App/PAT secret if automatic PR creation is required.
 
 ## How we work
