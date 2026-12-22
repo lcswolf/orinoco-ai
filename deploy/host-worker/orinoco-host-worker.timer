@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule Orinoco Host Worker heartbeat
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=90s
+RandomizedDelaySec=15s
+Unit=orinoco-host-worker.service
+
+[Install]
+WantedBy=timers.target
