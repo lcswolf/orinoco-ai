@@ -1,6 +1,6 @@
 # Host Worker Ubuntu 24.04 Install and Acceptance Runbook
 
-**Status:** Preview acceptance procedure for PR #468. Use only a disposable Ubuntu 24.04 VM. Do not run this procedure on a production Game Panel/Wings node.
+**Status:** Preview acceptance procedure for PR #472. Use only a disposable Ubuntu 24.04 VM. Do not run this procedure on a production Game Panel/Wings node.
 
 The current worker is a local-only, read-only heartbeat and capacity snapshot. It does not pair with Orinoco, send remote heartbeats, retrieve customer logs, restart Wings, change Panel allocations or run arbitrary commands.
 
@@ -9,15 +9,15 @@ The current worker is a local-only, read-only heartbeat and capacity snapshot. I
 - Disposable Ubuntu Server 24.04 VM with systemd.
 - Root/sudo access and outbound package access if `python3-venv` needs installing.
 - A VM snapshot or other way to discard the test environment.
-- A complete checkout of the PR #468 branch.
+- A complete checkout of the PR #472 branch.
 
 Fetch the PR branch:
 
 ```bash
 git clone https://github.com/lcswolf/orinoco-ai.git
 cd orinoco-ai
-git fetch origin pull/468/head:pr-468
-git checkout pr-468
+git fetch origin pull/472/head:pr-472
+git checkout pr-472
 ```
 
 ## Install and verify
