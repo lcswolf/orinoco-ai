@@ -85,3 +85,22 @@ Provide a downloadable, privacy-filtered evidence report containing only the app
 4. Add the self-check action and structured evidence report.
 5. Add disposable-host recovery and rollback acceptance actions only after their host-side allowlists and environment guard are verified.
 6. Update the release checklist only after exact-head CI and staging evidence exist.
+
+
+## Managed installation workflow
+
+Treat the Host Worker as a separately installed and versioned component. Do not bundle its privileged service, installer or lifecycle into the Orinoco web application container.
+
+The administrator UI is the guided installer and acceptance-test entry point:
+
+1. **Preflight:** check the target OS/version, architecture, required system facilities, available disk space and existing worker state. Show blockers before offering installation.
+2. **Install package:** present a version-pinned, integrity-verified installer from the project release artifacts. The UI may offer a copyable command or downloadable script, but must show the exact target, version, permissions and changes first. Never fetch and execute an unpinned `latest` script.
+3. **Privilege boundary:** installation requiring elevated privileges must be run by the administrator on the host through an explicit, visible action. Do not pass root credentials to Orinoco or execute the installer as the web process. The installer must be idempotent, narrowly scoped, and support a documented uninstall/rollback path.
+4. **Pairing:** after installation, guide the administrator through short-lived, single-use pairing. Display only the minimum required pairing state; never expose reusable secrets in logs, browser storage or support bundles.
+5. **Validation:** run the non-mutating self-check and verify the installed version, service/timer, heartbeat permissions and protocol compatibility. Show each result with timestamps and actionable explanations.
+6. **Upgrade/recovery:** detect version drift and offer an explicit versioned upgrade or repair flow. Preserve configuration and evidence where safe; require confirmation for removal or destructive recovery. Never silently upgrade the host worker.
+7. **Completion:** show a clear pass/fail summary and export a privacy-filtered test report. A failed or incomplete install must remain visibly unpaired/unavailable, not be reported as healthy.
+
+The UI must distinguish **installer preparation**, **installation performed by the administrator**, **pairing**, and **post-install tests**. It must not imply it has installed anything until the host-side result has been authenticated and verified.
+
+Keep install scripts and packages separate from application releases, with checksums/signatures, supported OS/architecture metadata, a version compatibility policy, and a documented rollback. Test installer success, interrupted install, rerun/idempotency, upgrade, uninstall/rollback, insufficient privileges, unsupported OS, tampered artifact and service/timer failure on disposable Ubuntu staging hosts before enabling the workflow in a beta.
