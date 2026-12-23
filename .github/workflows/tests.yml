@@ -36,7 +36,8 @@ jobs:
         run: python -m compileall -q orinoco scripts tests
       - name: Run tests
         run: python -m pytest -q
-
+      # Keep security audits blocking, but run them after the test suite so an
+      # upstream advisory does not hide unrelated compile/test regressions.
       - name: Audit Python runtime dependencies
         run: pip-audit -r requirements.lock
       - name: Audit Python development dependencies
