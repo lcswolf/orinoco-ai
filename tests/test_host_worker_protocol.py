@@ -176,3 +176,31 @@ def test_pairing_context_rejects_malformed_or_expired_expiry(expiry):
         host_id="host-a", expected_host_id="host-a",
         protocol_version=1, expires_at=expiry, now=1000,
     )
+@pytest.mark.parametrize("identity_field,expected_field", [
+    ("worker_id", "expected_worker_id"),
+    ("installation_id", "expected_installation_id"),
+    ("host_id", "expected_host_id"),
+])
+def test_request_envelope_rejects_non_ascii_identity(identity_field, expected_field):
+    request = _request(**{identity_field: "worker-☃"})
+    expected = {
+        "expected_worker_id": "worker-a",
+        "expected_installation_id": "install-a",
+        "expected_host_id": "host-a",
+    }
+    expected[expected_field] = "worker-☃"
+    with pytest.raises(ProtocolValidationError):
+        validate_request_envelope(
+            request, **expected, previous_sequence=0, now=1005
+        )
+
+
+def test_pairing_context_rejects_non_ascii_identity_binding():
+    token, verifier = create_pairing_token()
+    assert not validate_pairing_context(
+        token=token, verifier=verifier,
+        installation_id="install-☃", expected_installation_id="install-☃",
+        tenant_id="tenant-a", expected_tenant_id="tenant-a",
+        host_id="host-a", expected_host_id="host-a",
+        protocol_version=1, expires_at=1100, now=1000,
+    )
