@@ -493,6 +493,15 @@ async def read_self_health(request: Request) -> dict[str, object]:
     return read_health_state()
 
 
+@router.get("/components")
+async def read_component_registry(request: Request) -> dict[str, object]:
+    """Return the declarative, secret-free component registry to administrators."""
+    _require_admin(request)
+    from orinoco.components import component_registry_snapshot
+
+    return component_registry_snapshot()
+
+
 @router.get("/diagnostics")
 async def read_diagnostics(request: Request) -> dict[str, object]:
     """Run bounded, read-only operational checks for administrators."""
