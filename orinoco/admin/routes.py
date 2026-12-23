@@ -5,9 +5,10 @@ from __future__ import annotations
 import hmac
 import os
 import sqlite3
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 
 from orinoco.auth.sessions import get_session_user
 from orinoco.approvals.store import (
@@ -43,6 +44,8 @@ from orinoco.hosting.adaptive_monitoring_store import (
 )
 
 router = APIRouter(prefix="/api/admin", tags=["administration"])
+
+HOST_WORKER_BUNDLE_PATH = Path(__file__).resolve().parents[2] / "share" / "orinoco-host-worker-bundle.tar.gz"
 
 
 class PastebinPublishRequest(BaseModel):
@@ -208,6 +211,26 @@ async def admin_revoke_diagnostic_approval(
     if not revoked:
         raise HTTPException(status_code=404, detail="That diagnostic approval was not found.")
     return {"revoked": True}
+
+
+
+
+@router.get("/host-worker/bundle")
+async def download_host_worker_bundle(request: Request) -> FileResponse:
+    """Download the read-only Host Worker package from this unified Orinoco build."""
+    _require_admin(request)
+    bundle = HOST_WORKER_BUNDLE_PATH
+    if bundle.is_symlink() or not bundle.is_file():
+        raise HTTPException(
+            status_code=503,
+            detail="The Host Worker bundle is not included in this Orinoco build.",
+        )
+    return FileResponse(
+        bundle,
+        media_type="application/gzip",
+        filename="orinoco-host-worker-bundle.tar.gz",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get("/users")
