@@ -124,7 +124,13 @@ class SQLitePairingStore:
     ) -> bool:
         if isinstance(now, bool) or not isinstance(now, int) or now < 0:
             return False
-        if not isinstance(token, str) or not token or len(token) > 128:
+        if not isinstance(token, str) or not token or len(token) > 128 or not token.isascii():
+            return False
+        identities = (worker_id, installation_id, tenant_id, host_id)
+        if any(
+            not isinstance(value, str) or not value or len(value) > 128 or not value.isascii()
+            for value in identities
+        ):
             return False
         import hashlib
         verifier = hashlib.sha256(token.encode("utf-8")).hexdigest()
