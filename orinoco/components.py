@@ -106,6 +106,7 @@ def component_registry_snapshot(*, health_report: dict[str, Any] | None = None) 
         timestamp = observation.get("observed_at")
         if (
             isinstance(name, str)
+            and isinstance(state, str)
             and state in {"healthy", "degraded", "unhealthy", "unknown"}
             and isinstance(timestamp, str)
             and len(timestamp) <= 64
