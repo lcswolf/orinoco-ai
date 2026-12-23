@@ -127,3 +127,12 @@ def test_store_rejects_symlink_parent_directory(tmp_path):
     link.symlink_to(target, target_is_directory=True)
     with pytest.raises(PairingStoreError, match="real directory"):
         SQLitePairingStore(link / "pairing.sqlite3")
+def test_register_enrolment_rejects_non_string_verifier(tmp_path):
+    import pytest
+
+    store = SQLitePairingStore(tmp_path / "pairing.sqlite3")
+    with pytest.raises(ValueError, match="SHA-256"):
+        store.register_enrolment(
+            token_verifier=None, worker_id="worker-a", installation_id="install-a",
+            tenant_id="tenant-a", host_id="host-a", expires_at=2000,
+        )
