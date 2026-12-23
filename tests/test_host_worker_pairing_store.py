@@ -136,3 +136,20 @@ def test_register_enrolment_rejects_non_string_verifier(tmp_path):
             token_verifier=None, worker_id="worker-a", installation_id="install-a",
             tenant_id="tenant-a", host_id="host-a", expires_at=2000,
         )
+def test_store_rejects_non_ascii_enrolment_identity(tmp_path):
+    import pytest
+
+    store = SQLitePairingStore(tmp_path / "pairing.sqlite3")
+    token, verifier = create_pairing_token()
+    with pytest.raises(ValueError, match="identity"):
+        store.register_enrolment(
+            token_verifier=verifier, worker_id="worker-☃", installation_id="install-a",
+            tenant_id="tenant-a", host_id="host-a", expires_at=2000,
+        )
+
+
+def test_request_claim_rejects_non_ascii_worker_identity(tmp_path):
+    store = SQLitePairingStore(tmp_path / "pairing.sqlite3")
+    assert not store.claim_request(
+        worker_id="worker-☃", request_id="a" * 32, sequence=1, now=1000
+    )
