@@ -26,3 +26,10 @@ def test_docker_image_contains_complete_host_worker_download_bundle():
         "scripts/uninstall-host-worker.sh",
     ):
         assert (root / relative_path).is_file()
+
+
+def test_admin_diagnostics_links_to_authenticated_host_worker_download():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    assert 'href="/api/admin/host-worker/bundle"' in html
+    assert 'id="host-worker-bundle-download"' in html
