@@ -5,6 +5,7 @@ execute installers, probes, shell commands, or privileged operations.
 """
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Any
 
 _COMPONENTS: tuple[dict[str, Any], ...] = (
@@ -73,7 +74,7 @@ _COMPONENTS: tuple[dict[str, Any], ...] = (
 
 def list_component_manifests() -> list[dict[str, Any]]:
     """Return a defensive, secret-free copy of the trusted component manifests."""
-    return [dict(component) for component in _COMPONENTS]
+    return [deepcopy(component) for component in _COMPONENTS]
 
 
 def component_registry_snapshot(*, health_report: dict[str, Any] | None = None) -> dict[str, Any]:
