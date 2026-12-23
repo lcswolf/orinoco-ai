@@ -700,6 +700,13 @@
         <section class="settings-section diagnostics-panel" id="admin-diagnostics" data-settings-panel="admin-diagnostics" hidden aria-labelledby="diagnostics-heading">
           <h3 id="diagnostics-heading">System diagnostics</h3>
           <p class="settings-description">Run local, read-only checks on Orinoco, its database, storage and model service. These checks do not change your data or download models.</p>
+          <section class="settings-section" aria-labelledby="component-registry-heading">
+            <h4 id="component-registry-heading">Managed component registry</h4>
+            <p class="settings-description">Known components, installation boundaries and available checks. Registry metadata is not proof of live health; components remain unchecked until an approved health adapter reports a fresh result.</p>
+            <button class="dialog-cancel" id="component-registry-refresh" type="button">Refresh component list</button>
+            <p class="settings-feedback" id="component-registry-feedback" role="status" aria-live="polite">Component information has not been loaded.</p>
+            <div class="user-list" id="component-registry-list" aria-live="polite"></div>
+          </section>
           <section class="settings-section" aria-labelledby="action-history-heading">
             <h4 id="action-history-heading">Customer-requested actions</h4>
             <p class="settings-description">Administrator-only audit history of actions requested through Discord. Entries include pending, rejected, failed and completed requests. Customer messages and credentials are not stored in this log.</p>
