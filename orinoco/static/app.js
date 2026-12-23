@@ -1430,6 +1430,7 @@ function showAdminView() {
   setActiveNavigation(adminLink);
   loadAdminModules();
   loadAdminHealth();
+  loadComponentRegistry();
   loadAdminAlerts();
 }
 
@@ -4593,6 +4594,53 @@ settingsDialog.addEventListener("close", () => {
 });
 
 
+
+
+// Administrator-only component registry. Render all server-provided fields as text.
+async function loadComponentRegistry() {
+  const list = document.getElementById("component-registry-list");
+  const feedback = document.getElementById("component-registry-feedback");
+  if (!list || !feedback) return;
+  feedback.textContent = "Loading component information…";
+  list.replaceChildren();
+  try {
+    const response = await fetch("/api/admin/components", {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+    });
+    if (!response.ok) throw new Error(response.status === 403 ? "Administrator access is required." : "Component information could not be loaded.");
+    const payload = await response.json();
+    if (payload.schema_version !== 1 || !Array.isArray(payload.components)) throw new Error("The component registry response was invalid.");
+    for (const component of payload.components) {
+      if (!component || typeof component.id !== "string" || typeof component.name !== "string") continue;
+      const card = document.createElement("article");
+      card.className = "diagnostic-result";
+      const heading = document.createElement("strong");
+      heading.textContent = component.name;
+      const purpose = document.createElement("p");
+      purpose.textContent = typeof component.purpose === "string" ? component.purpose : "No description available.";
+      const details = document.createElement("p");
+      details.textContent =
+        "ID: " + component.id +
+        " · Type: " + String(component.type || "unknown") +
+        " · Configuration: " + String(component.configuration_state || "unknown") +
+        " · Health: " + String(component.health_state || "unknown") +
+        " · Installation: " + (component.installation_separate === true ? "separate component" : "part of Orinoco");
+      const checks = document.createElement("p");
+      checks.textContent = "Declared checks: " +
+        (Array.isArray(component.health_checks) ? component.health_checks.join(", ") : "none");
+      card.append(heading, purpose, details, checks);
+      list.append(card);
+    }
+    feedback.textContent = "Registry loaded. Health is not checked by this metadata-only view.";
+  } catch (error) {
+    feedback.textContent = error instanceof Error ? error.message : "Component information could not be loaded.";
+    feedback.className = "settings-feedback error";
+  }
+}
+
+const componentRegistryRefresh = document.getElementById("component-registry-refresh");
+if (componentRegistryRefresh) componentRegistryRefresh.addEventListener("click", loadComponentRegistry);
 
 // Administrator diagnostics use a read-only endpoint and render server text as textContent.
 const diagnosticsRunButton = document.getElementById("diagnostics-run");
