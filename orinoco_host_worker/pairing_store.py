@@ -95,7 +95,10 @@ class SQLitePairingStore:
             any(ch not in "0123456789abcdef" for ch in token_verifier)):
             raise ValueError("Token verifier must be a SHA-256 hex digest.")
         values = (worker_id, installation_id, tenant_id, host_id)
-        if any(not isinstance(value, str) or not value or len(value) > 128 for value in values):
+        if any(
+            not isinstance(value, str) or not value or len(value) > 128 or not value.isascii()
+            for value in values
+        ):
             raise ValueError("Enrolment identity fields must be non-empty strings of at most 128 characters.")
         if isinstance(expires_at, bool) or not isinstance(expires_at, int) or expires_at <= 0:
             raise ValueError("Enrolment expiry must be a positive integer.")
@@ -159,7 +162,10 @@ class SQLitePairingStore:
 
     def claim_request(self, *, worker_id: str, request_id: str, sequence: int, now: int) -> bool:
         """Atomically accept exactly the next sequence and a never-seen request ID."""
-        if not isinstance(worker_id, str) or not worker_id or len(worker_id) > 128:
+        if (
+            not isinstance(worker_id, str) or not worker_id
+            or len(worker_id) > 128 or not worker_id.isascii()
+        ):
             return False
         if (not isinstance(request_id, str) or len(request_id) != 32
             or any(ch not in "0123456789abcdef" for ch in request_id)):
