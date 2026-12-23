@@ -91,7 +91,7 @@ class SQLitePairingStore:
         self, *, token_verifier: str, worker_id: str, installation_id: str,
         tenant_id: str, host_id: str, expires_at: int,
     ) -> None:
-        if (len(token_verifier) != 64 or
+        if (not isinstance(token_verifier, str) or len(token_verifier) != 64 or
             any(ch not in "0123456789abcdef" for ch in token_verifier)):
             raise ValueError("Token verifier must be a SHA-256 hex digest.")
         values = (worker_id, installation_id, tenant_id, host_id)
