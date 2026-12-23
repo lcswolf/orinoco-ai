@@ -76,9 +76,44 @@ def list_component_manifests() -> list[dict[str, Any]]:
     return [dict(component) for component in _COMPONENTS]
 
 
-def component_registry_snapshot() -> dict[str, Any]:
-    """Return declarative component metadata without claiming live health."""
+def component_registry_snapshot(*, health_report: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Return registry metadata plus fresh, allowlisted watchdog observations."""
     from orinoco.runtime_settings import get_runtime_setting
+
+    if health_report is None:
+        try:
+            from orinoco.health_watchdog import read_health_state
+            health_report = read_health_state()
+        except Exception:
+            health_report = {}
+
+    observations = health_report.get("components") if isinstance(health_report, dict) else []
+    if not isinstance(observations, list):
+        observations = []
+    allowed_health: dict[str, tuple[str, ...]] = {
+        "orinoco-core": ("web", "database", "disk_space", "resources"),
+        "ollama": ("model_readiness",),
+        "discord": ("worker.discord", "worker.discord_queue"),
+        "hosting-monitoring": ("worker.hosting_monitoring",),
+        "host-worker": (),
+    }
+    observed_by_name: dict[str, dict[str, Any]] = {}
+    for observation in observations[:100]:
+        if not isinstance(observation, dict):
+            continue
+        name = observation.get("name")
+        state = observation.get("status")
+        timestamp = observation.get("observed_at")
+        if (
+            isinstance(name, str)
+            and state in {"healthy", "degraded", "unhealthy", "unknown"}
+            and isinstance(timestamp, str)
+            and len(timestamp) <= 64
+        ):
+            observed_by_name[name] = {
+                "status": state,
+                "observed_at": timestamp,
+            }
 
     configuration_keys = {
         "discord": "modules.discord",
@@ -104,9 +139,27 @@ def component_registry_snapshot() -> dict[str, Any]:
             item["configuration_state"] = "not-integrated"
         else:
             item["configuration_state"] = "externally-managed"
-        # Registry metadata is not a live health check. Keep the distinction
-        # explicit until a trusted adapter supplies authenticated observations.
-        item["health_state"] = "not-checked"
-        item["last_checked_at"] = None
+        names = allowed_health.get(component_id, ())
+        matched = [observed_by_name[name] for name in names if name in observed_by_name]
+        states = {entry["status"] for entry in matched}
+        if not matched:
+            item["health_state"] = "not-checked"
+            item["last_checked_at"] = None
+        elif "unhealthy" in states:
+            item["health_state"] = "unhealthy"
+            item["last_checked_at"] = max(entry["observed_at"] for entry in matched)
+        elif "unknown" in states:
+            item["health_state"] = "unknown"
+            item["last_checked_at"] = max(entry["observed_at"] for entry in matched)
+        elif "degraded" in states:
+            item["health_state"] = "degraded"
+            item["last_checked_at"] = max(entry["observed_at"] for entry in matched)
+        else:
+            item["health_state"] = "healthy"
+            item["last_checked_at"] = max(entry["observed_at"] for entry in matched)
+        item["health_observations"] = [
+            {"name": name, **observed_by_name[name]}
+            for name in names if name in observed_by_name
+        ]
         components.append(item)
     return {"schema_version": 1, "components": components}
