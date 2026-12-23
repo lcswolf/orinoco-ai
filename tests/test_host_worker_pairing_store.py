@@ -153,3 +153,24 @@ def test_request_claim_rejects_non_ascii_worker_identity(tmp_path):
     assert not store.claim_request(
         worker_id="worker-☃", request_id="a" * 32, sequence=1, now=1000
     )
+
+
+def test_enrolment_consumption_rejects_malformed_identity_and_token(tmp_path):
+    store = SQLitePairingStore(tmp_path / "pairing.sqlite3")
+    token, verifier = create_pairing_token()
+    store.register_enrolment(
+        token_verifier=verifier, worker_id="worker-a", installation_id="install-a",
+        tenant_id="tenant-a", host_id="host-a", expires_at=2000,
+    )
+    assert not store.consume_enrolment(
+        token=token, worker_id="worker-☃", installation_id="install-a",
+        tenant_id="tenant-a", host_id="host-a", now=1000,
+    )
+    assert not store.consume_enrolment(
+        token=token, worker_id="worker-a", installation_id=None,
+        tenant_id="tenant-a", host_id="host-a", now=1000,
+    )
+    assert not store.consume_enrolment(
+        token="bad-\ud800-token", worker_id="worker-a", installation_id="install-a",
+        tenant_id="tenant-a", host_id="host-a", now=1000,
+    )
