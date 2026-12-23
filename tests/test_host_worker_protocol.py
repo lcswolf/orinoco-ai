@@ -45,6 +45,7 @@ def test_pairing_verification_rejects_malformed_inputs():
     assert not verify_pairing_token(None, "0" * 64)
     assert not verify_pairing_token("token", "z" * 64)
     assert not verify_pairing_token("x" * 129, "0" * 64)
+    assert not verify_pairing_token("bad-\\ud800-token", "0" * 64)
 
 
 def test_pairing_context_requires_all_immutable_bindings_and_fresh_token():
