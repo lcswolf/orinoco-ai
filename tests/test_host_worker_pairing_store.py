@@ -102,3 +102,28 @@ def test_store_sets_private_database_permissions(tmp_path):
     store = SQLitePairingStore(tmp_path / "pairing.sqlite3")
     store.claim_request(worker_id="worker-a", request_id="a" * 32, sequence=1, now=1000)
     assert (tmp_path / "pairing.sqlite3").stat().st_mode & 0o777 == 0o600
+def test_store_rejects_group_or_world_accessible_parent(tmp_path):
+    import pytest
+
+    private = tmp_path / "shared"
+    private.mkdir(mode=0o755)
+    private.chmod(0o755)
+    with pytest.raises(PairingStoreError, match="group or other"):
+        SQLitePairingStore(private / "pairing.sqlite3")
+
+
+def test_store_creates_private_parent_directory(tmp_path):
+    private = tmp_path / "new-private"
+    SQLitePairingStore(private / "pairing.sqlite3")
+    assert private.stat().st_mode & 0o777 == 0o700
+
+
+def test_store_rejects_symlink_parent_directory(tmp_path):
+    import pytest
+
+    target = tmp_path / "target"
+    target.mkdir(mode=0o700)
+    link = tmp_path / "private-link"
+    link.symlink_to(target, target_is_directory=True)
+    with pytest.raises(PairingStoreError, match="real directory"):
+        SQLitePairingStore(link / "pairing.sqlite3")
