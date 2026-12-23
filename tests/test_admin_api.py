@@ -346,3 +346,40 @@ def test_operational_alert_acknowledgement_reports_missing_and_recovered_alerts(
 
     assert missing.status_code == 404
     assert recovered.status_code == 409
+
+
+
+def test_component_registry_is_admin_only_and_reports_metadata_not_live_health(tmp_path, monkeypatch):
+    database = tmp_path / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("registryadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    create_user("registryuser", "a-long-user-password-456", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        anonymous = client.get("/api/admin/components")
+        sign_in(client, "registryuser", "a-long-user-password-456")
+        ordinary = client.get("/api/admin/components")
+        sign_in(client, "registryadmin", "a-long-admin-password-123")
+        response = client.get("/api/admin/components")
+
+    assert anonymous.status_code in {401, 403}
+    assert ordinary.status_code == 403
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["schema_version"] == 1
+    components = {item["id"]: item for item in payload["components"]}
+    assert {"orinoco-core", "ollama", "discord", "hosting-monitoring", "host-worker"} <= set(components)
+    assert components["host-worker"]["installation_separate"] is True
+    assert components["host-worker"]["configuration_state"] == "not-integrated"
+    assert all(item["health_state"] == "not-checked" for item in components.values())
+    assert all("secret" not in str(item).lower() for item in components.values())
+
+
+def test_component_registry_returns_defensive_manifest_copies():
+    from orinoco.components import list_component_manifests
+
+    first = list_component_manifests()
+    first[0]["name"] = "tampered"
+    second = list_component_manifests()
+    assert second[0]["name"] == "Orinoco application"
