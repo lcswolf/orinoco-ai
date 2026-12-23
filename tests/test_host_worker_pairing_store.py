@@ -3,7 +3,7 @@ from __future__ import annotations
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
-from orinoco_host_worker.pairing_store import SQLitePairingStore
+from orinoco_host_worker.pairing_store import PairingStoreError, SQLitePairingStore
 from orinoco_host_worker.protocol import create_pairing_token
 
 
