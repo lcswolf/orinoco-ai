@@ -402,6 +402,7 @@ def test_component_registry_maps_only_allowlisted_fresh_watchdog_observations(mo
             {"name": "resources", "status": "degraded", "observed_at": "2026-12-23T12:00:00+00:00"},
             {"name": "model_readiness", "status": "healthy", "observed_at": "2026-12-23T12:00:00+00:00"},
             {"name": "worker.discord", "status": "healthy", "observed_at": "2026-12-23T12:00:00+00:00"},
+            {"name": "worker.discord_queue", "status": "healthy", "observed_at": "2026-12-23T12:00:00+00:00"},
             {"name": "worker.hosting_monitoring", "status": "healthy", "observed_at": "2026-12-23T12:00:00+00:00"},
             {"name": "customer.secret", "status": "unhealthy", "observed_at": "2026-12-23T12:00:00+00:00"},
         ],
