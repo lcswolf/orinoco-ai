@@ -204,3 +204,13 @@ def test_pairing_context_rejects_non_ascii_identity_binding():
         host_id="host-a", expected_host_id="host-a",
         protocol_version=1, expires_at=1100, now=1000,
     )
+@pytest.mark.parametrize("version", [True, 1.0, "1", None])
+def test_pairing_context_requires_integer_protocol_version(version):
+    token, verifier = create_pairing_token()
+    assert not validate_pairing_context(
+        token=token, verifier=verifier,
+        installation_id="install-a", expected_installation_id="install-a",
+        tenant_id="tenant-a", expected_tenant_id="tenant-a",
+        host_id="host-a", expected_host_id="host-a",
+        protocol_version=version, expires_at=1100, now=1000,
+    )
