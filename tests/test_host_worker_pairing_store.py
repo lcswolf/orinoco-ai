@@ -94,7 +94,7 @@ def test_store_rejects_symlink_database(tmp_path):
     link = tmp_path / "pairing.sqlite3"
     link.symlink_to(target)
     import pytest
-    with pytest.raises(OSError):
+    with pytest.raises(PairingStoreError):
         SQLitePairingStore(link)
 
 
