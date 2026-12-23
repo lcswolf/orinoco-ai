@@ -109,6 +109,7 @@ def component_registry_snapshot(*, health_report: dict[str, Any] | None = None) 
             and isinstance(state, str)
             and state in {"healthy", "degraded", "unhealthy", "unknown"}
             and isinstance(timestamp, str)
+            and bool(timestamp)
             and len(timestamp) <= 64
         ):
             observed_by_name[name] = {
@@ -146,6 +147,9 @@ def component_registry_snapshot(*, health_report: dict[str, Any] | None = None) 
         if not matched:
             item["health_state"] = "not-checked"
             item["last_checked_at"] = None
+        elif len(matched) != len(names):
+            item["health_state"] = "unknown"
+            item["last_checked_at"] = max(entry["observed_at"] for entry in matched)
         elif "unhealthy" in states:
             item["health_state"] = "unhealthy"
             item["last_checked_at"] = max(entry["observed_at"] for entry in matched)
