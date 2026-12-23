@@ -41,7 +41,7 @@ class SQLitePairingStore:
             except OSError as exc:
                 raise PairingStoreError("Pairing database path cannot be inspected safely.") from exc
             if ancestor.is_symlink() or not ancestor.is_dir():
-                raise PairingStoreError("Pairing database path must use real directories only.")
+                raise PairingStoreError("Pairing database path must use a real directory at every level.")
         self.database_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         try:
             parent_stat = self.database_path.parent.lstat()
