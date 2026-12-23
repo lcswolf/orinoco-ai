@@ -45,7 +45,9 @@ from orinoco.hosting.adaptive_monitoring_store import (
 
 router = APIRouter(prefix="/api/admin", tags=["administration"])
 
-HOST_WORKER_BUNDLE_PATH = Path(__file__).resolve().parents[2] / "share" / "orinoco-host-worker-bundle.tar.gz"
+HOST_WORKER_BUNDLE_PATH = (
+    Path(__file__).resolve().parents[2] / "share" / "orinoco-host-worker-bundle.tar.gz"
+)
 
 
 class PastebinPublishRequest(BaseModel):
@@ -211,8 +213,6 @@ async def admin_revoke_diagnostic_approval(
     if not revoked:
         raise HTTPException(status_code=404, detail="That diagnostic approval was not found.")
     return {"revoked": True}
-
-
 
 
 @router.get("/host-worker/bundle")
