@@ -31,8 +31,16 @@ class SQLitePairingStore:
         if self.database_path.is_symlink():
             raise PairingStoreError("Pairing database must not be a symlink.")
         self.database_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if self.database_path.parent.is_symlink():
-            raise PairingStoreError("Pairing database directory must not be a symlink.")
+        try:
+            parent_stat = self.database_path.parent.lstat()
+        except OSError as exc:
+            raise PairingStoreError("Pairing database directory cannot be inspected safely.") from exc
+        if self.database_path.parent.is_symlink() or not self.database_path.parent.is_dir():
+            raise PairingStoreError("Pairing database directory must be a real directory.")
+        if parent_stat.st_mode & 0o077:
+            raise PairingStoreError(
+                "Pairing database directory must not be accessible by group or other users."
+            )
         self._initialise()
 
     def _connect(self) -> sqlite3.Connection:
