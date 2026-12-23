@@ -5,6 +5,8 @@ from __future__ import annotations
 from io import BytesIO
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
+import re
+import xml.etree.ElementTree as ET
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_EXTRACTED_CHARS = 200_000
@@ -13,6 +15,7 @@ MAX_PDF_PAGE_CONTENT_BYTES = 32 * 1024 * 1024
 MAX_PDF_CONTENT_STREAMS_PER_PAGE = 4
 MAX_OFFICE_ARCHIVE_BYTES = 25 * 1024 * 1024
 MAX_OFFICE_ARCHIVE_ENTRIES = 2_000
+MAX_PPTX_SLIDES = 200
 SUPPORTED_EXTENSIONS = {".txt", ".md", ".pdf", ".docx", ".xlsx", ".pptx"}
 
 
@@ -47,14 +50,8 @@ def extract_text(filename: str, data: bytes) -> str:
     return cleaned[:MAX_EXTRACTED_CHARS]
 
 
-
 def _validate_office_archive(data: bytes) -> None:
-    """Reject malformed, encrypted or oversized Office ZIP archives before parsing.
-
-    Office formats are ZIP containers. A small upload can expand to a very
-    large amount of XML or embedded media, so enforce both declared and actual
-    uncompressed-size limits before handing the file to a document library.
-    """
+    """Reject malformed, encrypted or oversized Office ZIP archives before parsing."""
     try:
         with ZipFile(BytesIO(data)) as archive:
             entries = archive.infolist()
@@ -86,16 +83,10 @@ def _extract_pdf(data: bytes) -> str:
     """Extract bounded text from a non-encrypted PDF within stream and page limits."""
     from pypdf import PdfReader, filters
 
-    # pypdf's default filter limits are generous for general-purpose tools.
-    # Lower them for untrusted uploads so a compressed stream cannot expand
-    # into hundreds of megabytes while running inside a small VPS container.
     for setting in (
-        "MAX_DECLARED_STREAM_LENGTH",
-        "MAX_ARRAY_BASED_STREAM_OUTPUT_LENGTH",
-        "JBIG2_MAX_OUTPUT_LENGTH",
-        "LZW_MAX_OUTPUT_LENGTH",
-        "RUN_LENGTH_MAX_OUTPUT_LENGTH",
-        "ZLIB_MAX_OUTPUT_LENGTH",
+        "MAX_DECLARED_STREAM_LENGTH", "MAX_ARRAY_BASED_STREAM_OUTPUT_LENGTH",
+        "JBIG2_MAX_OUTPUT_LENGTH", "LZW_MAX_OUTPUT_LENGTH",
+        "RUN_LENGTH_MAX_OUTPUT_LENGTH", "ZLIB_MAX_OUTPUT_LENGTH",
         "FLATE_MAX_BUFFER_SIZE",
     ):
         current = getattr(filters, setting, None)
@@ -112,8 +103,6 @@ def _extract_pdf(data: bytes) -> str:
         parts: list[str] = []
         remaining_chars = MAX_EXTRACTED_CHARS
         for page in reader.pages:
-            # Pages may store content in an array of separate streams. Bound
-            # both the stream count and combined decoded content before parsing.
             raw_contents = page.get("/Contents")
             if raw_contents is not None and hasattr(raw_contents, "get_object"):
                 raw_contents = raw_contents.get_object()
@@ -184,28 +173,34 @@ def _extract_xlsx(data: bytes) -> str:
             try:
                 workbook.close()
             except Exception:
-                # Preserve the original extraction error if closing a malformed
-                # workbook also fails.
                 pass
 
 
 def _extract_pptx(data: bytes) -> str:
-    """Extract text from presentation shapes while enforcing the slide limit."""
-    from pptx import Presentation
-
+    """Extract slide text using bounded stdlib XML parsing; never decode embedded media."""
     try:
-        presentation = Presentation(BytesIO(data))
-        if len(presentation.slides) > 200:
-            raise ValueError("PowerPoint files are limited to 200 slides.")
-        parts: list[str] = []
-        for index, slide in enumerate(presentation.slides, start=1):
-            parts.append(f"Slide {index}")
-            for shape in slide.shapes:
-                if getattr(shape, "has_text_frame", False):
-                    value = shape.text.strip()
+        with ZipFile(BytesIO(data)) as archive:
+            slide_names = [
+                name for name in archive.namelist()
+                if re.fullmatch(r"ppt/slides/slide[1-9][0-9]*\.xml", name)
+            ]
+            slide_names.sort(key=lambda name: int(re.search(r"slide([0-9]+)", name).group(1)))
+            if len(slide_names) > MAX_PPTX_SLIDES:
+                raise ValueError("PowerPoint files are limited to 200 slides.")
+
+            parts: list[str] = []
+            for index, name in enumerate(slide_names, start=1):
+                parts.append(f"Slide {index}")
+                root = ET.fromstring(archive.read(name))
+                for paragraph in root.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}p"):
+                    values = [
+                        node.text or ""
+                        for node in paragraph.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}t")
+                    ]
+                    value = "".join(values).strip()
                     if value:
                         parts.append(value)
-        return "\n".join(parts)
+            return "\n".join(parts)
     except ValueError:
         raise
     except Exception as exc:

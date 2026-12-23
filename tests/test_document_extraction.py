@@ -34,20 +34,33 @@ def test_xlsx_extraction() -> None:
     assert "Spreadsheet fact" in extract_text("facts.xlsx", buffer.getvalue())
 
 
-def test_pptx_extraction() -> None:
-    from pptx import Presentation
-    from pptx.util import Inches
+def _pptx_bytes(slides: int = 1, malformed: bool = False) -> bytes:
+    from zipfile import ZipFile
 
-    presentation = Presentation()
-    slide = presentation.slides.add_slide(presentation.slide_layouts[6])
-    shape = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(4), Inches(1))
-    shape.text_frame.text = "Presentation detail"
     buffer = BytesIO()
-    presentation.save(buffer)
+    with ZipFile(buffer, "w") as archive:
+        for index in range(1, slides + 1):
+            xml = b"<not-xml" if malformed else (
+                b'<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+                b'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+                b'<a:p><a:r><a:t>Presentation detail</a:t></a:r></a:p></p:sld>'
+            )
+            archive.writestr(f"ppt/slides/slide{index}.xml", xml)
+    return buffer.getvalue()
 
-    assert "Presentation detail" in extract_text("briefing.pptx", buffer.getvalue())
+
+def test_pptx_extraction() -> None:
+    assert "Presentation detail" in extract_text("briefing.pptx", _pptx_bytes())
 
 
+def test_pptx_slide_limit_is_enforced() -> None:
+    with pytest.raises(ValueError, match="limited to 200 slides"):
+        extract_text("large.pptx", _pptx_bytes(slides=201))
+
+
+def test_malformed_pptx_xml_is_rejected() -> None:
+    with pytest.raises(ValueError, match="Could not read this PPTX"):
+        extract_text("broken.pptx", _pptx_bytes(malformed=True))
 def test_unsupported_and_oversized_files_are_rejected() -> None:
     with pytest.raises(ValueError, match="Supported file types"):
         extract_text("malware.exe", b"no")
