@@ -28,7 +28,7 @@ class SQLitePairingStore:
         self.database_path = Path(database_path)
         if not self.database_path.is_absolute():
             raise ValueError("Pairing database path must be absolute.")
-        if self.database_path.exists() and self.database_path.is_symlink():
+        if self.database_path.is_symlink():
             raise PairingStoreError("Pairing database must not be a symlink.")
         self.database_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         if self.database_path.parent.is_symlink():
