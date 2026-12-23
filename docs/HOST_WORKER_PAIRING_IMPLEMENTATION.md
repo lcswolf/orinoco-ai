@@ -17,10 +17,11 @@ pairing service. The current code is intentionally not a remote pairing endpoint
 - Request claims require the next sequence for that worker and a unique request
   identifier. The sequence update and request-ID insert are committed together.
   Concurrent claims cannot both reserve the same sequence.
-- The store rejects symlink database paths and sets the database file mode to
-  owner read/write. The database and its parent directory must be provisioned
-  under a root-owned, service-private location. SQLite journal files inherit
-  the protection of that directory.
+- The store rejects symlink database paths and symlink parent directories,
+  requires the immediate database directory to have no group/other permission
+  bits, and sets the database file mode to owner read/write. Production must
+  provision this directory under a root-owned, service-private location.
+  SQLite journal files inherit the protection of that directory.
 
 ## Not yet implemented
 
