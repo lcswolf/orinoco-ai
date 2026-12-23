@@ -1,6 +1,6 @@
 # Host Worker Ubuntu 24.04 Install and Acceptance Runbook
 
-**Status:** Preview acceptance procedure for PR #472. Use only a disposable Ubuntu 24.04 VM. Do not run this procedure on a production Game Panel/Wings node.
+**Status:** Deferred integrated-beta acceptance procedure. Do not run this worker as a standalone install. Once the worker is included in the unified Orinoco beta, validate it only in a disposable Ubuntu 24.04 environment representative of the intended host. Never use a production Game Panel/Wings node for acceptance.
 
 The current worker is a local-only, read-only heartbeat and capacity snapshot. It does not pair with Orinoco, send remote heartbeats, retrieve customer logs, restart Wings, change Panel allocations or run arbitrary commands.
 
@@ -9,16 +9,9 @@ The current worker is a local-only, read-only heartbeat and capacity snapshot. I
 - Disposable Ubuntu Server 24.04 VM with systemd.
 - Root/sudo access and outbound package access if `python3-venv` needs installing.
 - A VM snapshot or other way to discard the test environment.
-- A complete checkout of the PR #472 branch.
+- The integrated Orinoco beta build that includes the Host Worker (not a standalone PR checkout).
 
-Fetch the PR branch:
-
-```bash
-git clone https://github.com/lcswolf/orinoco-ai.git
-cd orinoco-ai
-git fetch origin pull/472/head:pr-472
-git checkout pr-472
-```
+Use the unified beta's documented installation path. Do not install the worker directly from PR #472 or run its installer independently of Orinoco.
 
 ## Install and verify
 
@@ -119,4 +112,4 @@ sudo bash scripts/uninstall-host-worker.sh --purge-state
 
 Record the VM's Ubuntu version, PR head SHA, install result, timer state before/after reboot, heartbeat freshness, controlled-failure/recovery result, rollback result and any errors. Do not include tokens, customer information or unrelated host logs.
 
-A successful GitHub-hosted systemd install/recovery/rollback job does not replace this real VM reboot test. Do not merge or advertise the worker as production-ready until both automated and disposable-VM acceptance pass.
+The GitHub-hosted Ubuntu 24.04 install/recovery/rollback job has passed on the PR head. The real reboot/boot-triggered timer check is intentionally deferred until the worker is integrated into the unified Orinoco beta. Run this acceptance against that integrated build, then record the exact beta tag and commit. Passing this procedure alone does not make the worker production-ready; pairing, remote authorisation, operational security review and the remaining release gates must also pass.
