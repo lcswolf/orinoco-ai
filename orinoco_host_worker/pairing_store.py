@@ -6,7 +6,6 @@ provide mutual TLS, or dispatch worker operations.
 """
 from __future__ import annotations
 
-import hmac
 import os
 import sqlite3
 from pathlib import Path
