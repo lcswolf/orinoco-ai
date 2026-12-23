@@ -102,6 +102,8 @@ def validate_request_envelope(
         ("installation_id", expected_installation_id),
         ("host_id", expected_host_id),
     ):
+        if not isinstance(expected, str) or not expected or len(expected) > 128:
+            raise ProtocolValidationError(f"Expected {field} is invalid.")
         value = envelope[field]
         if not isinstance(value, str) or not value or len(value) > 128:
             raise ProtocolValidationError(f"{field} is invalid.")
@@ -171,7 +173,7 @@ def validate_pairing_context(
         return False
     if protocol_version != PROTOCOL_VERSION or isinstance(protocol_version, bool):
         return False
-    if expires_at <= current:
+    if isinstance(expires_at, bool) or not isinstance(expires_at, int) or expires_at <= current:
         return False
     pairs = (
         (installation_id, expected_installation_id),
