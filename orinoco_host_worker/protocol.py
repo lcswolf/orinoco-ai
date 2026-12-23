@@ -171,7 +171,11 @@ def validate_pairing_context(
     current = int(time.time()) if now is None else _strict_int(now, "now", minimum=0)
     if not verify_pairing_token(token, verifier):
         return False
-    if protocol_version != PROTOCOL_VERSION or isinstance(protocol_version, bool):
+    if (
+        isinstance(protocol_version, bool)
+        or not isinstance(protocol_version, int)
+        or protocol_version != PROTOCOL_VERSION
+    ):
         return False
     if isinstance(expires_at, bool) or not isinstance(expires_at, int) or expires_at <= current:
         return False
