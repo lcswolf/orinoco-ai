@@ -1,0 +1,61 @@
+# Host Worker pairing protocol implementation notes
+
+This document records the boundary between the protocol primitives and a production
+pairing service. The current code is intentionally not a remote pairing endpoint.
+
+## Implemented primitives
+
+- `orinoco_host_worker.protocol` creates 256-bit one-time enrolment tokens and
+  SHA-256 verifiers, validates immutable worker/installation/tenant/host bindings,
+  and strictly validates bounded read-only request envelopes.
+- `orinoco_host_worker.pairing_store.SQLitePairingStore` persists enrolment
+  verifiers and replay state using SQLite transactions started with
+  `BEGIN IMMEDIATE`.
+- A token is bound to one worker, installation, tenant, host, protocol version
+  and expiry. Consumption is a conditional update in the same transaction; a
+  second concurrent consumer must fail.
+- Request claims require the next sequence for that worker and a unique request
+  identifier. The sequence update and request-ID insert are committed together.
+  Concurrent claims cannot both reserve the same sequence.
+- The store rejects symlink database paths and sets the database file mode to
+  owner read/write. The database and its parent directory must be provisioned
+  under a root-owned, service-private location. SQLite journal files inherit
+  the protection of that directory.
+
+## Not yet implemented
+
+The primitives are not yet called by an admin endpoint or worker transport.
+They do not establish staff identity or permission, issue or rotate certificates,
+perform mutual TLS, check certificate revocation, or dispatch host operations.
+Do not expose these functions over HTTP until those layers are implemented and
+reviewed.
+
+The in-memory result of `validate_request_envelope` is not a replay guarantee.
+A production dispatcher must call `claim_request` inside the authenticated
+request path and must do so before any operation dispatch. If the claim fails,
+the request must be rejected. The sequence and request-ID claim must not be
+split into separate transactions.
+
+## Required production integration
+
+1. Admin-authenticated, CSRF-protected pairing request with explicit tenant and
+   host scope and an audit event.
+2. Cryptographically random, short-lived, single-use enrolment token; store only
+   its verifier and consume it atomically.
+3. Worker-generated private key that never leaves the worker; certificate
+   signing only after successful token consumption and identity checks.
+4. Mutual TLS with strict client identity binding, certificate expiry, rotation,
+   revocation and fail-closed behaviour.
+5. Validate the exact envelope and atomically claim its sequence/request ID
+   before dispatch. Reject unknown operation IDs, arguments, identities and
+   stale requests.
+6. Keep the first operation allowlist read-only: `worker.status`,
+   `host.facts`, `wings.status` (fixed `wings.service` only) and
+   `worker.self_check`.
+7. No arbitrary shell, user-controlled paths, units, URLs, scripts, file globs,
+   customer-server actions, or privileged service mutations.
+8. Disposable Ubuntu 24.04 tests for concurrent enrolment, replay, certificate
+   expiry/revocation, restart recovery, rollback, permission boundaries and
+   failure modes before enabling beta pairing.
+
+Until these are complete, the Host Worker remains local-only and unpaired.
