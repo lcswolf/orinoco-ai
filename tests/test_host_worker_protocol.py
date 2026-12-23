@@ -156,3 +156,23 @@ def test_request_envelope_does_not_mutate_caller_data():
         previous_sequence=0, now=1005,
     )
     assert value == original
+@pytest.mark.parametrize("expected", [None, 1, "", "x" * 129])
+def test_request_envelope_rejects_malformed_authenticated_identity(expected):
+    with pytest.raises(ProtocolValidationError):
+        validate_request_envelope(
+            _request(), expected_worker_id=expected,
+            expected_installation_id="install-a", expected_host_id="host-a",
+            previous_sequence=0, now=1005,
+        )
+
+
+@pytest.mark.parametrize("expiry", [True, "1100", None, 1000])
+def test_pairing_context_rejects_malformed_or_expired_expiry(expiry):
+    token, verifier = create_pairing_token()
+    assert not validate_pairing_context(
+        token=token, verifier=verifier,
+        installation_id="install-a", expected_installation_id="install-a",
+        tenant_id="tenant-a", expected_tenant_id="tenant-a",
+        host_id="host-a", expected_host_id="host-a",
+        protocol_version=1, expires_at=expiry, now=1000,
+    )
