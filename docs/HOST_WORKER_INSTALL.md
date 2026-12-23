@@ -11,7 +11,15 @@ The current worker is a local-only, read-only heartbeat and capacity snapshot. I
 - A VM snapshot or other way to discard the test environment.
 - The integrated Orinoco beta build that includes the Host Worker (not a standalone PR checkout).
 
-Use the unified beta's documented installation path. Do not install the worker directly from PR #472 or run its installer independently of Orinoco.
+In the unified beta, sign in as an Orinoco administrator and open **Admin → Monitoring & diagnostics → Host Worker package**. Download the bundle using the administrator-only link. Transfer that archive to the disposable Ubuntu 24.04 VM, then extract it:
+
+```bash
+mkdir -p "$HOME/orinoco-host-worker-test"
+tar -xzf orinoco-host-worker-bundle.tar.gz -C "$HOME/orinoco-host-worker-test"
+cd "$HOME/orinoco-host-worker-test/host-worker"
+```
+
+The archive is built into the same Orinoco image and contains the worker source, systemd units and guarded install/recovery/uninstall scripts. The container does not install or start the host-level worker itself. Do not use a standalone repository checkout or an older beta image for this acceptance.
 
 ## Install and verify
 
