@@ -168,6 +168,51 @@ def test_admin_can_download_support_bundle(tmp_path, monkeypatch) -> None:
     assert "no-store" in response.headers["cache-control"]
 
 
+
+def test_host_worker_bundle_download_is_admin_only_and_not_cached(tmp_path, monkeypatch):
+    from orinoco.admin import routes as admin_routes
+
+    bundle = tmp_path / "host-worker.tar.gz"
+    bundle.write_bytes(b"safe-host-worker-bundle")
+    monkeypatch.setattr(admin_routes, "HOST_WORKER_BUNDLE_PATH", bundle)
+    database = tmp_path / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("adminuser", "a-long-admin-password-123", role="admin", database_path=database)
+    create_user("normaluser", "a-long-user-password-456", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        anonymous = client.get("/api/admin/host-worker/bundle")
+        sign_in(client, "normaluser", "a-long-user-password-456")
+        standard_user = client.get("/api/admin/host-worker/bundle")
+        sign_in(client, "adminuser", "a-long-admin-password-123")
+        response = client.get("/api/admin/host-worker/bundle")
+
+    assert anonymous.status_code in {401, 403}
+    assert standard_user.status_code == 403
+    assert response.status_code == 200
+    assert response.content == b"safe-host-worker-bundle"
+    assert response.headers["content-type"] == "application/gzip"
+    assert 'filename="orinoco-host-worker-bundle.tar.gz"' in response.headers["content-disposition"]
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_host_worker_bundle_download_reports_missing_bundle_to_admin(tmp_path, monkeypatch):
+    from orinoco.admin import routes as admin_routes
+
+    monkeypatch.setattr(admin_routes, "HOST_WORKER_BUNDLE_PATH", tmp_path / "missing.tar.gz")
+    database = tmp_path / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("adminuser", "a-long-admin-password-123", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "adminuser", "a-long-admin-password-123")
+        response = client.get("/api/admin/host-worker/bundle")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "The Host Worker bundle is not included in this Orinoco build."
+
 def test_admin_can_download_error_log_and_standard_user_cannot(tmp_path, monkeypatch):
     from orinoco import diagnostics
 
