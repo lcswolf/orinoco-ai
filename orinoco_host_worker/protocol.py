@@ -50,7 +50,7 @@ def verify_pairing_token(token: str, verifier: str) -> bool:
     """Constant-time compare a supplied token with a well-formed verifier."""
     if not isinstance(token, str) or not isinstance(verifier, str):
         return False
-    if len(token) > 128 or len(verifier) != 64:
+    if not token.isascii() or len(token) > 128 or len(verifier) != 64:
         return False
     if any(char not in "0123456789abcdef" for char in verifier):
         return False
