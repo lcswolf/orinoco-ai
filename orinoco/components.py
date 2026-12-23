@@ -94,7 +94,7 @@ def component_registry_snapshot(*, health_report: dict[str, Any] | None = None) 
     allowed_health: dict[str, tuple[str, ...]] = {
         "orinoco-core": ("web", "database", "disk_space", "resources"),
         "ollama": ("model_readiness",),
-        "discord": ("worker.discord",),
+        "discord": ("worker.discord", "worker.discord_queue"),
         "hosting-monitoring": ("worker.hosting_monitoring",),
         "host-worker": (),
     }
