@@ -65,6 +65,15 @@ COPY orinoco ./orinoco
 # Ship the loopback-only language benchmark for isolated staging evaluation.
 RUN mkdir -p /opt/orinoco/scripts
 COPY scripts/benchmark_languages.py /opt/orinoco/scripts/benchmark_languages.py
+# Include a read-only Host Worker installation bundle in the unified image.
+# It is downloadable only through the authenticated administrator endpoint; the
+# container never installs or starts the host-level systemd worker itself.
+RUN mkdir -p /opt/orinoco/share/host-worker/scripts /opt/orinoco/share/host-worker/deploy/host-worker
+COPY orinoco_host_worker/ /opt/orinoco/share/host-worker/orinoco_host_worker/
+COPY deploy/host-worker/ /opt/orinoco/share/host-worker/deploy/host-worker/
+COPY scripts/install-host-worker.sh scripts/test-host-worker-recovery.sh scripts/uninstall-host-worker.sh /opt/orinoco/share/host-worker/scripts/
+RUN chmod 0755 /opt/orinoco/share/host-worker/scripts/*.sh \
+    && tar -czf /opt/orinoco/share/orinoco-host-worker-bundle.tar.gz -C /opt/orinoco/share host-worker
 COPY docker/entrypoint.py /usr/local/bin/orinoco-entrypoint
 COPY docker/ollama-start.sh /usr/local/bin/orinoco-ollama-start
 COPY docker/model-init.sh /usr/local/bin/orinoco-model-init
