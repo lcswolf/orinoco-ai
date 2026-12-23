@@ -383,3 +383,41 @@ def test_component_registry_returns_defensive_manifest_copies():
     first[0]["name"] = "tampered"
     second = list_component_manifests()
     assert second[0]["name"] == "Orinoco application"
+
+def test_component_registry_maps_only_allowlisted_fresh_watchdog_observations(monkeypatch):
+    from orinoco.components import component_registry_snapshot
+
+    monkeypatch.setattr(
+        "orinoco.runtime_settings.get_runtime_setting",
+        lambda key: {"modules.discord": True, "modules.hosting_monitoring": False}[key],
+    )
+    report = {
+        "status": "degraded",
+        "components": [
+            {"name": "web", "status": "healthy", "observed_at": "2026-12-23T12:00:00+00:00"},
+            {"name": "database", "status": "healthy", "observed_at": "2026-12-23T12:00:00+00:00"},
+            {"name": "disk_space", "status": "healthy", "observed_at": "2026-12-23T12:00:00+00:00"},
+            {"name": "resources", "status": "degraded", "observed_at": "2026-12-23T12:00:00+00:00"},
+            {"name": "model_readiness", "status": "healthy", "observed_at": "2026-12-23T12:00:00+00:00"},
+            {"name": "worker.discord", "status": "healthy", "observed_at": "2026-12-23T12:00:00+00:00"},
+            {"name": "worker.hosting_monitoring", "status": "healthy", "observed_at": "2026-12-23T12:00:00+00:00"},
+            {"name": "customer.secret", "status": "unhealthy", "observed_at": "2026-12-23T12:00:00+00:00"},
+        ],
+    }
+    payload = component_registry_snapshot(health_report=report)
+    components = {item["id"]: item for item in payload["components"]}
+    assert components["orinoco-core"]["health_state"] == "degraded"
+    assert components["ollama"]["health_state"] == "healthy"
+    assert components["discord"]["health_state"] == "healthy"
+    assert components["hosting-monitoring"]["health_state"] == "healthy"
+    assert components["host-worker"]["health_state"] == "not-checked"
+    assert all("customer.secret" not in str(item) for item in components.values())
+
+
+def test_component_registry_unknown_when_watchdog_observation_missing():
+    from orinoco.components import component_registry_snapshot
+
+    payload = component_registry_snapshot(health_report={"components": []})
+    components = {item["id"]: item for item in payload["components"]}
+    assert components["orinoco-core"]["health_state"] == "not-checked"
+    assert components["host-worker"]["health_state"] == "not-checked"
