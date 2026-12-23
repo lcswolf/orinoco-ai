@@ -381,8 +381,10 @@ def test_component_registry_returns_defensive_manifest_copies():
 
     first = list_component_manifests()
     first[0]["name"] = "tampered"
+    first[0]["health_checks"].append("arbitrary-command")
     second = list_component_manifests()
     assert second[0]["name"] == "Orinoco application"
+    assert "arbitrary-command" not in second[0]["health_checks"]
 
 def test_component_registry_maps_only_allowlisted_fresh_watchdog_observations(monkeypatch):
     from orinoco.components import component_registry_snapshot
