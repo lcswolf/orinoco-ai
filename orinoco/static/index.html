@@ -700,6 +700,11 @@
         <section class="settings-section diagnostics-panel" id="admin-diagnostics" data-settings-panel="admin-diagnostics" hidden aria-labelledby="diagnostics-heading">
           <h3 id="diagnostics-heading">System diagnostics</h3>
           <p class="settings-description">Run local, read-only checks on Orinoco, its database, storage and model service. These checks do not change your data or download models.</p>
+          <section class="settings-section" aria-labelledby="host-worker-bundle-heading">
+            <h4 id="host-worker-bundle-heading">Host Worker package</h4>
+            <p class="settings-description">Download the Host Worker installer bundle included with this Orinoco image. It is a separate, least-privilege Ubuntu 24.04 service and is not installed or started by the Orinoco container. Do not install it on a production host; use the integrated-beta acceptance runbook first.</p>
+            <a class="dialog-cancel" id="host-worker-bundle-download" href="/api/admin/host-worker/bundle">Download Host Worker bundle</a>
+          </section>
           <section class="settings-section" aria-labelledby="component-registry-heading">
             <h4 id="component-registry-heading">Managed component registry</h4>
             <p class="settings-description">Known components, installation boundaries and available checks. Registry metadata is not proof of live health; components remain unchecked until an approved health adapter reports a fresh result.</p>
