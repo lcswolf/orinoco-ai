@@ -102,10 +102,10 @@ def validate_request_envelope(
         ("installation_id", expected_installation_id),
         ("host_id", expected_host_id),
     ):
-        if not isinstance(expected, str) or not expected or len(expected) > 128:
+        if not isinstance(expected, str) or not expected or len(expected) > 128 or not expected.isascii():
             raise ProtocolValidationError(f"Expected {field} is invalid.")
         value = envelope[field]
-        if not isinstance(value, str) or not value or len(value) > 128:
+        if not isinstance(value, str) or not value or len(value) > 128 or not value.isascii():
             raise ProtocolValidationError(f"{field} is invalid.")
         if not hmac.compare_digest(value, expected):
             raise ProtocolValidationError(f"{field} does not match the authenticated identity.")
@@ -184,6 +184,10 @@ def validate_pairing_context(
         isinstance(actual, str)
         and isinstance(expected, str)
         and bool(actual)
+        and len(actual) <= 128
+        and len(expected) <= 128
+        and actual.isascii()
+        and expected.isascii()
         and hmac.compare_digest(actual, expected)
         for actual, expected in pairs
     )
