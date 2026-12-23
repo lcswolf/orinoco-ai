@@ -4625,11 +4625,17 @@ async function loadComponentRegistry() {
         " · Type: " + String(component.type || "unknown") +
         " · Configuration: " + String(component.configuration_state || "unknown") +
         " · Health: " + String(component.health_state || "unknown") +
+        " · Last checked: " + String(component.last_checked_at || "not available") +
         " · Installation: " + (component.installation_separate === true ? "separate component" : "part of Orinoco");
       const checks = document.createElement("p");
       checks.textContent = "Declared checks: " +
         (Array.isArray(component.health_checks) ? component.health_checks.join(", ") : "none");
-      card.append(heading, purpose, details, checks);
+      const observations = document.createElement("p");
+      const reported = Array.isArray(component.health_observations) ? component.health_observations : [];
+      observations.textContent = reported.length
+        ? "Observed: " + reported.map(item => String(item.name || "check") + " — " + String(item.status || "unknown")).join("; ")
+        : "No trusted live health observation is available.";
+      card.append(heading, purpose, details, checks, observations);
       list.append(card);
     }
     feedback.textContent = "Registry loaded. Health is not checked by this metadata-only view.";
