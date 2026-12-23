@@ -136,7 +136,7 @@ def test_store_rejects_symlinked_ancestor_directory(tmp_path):
     target.mkdir(mode=0o700)
     link = tmp_path / "root-link"
     link.symlink_to(target, target_is_directory=True)
-    with pytest.raises(PairingStoreError, match="real directories"):
+    with pytest.raises(PairingStoreError, match="real directory"):
         SQLitePairingStore(link / "nested" / "pairing.sqlite3")
 def test_register_enrolment_rejects_non_string_verifier(tmp_path):
     import pytest
