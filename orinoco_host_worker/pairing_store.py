@@ -30,6 +30,18 @@ class SQLitePairingStore:
             raise ValueError("Pairing database path must be absolute.")
         if self.database_path.is_symlink():
             raise PairingStoreError("Pairing database must not be a symlink.")
+        # Reject symlinks in every existing ancestor before mkdir can follow one.
+        # Checking only the immediate parent would still allow an indirect path
+        # such as /safe/link/private/pairing.sqlite3 to escape the intended root.
+        for ancestor in reversed(self.database_path.parents):
+            try:
+                ancestor_stat = ancestor.lstat()
+            except FileNotFoundError:
+                continue
+            except OSError as exc:
+                raise PairingStoreError("Pairing database path cannot be inspected safely.") from exc
+            if ancestor.is_symlink() or not ancestor.is_dir():
+                raise PairingStoreError("Pairing database path must use real directories only.")
         self.database_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         try:
             parent_stat = self.database_path.parent.lstat()
