@@ -18,7 +18,7 @@ PAIRING_TOKEN_BYTES = 32
 MAX_REQUEST_TTL_SECONDS = 30
 MAX_CLOCK_SKEW_SECONDS = 60
 MAX_ARGUMENT_BYTES = 4096
-MAX_REQUEST_ID_LENGTH = 64
+MAX_REQUEST_ID_LENGTH = 32
 
 # Exact operation names and exact argument keys. Values are intentionally empty
 # for operations with no caller-controlled arguments.
