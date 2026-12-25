@@ -28,6 +28,6 @@ def test_generated_script_is_version_pinned_checksum_verified_and_runs_only_on_t
     assert "sha256sum --check" in script
     assert "sudo bash" in script
     assert "run this bootstrap as your normal administrator account" in script
-    assert "curl --proto '=https' --tlsv1.2" in script
+    assert "curl --proto '=https' --proto-redir '=https' --tlsv1.2" in script
     assert "docker.sock" not in script
     assert "systemctl restart" not in script
