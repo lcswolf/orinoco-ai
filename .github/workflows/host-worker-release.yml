@@ -97,5 +97,6 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             "dist/orinoco-host-worker-v${version}.tar.gz" \
             dist/SHA256SUMS \
+            --verify-tag \
             --title "Orinoco Host Worker v${version}" \
             --notes "Standalone Host Worker release. This component is independently versioned and is not bundled into the Orinoco application image. Verify SHA256SUMS before installation. Run only on a supported disposable Ubuntu 24.04 host until the separate pairing and fleet-management acceptance gates are complete."
