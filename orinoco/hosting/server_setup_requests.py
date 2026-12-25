@@ -6,6 +6,7 @@ executes install scripts, or provisions/changes a customer server.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import secrets
 import sqlite3
@@ -116,6 +117,15 @@ def _ensure_schema(database_path=None) -> None:
                 "ALTER TABLE customer_server_setup_requests "
                 "ADD COLUMN verification_note TEXT NOT NULL DEFAULT ''"
             )
+        for column, declaration in (
+            ("definition_catalogue_id", "TEXT"),
+            ("definition_version_id", "INTEGER"),
+            ("definition_sha256", "TEXT"),
+        ):
+            if column not in request_columns:
+                connection.execute(
+                    f"ALTER TABLE customer_server_setup_requests ADD COLUMN {column} {declaration}"
+                )
         connection.execute(
             """
             CREATE UNIQUE INDEX IF NOT EXISTS idx_server_setup_open_dedupe
@@ -146,6 +156,39 @@ def _ensure_schema(database_path=None) -> None:
             CREATE INDEX IF NOT EXISTS idx_server_setup_messages_request
             ON customer_server_setup_messages(request_id, id)
             """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS customer_server_setup_definition_audit (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                request_id TEXT NOT NULL CHECK(length(request_id) = 32),
+                actor_user_id INTEGER NOT NULL CHECK(actor_user_id > 0),
+                action TEXT NOT NULL CHECK(action = 'definition_attached'),
+                catalogue_id TEXT NOT NULL,
+                definition_version_id INTEGER NOT NULL CHECK(definition_version_id > 0),
+                definition_sha256 TEXT NOT NULL CHECK(length(definition_sha256) = 64),
+                previous_status TEXT NOT NULL,
+                new_status TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS trg_setup_definition_audit_no_update
+            BEFORE UPDATE ON customer_server_setup_definition_audit
+            BEGIN
+                SELECT RAISE(ABORT, 'setup definition audit is append-only');
+            END
+            """
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS trg_setup_definition_audit_no_delete
+            BEFORE DELETE ON customer_server_setup_definition_audit
+            BEGIN
+                SELECT RAISE(ABORT, 'setup definition audit is append-only');
+            END
         )
 
 
@@ -348,6 +391,92 @@ def list_admin_requests(*, status: str | None = None, database_path=None) -> lis
                 "verification_note": str(row["verification_note"]),
             })
     return result
+
+
+def attach_validated_definition(
+    request_id: str,
+    *,
+    catalogue_id: str,
+    version_id: int,
+    sha256: str,
+    actor_user_id: int,
+    database_path=None,
+) -> dict[str, Any]:
+    """Attach an exact validated definition with atomic status and audit writes."""
+    if not re.fullmatch(r"[a-f0-9]{32}", request_id or ""):
+        raise ServerSetupRequestError("That request could not be found.")
+    if not isinstance(catalogue_id, str) or not re.fullmatch(r"(?:[0-9]{1,20}|custom-[a-f0-9]{32})", catalogue_id):
+        raise ServerSetupRequestError("Choose a valid trusted catalogue definition.")
+    if isinstance(version_id, bool) or not isinstance(version_id, int) or version_id <= 0:
+        raise ServerSetupRequestError("Choose a valid definition version.")
+    if not isinstance(sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", sha256):
+        raise ServerSetupRequestError("The definition checksum is invalid.")
+    if isinstance(actor_user_id, bool) or not isinstance(actor_user_id, int) or actor_user_id <= 0:
+        raise ServerSetupRequestError("A verified administrator identity is required.")
+
+    _ensure_schema(database_path)
+    from orinoco.egg_catalogue import _ensure_definition_store, validate_egg_definition
+    _ensure_definition_store(database_path)
+    with _database(database_path or get_database_path()) as connection:
+        request = connection.execute(
+            "SELECT * FROM customer_server_setup_requests WHERE request_id=?",
+            (request_id,),
+        ).fetchone()
+        if request is None:
+            raise ServerSetupRequestError("That request could not be found.")
+        if str(request["status"]) in TERMINAL_STATUSES:
+            raise ServerSetupRequestError("Closed requests cannot be linked to a definition.")
+        definition = connection.execute(
+            "SELECT definition_json, sha256 FROM egg_definition_versions "
+            "WHERE catalogue_id=? AND id=?",
+            (catalogue_id, version_id),
+        ).fetchone()
+        if definition is None or not secrets.compare_digest(str(definition["sha256"]), sha256):
+            raise ServerSetupRequestError("The selected definition version or checksum could not be verified.")
+        try:
+            decoded = json.loads(str(definition["definition_json"]))
+            validate_egg_definition(decoded)
+        except (ValueError, TypeError) as exc:
+            raise ServerSetupRequestError("The stored definition no longer passes validation.") from exc
+
+        previous_status = str(request["status"])
+        now = _now()
+        changed = connection.execute(
+            """
+            UPDATE customer_server_setup_requests
+            SET definition_catalogue_id=?, definition_version_id=?, definition_sha256=?,
+                status='ready_for_game_panel', updated_at=?
+            WHERE request_id=? AND status NOT IN ('available','declined','cancelled')
+            """,
+            (catalogue_id, version_id, sha256, now, request_id),
+        )
+        if changed.rowcount != 1:
+            raise ServerSetupRequestError(
+                "This request was closed or changed; refresh the queue before linking a definition."
+            )
+        connection.execute(
+            """
+            INSERT INTO customer_server_setup_definition_audit
+            (request_id, actor_user_id, action, catalogue_id, definition_version_id,
+             definition_sha256, previous_status, new_status, created_at)
+            VALUES (?, ?, 'definition_attached', ?, ?, ?, ?, 'ready_for_game_panel', ?)
+            """,
+            (request_id, actor_user_id, catalogue_id, version_id, sha256, previous_status, now),
+        )
+        updated = connection.execute(
+            "SELECT * FROM customer_server_setup_requests WHERE request_id=?",
+            (request_id,),
+        ).fetchone()
+    return {
+        **_customer_view(updated),
+        "owner_user_id": int(updated["owner_user_id"]),
+        "internal_status": str(updated["status"]),
+        "definition_catalogue_id": updated["definition_catalogue_id"],
+        "definition_version_id": updated["definition_version_id"],
+        "definition_sha256": updated["definition_sha256"],
+        "admin_notes": str(updated["admin_notes"]),
+        "verification_note": str(updated["verification_note"]),
+    }
 
 
 def update_admin_request(
