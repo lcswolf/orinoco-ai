@@ -1694,6 +1694,7 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     if (panelId === "admin-app-settings") await loadApplicationSettings();
     if (panelId === "admin-tools") { await loadAdminUsers(); await loadGameServerApprovals(); }
     if (panelId === "admin-host-workers") await loadHostWorkers();
+    if (panelId === "admin-host-workers") await loadHostWorkers();
     if (panelId === "admin-credentials") await loadOperatorCredentialStatus();
     if (panelId === "admin-business-knowledge") { await loadBusinessWebsiteStatus(); await loadWhmcsCatalogueStatus(); }
     if (panelId === "admin-discord-tools") { await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); }
@@ -3951,6 +3952,7 @@ document.querySelectorAll("[data-settings-open]").forEach(button => {
     if (panelId === "discord-settings") await loadDiscordStatus();
     if (panelId === "hosting-settings") await loadHostingStatus();
     if (panelId === "admin-tools") { await loadAdminUsers(); await loadGameServerApprovals(); }
+    if (panelId === "admin-host-workers") await loadHostWorkers();
     if (panelId === "admin-credentials") await loadOperatorCredentialStatus();
     if (panelId === "admin-business-knowledge") { await loadBusinessWebsiteStatus(); await loadWhmcsCatalogueStatus(); }
     if (panelId === "admin-discord-tools") { await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); }
