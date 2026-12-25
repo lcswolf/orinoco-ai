@@ -20,25 +20,25 @@ The following older handoff is retained as history. Its PR and baseline referenc
 
 ## Current handoff — 25 December 2026
 
-- Main: `b7010040cadf46e642ce6bc1762f3980b010051e`. PR #480 merged the Host Worker Test Centre contract. Main push workflow `51856144262` passed; main Python tests `51856145342` were running at the time of this update.
-- PR #481 is open on `fix/game-availability-discovery-current-main`. Review caught that an upstream installation definition must not be presented as proof of commercial availability or immediate setup. The customer guidance now explicitly separates technical installation capability from confirmed service availability. Its corrected code passed the container build. The first full test run exposed one assertion wording mismatch (1,756 passed, 1 failed); that test assertion has been corrected in commit `32af1258c321d2c576b12c31ba1afffa13726017`. Await exact-head CI before marking ready or merging.
-- PR #472 is open and ready for review at `a30cf8fc3ac896e75125f03868cffb814bfc6f45`. Exact-head tests, container/startup smoke, Ubuntu 24.04 install/recovery/rollback acceptance and independent worker packaging passed. It remains local-only/unpaired; do not claim remote fleet monitoring or release readiness.
-- PR #480 is merged. Issue #473 remains the follow-on implementation issue; it must not expose worker controls until secure pairing and authenticated status exist.
-- Security/consent gates: #470 secure pairing and #469 owner-consented diagnostics remain outstanding. Pairing does not imply consent; staff authorisation cannot replace customer/owner consent.
-- The four stale dependency PRs #456–#459 were closed as superseded by consolidated current-main PR #483. That PR must pass exact-head tests, container checks and dependency-lock compile/hash-install/audits; generated locks must be reviewed in a separate PR. Other stale feature branches (#396/#397, #412, #422, #424, #429–#441) need relevance/security review and porting rather than blind merges.
-- Logging is implemented in the repository with structured correlation IDs, bounded rotation, redaction, diagnostics and support-bundle generation, but live Panel/browser acceptance remains outstanding. See [Diagnostics](DIAGNOSTICS.md) and [Community Beta Testing](COMMUNITY_BETA_TESTING.md).
+- Main baseline: `b7010040cadf46e642ce6bc1762f3980b010051e`; PR #480 is merged.
+- PR #481 game-availability discovery: exact-head Tests and Container build passed; ready for review, not merged.
+- PR #483 dependency-input consolidation: exact-head dependency-lock compile, Tests and Container build passed; ready for review, not merged. Generated lock proposal remains a separate follow-up.
+- PR #484 setup-definition linking: includes the admin queue button, exact catalogue version/checksum link, active-admin check, append-only audit and conditional state transition. An API test now verifies CSRF/admin access and customer-view privacy. The previous run had 1,753 passed and 1 failed because the new test expected checksum metadata to be hidden from the admin response; corrected to verify it is absent from customer view. Exact-head Tests run `51858525103` and Container build run `51858525078` are in progress on `96789d59c7ccf82ff7023f9398716461a3a52cad`.
+- PR #472 Host Worker: release packaging now uses a read-only PR build job and a separate tag-only write-token publish job. Package build and disposable Ubuntu 24.04 install/recovery/rollback passed on `e239e9f2b7247a453befca6273cfa4c45eb959e6`; docs and artifact download action pin were subsequently updated. Latest head `8e615a88bf9bd0eff3729f5ba164c1d18dcd466e` is awaiting exact-head tests, container build and Ubuntu acceptance. It remains local-only/unpaired; remote identity, mTLS/certificate lifecycle, staff authorisation and authenticated heartbeat ingestion are not implemented.
+- PR #472 is one commit behind main due to PR #480 and is mergeable; no blind rebase or merge. Review the diff and exact-head checks before deciding.
+- Issue #470 secure pairing and #469 owner-consented diagnostics remain outstanding. Pairing does not imply consent; staff authorisation cannot replace owner consent.
+- PR #430 remains blocked on trusted updater integrity and explicit service-impact acceptance. PR #429's audit/atomicity work is now replaced by #484.
 - Last published beta remains `0.1.0-beta.48` from `c29a9c9d720325506566e71db2af0726d9e58172`. No current-main image digest, new beta publication or live VPS acceptance is claimed.
 
 ## Immediate work queue
 
-1. Finish PR #481 exact-head tests and container checks; fix any substantive failure and add a regression test.
-2. Review #472 security boundary and decide whether to merge only after review; do not publish a beta solely because its CI is green.
-3. Implement #470 in narrow slices: staff/tenant/host authorisation, one-time enrolment consumption, worker-generated private key, certificate issuance/rotation/revocation, mTLS, replay-safe fixed read-only dispatch, authenticated heartbeat ingestion and durable inventory.
-4. Implement #473 Test Centre UI/API after authenticated pairing is available; keep it explicitly unavailable beforehand.
-5. Complete #469 owner-DM consent, collector-side revalidation, bounded redacted evidence, retention, fair scheduling and race tests.
-6. Validate consolidated dependency PR #483 and review the generated hash-lock proposal. Audit the remaining hosting, staff, intent-cache and investigation-report PRs against current main. PR #430 is blocked on immutable, integrity-verified Wings release assets and removal of `wings.restart` from its initial remote allowlist to align with #470. PR #429 needs append-only audit evidence and an atomic non-terminal request transition before it can be ported.
-7. Complete live diagnostics acceptance for #10 using synthetic secrets/private-content fixtures and the disposable Panel/browser workflow.
-8. Publish a fresh beta only from reviewed main after exact-head CI, image digest verification and disposable deployment acceptance; then run the real web/Discord/Panel/game-server test matrix and inspect correlated logs.
+1. Finish exact-head CI for #484; fix any substantive failure and preserve admin/customer data boundaries.
+2. Finish exact-head CI for #472; inspect the isolated tag-only release publisher, then complete a real disposable VM reboot/boot-heartbeat acceptance before merge.
+3. Review #481 and #483; merge only after owner review/approval. Do not publish a beta solely because CI is green.
+4. Implement #470 in narrow slices: staff/tenant/host authorisation, worker-generated private key, one-time enrolment consumption, certificate issuance/rotation/revocation, mTLS, replay-safe fixed read-only dispatch, authenticated heartbeat ingestion and durable inventory.
+5. Implement #473 Test Centre UI/API only after authenticated pairing/status exists; keep it unavailable beforehand.
+6. Complete #469 owner-DM consent, collector-side revalidation, bounded redacted evidence, retention, fair scheduling and race tests; complete #10 live diagnostics acceptance using synthetic secrets/private-content fixtures and the disposable Panel/browser workflow.
+7. Verify branch protection and Actions auto-PR settings with the repository owner. Publish a fresh beta only from reviewed main after exact-head CI, immutable image digest verification and disposable deployment acceptance.
 
 ## How we work
 
