@@ -1,6 +1,17 @@
 # Working Method and Handoff
 
-_Last updated: 21 December 2026 — main code baseline `a440be6086f5430b8516803bf2d02da8b7d0b2a6` (PR #461 merged)._
+_Last updated: 25 December 2026 — main code baseline `c9f5b6dee40dc214d265d355e33cf69c052c83db`._
+
+## Current handoff — 25 December 2026
+
+- Reviewed main baseline: `c9f5b6dee40dc214d265d355e33cf69c052c83db`.
+- Host Worker work is on draft PR [#472](https://github.com/lcswolf/orinoco-ai/pull/472), branch `feat/host-worker-bootstrap-main-sync`, current head `43b528f4c65e796494b56cc46a5017d857b5136b`.
+- PR #472 now keeps worker source, units and privileged installer out of the Orinoco Docker image. It adds an independent `host-worker-v*` release workflow, an admin lifecycle panel, an admin-only trusted release manifest endpoint and a checksum-pinned installer-script generator. Script generation is deliberately disabled until the independent release digest is pinned in the Orinoco application.
+- The independent release workflow and disposable Ubuntu 24.04 install/recovery/rollback/reinstall checks passed on predecessor head `2f424d15282bd3c07f26657ddf8033ec301bd7bd`. The container build was still running on that predecessor. These are not current-head validation claims.
+- Exact current-head checks are queued/pending: Tests run `51853728939`, Host Worker independent release run `51853728924`, and Container build run `51853728922`. Wait for all exact-head results before review/merge.
+- Last published Orinoco beta baseline recorded in Project Status remains `0.1.0-beta.48`; no new beta image, digest or deployment is claimed.
+- Secure remote pairing, certificate lifecycle/mTLS, staff authorisation, remote heartbeat ingestion and durable host inventory remain outstanding under #470/#477/#473. Do not claim fleet monitoring or install on production hosts until those gates pass.
+- Next actions: complete exact-head CI; review the packaging and release workflow; merge only after all required checks pass; publish the standalone worker release from the reviewed mainline; pin its verified SHA-256 in Orinoco's release manifest; then implement authenticated pairing and host inventory/heartbeat monitoring.
 
 ## Latest handoff
 
