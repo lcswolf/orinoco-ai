@@ -65,6 +65,8 @@ COPY orinoco ./orinoco
 # Ship the loopback-only language benchmark for isolated staging evaluation.
 RUN mkdir -p /opt/orinoco/scripts
 COPY scripts/benchmark_languages.py /opt/orinoco/scripts/benchmark_languages.py
+# Host Worker is built and published as a separately versioned release asset.
+# Never copy its privileged installer or service files into the Orinoco image.
 COPY docker/entrypoint.py /usr/local/bin/orinoco-entrypoint
 COPY docker/ollama-start.sh /usr/local/bin/orinoco-ollama-start
 COPY docker/model-init.sh /usr/local/bin/orinoco-model-init

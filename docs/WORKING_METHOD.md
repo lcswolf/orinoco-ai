@@ -1,6 +1,18 @@
 # Working Method and Handoff
 
-_Last updated: 21 December 2026 — main code baseline `a440be6086f5430b8516803bf2d02da8b7d0b2a6` (PR #461 merged)._
+_Last updated: 25 December 2026 — main code baseline `c9f5b6dee40dc214d265d355e33cf69c052c83db`._
+
+## Current handoff — 25 December 2026
+
+- Main remains at `c9f5b6dee40dc214d265d355e33cf69c052c83db`; no Host Worker changes have reached main.
+- PR [#472](https://github.com/lcswolf/orinoco-ai/pull/472) remains a draft feature PR on `feat/host-worker-bootstrap-main-sync`. Its branch now includes the squash merge of PR #477 (commit `832236b5a209700e41762fd5c7ce7eb16ab0174b`) and the subsequent Project Status documentation update (commit `fe16fd95b90b2b32cacd6237469de3393d6562ce`).
+- PR [#477](https://github.com/lcswolf/orinoco-ai/pull/477) is **merged** into the #472 feature branch, not into main. Its effective five-file change adds pure pairing protocol validation, atomic SQLite single-use enrolment/replay primitives, tests and implementation notes. It does not provide a pairing endpoint, certificate issuance, mTLS, staff authorisation or operation dispatch.
+- The #472 packaging boundary remains intact: Host Worker source, units and privileged installer are not copied into the Orinoco application image. The independent `host-worker-v*` release workflow, checksum-pinned installer generator and Admin lifecycle UI remain part of #472. Script generation stays disabled until a separately published archive digest is pinned.
+- PR #477's exact-head Python workflow passed 1,823 tests (7 warnings), frontend syntax/Python compilation and runtime/development dependency audits on its prior code head. The only later #477 commit was documentation-only. Because #477 was retargeted and squash-merged into the updated #472 feature branch, **fresh combined exact-head CI for the updated #472 branch is still required**; do not treat the older checks as validation of the combined candidate.
+- Earlier #472 checks on head `23e90cd94c425b5ad46d3421711583e82451b503` included a successful independent package build and Ubuntu 24.04 install/recovery/rollback/reinstall acceptance. The Python suite and container build were still running at the last poll; the container job had not completed its image build/startup smoke. These earlier runs do not validate the new combined head.
+- The latest combined branch has not produced a new beta image, worker release, registry digest or deployment. Last published Orinoco beta baseline remains `0.1.0-beta.48` from `c29a9c9d720325506566e71db2af0726d9e58172`.
+- Remaining Host Worker work: reviewed staff authorisation, certificate issuance/renewal/revocation, mTLS listener/client, authenticated heartbeat ingestion, durable host inventory and real Admin UI state transitions. Enhanced diagnostics remain a separate consent-gated workflow. No production host installation or fleet-monitoring claim is permitted yet.
+- Next actions: run full Python tests, dependency audits, frontend checks, independent release workflow, disposable Ubuntu acceptance and Orinoco container build/startup smoke against the updated #472 candidate; resolve any failures; then review and merge #472 only when all required checks pass. Do not publish a beta or worker release until the reviewed mainline release gates are complete.
 
 ## Latest handoff
 
