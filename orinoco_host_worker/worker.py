@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from .resources import recommend_capacity
+from .identity import WorkerIdentityError, prepare_worker_identity
 
 DEFAULT_STATE_DIR = Path("/var/lib/orinoco-host-worker")
 MAX_RECORD_BYTES = 4096
@@ -165,12 +166,22 @@ def write_snapshot(state_dir: Path = DEFAULT_STATE_DIR, *, now: datetime | None 
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Write a bounded local Orinoco host heartbeat.")
+    parser = argparse.ArgumentParser(description="Orinoco Host Worker local operations.")
     parser.add_argument("--state-dir", type=Path, default=DEFAULT_STATE_DIR)
+    parser.add_argument(
+        "--prepare-pairing",
+        action="store_true",
+        help="create/reuse a host-local identity key and print its public CSR for enrolment",
+    )
     args = parser.parse_args(argv)
     try:
+        if args.prepare_pairing:
+            identity = prepare_worker_identity(args.state_dir)
+            print(f"Worker ID: {identity.worker_id}")
+            print(identity.csr_pem.decode("ascii"), end="")
+            return 0
         target = write_snapshot(args.state_dir)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, WorkerIdentityError) as exc:
         # Do not print environment values or collected diagnostic contents.
         print(f"Host worker heartbeat failed: {type(exc).__name__}")
         return 1
