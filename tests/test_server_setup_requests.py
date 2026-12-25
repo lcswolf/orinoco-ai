@@ -272,3 +272,97 @@ def test_customer_discord_and_server_support_copy_uses_game_panel_branding():
     assert "Your Game Panel connection" in actions
     assert "The Pterodactyl Client API key was rejected" not in provider
     assert "The Game Panel Client API key was rejected" in provider
+
+
+def test_definition_link_is_atomic_and_has_append_only_admin_audit(request_database):
+    import hashlib
+    import json
+    import sqlite3
+
+    from orinoco.egg_catalogue import _ensure_definition_store, validate_egg_definition
+    from orinoco.hosting.server_setup_requests import (
+        ServerSetupRequestError,
+        attach_validated_definition,
+        create_customer_request,
+        update_admin_request,
+    )
+
+    customer = create_user("setupauditcustomer", "a-long-test-password-123", database_path=request_database)
+    admin = create_user(
+        "setupauditadmin", "another-long-password-456", role="admin", database_path=request_database,
+    )
+    created = create_customer_request(customer.id, game="Minecraft", database_path=request_database)
+    request_id = created["request"]["request_id"]
+    definition = validate_egg_definition({
+        "name": "Minecraft Test",
+        "author": "support@example.invalid",
+        "description": "Test definition",
+        "startup": "java -jar server.jar",
+        "config": {"files": {}, "startup": {}, "logs": {}, "stop": "stop"},
+        "scripts": {"installation": {
+            "script": "echo install",
+            "container": "ghcr.io/example/installers:java",
+            "entrypoint": "bash",
+        }},
+        "docker_images": {"Java 21": "ghcr.io/example/yolks:java_21"},
+    })
+    encoded = json.dumps(definition, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    _ensure_definition_store(request_database)
+    with sqlite3.connect(request_database) as connection:
+        connection.execute(
+            "INSERT INTO egg_definition_versions "
+            "(catalogue_id, egg_name, source_url, upstream_hash, sha256, definition_json, fetched_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ("42", definition["name"], "https://raw.githubusercontent.com/pterodactyl/eggs/main/test.json",
+             "", digest, encoded, "2026-12-25T00:00:00+00:00"),
+        )
+
+    with pytest.raises(ServerSetupRequestError, match="verified administrator"):
+        attach_validated_definition(
+            request_id, catalogue_id="42", version_id=1, sha256=digest,
+            actor_user_id=999999, database_path=request_database,
+        )
+
+    linked = attach_validated_definition(
+        request_id, catalogue_id="42", version_id=1, sha256=digest,
+        actor_user_id=admin.id, database_path=request_database,
+    )
+    assert linked["internal_status"] == "ready_for_game_panel"
+    assert linked["definition_catalogue_id"] == "42"
+    assert linked["definition_version_id"] == 1
+    assert linked["definition_sha256"] == digest
+
+    with sqlite3.connect(request_database) as connection:
+        audit = connection.execute(
+            "SELECT actor_user_id, action, catalogue_id, definition_version_id, "
+            "definition_sha256, previous_status, new_status "
+            "FROM customer_server_setup_definition_audit WHERE request_id=?",
+            (request_id,),
+        ).fetchone()
+        assert audit == (
+            admin.id, "definition_attached", "42", 1, digest,
+            "submitted", "ready_for_game_panel",
+        )
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(
+                "UPDATE customer_server_setup_definition_audit SET new_status='available' WHERE request_id=?",
+                (request_id,),
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(
+                "DELETE FROM customer_server_setup_definition_audit WHERE request_id=?",
+                (request_id,),
+            )
+
+    update_admin_request(request_id, status="cancelled", database_path=request_database)
+    with pytest.raises(ServerSetupRequestError, match="Closed requests"):
+        attach_validated_definition(
+            request_id, catalogue_id="42", version_id=1, sha256=digest,
+            actor_user_id=admin.id, database_path=request_database,
+        )
+    with sqlite3.connect(request_database) as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM customer_server_setup_definition_audit WHERE request_id=?",
+            (request_id,),
+        ).fetchone()[0] == 1
