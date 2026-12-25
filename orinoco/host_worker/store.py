@@ -169,11 +169,10 @@ def issue_host_worker_pairing_token(
         connection.execute(
             """
             DELETE FROM host_worker_enrolments
-            WHERE (expires_at < ? OR revoked_at < ? OR consumed_at < ?)
-            AND host_id != ?
+            WHERE expires_at < ? OR revoked_at < ? OR consumed_at < ?
             """,
             (now_epoch - 30 * 86400, now_epoch - 30 * 86400,
-             now_epoch - 30 * 86400, canonical_host_id),
+             now_epoch - 30 * 86400),
         )
         connection.execute(
             """
