@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 31
+CURRENT_SCHEMA_VERSION = 32
 
 
 class MemoryLimitExceeded(ValueError):
@@ -780,6 +780,105 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_operational_alerts_status "
             "ON operational_alerts(status, last_seen_at DESC)"
+        )
+        # v32 introduces Orinoco-side Host Worker inventory and one-time enrolment state.
+        # These records belong in the application database, not the separately installed
+        # worker package. Only token hashes are stored; raw enrolment secrets are returned
+        # once to the explicitly authorised administrator and are never persisted.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_installation (
+                singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
+                installation_id TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_hosts (
+                host_id TEXT PRIMARY KEY,
+                owner_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                display_name TEXT NOT NULL CHECK (length(display_name) BETWEEN 1 AND 80),
+                status TEXT NOT NULL CHECK (status IN ('pending_pairing', 'paired', 'verified', 'revoked')),
+                worker_id TEXT UNIQUE,
+                protocol_version INTEGER,
+                created_at TEXT NOT NULL,
+                created_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                paired_at TEXT,
+                verified_at TEXT,
+                revoked_at TEXT,
+                last_heartbeat_received_at TEXT,
+                last_heartbeat_observed_at TEXT,
+                last_heartbeat_sequence INTEGER NOT NULL DEFAULT 0 CHECK (last_heartbeat_sequence >= 0)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_hosts_owner "
+            "ON host_worker_hosts(owner_user_id, created_at DESC)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_hosts_status "
+            "ON host_worker_hosts(status, last_heartbeat_received_at DESC)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_enrolments (
+                token_hash TEXT PRIMARY KEY CHECK (length(token_hash) = 64),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                installation_id TEXT NOT NULL,
+                expires_at INTEGER NOT NULL CHECK (expires_at > 0),
+                created_at TEXT NOT NULL,
+                created_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                consumed_at INTEGER,
+                revoked_at INTEGER
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_enrolments_host "
+            "ON host_worker_enrolments(host_id, expires_at DESC)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                actor_type TEXT NOT NULL CHECK (actor_type IN ('admin', 'worker', 'system')),
+                event_type TEXT NOT NULL CHECK (event_type IN (
+                    'host_created', 'pairing_token_issued', 'pairing_token_revoked',
+                    'host_revoked', 'worker_paired', 'worker_verified', 'heartbeat_received',
+                    'certificate_issued', 'certificate_rotated', 'certificate_revoked'
+                )),
+                occurred_at TEXT NOT NULL,
+                request_id TEXT,
+                reason_code TEXT
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_events_host "
+            "ON host_worker_events(host_id, event_id DESC)"
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS host_worker_events_no_update
+            BEFORE UPDATE ON host_worker_events
+            BEGIN
+                SELECT RAISE(ABORT, 'Host Worker events are append-only');
+            END
+            """
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS host_worker_events_no_delete
+            BEFORE DELETE ON host_worker_events
+            BEGIN
+                SELECT RAISE(ABORT, 'Host Worker events are append-only');
+            END
+            """
         )
         # v27 shares bounded, privacy-safe inference measurements between workers.
         # v29 adds the selected generation budget without storing prompts or replies.
