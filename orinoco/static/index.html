@@ -201,11 +201,6 @@
             <button class="login-submit" type="button" data-admin-section="admin-tools">Manage users</button>
           </article>
           <article class="admin-dashboard-card">
-            <span class="admin-card-kicker">HOST INFRASTRUCTURE</span><h2>Host Worker inventory</h2>
-            <p>Register and revoke host records. Installation, secure pairing and verification are not enabled yet.</p>
-            <button class="login-submit" type="button" data-admin-section="admin-host-workers">Manage hosts</button>
-          </article>
-          <article class="admin-dashboard-card">
             <span class="admin-card-kicker">ASSISTANT</span><h2>Identity &amp; behaviour</h2>
             <p>Configure Orinoco's identity, communication style and language policy.</p>
             <button class="login-submit" type="button" data-admin-section="admin-identity-tools">Configure identity</button>
@@ -428,7 +423,6 @@
       <div class="settings-hub-grid">
         <button class="settings-hub-card" type="button" data-settings-open="admin-discord-tools"><span>◈</span><strong>Discord</strong><small>Bot connection, allowed servers, channels and response modes</small></button>
         <button class="settings-hub-card" type="button" data-settings-open="admin-tools"><span>♙</span><strong>Users &amp; approvals</strong><small>Accounts and customer game-server endpoint approvals</small></button>
-        <button class="settings-hub-card" type="button" data-settings-open="admin-host-workers"><span>▣</span><strong>Host Worker inventory</strong><small>Registered hosts and lifecycle status; no remote host control</small></button>
         <button class="settings-hub-card" type="button" data-settings-open="admin-credentials"><span>▣</span><strong>Integration credentials</strong><small>Encrypted keys for Game Panel, WHMCS, backups, S3 and Pastebin</small></button>
         <button class="settings-hub-card" type="button" data-settings-open="admin-business-knowledge"><span>◉</span><strong>Business website &amp; WHMCS</strong><small>Website knowledge indexing and WHMCS catalogue checks</small></button>
         <button class="settings-hub-card" type="button" data-settings-open="admin-support-knowledge"><span>▤</span><strong>Support knowledge base</strong><small>Curate approved English and Welsh answers, sources and expiry</small></button>
@@ -583,25 +577,6 @@
           <div class="user-list" id="discord-channel-list" aria-live="polite"></div>
       </section>
 
-      <section class="settings-section" id="admin-host-workers" data-settings-panel="admin-host-workers" hidden aria-labelledby="host-workers-heading">
-        <h3 id="host-workers-heading">Host Worker inventory</h3>
-        <p class="settings-description">Register a host against an active customer account and review its lifecycle state. This does not install software, connect to a host, or grant remote access. Secure pairing and Test Centre verification are still being built.</p>
-        <form class="settings-form" id="host-worker-form">
-          <label for="host-worker-owner">Customer account</label>
-          <select id="host-worker-owner" required><option value="">Loading customer accounts…</option></select>
-          <label for="host-worker-name">Host display name</label>
-          <input id="host-worker-name" maxlength="80" required placeholder="e.g. London Game Node">
-          <button class="login-submit" id="host-worker-create" type="submit">Register host record</button>
-          <p class="settings-feedback" id="host-worker-feedback" role="status" aria-live="polite" hidden></p>
-        </form>
-        <div class="admin-health-heading">
-          <h4>Registered hosts</h4>
-          <button class="document-refresh" id="host-worker-refresh" type="button">Refresh hosts</button>
-        </div>
-        <p class="settings-description" id="host-worker-summary" role="status" aria-live="polite">Loading host inventory…</p>
-        <div class="user-list" id="host-worker-list" aria-live="polite"></div>
-        <p class="admin-health-footnote">Pending pairing is not an installed, paired or verified state. No shell, file browsing, Wings restart or customer-server mutation is available through this inventory.</p>
-      </section>
       <section class="settings-section" id="admin-tools" data-settings-panel="admin-tools" hidden aria-labelledby="admin-heading">
         <h3 id="admin-heading">Users &amp; approvals</h3>
         <p class="settings-description">Create and manage private accounts, then review customer requests for read-only game-server endpoint access. Integration secrets are managed separately.</p>
@@ -746,8 +721,21 @@
               <li><strong>Verified:</strong> Orinoco has confirmed the worker version, service, timer and fresh heartbeat.</li>
             </ol>
             <p class="settings-feedback" id="host-worker-install-feedback" role="status" aria-live="polite">Installation controls will become available after the independent worker release and secure pairing service pass their acceptance gates.</p>
+            <form class="settings-form" id="host-worker-form">
+              <label for="host-worker-owner">Customer account</label>
+              <select id="host-worker-owner" required><option value="">Loading customer accounts…</option></select>
+              <label for="host-worker-name">Host display name</label>
+              <input id="host-worker-name" maxlength="80" required placeholder="e.g. London Game Node">
+              <button class="login-submit" id="host-worker-create" type="submit">Register host record</button>
+              <p class="settings-feedback" id="host-worker-feedback" role="status" aria-live="polite" hidden></p>
+            </form>
+            <div class="admin-health-heading">
+              <h5>Registered host records</h5>
+              <button class="document-refresh" id="host-worker-refresh" type="button">Refresh hosts</button>
+            </div>
+            <p class="settings-description" id="host-worker-summary" role="status" aria-live="polite">Loading host inventory…</p>
             <div class="user-list" id="host-worker-installations" aria-live="polite">
-              <p class="conversation-empty">No paired Host Worker installations are registered.</p>
+              <p class="conversation-empty">No host records have been registered yet.</p>
             </div>
             <p class="settings-description">The UI will show host identity, installed and available versions, compatibility, last heartbeat, last successful check and health state. Missing or stale evidence is shown as unknown or stale, never healthy by assumption.</p>
           </section>
