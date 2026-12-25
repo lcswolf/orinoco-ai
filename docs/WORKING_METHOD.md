@@ -23,22 +23,21 @@ The following older handoff is retained as history. Its PR and baseline referenc
 - Main baseline: `b7010040cadf46e642ce6bc1762f3980b010051e`; PR #480 is merged.
 - PR #481 game-availability discovery: exact-head Tests and Container build passed; ready for review, not merged.
 - PR #483 dependency-input consolidation: exact-head dependency-lock compile, Tests and Container build passed; ready for review, not merged. Generated lock proposal remains a separate follow-up.
-- PR #484 setup-definition linking: includes the admin queue button, exact catalogue version/checksum link, active-admin check, append-only audit and conditional state transition. An API test now verifies CSRF/admin access and customer-view privacy. The previous run had 1,753 passed and 1 failed because the new test expected checksum metadata to be hidden from the admin response; corrected to verify it is absent from customer view. Exact-head Tests run `51858525103` and Container build run `51858525078` are in progress on `96789d59c7ccf82ff7023f9398716461a3a52cad`.
-- PR #472 Host Worker: release packaging now uses a read-only PR build job and a separate tag-only write-token publish job. Package build and disposable Ubuntu 24.04 install/recovery/rollback passed on `e239e9f2b7247a453befca6273cfa4c45eb959e6`; docs and artifact download action pin were subsequently updated. Latest head `8e615a88bf9bd0eff3729f5ba164c1d18dcd466e` is awaiting exact-head tests, container build and Ubuntu acceptance. It remains local-only/unpaired; remote identity, mTLS/certificate lifecycle, staff authorisation and authenticated heartbeat ingestion are not implemented.
-- PR #472 is one commit behind main due to PR #480 and is mergeable; no blind rebase or merge. Review the diff and exact-head checks before deciding.
+- PR #484 setup-definition linking: admin queue UI, exact catalogue version/checksum link, active-admin check, append-only audit and conditional state transition. Exact-head Tests run `51858525103` passed with 1,754 tests and 7 warnings; Container build/startup run `51858525078` passed. The API regression covers CSRF/admin enforcement, exact checksum matching and customer-view privacy.
+- PR #472 Host Worker: release packaging uses a read-only PR build job and a separate tag-only write-token publisher. Code head `8e615a88bf9bd0eff3729f5ba164c1d18dcd466e` passed Tests run `51858609515` (1,826 tests, 7 warnings), Container build/startup and Ubuntu 24.04 install/recovery/rollback run `51858609577`; independent package run `51858609563` passed. Latest head `554aaaa2848af47dd380c2a25af8da52887d0dad` adds README-only evidence text; no worker code changed after the tested code head. Real disposable VM reboot/boot-heartbeat acceptance remains outstanding.
+- PR #472 is one commit behind main due to PR #480 and is mergeable; review the diff and acceptance gates before deciding. It remains local-only/unpaired; no remote identity, mTLS/certificate lifecycle, staff authorisation or authenticated heartbeat ingestion is implemented.
 - Issue #470 secure pairing and #469 owner-consented diagnostics remain outstanding. Pairing does not imply consent; staff authorisation cannot replace owner consent.
-- PR #430 remains blocked on trusted updater integrity and explicit service-impact acceptance. PR #429's audit/atomicity work is now replaced by #484.
+- PR #430 remains blocked on trusted updater integrity and explicit service-impact acceptance. PR #429's audit/atomicity work is replaced by #484.
 - Last published beta remains `0.1.0-beta.48` from `c29a9c9d720325506566e71db2af0726d9e58172`. No current-main image digest, new beta publication or live VPS acceptance is claimed.
 
 ## Immediate work queue
 
-1. Finish exact-head CI for #484; fix any substantive failure and preserve admin/customer data boundaries.
-2. Finish exact-head CI for #472; inspect the isolated tag-only release publisher, then complete a real disposable VM reboot/boot-heartbeat acceptance before merge.
-3. Review #481 and #483; merge only after owner review/approval. Do not publish a beta solely because CI is green.
-4. Implement #470 in narrow slices: staff/tenant/host authorisation, worker-generated private key, one-time enrolment consumption, certificate issuance/rotation/revocation, mTLS, replay-safe fixed read-only dispatch, authenticated heartbeat ingestion and durable inventory.
-5. Implement #473 Test Centre UI/API only after authenticated pairing/status exists; keep it unavailable beforehand.
-6. Complete #469 owner-DM consent, collector-side revalidation, bounded redacted evidence, retention, fair scheduling and race tests; complete #10 live diagnostics acceptance using synthetic secrets/private-content fixtures and the disposable Panel/browser workflow.
-7. Verify branch protection and Actions auto-PR settings with the repository owner. Publish a fresh beta only from reviewed main after exact-head CI, immutable image digest verification and disposable deployment acceptance.
+1. Complete the real disposable Ubuntu VM reboot/boot-triggered heartbeat acceptance for #472, then review/merge only after owner approval.
+2. Review #481, #483 and #484; merge only after owner review/approval. Do not publish a beta solely because CI is green.
+3. Implement #470 in narrow slices: staff/tenant/host authorisation, worker-generated private key, one-time enrolment consumption, certificate issuance/rotation/revocation, mTLS, replay-safe fixed read-only dispatch, authenticated heartbeat ingestion and durable inventory.
+4. Implement #473 Test Centre UI/API only after authenticated pairing/status exists; keep it unavailable beforehand.
+5. Complete #469 owner-DM consent, collector-side revalidation, bounded redacted evidence, retention, fair scheduling and race tests; complete #10 live diagnostics acceptance using synthetic secrets/private-content fixtures and the disposable Panel/browser workflow.
+6. Verify branch protection and Actions auto-PR settings with the repository owner. Publish a fresh beta only from reviewed main after exact-head CI, immutable image digest verification and disposable deployment acceptance.
 
 ## How we work
 
