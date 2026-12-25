@@ -36,8 +36,9 @@ The following older handoff is retained as history. Its PR and baseline referenc
 3. Implement #470 in narrow slices: staff/tenant/host authorisation, one-time enrolment consumption, worker-generated private key, certificate issuance/rotation/revocation, mTLS, replay-safe fixed read-only dispatch, authenticated heartbeat ingestion and durable inventory.
 4. Implement #473 Test Centre UI/API after authenticated pairing is available; keep it explicitly unavailable beforehand.
 5. Complete #469 owner-DM consent, collector-side revalidation, bounded redacted evidence, retention, fair scheduling and race tests.
-6. Reconcile dependency PRs and audit the remaining hosting, staff, intent-cache and investigation-report PRs against current main.
-7. Publish a fresh beta only from reviewed main after exact-head CI, image digest verification and disposable deployment acceptance; then run the real web/Discord/Panel/game-server test matrix and inspect correlated logs.
+6. Reconcile dependency PRs and audit the remaining hosting, staff, intent-cache and investigation-report PRs against current main. PR #430 is blocked on immutable, integrity-verified Wings release assets and removal of `wings.restart` from its initial remote allowlist to align with #470. PR #429 needs append-only audit evidence and an atomic non-terminal request transition before it can be ported.
+7. Complete live diagnostics acceptance for #10 using synthetic secrets/private-content fixtures and the disposable Panel/browser workflow.
+8. Publish a fresh beta only from reviewed main after exact-head CI, image digest verification and disposable deployment acceptance; then run the real web/Discord/Panel/game-server test matrix and inspect correlated logs.
 
 ## How we work
 
