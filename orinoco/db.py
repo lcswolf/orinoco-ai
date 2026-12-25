@@ -845,7 +845,7 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             CREATE TABLE IF NOT EXISTS host_worker_events (
                 event_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
-                actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                actor_user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT,
                 actor_type TEXT NOT NULL CHECK (actor_type IN ('admin', 'worker', 'system')),
                 event_type TEXT NOT NULL CHECK (event_type IN (
                     'host_created', 'pairing_token_issued', 'pairing_token_revoked',
