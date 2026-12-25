@@ -472,3 +472,101 @@ def test_host_worker_install_script_endpoint_returns_only_generated_text_for_adm
     assert payload["execution_boundary"] == "copy-and-run-explicitly-on-target-host"
     assert "sha256sum --check" in payload["script"]
     assert "sudo bash" in payload["script"]
+
+
+
+def test_host_worker_admin_routes_are_csrf_protected_and_return_token_once(tmp_path, monkeypatch):
+    import hashlib
+    import sqlite3
+
+    database = tmp_path / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    admin = create_user("hostadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    owner = create_user("hostowner", "a-long-owner-password-456", database_path=database)
+    create_user("hostordinary", "a-long-user-password-789", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        anonymous_list = client.get("/api/admin/host-workers")
+        sign_in(client, "hostordinary", "a-long-user-password-789")
+        ordinary_list = client.get("/api/admin/host-workers")
+        ordinary_create = client.post(
+            "/api/admin/host-workers",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"owner_user_id": owner.id, "display_name": "Node London"},
+        )
+        sign_in(client, "hostadmin", "a-long-admin-password-123")
+        missing_csrf = client.post(
+            "/api/admin/host-workers",
+            json={"owner_user_id": owner.id, "display_name": "Node London"},
+        )
+        invalid_owner = client.post(
+            "/api/admin/host-workers",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"owner_user_id": admin.id, "display_name": "Admin node"},
+        )
+        created = client.post(
+            "/api/admin/host-workers",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"owner_user_id": owner.id, "display_name": "Node London"},
+        )
+        host_id = created.json()["host"]["host_id"]
+        missing_token_csrf = client.post(
+            f"/api/admin/host-workers/{host_id}/pairing-token",
+            json={"ttl_seconds": 300},
+        )
+        first_token = client.post(
+            f"/api/admin/host-workers/{host_id}/pairing-token",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"ttl_seconds": 300},
+        )
+        listed = client.get("/api/admin/host-workers")
+        second_token = client.post(
+            f"/api/admin/host-workers/{host_id}/pairing-token",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"ttl_seconds": 300},
+        )
+        revoked = client.post(
+            f"/api/admin/host-workers/{host_id}/revoke",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        issue_after_revoke = client.post(
+            f"/api/admin/host-workers/{host_id}/pairing-token",
+            headers={"X-CSRF-Token": csrf(client)},
+            json={"ttl_seconds": 300},
+        )
+
+    assert anonymous_list.status_code in {401, 403}
+    assert ordinary_list.status_code == 403
+    assert ordinary_create.status_code == 403
+    assert missing_csrf.status_code == 403
+    assert invalid_owner.status_code == 404
+    assert created.status_code == 201
+    assert created.json()["host"]["status"] == "pending_pairing"
+    assert missing_token_csrf.status_code == 403
+    assert first_token.status_code == 200
+    assert first_token.headers["cache-control"] == "no-store, private"
+    assert first_token.headers["pragma"] == "no-cache"
+    assert first_token.headers["referrer-policy"] == "no-referrer"
+    assert second_token.status_code == 200
+    assert first_token.json()["token"] != second_token.json()["token"]
+    assert "token" not in listed.json()["hosts"][0]
+    assert revoked.status_code == 200
+    assert revoked.json() == {"revoked": True}
+    assert issue_after_revoke.status_code == 409
+
+    first_hash = hashlib.sha256(first_token.json()["token"].encode("ascii")).hexdigest()
+    second_hash = hashlib.sha256(second_token.json()["token"].encode("ascii")).hexdigest()
+    with sqlite3.connect(database) as connection:
+        rows = {
+            row[0]: row[1]
+            for row in connection.execute(
+                "SELECT token_hash, revoked_at FROM host_worker_enrolments"
+            )
+        }
+        state = connection.execute(
+            "SELECT status FROM host_worker_hosts WHERE host_id=?", (host_id,)
+        ).fetchone()[0]
+    assert rows[first_hash] is not None
+    assert rows[second_hash] is not None
+    assert state == "revoked"
