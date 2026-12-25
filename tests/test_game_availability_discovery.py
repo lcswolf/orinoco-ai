@@ -38,17 +38,17 @@ def test_welsh_broad_game_question_is_recognised(monkeypatch):
     assert "Did you have a particular game in mind?" in result
 
 
-def test_named_game_with_available_option_gets_confident_yes_and_admin_setup(monkeypatch):
+def test_named_game_with_install_definition_does_not_claim_commercial_availability(monkeypatch):
     _status(monkeypatch, entries=[{"name": "Valheim"}])
     result = build_game_availability_reference("Do you support Valheim?")
     assert result is not None
     assert "Valheim" in result
-    assert "Yes, we can set up a Valheim server for you." in result
-    assert "Yes, we can get one set up for you." in result
-    assert "Do not explain internal preparation steps" in result
-    assert "mention administrators" in result
+    assert "technical installation option only" in result
+    assert "does not prove" in result
+    assert "Do not claim 'yes, we host it'" in result
+    assert "promise availability" in result
+    assert "Do not expose internal preparation steps" in result
     assert "Do not promise an exact turnaround" in result
-    assert "installation definitions" in result
 
 
 def test_missing_named_game_is_research_required_not_unsupported(monkeypatch):
