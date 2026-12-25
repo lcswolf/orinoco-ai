@@ -183,7 +183,8 @@ def main(argv: list[str] | None = None) -> int:
         target = write_snapshot(args.state_dir)
     except (OSError, ValueError, RuntimeError) as exc:
         # Do not print environment values or collected diagnostic contents.
-        print(f"Host worker heartbeat failed: {type(exc).__name__}")
+        operation = "identity preparation" if args.prepare_pairing else "heartbeat"
+        print(f"Host worker {operation} failed: {type(exc).__name__}")
         return 1
     print(f"Host worker heartbeat written: {target}")
     return 0
