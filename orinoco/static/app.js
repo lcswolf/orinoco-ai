@@ -1416,6 +1416,110 @@ async function loadAdminModules() {
     feedback.hidden = false;
   }
 }
+async function loadHostWorkers() {
+  const summary = document.getElementById("host-worker-summary");
+  const list = document.getElementById("host-worker-list");
+  const ownerSelect = document.getElementById("host-worker-owner");
+  if (!summary || !list || !ownerSelect) return;
+  summary.textContent = "Loading registered hosts…";
+  list.replaceChildren();
+  try {
+    const [usersResponse, hostsResponse] = await Promise.all([
+      fetch("/api/admin/users", { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } }),
+      fetch("/api/admin/host-workers", { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } }),
+    ]);
+    const [usersPayload, hostsPayload] = await Promise.all([usersResponse.json(), hostsResponse.json()]);
+    if (!usersResponse.ok) throw new Error(usersPayload.detail || "Customer accounts are unavailable.");
+    if (!hostsResponse.ok) throw new Error(hostsPayload.detail || "Host inventory is unavailable.");
+    const customers = (Array.isArray(usersPayload.users) ? usersPayload.users : [])
+      .filter(user => user.role === "user" && user.active === true);
+    const selectedOwner = ownerSelect.value;
+    ownerSelect.replaceChildren();
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = customers.length ? "Choose a customer account" : "No active customer accounts";
+    ownerSelect.append(placeholder);
+    for (const customer of customers) {
+      const option = document.createElement("option");
+      option.value = String(customer.id);
+      option.textContent = customer.username + " (account #" + customer.id + ")";
+      ownerSelect.append(option);
+    }
+    if (customers.some(customer => String(customer.id) === selectedOwner)) ownerSelect.value = selectedOwner;
+
+    const hosts = Array.isArray(hostsPayload.hosts) ? hostsPayload.hosts : [];
+    summary.textContent = hosts.length + " registered host record" + (hosts.length === 1 ? "" : "s");
+    if (!hosts.length) {
+      const empty = document.createElement("p");
+      empty.className = "conversation-empty";
+      empty.textContent = "No host records have been registered yet.";
+      list.append(empty);
+      return;
+    }
+    const stateLabels = {
+      pending_pairing: "Pending pairing",
+      paired: "Paired",
+      verified: "Verified",
+      revoked: "Revoked",
+    };
+    for (const host of hosts) {
+      const item = document.createElement("article");
+      item.className = "admin-alert-item";
+      const heading = document.createElement("div");
+      heading.className = "admin-alert-title";
+      const title = document.createElement("strong");
+      title.textContent = host.display_name || "Unnamed host";
+      const state = document.createElement("span");
+      state.textContent = stateLabels[host.status] || "Unknown state";
+      heading.append(title, state);
+      const meta = document.createElement("p");
+      meta.textContent = "Customer account #" + String(host.owner_user_id) +
+        " · Host ID " + String(host.host_id);
+      const created = document.createElement("small");
+      const date = new Date(host.created_at);
+      created.textContent = Number.isFinite(date.getTime()) ? "Registered " + date.toLocaleString() : "Registration time unavailable";
+      item.append(heading, meta, created);
+      if (host.worker_id) {
+        const worker = document.createElement("small");
+        worker.textContent = "Worker identity " + String(host.worker_id);
+        item.append(worker);
+      }
+      if (host.status !== "revoked") {
+        const revoke = document.createElement("button");
+        revoke.type = "button";
+        revoke.className = "document-delete";
+        revoke.textContent = "Revoke host record";
+        revoke.addEventListener("click", async () => {
+          if (!window.confirm("Revoke this Host Worker record and invalidate any outstanding pairing tokens?")) return;
+          revoke.disabled = true;
+          try {
+            const csrf = await getCsrfToken();
+            const response = await fetch("/api/admin/host-workers/" + encodeURIComponent(host.host_id) + "/revoke", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { Accept: "application/json", "X-CSRF-Token": csrf },
+              cache: "no-store",
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.detail || "Could not revoke this host.");
+            await loadHostWorkers();
+          } catch (error) {
+            revoke.disabled = false;
+            const feedback = document.getElementById("host-worker-feedback");
+            feedback.textContent = error.message || "Could not revoke this host.";
+            feedback.className = "settings-feedback error";
+            feedback.hidden = false;
+          }
+        });
+        item.append(revoke);
+      }
+      list.append(item);
+    }
+  } catch (error) {
+    summary.textContent = error.message || "Host inventory is unavailable.";
+  }
+}
+
 function showAdminView() {
   if (!currentUser || currentUser.role !== "admin") {
     showChatView();
@@ -1589,6 +1693,7 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     showSettingsPanel(panelId);
     if (panelId === "admin-app-settings") await loadApplicationSettings();
     if (panelId === "admin-tools") { await loadAdminUsers(); await loadGameServerApprovals(); }
+    if (panelId === "admin-host-workers") await loadHostWorkers();
     if (panelId === "admin-credentials") await loadOperatorCredentialStatus();
     if (panelId === "admin-business-knowledge") { await loadBusinessWebsiteStatus(); await loadWhmcsCatalogueStatus(); }
     if (panelId === "admin-discord-tools") { await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); }
@@ -1601,6 +1706,45 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
 document.getElementById("admin-module-refresh").addEventListener("click", loadAdminModules);
 document.getElementById("admin-health-refresh").addEventListener("click", loadAdminHealth);
 document.getElementById("admin-alerts-refresh").addEventListener("click", loadAdminAlerts);
+document.getElementById("host-worker-refresh").addEventListener("click", loadHostWorkers);
+document.getElementById("host-worker-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const ownerId = Number(document.getElementById("host-worker-owner").value);
+  const displayName = document.getElementById("host-worker-name").value.trim();
+  const feedback = document.getElementById("host-worker-feedback");
+  const submit = document.getElementById("host-worker-create");
+  if (!Number.isSafeInteger(ownerId) || ownerId <= 0 || !displayName) {
+    feedback.textContent = "Choose an active customer account and enter a host name.";
+    feedback.className = "settings-feedback error";
+    feedback.hidden = false;
+    return;
+  }
+  submit.disabled = true;
+  feedback.hidden = true;
+  try {
+    const csrf = await getCsrfToken();
+    const response = await fetch("/api/admin/host-workers", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      body: JSON.stringify({ owner_user_id: ownerId, display_name: displayName }),
+      cache: "no-store",
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not register this host.");
+    document.getElementById("host-worker-name").value = "";
+    feedback.textContent = "Host record registered. Its state is Pending pairing; no software has been installed or connected.";
+    feedback.className = "settings-feedback";
+    feedback.hidden = false;
+    await loadHostWorkers();
+  } catch (error) {
+    feedback.textContent = error.message || "Could not register this host.";
+    feedback.className = "settings-feedback error";
+    feedback.hidden = false;
+  } finally {
+    submit.disabled = false;
+  }
+});
 
 const supportKnowledgeList = document.getElementById("support-knowledge-list");
 const supportKnowledgeFeedback = document.getElementById("support-knowledge-feedback");
