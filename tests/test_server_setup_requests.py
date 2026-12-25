@@ -318,6 +318,12 @@ def test_definition_link_is_atomic_and_has_append_only_admin_audit(request_datab
              "", digest, encoded, "2026-12-25T00:00:00+00:00"),
         )
 
+    with pytest.raises(ServerSetupRequestError, match="verified administrator"):
+        attach_validated_definition(
+            request_id, catalogue_id="42", version_id=1, sha256=digest,
+            actor_user_id=999999, database_path=request_database,
+        )
+
     linked = attach_validated_definition(
         request_id, catalogue_id="42", version_id=1, sha256=digest,
         actor_user_id=admin.id, database_path=request_database,
