@@ -708,6 +708,12 @@
               <strong>Installer release not yet available</strong>
               <span>No verified Host Worker release manifest is configured for this Orinoco build.</span>
             </div>
+            <div class="settings-actions">
+              <button class="dialog-cancel" id="host-worker-generate-install" type="button" disabled>Generate verified install script</button>
+              <button class="dialog-cancel" id="host-worker-copy-install" type="button" hidden>Copy install script</button>
+            </div>
+            <label class="settings-description" for="host-worker-install-script">Generated installer — review it, then run it explicitly on the target host</label>
+            <textarea id="host-worker-install-script" rows="12" readonly spellcheck="false" hidden placeholder="A verified release is required before Orinoco can generate an installer."></textarea>
             <ol class="settings-description" aria-label="Host Worker installation stages">
               <li><strong>Prepared:</strong> host compatibility checked and a pinned, integrity-verified installer generated.</li>
               <li><strong>Installed:</strong> the administrator has run the installer on the target host.</li>
