@@ -189,6 +189,7 @@ def _ensure_schema(database_path=None) -> None:
             BEGIN
                 SELECT RAISE(ABORT, 'setup definition audit is append-only');
             END
+            """
         )
 
 
