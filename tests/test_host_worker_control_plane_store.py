@@ -211,3 +211,89 @@ def test_host_worker_events_are_append_only(tmp_path):
                 "DELETE FROM host_worker_events WHERE host_id=?",
                 (host["host_id"],),
             )
+
+
+
+def test_host_worker_pairing_token_lifetime_is_bounded(tmp_path):
+    database = tmp_path / "orinoco.sqlite3"
+    admin, owner = _accounts(database)
+    host = create_host_record(
+        owner_user_id=owner.id,
+        display_name="Node E",
+        created_by_user_id=admin.id,
+        database_path=database,
+    )
+    for ttl in (59, 601, True, "300"):
+        with pytest.raises(ValueError):
+            issue_host_worker_pairing_token(
+                host_id=str(host["host_id"]),
+                created_by_user_id=admin.id,
+                ttl_seconds=ttl,
+                database_path=database,
+            )
+
+
+def test_host_worker_store_requires_active_admin_for_listing(tmp_path):
+    database = tmp_path / "orinoco.sqlite3"
+    admin, owner = _accounts(database)
+    with sqlite3.connect(database) as connection:
+        connection.execute("UPDATE users SET active=0 WHERE id=?", (admin.id,))
+
+    with pytest.raises(PermissionError):
+        list_host_worker_records(
+            requested_by_user_id=admin.id,
+            database_path=database,
+        )
+    with pytest.raises(PermissionError):
+        create_host_record(
+            owner_user_id=owner.id,
+            display_name="Node F",
+            created_by_user_id=admin.id,
+            database_path=database,
+        )
+
+
+def test_schema_v31_upgrade_adds_host_worker_control_plane_tables(tmp_path):
+    database = tmp_path / "schema-v31-host-worker.sqlite3"
+    admin, owner = _accounts(database)
+    # Simulate a database from the previous released schema.
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TRIGGER IF EXISTS host_worker_events_no_update")
+        connection.execute("DROP TRIGGER IF EXISTS host_worker_events_no_delete")
+        connection.execute("DROP TABLE host_worker_events")
+        connection.execute("DROP TABLE host_worker_enrolments")
+        connection.execute("DROP TABLE host_worker_hosts")
+        connection.execute("DROP TABLE host_worker_installation")
+        connection.execute("PRAGMA user_version=31")
+
+    initialise_database(database)
+    host = create_host_record(
+        owner_user_id=owner.id,
+        display_name="Upgrade test node",
+        created_by_user_id=admin.id,
+        database_path=database,
+    )
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        tables = {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        triggers = {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='trigger'"
+            )
+        }
+    assert version == CURRENT_SCHEMA_VERSION
+    assert {
+        "host_worker_installation",
+        "host_worker_hosts",
+        "host_worker_enrolments",
+        "host_worker_events",
+    } <= tables
+    assert {
+        "host_worker_events_no_update",
+        "host_worker_events_no_delete",
+    } <= triggers
+    assert host["status"] == "pending_pairing"
