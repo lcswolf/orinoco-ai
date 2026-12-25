@@ -160,10 +160,21 @@ def issue_host_worker_pairing_token(
             """
             UPDATE host_worker_enrolments
             SET revoked_at=?
-            WHERE host_id=? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>?
+            WHERE host_id=? AND consumed_at IS NULL AND revoked_at IS NULL
             """,
-            (now_epoch, canonical_host_id, now_epoch),
+            (now_epoch, canonical_host_id),
         ).rowcount
+        # Keep a bounded operational history of token verifiers; old tokens are
+        # already unusable after expiry/revocation and are not audit records.
+        connection.execute(
+            """
+            DELETE FROM host_worker_enrolments
+            WHERE (expires_at < ? OR revoked_at < ? OR consumed_at < ?)
+            AND host_id != ?
+            """,
+            (now_epoch - 30 * 86400, now_epoch - 30 * 86400,
+             now_epoch - 30 * 86400, canonical_host_id),
+        )
         connection.execute(
             """
             INSERT INTO host_worker_enrolments
