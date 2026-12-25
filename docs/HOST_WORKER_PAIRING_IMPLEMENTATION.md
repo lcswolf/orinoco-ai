@@ -3,6 +3,12 @@
 This document records the boundary between the protocol primitives and a production
 pairing service. The current code is intentionally not a remote pairing endpoint.
 
+The Host Worker is an independently versioned and released component. Its privileged
+installation remains an explicit administrator-run host operation; the Orinoco web
+process does not receive root credentials or execute host installation commands.
+These protocol primitives are library/state foundations and do not alter that release
+or installation boundary.
+
 ## Implemented primitives
 
 - `orinoco_host_worker.protocol` creates 256-bit one-time enrolment tokens and
@@ -55,8 +61,12 @@ split into separate transactions.
    `worker.self_check`.
 7. No arbitrary shell, user-controlled paths, units, URLs, scripts, file globs,
    customer-server actions, or privileged service mutations.
-8. Disposable Ubuntu 24.04 tests for concurrent enrolment, replay, certificate
-   expiry/revocation, restart recovery, rollback, permission boundaries and
-   failure modes before enabling beta pairing.
+8. Authenticated, jittered, bounded heartbeats with explicit stale/unavailable
+   states; heartbeat receipt alone must not imply that every health check passed.
+9. Consent-gated diagnostics remain a separate feature and are not enabled by
+   pairing or heartbeat connectivity.
+10. Disposable Ubuntu 24.04 tests for concurrent enrolment, replay, certificate
+    expiry/revocation, restart recovery, rollback, permission boundaries and
+    failure modes before enabling beta pairing.
 
 Until these are complete, the Host Worker remains local-only and unpaired.
