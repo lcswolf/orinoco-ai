@@ -4,10 +4,17 @@ from __future__ import annotations
 import asyncio
 from collections import OrderedDict
 from dataclasses import dataclass
+from datetime import timezone
 from time import monotonic
 from typing import Callable, Sequence
 
 from orinoco.investigation.contracts import CheckContext, CheckResult, CheckSpec
+
+
+_SAFE_REPORT_DETAIL_KEYS = frozenset({
+    "players_online", "players_max", "online", "latency_ms",
+    "cpu_percent", "memory_bytes", "disk_bytes",
+})
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,6 +32,34 @@ class InvestigationReport:
     @property
     def final_result(self) -> CheckResult:
         return self.steps[-1].result
+
+    def as_dict(self) -> dict[str, object]:
+        """Return a bounded, provider-neutral report suitable for API/UI handoff.
+
+        CheckResult already validates scalar detail fields and timestamps. This
+        serializer deliberately excludes tenant/resource identifiers, provider
+        payloads, exception text and generated recommendations.
+        """
+        return {
+            "schema_version": 1,
+            "status": self.final_result.status,
+            "steps": [
+                {
+                    "check": step.check,
+                    "level": step.level,
+                    "status": step.result.status,
+                    "observed_at": step.result.observed_at.astimezone(timezone.utc).isoformat(),
+                    "cached": step.cached,
+                    "details": {
+                        key: value
+                        for key, value in step.result.details.items()
+                        if key in _SAFE_REPORT_DETAIL_KEYS
+                        and isinstance(value, (int, float, bool))
+                    },
+                }
+                for step in self.steps
+            ],
+        }
 
 
 class InvestigationBusy(RuntimeError):
