@@ -41,6 +41,7 @@ from orinoco.hosting.context import (
 from orinoco.hosting.manual_minecraft import build_manual_minecraft_reference
 from orinoco.knowledge_sources import build_knowledge_reference
 from orinoco.game_release_context import build_minecraft_release_context
+from orinoco.game_servers.discovery import build_game_availability_reference
 from orinoco.rust_release_context import build_rust_release_context
 
 router = APIRouter(prefix="/api", tags=["chat"])
@@ -237,6 +238,9 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
                 database_path=database_path,
             )
         )
+        game_availability_reference = build_game_availability_reference(
+            payload.message, database_path=database_path
+        )
         knowledge_reference = build_knowledge_reference(payload.message, database_path=database_path)
         release_reference, release_guidance = await build_minecraft_release_context(
             payload.message, database_path=database_path
@@ -257,7 +261,7 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
             lock=generation_lock,
             additional_reference_sections=[
                 section for section in (
-                    manual_minecraft_reference, hosting_reference, knowledge_reference,
+                    manual_minecraft_reference, hosting_reference, game_availability_reference, knowledge_reference,
                 )
                 if section is not None
             ] or None,
