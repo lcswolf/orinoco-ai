@@ -1,6 +1,6 @@
 # Host Worker Ubuntu 24.04 Install and Acceptance Runbook
 
-**Status:** Independent Host Worker release and disposable-host acceptance procedure. The worker is a separately versioned component; it is not included in the Orinoco application image. Until secure pairing and fleet monitoring are implemented and accepted, use only a disposable Ubuntu 24.04 host. Never install or run recovery tests on a production Game Panel/Wings node.
+**Status:** Independent Host Worker release and staged acceptance procedure. The worker is a separately versioned component; it is not included in the Orinoco application image. Until secure pairing and fleet monitoring are implemented and accepted, use only a disposable Ubuntu 24.04 host. Never install or run recovery tests on a production Game Panel/Wings node. The planned end-to-end installation and reboot acceptance is deliberately deferred until the Orinoco admin integration can guide the operator and capture structured test evidence.
 
 The current worker is a local-only, read-only heartbeat and capacity snapshot. It does not pair with Orinoco, send remote heartbeats, retrieve customer logs, restart Wings, change Panel allocations or run arbitrary commands.
 
@@ -10,7 +10,7 @@ The current worker is a local-only, read-only heartbeat and capacity snapshot. I
 - Root/sudo access and outbound package access if `python3-venv` needs installing.
 - A VM snapshot or other way to discard the test environment.
 - The independently built Host Worker package from the exact PR #472 head under test, plus its checksum evidence.
-- Do not use a production Game Panel/Wings node. A disposable Orinoco beta is not required for this standalone worker acceptance.
+- Do not use a production Game Panel/Wings node. The standalone commands below are low-level maintainer diagnostics only; they are not the requested operator acceptance workflow. Do not ask the user to perform this manual procedure as a substitute for the integrated admin experience.
 
 ## Obtain and verify the test package
 
@@ -56,32 +56,20 @@ sudo systemctl cat orinoco-host-worker.timer
 sudo journalctl -u orinoco-host-worker.service -n 50 --no-pager
 ```
 
-## Reboot and boot-triggered timer acceptance
+## Reboot and boot-triggered timer acceptance (deferred until admin integration)
 
-This is a required pre-merge acceptance item for PR #472. It tests the standalone worker on a disposable VM and does not require an Orinoco beta or remote pairing. Record the heartbeat timestamp, reboot the disposable VM, reconnect after it starts, and verify a fresh heartbeat is written:
+**Not a pre-merge gate for the local-only worker foundation.** The real disposable-VM reboot and boot-triggered heartbeat test is intentionally deferred until the Orinoco admin Host Worker integration provides the guided installation flow, secure pairing, a Test Centre action, and structured timestamped logs.
 
-```bash
-sudo sh -c "stat -c '%Y' /var/lib/orinoco-host-worker/heartbeat.json > /root/orinoco-heartbeat-before-reboot.txt"
-sudo reboot
-```
+At that integration stage, the acceptance must be run end-to-end from the admin UI against a disposable Ubuntu 24.04 VM:
 
-After the VM is reachable again, wait at least 45 seconds and run these commands **one at a time**:
+1. Prepare the pinned, checksum-verified worker release in the admin UI.
+2. Follow the generated, display/copy-only installation instructions; the administrator runs the privileged installer explicitly on the host.
+3. Pair the worker using the one-time, host-bound enrolment flow. The worker's private key must remain on the host.
+4. Use the Test Centre to verify authenticated heartbeat freshness and record the initial heartbeat timestamp.
+5. Reboot the disposable VM through the normal host/provider workflow, then use the Test Centre to verify a newer heartbeat arrives after boot.
+6. Confirm the UI records each lifecycle state, test result, UTC timestamp, correlation/request identifier and bounded, redacted failure detail. A missing or stale heartbeat must fail the test visibly.
 
-```bash
-sudo systemctl is-enabled orinoco-host-worker.timer
-sudo systemctl is-active orinoco-host-worker.timer
-sudo cat /root/orinoco-heartbeat-before-reboot.txt
-sudo stat -c '%Y' /var/lib/orinoco-host-worker/heartbeat.json
-sudo systemctl show orinoco-host-worker.service --property=Result --value
-```
-
-The post-reboot timestamp must be a larger integer than the saved pre-reboot timestamp, the timer must be active, and the service result must be `success`. Avoid combining shell assignments with copied terminal output; inspect each timestamp separately if a comparison command reports an empty value. Remove the saved timestamp after recording the result:
-
-```bash
-sudo rm -f /root/orinoco-heartbeat-before-reboot.txt
-```
-
-A missing or stale heartbeat is a failed acceptance result. Capture the service/timer status and bounded journal output locally for investigation; do not post unredacted host details publicly.
+The UI must not claim Installed, Paired or Verified merely because an installer script was generated or copied. Do not enable fleet monitoring or publish a beta that depends on Host Worker until this integrated acceptance passes. The standalone commands below may be used by maintainers for diagnosis, but do not replace the integrated acceptance or require the user to run a separate manual reboot test.
 
 ## Controlled failure and recovery
 
@@ -129,4 +117,4 @@ sudo bash scripts/uninstall-host-worker.sh --purge-state
 
 Record the VM's Ubuntu version, PR head SHA, package artifact ID/digest, install result, timer state before/after reboot, heartbeat freshness, controlled-failure/recovery result, rollback result and any errors. Do not include tokens, customer information or unrelated host logs.
 
-The GitHub-hosted Ubuntu 24.04 install/recovery/rollback job has passed on PR head `554aaaa2848af47dd380c2a25af8da52887d0dad`. The real disposable-VM reboot/boot-triggered timer check remains outstanding and is required before PR #472 can be considered fully accepted. Passing this procedure alone does not make the worker production-ready; secure pairing, remote authorisation, operational security review and the remaining release gates must also pass.
+The GitHub-hosted Ubuntu 24.04 install/recovery/rollback job passed on the earlier validated PR head `554aaaa2848af47dd380c2a25af8da52887d0dad`. The latest documentation head's automated Tests, Container build and independent package workflows also passed. Real disposable-VM reboot/heartbeat acceptance is intentionally deferred until the integrated admin/Test Centre workflow is available, and remains a required gate before Host Worker beta enablement—not a prerequisite for merging the local-only foundation. Passing automated or standalone tests alone does not make the worker production-ready; secure pairing, remote authorisation, integrated reboot acceptance, operational security review and the remaining release gates must also pass.
