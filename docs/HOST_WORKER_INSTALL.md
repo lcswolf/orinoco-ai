@@ -1,6 +1,6 @@
 # Host Worker Ubuntu 24.04 Install and Acceptance Runbook
 
-**Status:** Deferred integrated-beta acceptance procedure. Do not run this worker as a standalone install. Once the worker is included in the unified Orinoco beta, validate it only in a disposable Ubuntu 24.04 environment representative of the intended host. Never use a production Game Panel/Wings node for acceptance.
+**Status:** Independent Host Worker release and disposable-host acceptance procedure. The worker is a separately versioned component; it is not included in the Orinoco application image. Until secure pairing and fleet monitoring are implemented and accepted, use only a disposable Ubuntu 24.04 host. Never install or run recovery tests on a production Game Panel/Wings node.
 
 The current worker is a local-only, read-only heartbeat and capacity snapshot. It does not pair with Orinoco, send remote heartbeats, retrieve customer logs, restart Wings, change Panel allocations or run arbitrary commands.
 
@@ -9,9 +9,10 @@ The current worker is a local-only, read-only heartbeat and capacity snapshot. I
 - Disposable Ubuntu Server 24.04 VM with systemd.
 - Root/sudo access and outbound package access if `python3-venv` needs installing.
 - A VM snapshot or other way to discard the test environment.
-- The integrated Orinoco beta build that includes the Host Worker (not a standalone PR checkout).
+- A separately published Host Worker release archive and its SHA-256 checksum file.
+- A disposable Orinoco beta for later UI/pairing acceptance; do not assume the current application can pair or monitor the local worker.
 
-In the unified beta, sign in as an Orinoco administrator and open **Admin → Monitoring & diagnostics → Host Worker package**. Download the bundle using the administrator-only link. Transfer that archive to the disposable Ubuntu 24.04 VM, then extract it:
+Download the exact versioned archive from the [Host Worker releases](https://github.com/lcswolf/orinoco-ai/releases) page. Verify it against the matching `SHA256SUMS` file before extracting. The UI will eventually generate this version-pinned command from the release manifest; until that manifest is wired into the application, use the explicit release URL and checksum from the release page. Transfer the verified archive to the disposable Ubuntu 24.04 VM, then extract it:
 
 ```bash
 mkdir -p "$HOME/orinoco-host-worker-test"
@@ -19,9 +20,11 @@ tar -xzf orinoco-host-worker-bundle.tar.gz -C "$HOME/orinoco-host-worker-test"
 cd "$HOME/orinoco-host-worker-test/host-worker"
 ```
 
-The archive is built into the same Orinoco image and contains the worker source, systemd units and guarded install/recovery/uninstall scripts. The container does not install or start the host-level worker itself. Do not use a standalone repository checkout or an older beta image for this acceptance.
+The archive is built and published independently by `.github/workflows/host-worker-release.yml`. It contains the worker source, systemd units and guarded install/recovery/uninstall scripts. The Orinoco application image does not contain the worker or its privileged installer. The installer runs only when an administrator explicitly executes it on the target host.
 
 ## Install and verify
+
+The installer requires explicit administrator privilege on the target host. Orinoco never receives root credentials and never runs this script from its web process.
 
 ```bash
 sudo bash scripts/install-host-worker.sh
