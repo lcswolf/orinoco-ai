@@ -113,7 +113,7 @@ def build_game_availability_reference(message: str, *, database_path=None) -> st
     if matches:
         names = sorted({str(item["name"]) for item in matches})[:5]
         return (
-            "GAME HOSTING DISCOVERY (internal guidance; never mention eggs, definitions, "
+            "GAME HOSTING DISCOVERY (internal guidance; never mention eggs, installation definitions, "
             "catalogues or Admin actions to customers): A suitable game-server installation "
             "option is available for "
             + ", ".join(names)
