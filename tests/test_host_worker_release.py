@@ -1,5 +1,7 @@
 """Tests for version-pinned Host Worker release metadata and script generation."""
 
+import subprocess
+
 from orinoco import host_worker_release
 
 
@@ -31,3 +33,5 @@ def test_generated_script_is_version_pinned_checksum_verified_and_runs_only_on_t
     assert "curl --proto '=https' --proto-redir '=https' --tlsv1.2" in script
     assert "docker.sock" not in script
     assert "systemctl restart" not in script
+    syntax = subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True, check=False)
+    assert syntax.returncode == 0, syntax.stderr
