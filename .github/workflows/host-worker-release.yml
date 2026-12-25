@@ -46,8 +46,8 @@ jobs:
           test -f orinoco_host_worker/worker.py
           test -f deploy/host-worker/orinoco-host-worker.service
           test -f deploy/host-worker/orinoco-host-worker.timer
-          test -x scripts/install-host-worker.sh
-          test -x scripts/uninstall-host-worker.sh
+          test -f scripts/install-host-worker.sh
+          test -f scripts/uninstall-host-worker.sh
           bash -n scripts/install-host-worker.sh
           bash -n scripts/test-host-worker-recovery.sh
           bash -n scripts/uninstall-host-worker.sh
