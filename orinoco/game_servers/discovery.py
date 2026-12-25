@@ -88,8 +88,9 @@ def build_game_availability_reference(message: str, *, database_path=None) -> st
             "popular games: "
             + shortlist
             + ". Then ask: 'Did you have a particular game in mind?' Do not imply every "
-            "suggested game is already available for immediate setup. When they name a "
-            "game, check the current approved availability information before answering. "
+            "suggested game is already available for immediate setup; these suggestions "
+            "are not a promise of availability. When they name a game, check the current "
+            "approved availability information before answering. "
             + catalogue_note
             + " Never expose internal catalogue details, scripts or admin-only metadata."
         )
@@ -120,7 +121,7 @@ def build_game_availability_reference(message: str, *, database_path=None) -> st
             + ", ".join(names)
             + " server for you.' If the option is not already present in the Cymru Hosting "
             "Game Panel, simply say: 'Yes, we can get one set up for you.' Do not explain "
-            "internal preparation steps, mention administrators, or promise an exact "
+            "internal preparation steps or mention administrators. Do not promise an exact "
             "turnaround. Do not make the customer feel that hosting availability is uncertain "
             "when a suitable option can be provided."
         )
