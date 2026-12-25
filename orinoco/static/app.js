@@ -1431,6 +1431,7 @@ function showAdminView() {
   loadAdminModules();
   loadAdminHealth();
   loadComponentRegistry();
+  loadHostWorkerReleaseManifest();
   loadAdminAlerts();
 }
 
@@ -5305,5 +5306,3 @@ if (hostWorkerCopyButton && hostWorkerInstallScript) {
     }
   });
 }
-
-loadHostWorkerReleaseManifest();
