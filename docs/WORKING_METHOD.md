@@ -230,11 +230,12 @@ Start with the app's core experience, then test Discord using a dedicated bot an
 
 ## Next actions at handoff
 
-1. Reconcile #396 and #397 with current main in a Git-capable workspace; run focused and full tests on each exact rebuilt head.
-2. Complete #339's remaining candidate-question workflow and trusted-source refresh/freshness gaps without duplicating the existing knowledge engine.
-3. Resolve #363's required check names and dependency-lock workflow policy, then enable main protection through repository settings.
-4. Define the independent watchdog and degraded-health contract for #65 alongside #61.
-5. Verify current-main container build/smoke, then publish a fresh beta from reviewed main and record immutable image evidence.
+1. Review #481 game-availability discovery and #483 dependency-input consolidation; both have exact-head green checks but remain unmerged.
+2. Finish exact-head CI for #484, then review its admin queue workflow, append-only audit and conditional state transition. Keep definition linking separate from provisioning.
+3. Reconcile Host Worker PR #472 against current main, then complete the disposable Ubuntu 24.04 VM reboot/boot-heartbeat acceptance. Keep it local-only and unpaired until #470's identity, mTLS, certificate lifecycle, staff authorization and authenticated heartbeat gates pass.
+4. Implement the #473 Test Centre only after authenticated pairing/status exists; keep enhanced diagnostics separately gated by #469 owner consent and staff authorization.
+5. Complete #10 live diagnostics acceptance, including synthetic-secret/private-content export tests and Panel-only fallback. Resolve #430 updater integrity and service-impact blockers before considering its merge.
+6. Verify branch protection and Actions auto-PR settings with the repository owner. Publish no beta until reviewed main, immutable image evidence and disposable live acceptance are recorded.
 
 ## Product context worth preserving
 
