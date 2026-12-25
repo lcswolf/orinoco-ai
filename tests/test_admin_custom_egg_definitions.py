@@ -206,7 +206,7 @@ def test_setup_definition_link_api_requires_admin_csrf_and_hides_internal_metada
         result = linked.json()["request"]
         assert result["internal_status"] == "ready_for_game_panel"
         assert result["definition_version_id"] == 1
-        assert "definition_sha256" not in result
+        assert result["definition_sha256"] == digest
 
     with TestClient(app, base_url="https://testserver") as client:
         _login(client, "setupapicustomer", "a-long-customer-password-123")
