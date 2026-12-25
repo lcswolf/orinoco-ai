@@ -79,8 +79,23 @@ def _load_or_create_private_key(path: Path) -> Ed25519PrivateKey:
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
         try:
             fd = os.open(path, flags)
+            opened_info = os.fstat(fd)
+            if (
+                not stat.S_ISREG(opened_info.st_mode)
+                or opened_info.st_dev != info.st_dev
+                or opened_info.st_ino != info.st_ino
+                or opened_info.st_nlink != 1
+                or opened_info.st_mode & 0o077
+                or (hasattr(os, "geteuid") and opened_info.st_uid != os.geteuid())
+                or opened_info.st_size <= 0
+                or opened_info.st_size > _MAX_KEY_BYTES
+            ):
+                os.close(fd)
+                raise WorkerIdentityError("Worker private key changed or failed its safety checks.")
             with os.fdopen(fd, "rb") as stream:
                 data = stream.read(_MAX_KEY_BYTES + 1)
+        except WorkerIdentityError:
+            raise
         except OSError as exc:
             raise WorkerIdentityError("Worker private key could not be read safely.") from exc
         if len(data) > _MAX_KEY_BYTES:
