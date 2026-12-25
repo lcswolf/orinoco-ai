@@ -27,7 +27,7 @@ The following older handoff is retained as history. Its PR and baseline referenc
 - PR #472 Host Worker: release packaging uses a read-only PR build job and a separate tag-only write-token publisher. Code head `8e615a88bf9bd0eff3729f5ba164c1d18dcd466e` passed Tests run `51858609515` (1,826 tests, 7 warnings), Container build/startup and Ubuntu 24.04 install/recovery/rollback run `51858609577`; independent package run `51858609563` passed. Latest head `554aaaa2848af47dd380c2a25af8da52887d0dad` adds README-only evidence text; no worker code changed after the tested code head. Real disposable VM reboot/boot-heartbeat acceptance remains outstanding.
 - PR #472 is one commit behind main due to PR #480 and is mergeable; review the diff and acceptance gates before deciding. It remains local-only/unpaired; no remote identity, mTLS/certificate lifecycle, staff authorisation or authenticated heartbeat ingestion is implemented.
 - Issue #470 secure pairing and #469 owner-consented diagnostics remain outstanding. Pairing does not imply consent; staff authorisation cannot replace owner consent.
-- PR #430 remains blocked on trusted updater integrity and explicit service-impact acceptance. PR #429's audit/atomicity work is replaced by #484.
+- PR #430 remains blocked on trusted updater integrity and explicit service-impact acceptance. PR #429 was closed as superseded by #484, which ports the audit/atomicity work and admin queue UI onto current main.
 - Last published beta remains `0.1.0-beta.48` from `c29a9c9d720325506566e71db2af0726d9e58172`. No current-main image digest, new beta publication or live VPS acceptance is claimed.
 
 ## Immediate work queue
