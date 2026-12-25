@@ -50,7 +50,10 @@ def _catalogue_freshness(status: dict[str, object]) -> tuple[bool, str]:
             fetched = fetched.replace(tzinfo=UTC)
     except ValueError:
         return False, "The cached installation catalogue has an invalid timestamp."
-    if datetime.now(UTC) - fetched > timedelta(days=30):
+    current = datetime.now(UTC)
+    if fetched > current + timedelta(minutes=5):
+        return False, "The cached installation catalogue timestamp is in the future."
+    if current - fetched > timedelta(days=30):
         return False, "The cached installation catalogue is older than 30 days."
     return True, fetched.isoformat()
 
