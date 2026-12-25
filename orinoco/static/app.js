@@ -1418,7 +1418,7 @@ async function loadAdminModules() {
 }
 async function loadHostWorkers() {
   const summary = document.getElementById("host-worker-summary");
-  const list = document.getElementById("host-worker-list");
+  const list = document.getElementById("host-worker-installations");
   const ownerSelect = document.getElementById("host-worker-owner");
   if (!summary || !list || !ownerSelect) return;
   summary.textContent = "Loading registered hosts…";
@@ -1536,6 +1536,7 @@ function showAdminView() {
   loadAdminHealth();
   loadComponentRegistry();
   loadHostWorkerReleaseManifest();
+  loadHostWorkers();
   loadAdminAlerts();
 }
 
@@ -1693,8 +1694,6 @@ document.querySelectorAll("[data-admin-section]").forEach(button => {
     showSettingsPanel(panelId);
     if (panelId === "admin-app-settings") await loadApplicationSettings();
     if (panelId === "admin-tools") { await loadAdminUsers(); await loadGameServerApprovals(); }
-    if (panelId === "admin-host-workers") await loadHostWorkers();
-    if (panelId === "admin-host-workers") await loadHostWorkers();
     if (panelId === "admin-credentials") await loadOperatorCredentialStatus();
     if (panelId === "admin-business-knowledge") { await loadBusinessWebsiteStatus(); await loadWhmcsCatalogueStatus(); }
     if (panelId === "admin-discord-tools") { await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); }
@@ -3952,7 +3951,6 @@ document.querySelectorAll("[data-settings-open]").forEach(button => {
     if (panelId === "discord-settings") await loadDiscordStatus();
     if (panelId === "hosting-settings") await loadHostingStatus();
     if (panelId === "admin-tools") { await loadAdminUsers(); await loadGameServerApprovals(); }
-    if (panelId === "admin-host-workers") await loadHostWorkers();
     if (panelId === "admin-credentials") await loadOperatorCredentialStatus();
     if (panelId === "admin-business-knowledge") { await loadBusinessWebsiteStatus(); await loadWhmcsCatalogueStatus(); }
     if (panelId === "admin-discord-tools") { await loadDiscordBotCredentialStatus(); await loadDiscordChannelPolicies(); }
