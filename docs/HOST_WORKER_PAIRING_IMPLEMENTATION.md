@@ -25,9 +25,10 @@ or installation boundary.
 - PR #486 also adds admin-only, CSRF-protected inventory create/list/revoke
   endpoints and a one-time pairing-token endpoint. The token response is
   marked `no-store`/private and `no-referrer`; only the hash is persisted.
-- PR #486 adds an Admin → Host Worker inventory panel for registering customer
-  host records, viewing lifecycle labels and revoking records. It deliberately
-  does not display pairing tokens or offer installation/pairing actions yet.
+- PR #486 integrates host registration, lifecycle listing and revocation into
+  the existing Admin → System diagnostics → Host Worker installation & fleet
+  section. It deliberately does not display pairing tokens or offer pairing
+  actions yet; the existing pinned-installer flow remains separately gated.
 - The application-side host store deliberately does not mark a host paired or
   verified. It does not yet consume a worker CSR, issue certificates, or accept
   a heartbeat. A token issued by the admin endpoint is not proof of worker
