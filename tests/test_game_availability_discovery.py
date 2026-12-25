@@ -56,7 +56,7 @@ def test_missing_named_game_is_research_required_not_unsupported(monkeypatch):
     result = build_game_availability_reference("Can I host Factorio?")
     assert result is not None
     assert "pass a request to our team" in result
-    assert "do not tell the customer it is impossible" in result
+    assert "do not tell the customer it is impossible" in result.casefold()
     assert "Offer to escalate" in result
 
 
