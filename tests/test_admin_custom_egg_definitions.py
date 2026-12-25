@@ -157,3 +157,61 @@ def test_admin_setup_queue_can_find_and_link_exact_definition_version():
     assert "version_id: version.id" in script
     assert "sha256: version.sha256" in script
     assert "eggCatalogueState.requestId = null;" in script
+
+
+def test_setup_definition_link_api_requires_admin_csrf_and_hides_internal_metadata(tmp_path, monkeypatch):
+    import hashlib
+    import json
+    import sqlite3
+
+    from orinoco.egg_catalogue import _ensure_definition_store, validate_egg_definition
+    from orinoco.hosting.server_setup_requests import create_customer_request
+
+    database = tmp_path / "setup-definition-link-api.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    reset_runtime_settings()
+    initialise_database(database)
+    customer = create_user(
+        "setupapicustomer", "a-long-customer-password-123", database_path=database,
+    )
+    create_user("setupapiadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    created = create_customer_request(customer.id, game="Minecraft", database_path=database)
+    request_id = created["request"]["request_id"]
+
+    definition = validate_egg_definition(_definition())
+    encoded = json.dumps(definition, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    _ensure_definition_store(database)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "INSERT INTO egg_definition_versions "
+            "(catalogue_id, egg_name, source_url, upstream_hash, sha256, definition_json, fetched_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ("42", definition["name"], "https://raw.githubusercontent.com/pterodactyl/eggs/main/test.json",
+             "", digest, encoded, "2026-12-25T00:00:00+00:00"),
+        )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _login(client, "setupapiadmin", "a-long-admin-password-123")
+        endpoint = f"/api/admin/server-setup-requests/{request_id}/definition"
+        payload = {"catalogue_id": "42", "version_id": 1, "sha256": digest}
+        assert client.post(endpoint, json=payload).status_code == 403
+
+        headers = {"X-CSRF-Token": _csrf(client)}
+        invalid = dict(payload, sha256="0" * 64)
+        assert client.post(endpoint, headers=headers, json=invalid).status_code == 422
+
+        linked = client.post(endpoint, headers=headers, json=payload)
+        assert linked.status_code == 200
+        result = linked.json()["request"]
+        assert result["internal_status"] == "ready_for_game_panel"
+        assert result["definition_version_id"] == 1
+        assert "definition_sha256" not in result
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _login(client, "setupapicustomer", "a-long-customer-password-123")
+        visible = client.get("/api/hosting/server-setup-requests").json()["requests"][0]
+        assert visible["status"] != "ready_for_game_panel"
+        assert "definition_catalogue_id" not in visible
+        assert "definition_version_id" not in visible
+        assert "definition_sha256" not in visible
