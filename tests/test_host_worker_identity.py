@@ -72,3 +72,15 @@ def test_prepare_pairing_cli_prints_only_public_identity_request(tmp_path, capsy
     assert "BEGIN CERTIFICATE REQUEST" in output
     assert "PRIVATE KEY" not in output
     assert (state / "worker-identity-ed25519.pem").exists()
+
+
+def test_identity_rejects_hard_linked_private_key(tmp_path):
+    state = tmp_path / "worker-state"
+    state.mkdir(mode=0o700)
+    prepare_worker_identity(state)
+    key_path = state / "worker-identity-ed25519.pem"
+    second_link = tmp_path / "linked-key.pem"
+    second_link.hardlink_to(key_path)
+
+    with pytest.raises(WorkerIdentityError, match="private regular file"):
+        prepare_worker_identity(state)
