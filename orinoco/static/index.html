@@ -721,8 +721,21 @@
               <li><strong>Verified:</strong> Orinoco has confirmed the worker version, service, timer and fresh heartbeat.</li>
             </ol>
             <p class="settings-feedback" id="host-worker-install-feedback" role="status" aria-live="polite">Installation controls will become available after the independent worker release and secure pairing service pass their acceptance gates.</p>
+            <form class="settings-form" id="host-worker-form">
+              <label for="host-worker-owner">Customer account</label>
+              <select id="host-worker-owner" required><option value="">Loading customer accounts…</option></select>
+              <label for="host-worker-name">Host display name</label>
+              <input id="host-worker-name" maxlength="80" required placeholder="e.g. London Game Node">
+              <button class="login-submit" id="host-worker-create" type="submit">Register host record</button>
+              <p class="settings-feedback" id="host-worker-feedback" role="status" aria-live="polite" hidden></p>
+            </form>
+            <div class="admin-health-heading">
+              <h5>Registered host records</h5>
+              <button class="document-refresh" id="host-worker-refresh" type="button">Refresh hosts</button>
+            </div>
+            <p class="settings-description" id="host-worker-summary" role="status" aria-live="polite">Loading host inventory…</p>
             <div class="user-list" id="host-worker-installations" aria-live="polite">
-              <p class="conversation-empty">No paired Host Worker installations are registered.</p>
+              <p class="conversation-empty">No host records have been registered yet.</p>
             </div>
             <p class="settings-description">The UI will show host identity, installed and available versions, compatibility, last heartbeat, last successful check and health state. Missing or stale evidence is shown as unknown or stale, never healthy by assumption.</p>
           </section>
