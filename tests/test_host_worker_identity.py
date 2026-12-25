@@ -59,3 +59,16 @@ def test_identity_rejects_symlinked_private_key(tmp_path):
     (state / "worker-identity-ed25519.pem").symlink_to(target)
     with pytest.raises(WorkerIdentityError, match="symlink"):
         prepare_worker_identity(state)
+
+
+def test_prepare_pairing_cli_prints_only_public_identity_request(tmp_path, capsys):
+    from orinoco_host_worker.worker import main
+
+    state = tmp_path / "worker-state"
+    state.mkdir(mode=0o700)
+    assert main(["--state-dir", str(state), "--prepare-pairing"]) == 0
+    output = capsys.readouterr().out
+    assert "Worker ID:" in output
+    assert "BEGIN CERTIFICATE REQUEST" in output
+    assert "PRIVATE KEY" not in output
+    assert (state / "worker-identity-ed25519.pem").exists()
