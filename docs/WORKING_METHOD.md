@@ -1,8 +1,12 @@
 # Working Method and Handoff
 
-_Last updated: 21 December 2026 — main code baseline `a440be6086f5430b8516803bf2d02da8b7d0b2a6` (PR #461 merged)._
+_Last updated: 25 December 2026 — main baseline `b7010040cadf46e642ce6bc1762f3980b010051e` (PR #480 merged)._
 
-## Latest handoff
+## Historical handoff (21 December 2026; superseded)
+
+The following older handoff is retained as history. Its PR and baseline references are not current; use the handoff below for active work.
+
+## Previous handoff snapshot
 
 - Main code baseline: `a440be6086f5430b8516803bf2d02da8b7d0b2a6`. PR #460 raised the pypdf minimum to 7.4.1; PR #461 refreshed runtime and development hash locks to 7.4.2. Exact-head tests, container smoke and dependency-lock compile/install/audit all passed on #461. Main post-merge checks for `a440be6` were running at this update.
 - PR #461 is merged. The generated lock proposal branch was `automation/dependency-locks`; its final workflow step could not create a PR because repository Actions policy blocks the built-in token. PR #461 was opened manually, fully checked and merged.
@@ -13,6 +17,27 @@ _Last updated: 21 December 2026 — main code baseline `a440be6086f5430b8516803b
 - Other active drafts include supplier inventory (#441), Game Panel infrastructure management (#430), modular architecture (#424), Discord support/catalogue work (#426), progressive investigation reports (#412), and Discord staff/support boundaries (#396/#397).
 - Last published beta baseline recorded: `0.1.0-beta.48` from `c29a9c9d720325506566e71db2af0726d9e58172`. No current-main GHCR digest, new beta publication, live Panel/Wings acceptance or production readiness is claimed.
 - Main protection/rulesets and the repository setting allowing GitHub Actions to create pull requests have not been verified as enabled. The available GitHub integration cannot change repository Actions settings; an owner must enable the setting or configure a dedicated least-privilege GitHub App/PAT secret if automatic PR creation is required.
+
+## Current handoff — 25 December 2026
+
+- Main baseline: `b7010040cadf46e642ce6bc1762f3980b010051e`; PR #480 is merged.
+- PR #481 game-availability discovery: exact-head Tests and Container build passed; ready for review, not merged.
+- PR #483 dependency-input consolidation: exact-head dependency-lock compile, Tests and Container build passed; ready for review, not merged. Generated lock proposal remains a separate follow-up.
+- PR #484 setup-definition linking: admin queue UI, exact catalogue version/checksum link, active-admin check, append-only audit and conditional state transition. Exact-head Tests run `51858525103` passed with 1,754 tests and 7 warnings; Container build/startup run `51858525078` passed. The API regression covers CSRF/admin enforcement, exact checksum matching and customer-view privacy.
+- PR #472 Host Worker: release packaging uses a read-only PR build job and a separate tag-only write-token publisher. Code head `8e615a88bf9bd0eff3729f5ba164c1d18dcd466e` passed Tests run `51858609515` (1,826 tests, 7 warnings), Container build/startup and Ubuntu 24.04 install/recovery/rollback run `51858609577`; independent package run `51858609563` passed. Latest head `554aaaa2848af47dd380c2a25af8da52887d0dad` adds README-only evidence text; no worker code changed after the tested code head. Real disposable VM reboot/boot-heartbeat acceptance remains outstanding.
+- PR #472 is one commit behind main due to PR #480 and is mergeable; review the diff and acceptance gates before deciding. It remains local-only/unpaired; no remote identity, mTLS/certificate lifecycle, staff authorisation or authenticated heartbeat ingestion is implemented.
+- Issue #470 secure pairing and #469 owner-consented diagnostics remain outstanding. Pairing does not imply consent; staff authorisation cannot replace owner consent.
+- PR #430 remains blocked on trusted updater integrity and explicit service-impact acceptance. PR #429 was closed as superseded by #484, which ports the audit/atomicity work and admin queue UI onto current main.
+- Last published beta remains `0.1.0-beta.48` from `c29a9c9d720325506566e71db2af0726d9e58172`. No current-main image digest, new beta publication or live VPS acceptance is claimed.
+
+## Immediate work queue
+
+1. Complete the real disposable Ubuntu VM reboot/boot-triggered heartbeat acceptance for #472, then review/merge only after owner approval.
+2. Review #481, #483 and #484; merge only after owner review/approval. Do not publish a beta solely because CI is green.
+3. Implement #470 in narrow slices: staff/tenant/host authorisation, worker-generated private key, one-time enrolment consumption, certificate issuance/rotation/revocation, mTLS, replay-safe fixed read-only dispatch, authenticated heartbeat ingestion and durable inventory.
+4. Implement #473 Test Centre UI/API only after authenticated pairing/status exists; keep it unavailable beforehand.
+5. Complete #469 owner-DM consent, collector-side revalidation, bounded redacted evidence, retention, fair scheduling and race tests; complete #10 live diagnostics acceptance using synthetic secrets/private-content fixtures and the disposable Panel/browser workflow.
+6. Verify branch protection and Actions auto-PR settings with the repository owner. Publish a fresh beta only from reviewed main after exact-head CI, immutable image digest verification and disposable deployment acceptance.
 
 ## How we work
 
@@ -204,11 +229,12 @@ Start with the app's core experience, then test Discord using a dedicated bot an
 
 ## Next actions at handoff
 
-1. Reconcile #396 and #397 with current main in a Git-capable workspace; run focused and full tests on each exact rebuilt head.
-2. Complete #339's remaining candidate-question workflow and trusted-source refresh/freshness gaps without duplicating the existing knowledge engine.
-3. Resolve #363's required check names and dependency-lock workflow policy, then enable main protection through repository settings.
-4. Define the independent watchdog and degraded-health contract for #65 alongside #61.
-5. Verify current-main container build/smoke, then publish a fresh beta from reviewed main and record immutable image evidence.
+1. Review #481 game-availability discovery and #483 dependency-input consolidation; both have exact-head green checks but remain unmerged.
+2. Finish exact-head CI for #484, then review its admin queue workflow, append-only audit and conditional state transition. Keep definition linking separate from provisioning.
+3. Reconcile Host Worker PR #472 against current main, then complete the disposable Ubuntu 24.04 VM reboot/boot-heartbeat acceptance. Keep it local-only and unpaired until #470's identity, mTLS, certificate lifecycle, staff authorization and authenticated heartbeat gates pass.
+4. Implement the #473 Test Centre only after authenticated pairing/status exists; keep enhanced diagnostics separately gated by #469 owner consent and staff authorization.
+5. Complete #10 live diagnostics acceptance, including synthetic-secret/private-content export tests and Panel-only fallback. Resolve #430 updater integrity and service-impact blockers before considering its merge.
+6. Verify branch protection and Actions auto-PR settings with the repository owner. Publish no beta until reviewed main, immutable image evidence and disposable live acceptance are recorded.
 
 ## Product context worth preserving
 
