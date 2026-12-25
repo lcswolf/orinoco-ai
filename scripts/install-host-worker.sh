@@ -63,7 +63,10 @@ install -d -o root -g root -m 0755 "$INSTALL_DIR/orinoco_host_worker"
 install -o root -g root -m 0644 "$WORKER_SOURCE/__init__.py" "$INSTALL_DIR/orinoco_host_worker/__init__.py"
 install -o root -g root -m 0644 "$WORKER_SOURCE/worker.py" "$INSTALL_DIR/orinoco_host_worker/worker.py"
 install -o root -g root -m 0644 "$WORKER_SOURCE/resources.py" "$INSTALL_DIR/orinoco_host_worker/resources.py"
+install -o root -g root -m 0644 "$WORKER_SOURCE/identity.py" "$INSTALL_DIR/orinoco_host_worker/identity.py"
+install -o root -g root -m 0644 "$WORKER_SOURCE/requirements.lock" "$INSTALL_DIR/orinoco_host_worker/requirements.lock"
 python3 -m venv "$INSTALL_DIR/venv"
+"$INSTALL_DIR/venv/bin/python" -m pip install --disable-pip-version-check --no-deps --require-hashes -r "$WORKER_SOURCE/requirements.lock"
 install -o root -g root -m 0644 "$UNIT_SOURCE/orinoco-host-worker.service" /etc/systemd/system/orinoco-host-worker.service
 install -o root -g root -m 0644 "$UNIT_SOURCE/orinoco-host-worker.timer" /etc/systemd/system/orinoco-host-worker.timer
 systemctl daemon-reload
