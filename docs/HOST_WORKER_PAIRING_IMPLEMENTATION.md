@@ -25,7 +25,9 @@ or installation boundary.
 - PR #486 also adds admin-only, CSRF-protected inventory create/list/revoke
   endpoints and a one-time pairing-token endpoint. The token response is
   marked `no-store`/private and `no-referrer`; only the hash is persisted.
-  The UI has not yet been integrated.
+- PR #486 adds an Admin → Host Worker inventory panel for registering customer
+  host records, viewing lifecycle labels and revoking records. It deliberately
+  does not display pairing tokens or offer installation/pairing actions yet.
 - The application-side host store deliberately does not mark a host paired or
   verified. It does not yet consume a worker CSR, issue certificates, or accept
   a heartbeat. A token issued by the admin endpoint is not proof of worker
@@ -49,8 +51,8 @@ split into separate transactions.
 
 ## Required production integration
 
-1. Admin UI/Test Centre for the existing inventory and token endpoints, with
-   safe one-time token display and timestamped lifecycle results.
+1. Extend the inventory panel into the guided install and Test Centre flow,
+   including safe one-time token display and timestamped lifecycle results.
 2. Atomic CSR submission that validates the worker-generated public key and
    binds it to the pending host and installation before consuming the token.
 3. A reviewed certificate authority/key custody and worker-transport design,
