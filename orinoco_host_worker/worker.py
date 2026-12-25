@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Any
 
 from .resources import recommend_capacity
-from .identity import WorkerIdentityError, prepare_worker_identity
 
 DEFAULT_STATE_DIR = Path("/var/lib/orinoco-host-worker")
 MAX_RECORD_BYTES = 4096
@@ -176,12 +175,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.prepare_pairing:
+            from .identity import WorkerIdentityError, prepare_worker_identity
             identity = prepare_worker_identity(args.state_dir)
             print(f"Worker ID: {identity.worker_id}")
             print(identity.csr_pem.decode("ascii"), end="")
             return 0
         target = write_snapshot(args.state_dir)
-    except (OSError, ValueError, WorkerIdentityError) as exc:
+    except (OSError, ValueError, RuntimeError) as exc:
         # Do not print environment values or collected diagnostic contents.
         print(f"Host worker heartbeat failed: {type(exc).__name__}")
         return 1
