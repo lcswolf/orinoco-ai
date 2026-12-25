@@ -6,7 +6,7 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 import pytest
 
-from orinoco.db import create_user, get_operator_credential, initialise_database
+from orinoco.db import CURRENT_SCHEMA_VERSION, create_user, get_operator_credential, initialise_database
 from orinoco.main import app
 from orinoco.operator_credentials import (
     get_operator_secret,
@@ -436,7 +436,7 @@ def test_schema_v15_upgrade_adds_operator_credentials_and_discord_guests_without
         connection.execute("PRAGMA user_version = 15")
 
     initialise_database(database)
-    assert CURRENT_SCHEMA_VERSION == 31
+    assert CURRENT_SCHEMA_VERSION == 32
     assert get_user_by_id(admin.id, database_path=database).username == "migrationadmin"
     with sqlite3.connect(database) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
