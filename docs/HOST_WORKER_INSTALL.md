@@ -12,7 +12,7 @@ The current worker is a local-only, read-only heartbeat and capacity snapshot. I
 - A separately published Host Worker release archive and its SHA-256 checksum file.
 - A disposable Orinoco beta for later UI/pairing acceptance; do not assume the current application can pair or monitor the local worker.
 
-Download the exact versioned archive from the [Host Worker releases](https://github.com/lcswolf/orinoco-ai/releases) page. Verify it against the matching `SHA256SUMS` file before extracting. The UI will eventually generate this version-pinned command from the release manifest; until that manifest is wired into the application, use the explicit release URL and checksum from the release page. Transfer the verified archive to the disposable Ubuntu 24.04 VM, then extract it:
+Download the exact versioned archive from the [Host Worker releases](https://github.com/lcswolf/orinoco-ai/releases) page. Verify it against the matching `SHA256SUMS` file before extracting. The admin UI already contains a version-pinned, checksum-verifying bootstrap generator, but it intentionally remains unavailable until the exact published archive SHA-256 is pinned in the Orinoco application. Until that digest is configured and the release is approved, use this runbook only with a manually verified package on a disposable VM; do not treat the disabled UI state as an installation failure. Transfer the verified archive to the disposable Ubuntu 24.04 VM, then extract it:
 
 ```bash
 mkdir -p "$HOME/orinoco-host-worker-test"
