@@ -142,3 +142,18 @@ def test_admin_ui_uses_branded_game_panel_language():
     assert "Pterodactyl" not in visible_text
     assert "Egg Manager" not in visible_text
     assert "Nests" not in visible_text
+
+
+def test_admin_setup_queue_can_find_and_link_exact_definition_version():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    script = (root / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert 'textContent = "Find setup in trusted catalogue"' in script
+    assert "openEggManagerForSetupRequest(item.game, item.request_id)" in script
+    assert 'textContent = "Link this version to setup request"' in script
+    assert '"/api/admin/server-setup-requests/" + encodeURIComponent(eggCatalogueState.requestId) + "/definition"' in script
+    assert "version_id: version.id" in script
+    assert "sha256: version.sha256" in script
+    assert "eggCatalogueState.requestId = null;" in script
