@@ -1401,6 +1401,13 @@ async def list_trusted_knowledge_pages(source_id: int, request: Request) -> dict
     return {"pages": list_researched_pages(source_id, database_path=get_database_path())}
 
 
+class ServerSetupDefinitionLinkRequest(BaseModel):
+    """Exact validated snapshot selected for one customer setup request."""
+    catalogue_id: str = Field(min_length=1, max_length=60)
+    version_id: int = Field(gt=0)
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class ServerSetupRequestAdminUpdate(BaseModel):
     """Administrator triage update; private notes and customer reply are separate."""
     status: str = Field(min_length=1, max_length=40)
@@ -1426,6 +1433,35 @@ async def list_server_setup_requests(
         )}
     except ServerSetupRequestError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@router.post("/server-setup-requests/{request_id}/definition")
+async def attach_server_setup_definition(
+    request_id: str,
+    payload: ServerSetupDefinitionLinkRequest,
+    request: Request,
+) -> dict[str, object]:
+    """Link one exact stored, validated definition version to an open customer request."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    from orinoco.hosting.server_setup_requests import (
+        ServerSetupRequestError,
+        attach_validated_definition,
+    )
+    try:
+        return {"request": attach_validated_definition(
+            request_id,
+            catalogue_id=payload.catalogue_id,
+            version_id=payload.version_id,
+            sha256=payload.sha256,
+            actor_user_id=admin.id,
+            database_path=get_database_path(),
+        )}
+    except ServerSetupRequestError as exc:
+        raise HTTPException(
+            status_code=404 if "not be found" in str(exc) else 422,
+            detail=str(exc),
+        ) from None
 
 
 @router.patch("/server-setup-requests/{request_id}")
