@@ -70,8 +70,8 @@ def _load_or_create_private_key(path: Path) -> Ed25519PrivateKey:
         raise WorkerIdentityError("Worker private key cannot be inspected.") from exc
 
     if info is not None:
-        if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
-            raise WorkerIdentityError("Worker private key must be a private regular file.")
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_mode & 0o077:
+            raise WorkerIdentityError("Worker private key must be a private regular file with one link.")
         if hasattr(os, "geteuid") and info.st_uid != os.geteuid():
             raise WorkerIdentityError("Worker private key must be owned by the worker account.")
         if info.st_size <= 0 or info.st_size > _MAX_KEY_BYTES:
