@@ -70,3 +70,27 @@ split into separate transactions.
     failure modes before enabling beta pairing.
 
 Until these are complete, the Host Worker remains local-only and unpaired.
+
+
+## Worker-local key preparation slice
+
+The stacked implementation branch now adds `orinoco_host_worker.identity`:
+
+- Generates an Ed25519 private key on the worker host and retains it at
+  `/var/lib/orinoco-host-worker/worker-identity-ed25519.pem`.
+- Requires the state directory to be absolute, real (no symlink), owned by
+  the worker account and inaccessible to group/other users.
+- Creates the private key with exclusive/no-follow file creation and mode
+  `0600`; refuses symlinked, non-regular, wrongly owned, permissive or
+  malformed existing key files.
+- Derives a stable worker ID from the public-key fingerprint and builds a
+  signed CSR with a URI SAN bound to that ID.
+- Exposes the CSR through the local `--prepare-pairing` maintenance option.
+  Only the public CSR is printed; the private key is never printed or returned.
+- Installs the identity module as part of the separate Host Worker package.
+
+This is the first executable identity step, not a pairing implementation.
+There is still no enrolment endpoint, CA signing, certificate delivery,
+mutual TLS transport, staff authorisation or remote heartbeat. Do not mark a
+worker Paired or Verified and do not expose the CSR submission over HTTP until
+the server-side trust lifecycle is implemented and reviewed.
