@@ -9,10 +9,16 @@ The current worker is a local-only, read-only heartbeat and capacity snapshot. I
 - Disposable Ubuntu Server 24.04 VM with systemd.
 - Root/sudo access and outbound package access if `python3-venv` needs installing.
 - A VM snapshot or other way to discard the test environment.
-- A separately published Host Worker release archive and its SHA-256 checksum file.
-- A disposable Orinoco beta for later UI/pairing acceptance; do not assume the current application can pair or monitor the local worker.
+- The independently built Host Worker package from the exact PR #472 head under test, plus its checksum evidence.
+- Do not use a production Game Panel/Wings node. A disposable Orinoco beta is not required for this standalone worker acceptance.
 
-Download the exact versioned archive from the [Host Worker releases](https://github.com/lcswolf/orinoco-ai/releases) page. Verify it against the matching `SHA256SUMS` file before extracting. The admin UI already contains a version-pinned, checksum-verifying bootstrap generator, but it intentionally remains unavailable until the exact published archive SHA-256 is pinned in the Orinoco application. Until that digest is configured and the release is approved, use this runbook only with a manually verified package on a disposable VM; do not treat the disabled UI state as an installation failure. Transfer the verified archive to the disposable Ubuntu 24.04 VM, then extract it:
+## Obtain and verify the test package
+
+For the current PR head `554aaaa2848af47dd380c2a25af8da52887d0dad`, the independent packaging workflow completed successfully as run [51858875607](https://github.com/lcswolf/orinoco-ai/actions/runs/51858875607). Its artifact is named `orinoco-host-worker-0.1.0`, artifact ID `17876882777`, and GitHub reports archive digest `sha256:55067b3e3d469578a3218693eaeb312fdeae5ba1596073f30ada9ac7322107d8`. This temporary Actions artifact expires on 8 January 2027; use a fresh successful package run if it has expired or the PR head has changed.
+
+Download the artifact ZIP from the run's Artifacts section. Verify the ZIP against the digest shown by GitHub before extracting it. The ZIP contains the separately built worker release bundle and its checksum file; verify the bundle against its matching `SHA256SUMS` entry before extracting the bundle. Do not use an unverified artifact or a package built from a different commit.
+
+The admin UI already contains a version-pinned, checksum-verifying bootstrap generator, but it intentionally remains unavailable until the exact published release archive SHA-256 is pinned in the Orinoco application. Do not treat the disabled UI state as an installation failure. Transfer the verified release bundle to the disposable Ubuntu 24.04 VM, then extract it:
 
 ```bash
 mkdir -p "$HOME/orinoco-host-worker-test"
@@ -20,7 +26,7 @@ tar -xzf orinoco-host-worker-bundle.tar.gz -C "$HOME/orinoco-host-worker-test"
 cd "$HOME/orinoco-host-worker-test/host-worker"
 ```
 
-The archive is built and published independently by `.github/workflows/host-worker-release.yml`. It contains the worker source, systemd units and guarded install/recovery/uninstall scripts. The Orinoco application image does not contain the worker or its privileged installer. The installer runs only when an administrator explicitly executes it on the target host.
+The archive is built independently by `.github/workflows/host-worker-release.yml`. It contains the worker source, systemd units and guarded install/recovery/uninstall scripts. The Orinoco application image does not contain the worker or its privileged installer. The installer runs only when an administrator explicitly executes it on the target host.
 
 ## Install and verify
 
@@ -52,7 +58,7 @@ sudo journalctl -u orinoco-host-worker.service -n 50 --no-pager
 
 ## Reboot and boot-triggered timer acceptance
 
-Record the heartbeat timestamp, reboot the disposable VM, reconnect after it starts, and verify a fresh heartbeat is written:
+This is a required pre-merge acceptance item for PR #472. It tests the standalone worker on a disposable VM and does not require an Orinoco beta or remote pairing. Record the heartbeat timestamp, reboot the disposable VM, reconnect after it starts, and verify a fresh heartbeat is written:
 
 ```bash
 sudo sh -c "stat -c '%Y' /var/lib/orinoco-host-worker/heartbeat.json > /root/orinoco-heartbeat-before-reboot.txt"
@@ -121,6 +127,6 @@ sudo bash scripts/uninstall-host-worker.sh --purge-state
 
 ## Acceptance record
 
-Record the VM's Ubuntu version, PR head SHA, install result, timer state before/after reboot, heartbeat freshness, controlled-failure/recovery result, rollback result and any errors. Do not include tokens, customer information or unrelated host logs.
+Record the VM's Ubuntu version, PR head SHA, package artifact ID/digest, install result, timer state before/after reboot, heartbeat freshness, controlled-failure/recovery result, rollback result and any errors. Do not include tokens, customer information or unrelated host logs.
 
-The GitHub-hosted Ubuntu 24.04 install/recovery/rollback job has passed on the PR head. The real reboot/boot-triggered timer check is intentionally deferred until the worker is integrated into the unified Orinoco beta. Run this acceptance against that integrated build, then record the exact beta tag and commit. Passing this procedure alone does not make the worker production-ready; pairing, remote authorisation, operational security review and the remaining release gates must also pass.
+The GitHub-hosted Ubuntu 24.04 install/recovery/rollback job has passed on PR head `554aaaa2848af47dd380c2a25af8da52887d0dad`. The real disposable-VM reboot/boot-triggered timer check remains outstanding and is required before PR #472 can be considered fully accepted. Passing this procedure alone does not make the worker production-ready; secure pairing, remote authorisation, operational security review and the remaining release gates must also pass.
