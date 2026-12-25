@@ -5220,3 +5220,90 @@ if (openSetupQueueButton) {
 }
 const setupQueueRefresh = document.getElementById("server-setup-queue-refresh");
 if (setupQueueRefresh) setupQueueRefresh.addEventListener("click", loadServerSetupAdminQueue);
+
+
+// Host Worker installation is driven by a trusted release manifest. The browser
+// only displays/copies generated text; the administrator runs it on the target host.
+const hostWorkerGenerateButton = document.getElementById("host-worker-generate-install");
+const hostWorkerCopyButton = document.getElementById("host-worker-copy-install");
+const hostWorkerInstallScript = document.getElementById("host-worker-install-script");
+const hostWorkerReleaseState = document.getElementById("host-worker-release-state");
+const hostWorkerInstallFeedback = document.getElementById("host-worker-install-feedback");
+
+async function loadHostWorkerReleaseManifest() {
+  if (!hostWorkerGenerateButton || !hostWorkerReleaseState) return;
+  try {
+    const response = await fetch("/api/admin/host-worker/release", {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+    });
+    if (!response.ok) throw new Error("Host Worker release information is unavailable.");
+    const manifest = await response.json();
+    const valid = manifest.component_id === "host-worker"
+      && typeof manifest.version === "string"
+      && typeof manifest.archive_url === "string"
+      && manifest.archive_url.startsWith("https://github.com/lcswolf/orinoco-ai/releases/download/")
+      && typeof manifest.sha256 === "string"
+      && /^[a-f0-9]{64}$/.test(manifest.sha256)
+      && manifest.available === true;
+    const title = hostWorkerReleaseState.querySelector("strong");
+    const detail = hostWorkerReleaseState.querySelector("span:last-child");
+    if (!valid) {
+      hostWorkerGenerateButton.disabled = true;
+      if (title) title.textContent = "Installer release not yet verified";
+      if (detail) detail.textContent = "No trusted SHA-256 release manifest is configured. Installation remains disabled.";
+      return;
+    }
+    hostWorkerGenerateButton.disabled = false;
+    if (title) title.textContent = "Verified Host Worker release v" + manifest.version;
+    if (detail) detail.textContent = "Ubuntu 24.04 x86_64 · SHA-256 " + manifest.sha256;
+  } catch (error) {
+    hostWorkerGenerateButton.disabled = true;
+    const title = hostWorkerReleaseState.querySelector("strong");
+    const detail = hostWorkerReleaseState.querySelector("span:last-child");
+    if (title) title.textContent = "Release information unavailable";
+    if (detail) detail.textContent = error instanceof Error ? error.message : "Could not check the release manifest.";
+  }
+}
+
+if (hostWorkerGenerateButton) {
+  hostWorkerGenerateButton.addEventListener("click", async () => {
+    hostWorkerGenerateButton.disabled = true;
+    hostWorkerGenerateButton.textContent = "Generating…";
+    if (hostWorkerInstallFeedback) hostWorkerInstallFeedback.textContent = "Preparing a version-pinned script. Nothing will run on this Orinoco server.";
+    try {
+      const response = await fetch("/api/admin/host-worker/install-script", {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+      });
+      const payload = await response.json();
+      if (!response.ok || typeof payload.script !== "string" || payload.execution_boundary !== "copy-and-run-explicitly-on-target-host") {
+        throw new Error(typeof payload.detail === "string" ? payload.detail : "A verified installer could not be generated.");
+      }
+      hostWorkerInstallScript.value = payload.script;
+      hostWorkerInstallScript.hidden = false;
+      if (hostWorkerCopyButton) hostWorkerCopyButton.hidden = false;
+      if (hostWorkerInstallFeedback) hostWorkerInstallFeedback.textContent = "Generated for Host Worker v" + payload.version + ". Review the script and run it yourself on the intended host. Orinoco does not execute it or receive root credentials.";
+    } catch (error) {
+      if (hostWorkerInstallFeedback) hostWorkerInstallFeedback.textContent = error instanceof Error ? error.message : "A verified installer could not be generated.";
+    } finally {
+      hostWorkerGenerateButton.disabled = false;
+      hostWorkerGenerateButton.textContent = "Generate verified install script";
+    }
+  });
+}
+
+if (hostWorkerCopyButton && hostWorkerInstallScript) {
+  hostWorkerCopyButton.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(hostWorkerInstallScript.value);
+      if (hostWorkerInstallFeedback) hostWorkerInstallFeedback.textContent = "Installer script copied. Review it before running it on the target host.";
+    } catch {
+      hostWorkerInstallScript.focus();
+      hostWorkerInstallScript.select();
+      if (hostWorkerInstallFeedback) hostWorkerInstallFeedback.textContent = "Clipboard access was unavailable. The script is selected so you can copy it manually.";
+    }
+  });
+}
+
+loadHostWorkerReleaseManifest();
