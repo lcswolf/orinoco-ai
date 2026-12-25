@@ -700,10 +700,25 @@
         <section class="settings-section diagnostics-panel" id="admin-diagnostics" data-settings-panel="admin-diagnostics" hidden aria-labelledby="diagnostics-heading">
           <h3 id="diagnostics-heading">System diagnostics</h3>
           <p class="settings-description">Run local, read-only checks on Orinoco, its database, storage and model service. These checks do not change your data or download models.</p>
-          <section class="settings-section" aria-labelledby="host-worker-bundle-heading">
-            <h4 id="host-worker-bundle-heading">Host Worker package</h4>
-            <p class="settings-description">Download the Host Worker installer bundle included with this Orinoco image. It is a separate, least-privilege Ubuntu 24.04 service and is not installed or started by the Orinoco container. Do not install it on a production host; use the integrated-beta acceptance runbook first.</p>
-            <a class="dialog-cancel" id="host-worker-bundle-download" href="/api/admin/host-worker/bundle">Download Host Worker bundle</a>
+          <section class="settings-section" id="host-worker-management" aria-labelledby="host-worker-heading">
+            <h4 id="host-worker-heading">Host Worker installation &amp; fleet</h4>
+            <p class="settings-description">Manage separately versioned Host Worker installations from Orinoco. The worker package is released independently and is never bundled into this application image. Orinoco will prepare a version-pinned installer for an administrator to run explicitly on the target host.</p>
+            <div class="admin-health-overall" id="host-worker-release-state" role="status" aria-live="polite">
+              <span class="admin-health-indicator state-unknown"></span>
+              <strong>Installer release not yet available</strong>
+              <span>No verified Host Worker release manifest is configured for this Orinoco build.</span>
+            </div>
+            <ol class="settings-description" aria-label="Host Worker installation stages">
+              <li><strong>Prepared:</strong> host compatibility checked and a pinned, integrity-verified installer generated.</li>
+              <li><strong>Installed:</strong> the administrator has run the installer on the target host.</li>
+              <li><strong>Paired:</strong> the host has completed authenticated, single-use enrolment.</li>
+              <li><strong>Verified:</strong> Orinoco has confirmed the worker version, service, timer and fresh heartbeat.</li>
+            </ol>
+            <p class="settings-feedback" id="host-worker-install-feedback" role="status" aria-live="polite">Installation controls will become available after the independent worker release and secure pairing service pass their acceptance gates.</p>
+            <div class="user-list" id="host-worker-installations" aria-live="polite">
+              <p class="conversation-empty">No paired Host Worker installations are registered.</p>
+            </div>
+            <p class="settings-description">The UI will show host identity, installed and available versions, compatibility, last heartbeat, last successful check and health state. Missing or stale evidence is shown as unknown or stale, never healthy by assumption.</p>
           </section>
           <section class="settings-section" aria-labelledby="component-registry-heading">
             <h4 id="component-registry-heading">Managed component registry</h4>
