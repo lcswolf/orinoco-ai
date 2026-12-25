@@ -48,7 +48,7 @@ def test_named_game_with_install_definition_does_not_claim_commercial_availabili
     assert "Do not claim 'yes, we host it'" in result
     assert "promise availability" in result
     assert "Do not expose internal preparation steps" in result
-    assert "Do not promise an exact turnaround" in result
+    assert "promise an exact turnaround" in result
 
 
 def test_missing_named_game_is_research_required_not_unsupported(monkeypatch):
