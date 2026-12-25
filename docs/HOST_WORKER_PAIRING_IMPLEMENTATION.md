@@ -21,22 +21,25 @@ or installation boundary.
 - PR #486 adds `orinoco.host_worker.store` to the Orinoco application database:
   a stable installation identifier, customer-account-bound host inventory,
   one-time enrolment-token hashes, replacement/revocation, active-admin checks
-  and append-only content-free lifecycle events. Token plaintext is returned
-  only by the explicit token-issue function and is never stored.
+  and append-only content-free lifecycle events.
+- PR #486 also adds admin-only, CSRF-protected inventory create/list/revoke
+  endpoints and a one-time pairing-token endpoint. The token response is
+  marked `no-store`/private and `no-referrer`; only the hash is persisted.
+  The UI has not yet been integrated.
 - The application-side host store deliberately does not mark a host paired or
   verified. It does not yet consume a worker CSR, issue certificates, or accept
-  a heartbeat. A token issued by the storage primitive is not proof of worker
+  a heartbeat. A token issued by the admin endpoint is not proof of worker
   identity or connectivity.
 
 ## Not yet implemented
 
-The new application-side store is not yet called by an admin endpoint or worker
-transport. Its storage methods check active administrator IDs, but an HTTP route
-must still enforce the live session, CSRF and request-scope boundary. The
-primitives do not yet validate CSRs, issue or rotate certificates, perform mutual
-TLS, check certificate revocation, or dispatch host operations. Do not expose
-token issuance or enrolment redemption over HTTP until those layers are
-implemented and reviewed.
+The application-side store and initial admin inventory/token endpoints are now
+connected, but there is no worker transport or enrolment redemption endpoint.
+The HTTP routes enforce the live administrator session and CSRF; the store
+re-checks active administrator identity. The endpoints do not yet validate
+CSRs, issue or rotate certificates, perform mutual TLS, check certificate
+revocation, or dispatch host operations. Do not add CSR submission or report a
+host as paired until those layers are implemented and reviewed.
 
 The in-memory result of `validate_request_envelope` is not a replay guarantee.
 A production dispatcher must call `claim_request` inside the authenticated
@@ -46,12 +49,12 @@ split into separate transactions.
 
 ## Required production integration
 
-1. Admin-authenticated, CSRF-protected HTTP routes and UI for explicit tenant
-   and host scope, with safe one-time token display and lifecycle audit.
+1. Admin UI/Test Centre for the existing inventory and token endpoints, with
+   safe one-time token display and timestamped lifecycle results.
 2. Atomic CSR submission that validates the worker-generated public key and
    binds it to the pending host and installation before consuming the token.
-3. A reviewed certificate authority/key custody design, issuance, secure
-   certificate delivery, rotation and revocation.
+3. A reviewed certificate authority/key custody and worker-transport design,
+   issuance, secure certificate delivery, rotation and revocation.
 4. Mutual TLS with strict client identity binding and fail-closed behaviour.
 5. Validate the exact envelope and atomically claim its sequence/request ID
    before dispatch. Reject unknown operation IDs, arguments, identities and
