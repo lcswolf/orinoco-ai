@@ -42,8 +42,14 @@ def test_admin_ui_describes_separate_worker_lifecycle_without_in_image_download(
 def test_host_worker_has_an_independent_versioned_release_workflow():
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github" / "workflows" / "host-worker-release.yml").read_text(encoding="utf-8")
+    package, publish = workflow.split("\n  publish:\n", maxsplit=1)
     assert 'tags:\n      - "host-worker-v*"' in workflow
-    assert "sha256sum" in workflow
-    assert "gh release create" in workflow
-    assert 'test "$GITHUB_REF_NAME" = "host-worker-v$version"' in workflow
-    assert "contents: write" in workflow
+    assert "sha256sum" in package
+    assert 'test "$GITHUB_REF_NAME" = "host-worker-v$version"' in package
+    assert "contents: read" in package
+    assert "contents: write" not in package
+    assert "gh release create" not in package
+    assert "contents: write" in publish
+    assert "gh release create" in publish
+    assert "actions/download-artifact@" in publish
+    assert "sha256sum --check SHA256SUMS" in publish
