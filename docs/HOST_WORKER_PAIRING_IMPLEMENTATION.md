@@ -87,7 +87,7 @@ The stacked implementation branch now adds `orinoco_host_worker.identity`:
   signed CSR with a URI SAN bound to that ID.
 - Exposes the CSR through the local `--prepare-pairing` maintenance option.
   Only the public CSR is printed; the private key is never printed or returned.
-- Installs the identity module as part of the separate Host Worker package.
+- Installs the identity module and its separately hash-locked cryptography dependency as part of the standalone Host Worker package. The heartbeat runtime imports the identity module lazily, so normal local heartbeat operation does not depend on cryptography.
 
 This is the first executable identity step, not a pairing implementation.
 There is still no enrolment endpoint, CA signing, certificate delivery,
