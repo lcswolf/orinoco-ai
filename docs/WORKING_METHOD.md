@@ -1,8 +1,12 @@
 # Working Method and Handoff
 
-_Last updated: 21 December 2026 — main code baseline `a440be6086f5430b8516803bf2d02da8b7d0b2a6` (PR #461 merged)._
+_Last updated: 25 December 2026 — main baseline `b7010040cadf46e642ce6bc1762f3980b010051e` (PR #480 merged)._
 
-## Latest handoff
+## Historical handoff (21 December 2026; superseded)
+
+The following older handoff is retained as history. Its PR and baseline references are not current; use the handoff below for active work.
+
+## Previous handoff snapshot
 
 - Main code baseline: `a440be6086f5430b8516803bf2d02da8b7d0b2a6`. PR #460 raised the pypdf minimum to 7.4.1; PR #461 refreshed runtime and development hash locks to 7.4.2. Exact-head tests, container smoke and dependency-lock compile/install/audit all passed on #461. Main post-merge checks for `a440be6` were running at this update.
 - PR #461 is merged. The generated lock proposal branch was `automation/dependency-locks`; its final workflow step could not create a PR because repository Actions policy blocks the built-in token. PR #461 was opened manually, fully checked and merged.
@@ -13,6 +17,27 @@ _Last updated: 21 December 2026 — main code baseline `a440be6086f5430b8516803b
 - Other active drafts include supplier inventory (#441), Game Panel infrastructure management (#430), modular architecture (#424), Discord support/catalogue work (#426), progressive investigation reports (#412), and Discord staff/support boundaries (#396/#397).
 - Last published beta baseline recorded: `0.1.0-beta.48` from `c29a9c9d720325506566e71db2af0726d9e58172`. No current-main GHCR digest, new beta publication, live Panel/Wings acceptance or production readiness is claimed.
 - Main protection/rulesets and the repository setting allowing GitHub Actions to create pull requests have not been verified as enabled. The available GitHub integration cannot change repository Actions settings; an owner must enable the setting or configure a dedicated least-privilege GitHub App/PAT secret if automatic PR creation is required.
+
+## Current handoff — 25 December 2026
+
+- Main: `b7010040cadf46e642ce6bc1762f3980b010051e`. PR #480 merged the Host Worker Test Centre contract. Main push workflow `51856144262` passed; main Python tests `51856145342` were running at the time of this update.
+- PR #481 is open on `fix/game-availability-discovery-current-main`. Review caught that an upstream installation definition must not be presented as proof of commercial availability or immediate setup. The customer guidance now explicitly separates technical installation capability from confirmed service availability. Its corrected code passed the container build. The first full test run exposed one assertion wording mismatch (1,756 passed, 1 failed); that test assertion has been corrected in commit `32af1258c321d2c576b12c31ba1afffa13726017`. Await exact-head CI before marking ready or merging.
+- PR #472 is open and ready for review at `a30cf8fc3ac896e75125f03868cffb814bfc6f45`. Exact-head tests, container/startup smoke, Ubuntu 24.04 install/recovery/rollback acceptance and independent worker packaging passed. It remains local-only/unpaired; do not claim remote fleet monitoring or release readiness.
+- PR #480 is merged. Issue #473 remains the follow-on implementation issue; it must not expose worker controls until secure pairing and authenticated status exist.
+- Security/consent gates: #470 secure pairing and #469 owner-consented diagnostics remain outstanding. Pairing does not imply consent; staff authorisation cannot replace customer/owner consent.
+- Dependency PRs #456–#459 are still open and need current-main reconciliation plus exact-head lock compilation, hash install and audits. Other stale feature branches (#396/#397, #412, #422, #424, #429–#441) need relevance/security review and porting rather than blind merges.
+- Logging is implemented in the repository with structured correlation IDs, bounded rotation, redaction, diagnostics and support-bundle generation, but live Panel/browser acceptance remains outstanding. See [Diagnostics](DIAGNOSTICS.md) and [Community Beta Testing](COMMUNITY_BETA_TESTING.md).
+- Last published beta remains `0.1.0-beta.48` from `c29a9c9d720325506566e71db2af0726d9e58172`. No current-main image digest, new beta publication or live VPS acceptance is claimed.
+
+## Immediate work queue
+
+1. Finish PR #481 exact-head tests and container checks; fix any substantive failure and add a regression test.
+2. Review #472 security boundary and decide whether to merge only after review; do not publish a beta solely because its CI is green.
+3. Implement #470 in narrow slices: staff/tenant/host authorisation, one-time enrolment consumption, worker-generated private key, certificate issuance/rotation/revocation, mTLS, replay-safe fixed read-only dispatch, authenticated heartbeat ingestion and durable inventory.
+4. Implement #473 Test Centre UI/API after authenticated pairing is available; keep it explicitly unavailable beforehand.
+5. Complete #469 owner-DM consent, collector-side revalidation, bounded redacted evidence, retention, fair scheduling and race tests.
+6. Reconcile dependency PRs and audit the remaining hosting, staff, intent-cache and investigation-report PRs against current main.
+7. Publish a fresh beta only from reviewed main after exact-head CI, image digest verification and disposable deployment acceptance; then run the real web/Discord/Panel/game-server test matrix and inspect correlated logs.
 
 ## How we work
 
