@@ -37,12 +37,30 @@ from orinoco.admin.settings_catalog import describe_settings, validate_settings_
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.discord.credentials import discord_bot_token_configured
 from orinoco.research.webpage import SafeFetchError, fetch_public_page
+from orinoco.host_worker.store import (
+    HostWorkerStoreError,
+    create_host_record,
+    issue_host_worker_pairing_token,
+    list_host_worker_records,
+    revoke_host_worker_record,
+)
 from orinoco.hosting.adaptive_monitoring_store import (
     list_diagnostic_approvals,
     revoke_diagnostic_approval,
 )
 
 router = APIRouter(prefix="/api/admin", tags=["administration"])
+
+
+class HostWorkerCreateRequest(BaseModel):
+    """Admin request to register a host against one active customer account."""
+    owner_user_id: int = Field(gt=0, strict=True)
+    display_name: str = Field(min_length=1, max_length=80)
+
+
+class HostWorkerPairingTokenRequest(BaseModel):
+    """Short-lived one-time pairing token lifetime."""
+    ttl_seconds: int = Field(default=600, ge=60, le=600, strict=True)
 
 
 class PastebinPublishRequest(BaseModel):
@@ -174,6 +192,99 @@ def _user_response(user: User) -> dict[str, object]:
         "active": user.active,
         "created_at": user.created_at,
     }
+
+
+@router.get("/host-workers")
+async def get_host_workers(request: Request) -> dict[str, object]:
+    """List Host Worker inventory metadata for administrators only."""
+    admin = _require_admin(request)
+    try:
+        return {
+            "hosts": list_host_worker_records(
+                requested_by_user_id=admin.id,
+                database_path=get_database_path(),
+            )
+        }
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail="Administrator access is required.") from exc
+
+
+@router.post("/host-workers", status_code=status.HTTP_201_CREATED)
+async def add_host_worker(
+    payload: HostWorkerCreateRequest,
+    request: Request,
+) -> dict[str, object]:
+    """Create a pending host record for an active customer account."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    try:
+        host = create_host_record(
+            owner_user_id=payload.owner_user_id,
+            display_name=payload.display_name,
+            created_by_user_id=admin.id,
+            database_path=get_database_path(),
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail="Administrator access is required.") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Active customer account not found.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"host": host}
+
+
+@router.post("/host-workers/{host_id}/pairing-token")
+async def create_host_worker_pairing_token(
+    host_id: str,
+    payload: HostWorkerPairingTokenRequest,
+    request: Request,
+    response: Response,
+) -> dict[str, object]:
+    """Issue a one-time token to an administrator; never cache or log its value."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    try:
+        issued = issue_host_worker_pairing_token(
+            host_id=host_id,
+            created_by_user_id=admin.id,
+            ttl_seconds=payload.ttl_seconds,
+            database_path=get_database_path(),
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail="Administrator access is required.") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Host record not found.") from exc
+    except HostWorkerStoreError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return issued
+
+
+@router.post("/host-workers/{host_id}/revoke")
+async def revoke_host_worker(
+    host_id: str,
+    request: Request,
+) -> dict[str, bool]:
+    """Revoke a host record and all outstanding pairing tokens."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    try:
+        revoked = revoke_host_worker_record(
+            host_id=host_id,
+            revoked_by_user_id=admin.id,
+            database_path=get_database_path(),
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail="Administrator access is required.") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Host record not found.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"revoked": revoked}
 
 
 @router.get("/diagnostic-approvals")
