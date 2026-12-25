@@ -51,7 +51,7 @@ def _validate_state_dir(state_dir: Path) -> Path:
     except OSError as exc:
         raise WorkerIdentityError("Worker state directory is unavailable.") from exc
     if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
-        raise WorkerIdentityError("Worker state directory must be a real directory.")
+        raise WorkerIdentityError("Worker state directory must be a real directory and must not be a symlink.")
     if info.st_mode & 0o077:
         raise WorkerIdentityError("Worker state directory must not be accessible by group or other users.")
     if hasattr(os, "geteuid") and info.st_uid != os.geteuid():
