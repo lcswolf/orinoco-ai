@@ -74,7 +74,8 @@ def test_future_catalogue_timestamp_is_not_treated_as_fresh(monkeypatch):
     _status(monkeypatch, entries=[{"name": "Valheim"}], fetched_at=future)
     result = build_game_availability_reference("Do you support Valheim?")
     assert result is not None
-    assert "timestamp is in the future" in result
+    assert "availability could not be verified right now" in result
+    assert "pass the request to the Cymru Hosting team" in result
     assert "Do not guess" in result
     assert "Yes, we can set up" not in result
 
