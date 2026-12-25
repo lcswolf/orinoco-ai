@@ -69,6 +69,16 @@ def test_stale_catalogue_never_claims_availability(monkeypatch):
     assert "Do not guess" in result
 
 
+def test_future_catalogue_timestamp_is_not_treated_as_fresh(monkeypatch):
+    future = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    _status(monkeypatch, entries=[{"name": "Valheim"}], fetched_at=future)
+    result = build_game_availability_reference("Do you support Valheim?")
+    assert result is not None
+    assert "timestamp is in the future" in result
+    assert "Do not guess" in result
+    assert "Yes, we can set up" not in result
+
+
 def test_unrelated_question_has_no_discovery_reference(monkeypatch):
     _status(monkeypatch)
     assert build_game_availability_reference("How do I change my password?") is None
