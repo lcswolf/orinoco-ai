@@ -67,7 +67,7 @@ for tool in curl tar sha256sum sudo; do command -v "$tool" >/dev/null 2>&1 || fa
 work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT
 archive="$work_dir/$ARCHIVE_NAME"
-curl --proto '=https' --tlsv1.2 --fail --show-error --location --output "$archive" "$ARCHIVE_URL"
+curl --proto '=https' --proto-redir '=https' --tlsv1.2 --fail --show-error --location --output "$archive" "$ARCHIVE_URL"
 printf '%s  %s\\n' "$EXPECTED_SHA256" "$archive" | sha256sum --check --status || fail "download checksum does not match the pinned release."
 tar --extract --gzip --file "$archive" --directory "$work_dir" --no-same-owner
 [[ -f "$work_dir/host-worker/scripts/install-host-worker.sh" ]] || fail "verified archive has an unexpected layout."
