@@ -424,6 +424,12 @@ def attach_validated_definition(
         ).fetchone()
         if request is None:
             raise ServerSetupRequestError("That request could not be found.")
+        actor = connection.execute(
+            "SELECT id FROM users WHERE id=? AND role='admin' AND active=1",
+            (actor_user_id,),
+        ).fetchone()
+        if actor is None:
+            raise ServerSetupRequestError("A verified administrator identity is required.")
         if str(request["status"]) in TERMINAL_STATUSES:
             raise ServerSetupRequestError("Closed requests cannot be linked to a definition.")
         definition = connection.execute(
@@ -446,9 +452,9 @@ def attach_validated_definition(
             UPDATE customer_server_setup_requests
             SET definition_catalogue_id=?, definition_version_id=?, definition_sha256=?,
                 status='ready_for_game_panel', updated_at=?
-            WHERE request_id=? AND status NOT IN ('available','declined','cancelled')
+            WHERE request_id=? AND status=?
             """,
-            (catalogue_id, version_id, sha256, now, request_id),
+            (catalogue_id, version_id, sha256, now, request_id, previous_status),
         )
         if changed.rowcount != 1:
             raise ServerSetupRequestError(
