@@ -25,6 +25,11 @@ or installation boundary.
 - PR #486 also adds admin-only, CSRF-protected inventory create/list/revoke
   endpoints and a one-time pairing-token endpoint. The token response is
   marked `no-store`/private and `no-referrer`; only the hash is persisted.
+- PR #485 restores worker-local Ed25519 identity preparation in
+  `orinoco_host_worker.identity`: a stable public-key-derived worker ID,
+  owner-only private-key storage, and a signed CSR. The standalone package
+  includes a separate hash-locked cryptography dependency file, and the
+  explicit `--prepare-pairing` operation prints only the public CSR.
 - PR #494 adds strict Orinoco-side validation for worker-generated Ed25519
   CSRs: signature verification, public-key-derived worker ID, exact subject,
   exact single URI SAN and rejection of extra extensions or concatenated PEM.
