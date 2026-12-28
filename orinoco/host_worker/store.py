@@ -250,32 +250,32 @@ def revoke_host_worker_record(
         ).fetchone()
         if row is None:
             raise LookupError("Host record not found.")
-        if row["status"] == "revoked":
-            return False
-        connection.execute(
-            """
-            UPDATE host_worker_hosts
-            SET status='revoked', revoked_at=?
-            WHERE host_id=? AND status!='revoked'
-            """,
-            (occurred_at, canonical_host_id),
-        )
-        connection.execute(
+        was_revoked = row["status"] == "revoked"
+        if not was_revoked:
+            connection.execute(
+                """
+                UPDATE host_worker_hosts
+                SET status='revoked', revoked_at=?
+                WHERE host_id=? AND status!='revoked'
+                """,
+                (occurred_at, canonical_host_id),
+            )
+        token_changes = connection.execute(
             """
             UPDATE host_worker_enrolments
             SET revoked_at=?
             WHERE host_id=? AND consumed_at IS NULL AND revoked_at IS NULL
             """,
             (now_epoch, canonical_host_id),
-        )
+        ).rowcount
         certificates = connection.execute(
             "SELECT serial_number FROM host_worker_certificates WHERE host_id=? AND revoked_at IS NULL",
             (canonical_host_id,),
         ).fetchall()
-        connection.execute(
+        certificate_changes = connection.execute(
             "UPDATE host_worker_certificates SET revoked_at=? WHERE host_id=? AND revoked_at IS NULL",
             (now_epoch, canonical_host_id),
-        )
+        ).rowcount
         for certificate in certificates:
             connection.execute(
                 """
@@ -285,15 +285,16 @@ def revoke_host_worker_record(
                 """,
                 (canonical_host_id, actor_id, occurred_at, certificate["serial_number"]),
             )
-        connection.execute(
-            """
-            INSERT INTO host_worker_events
-                (host_id, actor_user_id, actor_type, event_type, occurred_at, reason_code)
-            VALUES (?, ?, 'admin', 'host_revoked', ?, 'admin_revoked')
-            """,
-            (canonical_host_id, actor_id, occurred_at),
-        )
-    return True
+        if not was_revoked:
+            connection.execute(
+                """
+                INSERT INTO host_worker_events
+                    (host_id, actor_user_id, actor_type, event_type, occurred_at, reason_code)
+                VALUES (?, ?, 'admin', 'host_revoked', ?, 'admin_revoked')
+                """,
+                (canonical_host_id, actor_id, occurred_at),
+            )
+    return (not was_revoked) or token_changes > 0 or certificate_changes > 0
 
 def _pairing_token_hash(token: object) -> str:
     if not isinstance(token, str) or not token or len(token) > 128 or not token.isascii():
