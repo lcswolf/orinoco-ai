@@ -87,7 +87,7 @@ def _load_and_validate_certificates(
     expected_public_key: Ed25519PublicKey,
     expected_serial: str,
     expected_fingerprint: str,
- ) -> tuple[x509.Certificate, str]:
+) -> tuple[x509.Certificate, str]:
     try:
         certificate = x509.load_pem_x509_certificate(certificate_pem)
         ca_certificate = x509.load_pem_x509_certificate(ca_certificate_pem)
