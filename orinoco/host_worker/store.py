@@ -268,6 +268,23 @@ def revoke_host_worker_record(
             """,
             (now_epoch, canonical_host_id),
         )
+        certificates = connection.execute(
+            "SELECT serial_number FROM host_worker_certificates WHERE host_id=? AND revoked_at IS NULL",
+            (canonical_host_id,),
+        ).fetchall()
+        connection.execute(
+            "UPDATE host_worker_certificates SET revoked_at=? WHERE host_id=? AND revoked_at IS NULL",
+            (now_epoch, canonical_host_id),
+        )
+        for certificate in certificates:
+            connection.execute(
+                """
+                INSERT INTO host_worker_events
+                    (host_id, actor_user_id, actor_type, event_type, occurred_at, request_id, reason_code)
+                VALUES (?, ?, 'admin', 'certificate_revoked', ?, ?, 'host_revoked')
+                """,
+                (canonical_host_id, actor_id, occurred_at, certificate["serial_number"]),
+            )
         connection.execute(
             """
             INSERT INTO host_worker_events
@@ -277,3 +294,158 @@ def revoke_host_worker_record(
             (canonical_host_id, actor_id, occurred_at),
         )
     return True
+
+def _pairing_token_hash(token: object) -> str:
+    if not isinstance(token, str) or not token or len(token) > 128 or not token.isascii():
+        raise ValueError("Pairing token is invalid.")
+    return hashlib.sha256(token.encode("ascii")).hexdigest()
+
+
+def _validate_enrolment_row(connection, token_hash: str, now_epoch: int):
+    row = connection.execute(
+        """
+        SELECT e.host_id, e.installation_id, e.expires_at, e.consumed_at,
+               e.revoked_at, e.created_by_user_id, h.status, h.worker_id,
+               u.active AS owner_active, u.role AS owner_role
+        FROM host_worker_enrolments AS e
+        JOIN host_worker_hosts AS h ON h.host_id=e.host_id
+        JOIN users AS u ON u.id=h.owner_user_id
+        WHERE e.token_hash=?
+        """,
+        (token_hash,),
+    ).fetchone()
+    if (
+        row is None
+        or row["expires_at"] <= now_epoch
+        or row["consumed_at"] is not None
+        or row["revoked_at"] is not None
+        or row["status"] != "pending_pairing"
+        or row["worker_id"] is not None
+        or row["owner_active"] != 1
+        or row["owner_role"] != "user"
+        or row["installation_id"] != _installation_id(connection)
+    ):
+        raise HostWorkerStoreError("Pairing token is invalid, expired, consumed, revoked, or no longer eligible.")
+    return row
+
+
+def validate_host_worker_enrolment_token(
+    token: str,
+    *,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object]:
+    """Validate a one-time token without consuming it; completion rechecks atomically."""
+    token_hash = _pairing_token_hash(token)
+    _, now_epoch = _timestamp()
+    with _database(database_path) as connection:
+        row = _validate_enrolment_row(connection, token_hash, now_epoch)
+    return {
+        "host_id": str(row["host_id"]),
+        "installation_id": str(row["installation_id"]),
+        "expires_at": int(row["expires_at"]),
+    }
+
+
+def complete_host_worker_enrolment(
+    *,
+    token: str,
+    worker_id: str,
+    serial_number: str,
+    fingerprint_sha256: str,
+    ca_fingerprint_sha256: str,
+    issued_at: int,
+    expires_at: int,
+    protocol_version: int = 1,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object]:
+    """Atomically consume a valid token, bind the worker and persist its certificate."""
+    token_hash = _pairing_token_hash(token)
+    if not isinstance(worker_id, str) or not re.fullmatch(r"[0-9a-f]{32}", worker_id):
+        raise ValueError("Worker identity is invalid.")
+    if (
+        not isinstance(serial_number, str)
+        or not serial_number.isascii()
+        or not serial_number.isdigit()
+        or len(serial_number) > 50
+        or str(int(serial_number)) != serial_number
+    ):
+        raise ValueError("Certificate serial number is invalid.")
+    for value, field in (
+        (fingerprint_sha256, "Certificate fingerprint"),
+        (ca_fingerprint_sha256, "CA fingerprint"),
+    ):
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+            raise ValueError(f"{field} must be a SHA-256 hex digest.")
+    if (
+        isinstance(issued_at, bool) or not isinstance(issued_at, int) or issued_at <= 0
+        or isinstance(expires_at, bool) or not isinstance(expires_at, int) or expires_at <= issued_at
+    ):
+        raise ValueError("Certificate validity timestamps are invalid.")
+    if isinstance(protocol_version, bool) or protocol_version != 1:
+        raise ValueError("Unsupported Host Worker protocol version.")
+    occurred_at, now_epoch = _timestamp()
+    if issued_at > now_epoch + 60 or expires_at <= now_epoch or expires_at > now_epoch + 90 * 86400 + 180:
+        raise ValueError("Certificate validity window is outside the permitted range.")
+
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = _validate_enrolment_row(connection, token_hash, now_epoch)
+        host_id = str(row["host_id"])
+        changed = connection.execute(
+            """
+            UPDATE host_worker_enrolments
+            SET consumed_at=?
+            WHERE token_hash=? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>?
+            """,
+            (now_epoch, token_hash, now_epoch),
+        ).rowcount
+        if changed != 1:
+            raise HostWorkerStoreError("Pairing token has already been consumed or revoked.")
+        updated = connection.execute(
+            """
+            UPDATE host_worker_hosts
+            SET status='paired', worker_id=?, protocol_version=?, paired_at=?
+            WHERE host_id=? AND status='pending_pairing' AND worker_id IS NULL
+            """,
+            (worker_id, protocol_version, occurred_at, host_id),
+        ).rowcount
+        if updated != 1:
+            raise HostWorkerStoreError("Host is no longer eligible for pairing.")
+        connection.execute(
+            """
+            INSERT INTO host_worker_certificates
+                (serial_number, host_id, worker_id, fingerprint_sha256,
+                 ca_fingerprint_sha256, issued_at, expires_at, created_by_user_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                serial_number, host_id, worker_id, fingerprint_sha256,
+                ca_fingerprint_sha256, issued_at, expires_at, row["created_by_user_id"],
+            ),
+        )
+        connection.execute(
+            """
+            INSERT INTO host_worker_events
+                (host_id, actor_type, event_type, occurred_at, request_id, reason_code)
+            VALUES (?, 'worker', 'worker_paired', ?, ?, 'one_time_enrolment')
+            """,
+            (host_id, occurred_at, serial_number),
+        )
+        connection.execute(
+            """
+            INSERT INTO host_worker_events
+                (host_id, actor_type, event_type, occurred_at, request_id, reason_code)
+            VALUES (?, 'system', 'certificate_issued', ?, ?, 'client_certificate_issued')
+            """,
+            (host_id, occurred_at, serial_number),
+        )
+    return {
+        "host_id": host_id,
+        "worker_id": worker_id,
+        "serial_number": serial_number,
+        "fingerprint_sha256": fingerprint_sha256,
+        "ca_fingerprint_sha256": ca_fingerprint_sha256,
+        "issued_at": issued_at,
+        "expires_at": expires_at,
+        "status": "paired",
+    }
