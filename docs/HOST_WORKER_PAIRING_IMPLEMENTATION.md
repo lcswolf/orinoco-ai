@@ -86,6 +86,23 @@ or installation boundary.
   Verified hosts continue to send authenticated heartbeats; heartbeat receipt
   must not demote them back to Paired.
 
+## Disposable VM reboot acceptance
+
+Host records are production-safe by default. An administrator must explicitly
+mark a record as a **Disposable test VM** when registering it before the reboot
+acceptance controls appear. This designation is not inferred from its name or
+customer account.
+
+The worker reports only the kernel boot UUID alongside its bounded health
+heartbeat. Test Centre records the current boot UUID and sequence as a baseline,
+then instructs the administrator to reboot the disposable VM manually through
+the provider or host console. Orinoco never issues a reboot, shell command,
+service restart or other remote host action. After the worker timer returns,
+Test Centre checks that a newer heartbeat has a different boot UUID and that
+the worker service, timer and self-check are healthy. The result is timestamped
+and appended to the host event history. A reboot test does not itself mark a
+host Verified; the ordinary Test Centre verification remains separate.
+
 ## Pairing and heartbeat execution boundary
 
 The worker service runs as the dedicated unprivileged `orinoco-worker` account.
