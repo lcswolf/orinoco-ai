@@ -4,7 +4,7 @@
 
 Orinoco is designed for individuals, communities and hosting teams who want an assistant they can run and manage themselves. It uses Ollama for local language-model inference and a custom web interface built for Orinoco.
 
-> **Project status: active development / staging preview.** Main includes Discord-native Cymru Hosting Game Panel account linking, customer-scoped server support, confirmation-gated server actions, action audit history, persistent credential encryption setup, and the merged diagnostic-consent and verified Panel-owner identity foundations (#467 and #471). Enhanced collection remains disabled pending the complete owner-request, collector-boundary and evidence-retention workflow. Live Discord gateway and disposable Panel/Wings acceptance remain outstanding. Orinoco is not production-ready.
+> **Project status: active development / community beta.** Main now includes verified game-availability discovery across web chat and Discord, Welsh-aware broad game questions, audited administrator setup-definition linking, and refreshed SHA-256 hash-locked dependencies. Post-merge CI is being verified. Beta.48 remains the last published release recorded; beta.49 is not yet published. Host Worker pairing and enhanced diagnostics remain security-gated. Orinoco is not production-ready.
 
 ## What Orinoco provides
 
