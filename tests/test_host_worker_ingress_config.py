@@ -6,25 +6,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_caddy_worker_mtls_is_separate_and_browser_sites_strip_identity_headers():
+def test_caddy_worker_mtls_is_optional_separate_and_browser_sites_strip_identity_headers():
     caddy = (ROOT / "deploy/caddy/Caddyfile.example").read_text(encoding="utf-8")
-    assert "{$ORINOCO_HOST_WORKER_DOMAIN}" in caddy
-    worker_site = caddy.split("{$ORINOCO_HOST_WORKER_DOMAIN}", 1)[1].split(
-        "# Public HTTPS by IP and port.", 1
-    )[0]
+    worker_site = (ROOT / "deploy/caddy/host-worker.Caddyfile.example").read_text(encoding="utf-8")
+    assert "{$ORINOCO_HOST_WORKER_DOMAIN}" not in caddy
+    assert "{$ORINOCO_HOST_WORKER_DOMAIN}" in worker_site
     assert "mode require_and_verify" in worker_site
     assert "trust_pool file" in worker_site
     assert "127.0.0.1:8082" in worker_site
     assert "{http.request.tls.client.fingerprint}" in worker_site
     assert "{http.request.tls.client.san.uris.0}" in worker_site
 
-    browser_sites = caddy.split("{$ORINOCO_HOST_WORKER_DOMAIN}", 1)[0]
     for header in (
         "X-Orinoco-Worker-Client-Verify",
         "X-Orinoco-Worker-Cert-Fingerprint",
         "X-Orinoco-Worker-Cert-URI",
     ):
-        assert f"header_up -{header}" in browser_sites
+        assert f"header_up -{header}" in caddy
 
 
 def test_nginx_worker_listener_is_loopback_only_and_browser_listener_denies_heartbeat():
