@@ -25,7 +25,7 @@ from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from .pairing import _load_and_validate_certificates
+from .pairing import WorkerPairingError, _load_and_validate_certificates
 
 _MAX_METADATA_BYTES = 4096
 _MAX_RESPONSE_BYTES = 4096
@@ -168,7 +168,7 @@ def _load_pairing(state_dir: Path) -> tuple[dict[str, Any], Path, Path, Path]:
             expected_serial=metadata["serial_number"],
             expected_fingerprint=metadata["certificate_fingerprint_sha256"],
         )
-    except (ValueError, TypeError) as exc:
+    except (WorkerPairingError, ValueError, TypeError) as exc:
         raise WorkerHeartbeatError("Worker certificate chain failed its integrity checks.") from exc
     if ca_fingerprint != metadata["ca_fingerprint_sha256"]:
         raise WorkerHeartbeatError("Worker CA fingerprint does not match the pairing record.")
