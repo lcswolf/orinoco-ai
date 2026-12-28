@@ -143,7 +143,7 @@ def test_pair_worker_rejects_certificate_for_another_worker(tmp_path):
 
 def test_pair_worker_rejects_certificate_signed_by_untrusted_ca(tmp_path):
     state_dir = tmp_path / "worker-state"
-    identity, payload = _signed_response(tmp_path, state_dir)
+    identity, ca_fingerprint, payload = _signed_response(tmp_path, state_dir)
     other_ca = HostWorkerCertificateAuthority(tmp_path / "other-ca")
     other_ca.initialize()
     other_issued = other_ca.issue_client_certificate(
@@ -157,9 +157,10 @@ def test_pair_worker_rejects_certificate_signed_by_untrusted_ca(tmp_path):
             orinoco_url="https://orinoco.example.test",
             token="one-time-secret-token",
             state_dir=state_dir,
+            expected_ca_fingerprint_sha256=ca_fingerprint,
             opener=opener,
         )
-    assert not (state_dir / "worker-client-cert.pem").exists()
+    assert not (state_dir / "pairing" / "worker-client-cert.pem").exists()
 
 
 @pytest.mark.parametrize(
