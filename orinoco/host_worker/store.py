@@ -607,7 +607,7 @@ def record_authenticated_host_worker_heartbeat(
     request_id: str,
     sequence: int,
     observed_at: int,
-    boot_id: str,
+    boot_id: str | None,
     worker_version: str,
     service_state: str,
     timer_state: str,
@@ -637,10 +637,13 @@ def record_authenticated_host_worker_heartbeat(
     for value, field, minimum in ((sequence, "sequence", 1), (observed_at, "observed_at", 1)):
         if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
             raise ValueError(f"{field} must be a positive integer.")
-    try:
-        canonical_boot_id = str(uuid.UUID(boot_id))
-    except (ValueError, TypeError, AttributeError) as exc:
-        raise ValueError("Heartbeat boot identity is invalid.") from exc
+    if boot_id is None:
+        canonical_boot_id = None
+    else:
+        try:
+            canonical_boot_id = str(uuid.UUID(boot_id))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ValueError("Heartbeat boot identity is invalid.") from exc
     if not isinstance(worker_version, str) or not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}", worker_version):
         raise ValueError("Worker version is invalid.")
     if service_state not in {"active", "inactive", "failed", "unknown"}:
