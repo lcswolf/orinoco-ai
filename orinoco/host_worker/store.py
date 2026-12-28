@@ -1,13 +1,13 @@
 """Orinoco-side persistence for Host Worker inventory and enrolment.
 
 This control-plane store is deliberately separate from the standalone worker
-package. It stores only one-time token hashes and non-secret host metadata.
-Certificate issuance, mTLS, CSR submission and heartbeat ingestion are not
-implemented here and must not be inferred from a pending host record.
+package. It stores one-time token hashes, non-secret host metadata and public
+certificate metadata. It never stores worker private keys or CA private keys.
 """
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 import uuid
 from datetime import UTC, datetime
