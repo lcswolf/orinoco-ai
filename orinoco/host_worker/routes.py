@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from orinoco.db import get_database_path
@@ -52,6 +52,7 @@ def _certificate_response(record: dict[str, object]) -> dict[str, object]:
 @router.post("/enrol")
 async def enrol_host_worker(
     payload: HostWorkerEnrolmentRequest,
+    request: Request,
     response: Response,
 ) -> dict[str, object]:
     """Redeem a one-time token and return the same certificate on safe retries."""
@@ -59,6 +60,9 @@ async def enrol_host_worker(
     response.headers["Pragma"] = "no-cache"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Content-Type-Options"] = "nosniff"
+    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    if forwarded_proto != "https":
+        raise HTTPException(status_code=400, detail="Host Worker enrolment is available only through the HTTPS reverse proxy.")
 
     token = payload.token.get_secret_value()
     try:
