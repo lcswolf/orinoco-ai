@@ -616,7 +616,7 @@ def record_authenticated_host_worker_heartbeat(
         ).fetchone()
         if (
             row is None
-            or row["status"] != "paired"
+            or row["status"] not in {"paired", "verified"}
             or row["worker_id"] != worker_id
             or row["host_id"] != canonical_host_id
             or installation != installation_id
@@ -625,6 +625,12 @@ def record_authenticated_host_worker_heartbeat(
             or int(row["expires_at"]) <= now_epoch
         ):
             raise HostWorkerStoreError("Client certificate is not active for this host and installation.")
+        # Keep request-ID replay storage bounded. The monotonic per-host
+        # sequence remains durable after old request IDs age out.
+        connection.execute(
+            "DELETE FROM host_worker_heartbeat_replays WHERE received_at < ?",
+            (now_epoch - 7 * 86400,),
+        )
         previous_sequence = int(row["last_heartbeat_sequence"])
         if sequence <= previous_sequence:
             raise HostWorkerStoreError("Heartbeat sequence is stale or has already been received.")
@@ -655,7 +661,7 @@ def record_authenticated_host_worker_heartbeat(
                 last_service_state=?,
                 last_timer_state=?,
                 last_self_check=?
-            WHERE host_id=? AND status='paired' AND last_heartbeat_sequence<?
+            WHERE host_id=? AND status IN ('paired', 'verified') AND last_heartbeat_sequence<?
             """,
             (occurred_at, datetime.fromtimestamp(observed_at, UTC).isoformat(),
              sequence, worker_version, service_state, timer_state, self_check,
