@@ -209,7 +209,8 @@ The intended public inbound ports are:
 | TCP 8443 | HTTPS by public IP address | Yes |
 | TCP 22 | SSH administration | Restricted source addresses or tailnet |
 | UDP 41641 | Optional direct Tailscale connectivity | Only if required by the Tailscale setup |
-| TCP 8081 | Local Nginx reverse-proxy listener | Loopback only |
+| TCP 8081 | Local Nginx browser/admin reverse-proxy listener | Loopback only |
+| TCP 8082 | Dedicated Host Worker mTLS heartbeat listener | Loopback only |
 | Pterodactyl allocation | Orinoco container web process | Host-local proxy access only; block direct public access |
 | TCP 11434 | Ollama API | Container loopback only; never public |
 
