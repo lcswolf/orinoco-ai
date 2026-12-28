@@ -1438,7 +1438,7 @@ function getHostWorkerHeartbeatOrigin() {
   }
 }
 
-function renderHostWorkerTestRun(container, status, completedAt, checks, runId, correlationId) {
+function renderHostWorkerTestRun(container, status, completedAt, checks, runId, correlationId, hostId) {
   container.replaceChildren();
   const heading = document.createElement("strong");
   heading.textContent = status === "passed" ? "Latest Test Centre evidence: passed" :
@@ -1469,6 +1469,34 @@ function renderHostWorkerTestRun(container, status, completedAt, checks, runId, 
     list.append(item);
   }
   container.append(list);
+  if (runId) {
+    const downloadButton = document.createElement("button");
+    downloadButton.type = "button";
+    downloadButton.className = "dialog-cancel";
+    downloadButton.textContent = "Download evidence";
+    downloadButton.addEventListener("click", () => {
+      const evidence = {
+        schema_version: 1,
+        evidence_type: "orinoco_host_worker_test_centre",
+        host_id: hostId || null,
+        run_id: runId,
+        correlation_id: correlationId || null,
+        status,
+        completed_at: completedAt || null,
+        checks,
+      };
+      const blob = new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" });
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = "orinoco-host-worker-test-" + String(runId) + ".json";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    });
+    container.append(downloadButton);
+  }
 }
 
 async function loadHostWorkers() {
@@ -1529,7 +1557,8 @@ async function loadHostWorkers() {
       heading.append(title, state);
       const meta = document.createElement("p");
       meta.textContent = "Customer account #" + String(host.owner_user_id) +
-        " · Host ID " + String(host.host_id);
+        " · Host ID " + String(host.host_id) +
+        (host.is_disposable_test ? " · Disposable test VM" : "");
       const created = document.createElement("small");
       const date = new Date(host.created_at);
       created.textContent = Number.isFinite(date.getTime()) ? "Registered " + date.toLocaleString() : "Registration time unavailable";
@@ -1566,7 +1595,8 @@ async function loadHostWorkers() {
           host.last_test_run_completed_at || null,
           checks,
           host.last_test_run_id || null,
-          host.last_test_run_correlation_id || null
+          host.last_test_run_correlation_id || null,
+          host.host_id
         );
         const verifyButton = document.createElement("button");
         verifyButton.type = "button";
@@ -1601,7 +1631,8 @@ async function loadHostWorkers() {
               result.completed_at,
               result.checks,
               result.run_id,
-              result.correlation_id
+              result.correlation_id,
+              result.host_id
             );
             const feedback = document.getElementById("host-worker-feedback");
             if (feedback) {
@@ -1628,6 +1659,149 @@ async function loadHostWorkers() {
         explanation.textContent = "Evidence evaluation only: checks pairing, certificate and installation binding, heartbeat freshness, worker version, service, timer and self-check. No remote shell, restart or extra log collection.";
         testCentre.append(verifyButton, explanation);
         item.append(testCentre);
+      }
+      if ((host.status === "paired" || host.status === "verified") && host.is_disposable_test) {
+        const rebootPanel = document.createElement("div");
+        rebootPanel.className = "settings-subsection host-worker-reboot-test";
+        const rebootHeading = document.createElement("strong");
+        rebootHeading.textContent = "Disposable VM reboot acceptance";
+        const rebootStatus = document.createElement("p");
+        rebootStatus.className = "settings-description";
+        const pendingReboot = host.last_reboot_test_status === "pending";
+        rebootStatus.textContent = pendingReboot
+          ? "Reboot baseline recorded. Reboot this disposable VM manually using its provider or host console, then wait for the next authenticated heartbeat."
+          : host.last_reboot_test_status === "passed"
+            ? "Latest reboot acceptance passed."
+            : host.last_reboot_test_status === "failed"
+              ? "Latest reboot acceptance failed. Review the result and correct the worker service before retrying."
+              : host.last_reboot_test_status === "expired"
+                ? "Previous reboot acceptance expired. Start a new run when the VM is ready."
+                : "Records the current kernel boot identity, then checks that a manual reboot returns with a fresh heartbeat and active worker service/timer.";
+        if (host.last_reboot_test_started_at) {
+          const started = new Date(host.last_reboot_test_started_at);
+          if (Number.isFinite(started.getTime())) {
+            const startedLabel = document.createElement("small");
+            startedLabel.textContent = "Reboot acceptance started: " + started.toLocaleString();
+            rebootPanel.append(startedLabel);
+          }
+        }
+        if (host.last_reboot_test_result_json) {
+          try {
+            const rebootResults = JSON.parse(host.last_reboot_test_result_json);
+            if (Array.isArray(rebootResults) && rebootResults.length) {
+              const resultList = document.createElement("ul");
+              for (const check of rebootResults) {
+                if (!check || typeof check.message !== "string") continue;
+                const entry = document.createElement("li");
+                entry.textContent = (check.status === "passed" ? "Passed: " : "Failed: ") + check.message;
+                resultList.append(entry);
+              }
+              rebootPanel.append(resultList);
+            } else if (rebootResults && typeof rebootResults.reason === "string") {
+              const reason = document.createElement("p");
+              reason.className = "settings-description";
+              reason.textContent = rebootResults.reason;
+              rebootPanel.append(reason);
+            }
+          } catch {
+            const invalid = document.createElement("p");
+            invalid.className = "settings-description";
+            invalid.textContent = "Reboot acceptance result details are unavailable.";
+            rebootPanel.append(invalid);
+          }
+        }
+        if (host.last_reboot_test_status && host.last_reboot_test_started_at) {
+          const rebootDownload = document.createElement("button");
+          rebootDownload.type = "button";
+          rebootDownload.className = "dialog-cancel";
+          rebootDownload.textContent = "Download reboot evidence";
+          rebootDownload.addEventListener("click", () => {
+            let rebootResults = null;
+            try {
+              rebootResults = host.last_reboot_test_result_json
+                ? JSON.parse(host.last_reboot_test_result_json)
+                : null;
+            } catch {
+              rebootResults = { unavailable: true };
+            }
+            const evidence = {
+              schema_version: 1,
+              evidence_type: "orinoco_host_worker_reboot_acceptance",
+              host_id: host.host_id,
+              status: host.last_reboot_test_status,
+              started_at: host.last_reboot_test_started_at,
+              completed_at: host.last_reboot_test_completed_at || null,
+              results: rebootResults,
+            };
+            const blob = new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" });
+            const objectUrl = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = objectUrl;
+            link.download = "orinoco-host-worker-reboot-" + String(host.host_id) + ".json";
+            document.body.append(link);
+            link.click();
+            link.remove();
+            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+          });
+          rebootPanel.append(rebootDownload);
+        }
+        const rebootButton = document.createElement("button");
+        rebootButton.type = "button";
+        rebootButton.className = "dialog-cancel";
+        rebootButton.textContent = pendingReboot ? "Check post-reboot heartbeat" : "Start reboot acceptance";
+        rebootButton.disabled = !pendingReboot && (
+          host.heartbeat_state !== "fresh" || !host.last_heartbeat_boot_id
+        );
+        rebootButton.title = rebootButton.disabled
+          ? "A fresh authenticated heartbeat with boot identity is required first."
+          : pendingReboot
+            ? "Check for a new boot identity and healthy worker heartbeat."
+            : "Record a baseline before you manually reboot this disposable VM.";
+        rebootButton.addEventListener("click", async () => {
+          if (!pendingReboot && !window.confirm(
+            "Start reboot acceptance for this disposable VM? Orinoco will not reboot it. You must reboot it manually through the provider or host console."
+          )) return;
+          rebootButton.disabled = true;
+          rebootButton.textContent = pendingReboot ? "Checking reboot evidence…" : "Recording reboot baseline…";
+          try {
+            const csrf = await getCsrfToken();
+            const endpoint = "/api/admin/host-workers/" + encodeURIComponent(host.host_id) +
+              (pendingReboot ? "/test-centre/reboot/verify" : "/test-centre/reboot/start");
+            const response = await fetch(endpoint, {
+              method: "POST",
+              credentials: "same-origin",
+              cache: "no-store",
+              headers: { Accept: "application/json", "X-CSRF-Token": csrf },
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.detail || "Reboot acceptance request failed.");
+            const feedback = document.getElementById("host-worker-feedback");
+            if (feedback) {
+              feedback.textContent = result.instructions || result.message ||
+                (result.status === "passed" ? "Disposable VM reboot acceptance passed." :
+                 result.status === "failed" ? "Disposable VM reboot acceptance failed." :
+                 "Reboot acceptance is waiting for post-reboot evidence.");
+              feedback.className = result.status === "passed"
+                ? "settings-feedback success"
+                : result.status === "failed" || result.status === "expired"
+                  ? "settings-feedback error"
+                  : "settings-feedback";
+              feedback.hidden = false;
+            }
+            await loadHostWorkers();
+          } catch (error) {
+            const feedback = document.getElementById("host-worker-feedback");
+            if (feedback) {
+              feedback.textContent = error.message || "Reboot acceptance request failed.";
+              feedback.className = "settings-feedback error";
+              feedback.hidden = false;
+            }
+            rebootButton.disabled = false;
+            rebootButton.textContent = pendingReboot ? "Retry reboot evidence check" : "Retry reboot acceptance";
+          }
+        });
+        rebootPanel.append(rebootHeading, rebootStatus, rebootButton);
+        item.append(rebootPanel);
       }
       if (host.worker_id) {
         const worker = document.createElement("small");
@@ -1986,6 +2160,7 @@ document.getElementById("host-worker-form").addEventListener("submit", async eve
   event.preventDefault();
   const ownerId = Number(document.getElementById("host-worker-owner").value);
   const displayName = document.getElementById("host-worker-name").value.trim();
+  const disposableTest = document.getElementById("host-worker-disposable-test")?.checked === true;
   const feedback = document.getElementById("host-worker-feedback");
   const submit = document.getElementById("host-worker-create");
   if (!Number.isSafeInteger(ownerId) || ownerId <= 0 || !displayName) {
@@ -2002,13 +2177,21 @@ document.getElementById("host-worker-form").addEventListener("submit", async eve
       method: "POST",
       credentials: "same-origin",
       headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-Token": csrf },
-      body: JSON.stringify({ owner_user_id: ownerId, display_name: displayName }),
+      body: JSON.stringify({
+        owner_user_id: ownerId,
+        display_name: displayName,
+        is_disposable_test: disposableTest,
+      }),
       cache: "no-store",
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not register this host.");
     document.getElementById("host-worker-name").value = "";
-    feedback.textContent = "Host record registered. Its state is Pending pairing; no software has been installed or connected.";
+    const disposableControl = document.getElementById("host-worker-disposable-test");
+    if (disposableControl) disposableControl.checked = false;
+    feedback.textContent = disposableTest
+      ? "Disposable test host registered. Test Centre reboot acceptance will be available after pairing and a fresh heartbeat."
+      : "Host record registered. Its state is Pending pairing; no software has been installed or connected.";
     feedback.className = "settings-feedback";
     feedback.hidden = false;
     await loadHostWorkers();

@@ -467,7 +467,7 @@ def test_host_worker_install_script_endpoint_returns_only_generated_text_for_adm
     assert response.status_code == 200
     payload = response.json()
     assert payload["component_id"] == "host-worker"
-    assert payload["version"] == "0.2.0"
+    assert payload["version"] == "0.3.0"
     assert payload["sha256"] == "b" * 64
     assert payload["execution_boundary"] == "copy-and-run-explicitly-on-target-host"
     assert "sha256sum --check" in payload["script"]

@@ -89,6 +89,7 @@ def _heartbeat_payload(host, token, worker_id, sequence=1, request_id="a" * 32):
         "request_id": request_id,
         "sequence": sequence,
         "observed_at": int(time.time()),
+        "boot_id": "11111111-1111-4111-8111-111111111111",
         "worker_version": "0.1.0",
         "service_state": "active",
         "timer_state": "active",
@@ -190,6 +191,7 @@ def test_heartbeat_store_rejects_old_observation_time_and_duplicate_request_id(t
         "request_id": "d" * 32,
         "sequence": 1,
         "observed_at": int(time.time()) - 301,
+        "boot_id": "11111111-1111-4111-8111-111111111111",
         "worker_version": "0.1.0",
         "service_state": "active",
         "timer_state": "active",
@@ -228,3 +230,25 @@ def test_verified_host_continues_receiving_authenticated_heartbeats(tmp_path, mo
             (host["host_id"],),
         ).fetchone()
     assert row == ("verified", 1)
+
+
+
+def test_legacy_worker_heartbeat_without_boot_id_remains_paired_but_not_reboot_ready(tmp_path, monkeypatch):
+    database, _, host, token, worker_id, issued = _paired_host(tmp_path, monkeypatch)
+    monkeypatch.setenv("ORINOCO_HOST_WORKER_TRUSTED_PROXY_IPS", "127.0.0.1")
+    payload = _heartbeat_payload(host, token, worker_id)
+    payload.pop("boot_id")
+    with TestClient(app, base_url="https://worker.example.test", client=("127.0.0.1", 8443)) as client:
+        response = client.post(
+            "/api/host-worker/v1/heartbeat",
+            json=payload,
+            headers=_headers(worker_id, issued),
+        )
+    assert response.status_code == 200
+    assert response.json()["status"] == "paired"
+    with sqlite3.connect(database) as connection:
+        boot_id = connection.execute(
+            "SELECT last_heartbeat_boot_id FROM host_worker_hosts WHERE host_id=?",
+            (host["host_id"],),
+        ).fetchone()[0]
+    assert boot_id is None

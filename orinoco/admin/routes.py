@@ -44,6 +44,8 @@ from orinoco.host_worker.store import (
     list_host_worker_records,
     revoke_host_worker_record,
     run_host_worker_test_centre_verification,
+    start_host_worker_reboot_acceptance,
+    verify_host_worker_reboot_acceptance,
 )
 from orinoco.hosting.adaptive_monitoring_store import (
     list_diagnostic_approvals,
@@ -57,6 +59,7 @@ class HostWorkerCreateRequest(BaseModel):
     """Admin request to register a host against one active customer account."""
     owner_user_id: int = Field(gt=0, strict=True)
     display_name: str = Field(min_length=1, max_length=80)
+    is_disposable_test: bool = Field(default=False, strict=True)
 
 
 class HostWorkerPairingTokenRequest(BaseModel):
@@ -350,6 +353,72 @@ async def verify_host_worker_latest_evidence(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@router.post("/host-workers/{host_id}/test-centre/reboot/start")
+async def start_host_worker_reboot_test(
+    host_id: str,
+    request: Request,
+    response: Response,
+) -> dict[str, object]:
+    """Record a reboot baseline for a disposable test host; never reboot it."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    try:
+        from orinoco.host_worker_release import host_worker_release_manifest
+        expected_version = str(host_worker_release_manifest().get("version") or "")
+        if not expected_version:
+            raise HTTPException(status_code=503, detail="Current Host Worker release version is unavailable.")
+        return start_host_worker_reboot_acceptance(
+            host_id=host_id,
+            requested_by_user_id=admin.id,
+            expected_worker_version=expected_version,
+            database_path=get_database_path(),
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail="Administrator access is required.") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Host record not found.") from exc
+    except HostWorkerStoreError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/host-workers/{host_id}/test-centre/reboot/verify")
+async def verify_host_worker_reboot_test(
+    host_id: str,
+    request: Request,
+    response: Response,
+) -> dict[str, object]:
+    """Check for a fresh post-reboot heartbeat from a different kernel boot."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    try:
+        from orinoco.host_worker_release import host_worker_release_manifest
+        expected_version = str(host_worker_release_manifest().get("version") or "")
+        if not expected_version:
+            raise HTTPException(status_code=503, detail="Current Host Worker release version is unavailable.")
+        return verify_host_worker_reboot_acceptance(
+            host_id=host_id,
+            requested_by_user_id=admin.id,
+            expected_worker_version=expected_version,
+            database_path=get_database_path(),
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail="Administrator access is required.") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="No pending reboot acceptance run exists.") from exc
+    except HostWorkerStoreError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @router.post("/host-workers", status_code=status.HTTP_201_CREATED)
 async def add_host_worker(
     payload: HostWorkerCreateRequest,
@@ -363,6 +432,7 @@ async def add_host_worker(
             owner_user_id=payload.owner_user_id,
             display_name=payload.display_name,
             created_by_user_id=admin.id,
+            is_disposable_test=payload.is_disposable_test,
             database_path=get_database_path(),
         )
     except PermissionError as exc:

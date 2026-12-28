@@ -60,6 +60,7 @@ def test_admin_can_create_pending_host_for_active_customer(tmp_path):
     )
 
     assert host["status"] == "pending_pairing"
+    assert host["is_disposable_test"] is False
     assert host["owner_user_id"] == owner.id
     assert host["display_name"] == "Game Node London"
     assert list_host_worker_records(
@@ -602,3 +603,25 @@ def test_completed_enrolment_returns_same_public_certificate_for_idempotent_retr
         csr_sha256="e" * 64,
         database_path=database,
     ) is None
+
+
+
+def test_disposable_test_flag_is_explicit_and_strict(tmp_path):
+    database = tmp_path / "disposable-host.sqlite3"
+    admin, owner = _accounts(database)
+    disposable = create_host_record(
+        owner_user_id=owner.id,
+        display_name="Disposable acceptance VM",
+        created_by_user_id=admin.id,
+        is_disposable_test=True,
+        database_path=database,
+    )
+    assert disposable["is_disposable_test"] is True
+    with pytest.raises(ValueError, match="boolean"):
+        create_host_record(
+            owner_user_id=owner.id,
+            display_name="Invalid test host",
+            created_by_user_id=admin.id,
+            is_disposable_test=1,
+            database_path=database,
+        )

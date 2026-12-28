@@ -226,3 +226,40 @@ def test_host_worker_test_centre_evaluates_evidence_without_remote_commands() ->
     assert "No remote shell, restart or extra log collection." in script
     assert "feedback.textContent = result.verified" in script
     assert "Test Centre checks failed. The host remains Paired" in script
+
+
+
+def test_reboot_acceptance_is_explicitly_limited_to_disposable_test_hosts():
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="host-worker-disposable-test" type="checkbox"' in html
+    assert "Never select this for a customer production host." in html
+    assert "is_disposable_test: disposableTest" in script
+    assert 'host.is_disposable_test' in script
+    assert "/test-centre/reboot/start" in script
+    assert "/test-centre/reboot/verify" in script
+    assert "Orinoco will not reboot it." in script
+    assert "Reboot this disposable VM manually using its provider or host console" in script
+
+
+
+def test_test_centre_and_reboot_evidence_are_downloadable_as_bounded_json():
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+    assert 'downloadButton.textContent = "Download evidence"' in script
+    assert 'evidence_type: "orinoco_host_worker_test_centre"' in script
+    assert 'rebootDownload.textContent = "Download reboot evidence"' in script
+    assert 'evidence_type: "orinoco_host_worker_reboot_acceptance"' in script
+    assert "new Blob([JSON.stringify(evidence, null, 2)]" in script
+    assert "URL.revokeObjectURL(objectUrl)" in script
+
+
+
+def test_host_worker_ca_ui_discloses_unresolved_production_key_custody_gate():
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    assert "Production security gate:" in html
+    assert "readable by its service account" in html
+    assert "encrypted backup/recovery" in html
+    assert "key rotation/revocation" in html
+    assert "offline-root design" in html
+    assert "Disposable test hosts only." in html

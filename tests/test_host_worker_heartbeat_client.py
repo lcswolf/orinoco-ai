@@ -91,8 +91,9 @@ def _paired_state(tmp_path: Path, *, heartbeat_url: str | None = "https://worker
 def _snapshot():
     return {
         "schema_version": 1,
-        "worker_version": "0.2.0",
+        "worker_version": "0.3.0",
         "observed_at": "2026-12-28T22:00:00+00:00",
+        "boot_id": "11111111-1111-4111-8111-111111111111",
         "hostname": "private-hostname",
         "os_id": "ubuntu",
         "os_version": "24.04",
@@ -124,7 +125,7 @@ def test_mtls_heartbeat_sends_only_bounded_health_fields(tmp_path, monkeypatch):
     assert opener.timeout == 10
     assert set(opener.body) == {
         "protocol_version", "host_id", "installation_id", "worker_id",
-        "request_id", "sequence", "observed_at", "worker_version",
+        "request_id", "sequence", "observed_at", "boot_id", "worker_version",
         "service_state", "timer_state", "self_check",
     }
     assert opener.body["service_state"] == "active"
