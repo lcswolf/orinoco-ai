@@ -12,6 +12,8 @@ All integrations follow the shared [Progressive Investigation](PROGRESSIVE_INVES
 
 ## High-level components
 
+- **Modular feature architecture:** the long-term contract for independently enabled built-in features, explicit dependencies, lifecycle ownership, safe shutdown and private administration is documented in [Modular Feature Architecture](MODULE_ARCHITECTURE.md). The runtime module manager is not yet implemented; existing features are migrated incrementally rather than rewritten wholesale.
+
 - **Custom web interface:** lightweight HTML, CSS and JavaScript served by FastAPI. It now includes sign-in, authenticated chat, conversation history, account settings, memory controls and private/shared document-library screens.
 - **Web application:** Python/FastAPI. It serves the interface, liveness/readiness endpoints and authenticated account, chat, document and research APIs.
 - **Local inference:** Ollama, running in the same Pterodactyl container under Supervisor. Its API binds only to 127.0.0.1:11434; it is not exposed as a public allocation.

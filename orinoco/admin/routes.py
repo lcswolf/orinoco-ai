@@ -194,6 +194,14 @@ def _user_response(user: User) -> dict[str, object]:
     }
 
 
+@router.get("/host-worker/release")
+async def read_host_worker_release(request: Request) -> dict[str, object]:
+    """Return the trusted, version-pinned Host Worker release manifest to admins."""
+    _require_admin(request)
+    from orinoco.host_worker_release import host_worker_release_manifest
+
+    return host_worker_release_manifest()
+
 @router.get("/host-workers")
 async def get_host_workers(request: Request) -> dict[str, object]:
     """List Host Worker inventory metadata for administrators only."""
@@ -602,40 +610,6 @@ async def read_self_health(request: Request) -> dict[str, object]:
     from orinoco.health_watchdog import read_health_state
 
     return read_health_state()
-
-
-@router.get("/host-worker/release")
-async def read_host_worker_release(request: Request) -> dict[str, object]:
-    """Return the trusted, version-pinned Host Worker release manifest to admins."""
-    _require_admin(request)
-    from orinoco.host_worker_release import host_worker_release_manifest
-
-    return host_worker_release_manifest()
-
-
-@router.get("/host-worker/install-script")
-async def read_host_worker_install_script(request: Request) -> dict[str, object]:
-    """Generate installer text for a verified release; never execute it in Orinoco."""
-    _require_admin(request)
-    from orinoco.host_worker_release import (
-        build_host_worker_install_script,
-        host_worker_release_manifest,
-    )
-
-    script = build_host_worker_install_script()
-    if script is None:
-        raise HTTPException(
-            status_code=503,
-            detail="No verified Host Worker release is configured for this Orinoco build.",
-        )
-    manifest = host_worker_release_manifest()
-    return {
-        "component_id": "host-worker",
-        "version": manifest["version"],
-        "sha256": manifest["sha256"],
-        "script": script,
-        "execution_boundary": "copy-and-run-explicitly-on-target-host",
-    }
 
 
 @router.get("/components")
@@ -1546,6 +1520,13 @@ async def list_trusted_knowledge_pages(source_id: int, request: Request) -> dict
     return {"pages": list_researched_pages(source_id, database_path=get_database_path())}
 
 
+class ServerSetupDefinitionLinkRequest(BaseModel):
+    """Exact validated snapshot selected for one customer setup request."""
+    catalogue_id: str = Field(min_length=1, max_length=60)
+    version_id: int = Field(gt=0)
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class ServerSetupRequestAdminUpdate(BaseModel):
     """Administrator triage update; private notes and customer reply are separate."""
     status: str = Field(min_length=1, max_length=40)
@@ -1571,6 +1552,35 @@ async def list_server_setup_requests(
         )}
     except ServerSetupRequestError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@router.post("/server-setup-requests/{request_id}/definition")
+async def attach_server_setup_definition(
+    request_id: str,
+    payload: ServerSetupDefinitionLinkRequest,
+    request: Request,
+) -> dict[str, object]:
+    """Link one exact stored, validated definition version to an open customer request."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    from orinoco.hosting.server_setup_requests import (
+        ServerSetupRequestError,
+        attach_validated_definition,
+    )
+    try:
+        return {"request": attach_validated_definition(
+            request_id,
+            catalogue_id=payload.catalogue_id,
+            version_id=payload.version_id,
+            sha256=payload.sha256,
+            actor_user_id=admin.id,
+            database_path=get_database_path(),
+        )}
+    except ServerSetupRequestError as exc:
+        raise HTTPException(
+            status_code=404 if "not be found" in str(exc) else 422,
+            detail=str(exc),
+        ) from None
 
 
 @router.patch("/server-setup-requests/{request_id}")
