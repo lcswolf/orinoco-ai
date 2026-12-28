@@ -233,7 +233,34 @@ def list_host_worker_records(
             """,
             (limit,),
         ).fetchall()
-    return [dict(row) for row in rows]
+    records = [dict(row) for row in rows]
+    now = datetime.now(UTC)
+    for record in records:
+        if record["status"] == "revoked":
+            record["heartbeat_state"] = "unavailable"
+            record["heartbeat_age_seconds"] = None
+            continue
+        if record["status"] not in {"paired", "verified"} or not record["last_heartbeat_received_at"]:
+            record["heartbeat_state"] = "unknown"
+            record["heartbeat_age_seconds"] = None
+            continue
+        try:
+            received = datetime.fromisoformat(str(record["last_heartbeat_received_at"]))
+            if received.tzinfo is None:
+                received = received.replace(tzinfo=UTC)
+            age = (now - received.astimezone(UTC)).total_seconds()
+        except ValueError:
+            age = None
+        if age is None or age < -60:
+            record["heartbeat_state"] = "unknown"
+            record["heartbeat_age_seconds"] = None
+        elif age <= 300:
+            record["heartbeat_state"] = "fresh"
+            record["heartbeat_age_seconds"] = max(0, int(age))
+        else:
+            record["heartbeat_state"] = "stale"
+            record["heartbeat_age_seconds"] = int(age)
+    return records
 
 
 def revoke_host_worker_record(
