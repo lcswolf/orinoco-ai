@@ -31,6 +31,8 @@ def test_worker_heartbeat_is_denied_on_browser_listener_and_only_allowed_on_loop
 
     worker = nginx.split("# Dedicated loopback-only listener", 1)[1]
     assert "listen 127.0.0.1:8082;" in worker
+    assert "set_real_ip_from 127.0.0.1;" in worker
+    assert "real_ip_header X-Forwarded-For;" in worker
     assert "location = /api/host-worker/v1/heartbeat" in worker
     assert 'location / {\n        return 404;' in worker
     assert "X-Orinoco-Worker-Client-Verify $http_x_orinoco_worker_client_verify" in worker
