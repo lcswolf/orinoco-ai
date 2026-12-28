@@ -1177,8 +1177,31 @@ def verify_host_worker_reboot_acceptance(
         ).fetchone()
         if host is None:
             raise LookupError("Host record not found.")
-        if host["status"] == "revoked" or host["is_disposable_test"] != 1:
-            raise HostWorkerStoreError("Reboot acceptance is unavailable for this host.")
+        if host["status"] not in {"paired", "verified"} or host["is_disposable_test"] != 1:
+            failure = {"reason": "host_no_longer_eligible_for_reboot_acceptance"}
+            result_json = json.dumps(failure)
+            connection.execute(
+                """
+                UPDATE host_worker_reboot_tests
+                SET status='failed', completed_at=?, result_json=?
+                WHERE test_id=? AND status='pending'
+                """,
+                (now_text, result_json, test["test_id"]),
+            )
+            connection.execute(
+                """
+                INSERT INTO host_worker_reboot_test_events
+                    (test_id, host_id, actor_user_id, event_type, occurred_at, details_json)
+                VALUES (?, ?, ?, 'failed', ?, ?)
+                """,
+                (test["test_id"], canonical_host_id, actor_id, now_text, result_json),
+            )
+            return {
+                "test_id": str(test["test_id"]),
+                "status": "failed",
+                "verified": False,
+                "message": "Host is no longer eligible for disposable reboot acceptance.",
+            }
         try:
             received = datetime.fromisoformat(str(host["last_heartbeat_received_at"]))
             if received.tzinfo is None:
