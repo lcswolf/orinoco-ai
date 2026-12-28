@@ -247,7 +247,7 @@ jobs:
           sudo test -f /var/lib/orinoco-host-worker/heartbeat.json
           test "$(sudo stat -c '%a' /var/lib/orinoco-host-worker/heartbeat.json)" = "600"
           test "$(sudo stat -c '%U:%G' /var/lib/orinoco-host-worker/heartbeat.json)" = "orinoco-worker:orinoco-worker"
-          sudo python3 -c "import json; p='/var/lib/orinoco-host-worker/heartbeat.json'; d=json.load(open(p)); assert d['schema_version']==1 and d['worker_version']=='0.1.0'"
+          sudo python3 -c "import json; p='/var/lib/orinoco-host-worker/heartbeat.json'; d=json.load(open(p)); assert d['schema_version']==1 and d['worker_version']=='0.2.0'"
 
       - name: Verify a failed run can recover cleanly
         if: steps.detect.outputs.present == 'true'
