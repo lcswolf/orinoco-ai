@@ -65,8 +65,11 @@ class HostWorkerCertificateAuthority:
             if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
                 raise HostWorkerCAError("CA path ancestors must be real directories.")
         try:
-            self.ca_directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-            info = self.ca_directory.lstat()
+            try:
+                info = self.ca_directory.lstat()
+            except FileNotFoundError:
+                self.ca_directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+                info = self.ca_directory.lstat()
         except OSError as exc:
             raise HostWorkerCAError("CA directory could not be created safely.") from exc
         if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
