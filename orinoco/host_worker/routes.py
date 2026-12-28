@@ -6,9 +6,12 @@ public CSR. It never accepts worker private keys or arbitrary host operations.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+import ipaddress
+import os
+import re
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from orinoco.db import get_database_path
 from .ca import HostWorkerCAError, HostWorkerCertificateAuthority
@@ -18,6 +21,7 @@ from .store import (
     complete_host_worker_enrolment,
     get_completed_host_worker_enrolment,
     validate_host_worker_enrolment_token,
+    record_authenticated_host_worker_heartbeat,
 )
 
 router = APIRouter(prefix="/api/host-worker/v1", tags=["host-worker"])
@@ -133,3 +137,88 @@ async def enrol_host_worker(
     if completed["host_id"] != binding["host_id"]:
         raise HTTPException(status_code=409, detail="Host Worker enrolment binding changed.")
     return _certificate_response(completed)
+
+
+class HostWorkerHeartbeatRequest(BaseModel):
+    """Small, fixed-schema heartbeat; never accepts logs, paths or commands."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    protocol_version: int = Field(ge=1, le=1)
+    host_id: str = Field(min_length=36, max_length=36)
+    installation_id: str = Field(min_length=1, max_length=128)
+    worker_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    sequence: int = Field(ge=1)
+    observed_at: int = Field(ge=1)
+    worker_version: str = Field(min_length=1, max_length=32)
+    service_state: str = Field(pattern=r"^(active|inactive|failed|unknown)$")
+    timer_state: str = Field(pattern=r"^(active|inactive|failed|unknown)$")
+    self_check: str = Field(pattern=r"^(pass|fail|unknown)$")
+
+    @field_validator("installation_id")
+    @classmethod
+    def installation_id_is_ascii(cls, value: str) -> str:
+        if not value.isascii():
+            raise ValueError("Installation identity must be ASCII.")
+        return value
+
+
+def _trusted_host_worker_proxy(request: Request) -> bool:
+    """Only accept Caddy's mTLS assertions from explicitly trusted proxy peers."""
+    raw = os.environ.get("ORINOCO_HOST_WORKER_TRUSTED_PROXY_IPS", "")
+    if not raw or request.client is None:
+        return False
+    try:
+        peer = ipaddress.ip_address(request.client.host)
+        trusted = {
+            ipaddress.ip_address(item.strip())
+            for item in raw.split(",")
+            if item.strip()
+        }
+    except ValueError:
+        return False
+    return peer in trusted
+
+
+@router.post("/heartbeat")
+async def receive_host_worker_heartbeat(
+    payload: HostWorkerHeartbeatRequest,
+    request: Request,
+    response: Response,
+) -> dict[str, object]:
+    """Record a heartbeat only when a trusted proxy asserts verified client mTLS."""
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    if not _trusted_host_worker_proxy(request):
+        raise HTTPException(status_code=403, detail="Host Worker mTLS proxy is not trusted.")
+    if request.headers.get("x-orinoco-worker-client-verify") != "SUCCESS":
+        raise HTTPException(status_code=401, detail="A verified Host Worker client certificate is required.")
+    fingerprint = request.headers.get("x-orinoco-worker-cert-fingerprint", "").lower().replace(":", "")
+    if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+        raise HTTPException(status_code=401, detail="Host Worker client certificate identity is invalid.")
+    worker_uri = request.headers.get("x-orinoco-worker-cert-uri", "")
+    if worker_uri != f"urn:orinoco:worker:{payload.worker_id}":
+        raise HTTPException(status_code=401, detail="Host Worker certificate identity does not match the heartbeat.")
+    try:
+        receipt = record_authenticated_host_worker_heartbeat(
+            certificate_fingerprint_sha256=fingerprint,
+            worker_id=payload.worker_id,
+            host_id=payload.host_id,
+            installation_id=payload.installation_id,
+            request_id=payload.request_id,
+            sequence=payload.sequence,
+            observed_at=payload.observed_at,
+            worker_version=payload.worker_version,
+            service_state=payload.service_state,
+            timer_state=payload.timer_state,
+            self_check=payload.self_check,
+            database_path=get_database_path(),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Host Worker heartbeat is invalid.") from exc
+    except HostWorkerStoreError as exc:
+        raise HTTPException(status_code=409, detail="Host Worker heartbeat was rejected.") from exc
+    return receipt
