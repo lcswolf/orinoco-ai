@@ -430,3 +430,20 @@ def test_reboot_acceptance_is_closed_if_host_is_revoked(tmp_path, monkeypatch):
         ).fetchone()[0]
     assert status == "failed"
     assert event == "failed"
+
+
+
+def test_reboot_acceptance_requires_current_worker_release(tmp_path, monkeypatch):
+    import pytest
+    from orinoco.host_worker.store import HostWorkerStoreError
+
+    database, admin, host, _, _, _ = _paired_host(
+        tmp_path, monkeypatch, disposable_test=True, worker_version="0.2.0"
+    )
+    with pytest.raises(HostWorkerStoreError, match="current supported version"):
+        start_host_worker_reboot_acceptance(
+            host_id=str(host["host_id"]),
+            requested_by_user_id=admin.id,
+            expected_worker_version="0.3.0",
+            database_path=database,
+        )
