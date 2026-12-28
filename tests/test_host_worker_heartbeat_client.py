@@ -91,7 +91,7 @@ def _paired_state(tmp_path: Path, *, heartbeat_url: str | None = "https://worker
 def _snapshot():
     return {
         "schema_version": 1,
-        "worker_version": "0.2.0",
+        "worker_version": "0.3.0",
         "observed_at": "2026-12-28T22:00:00+00:00",
         "boot_id": "11111111-1111-4111-8111-111111111111",
         "hostname": "private-hostname",
