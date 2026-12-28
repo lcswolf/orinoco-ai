@@ -1529,7 +1529,8 @@ async function loadHostWorkers() {
       heading.append(title, state);
       const meta = document.createElement("p");
       meta.textContent = "Customer account #" + String(host.owner_user_id) +
-        " · Host ID " + String(host.host_id);
+        " · Host ID " + String(host.host_id) +
+        (host.is_disposable_test ? " · Disposable test VM" : "");
       const created = document.createElement("small");
       const date = new Date(host.created_at);
       created.textContent = Number.isFinite(date.getTime()) ? "Registered " + date.toLocaleString() : "Registration time unavailable";
@@ -1628,6 +1629,81 @@ async function loadHostWorkers() {
         explanation.textContent = "Evidence evaluation only: checks pairing, certificate and installation binding, heartbeat freshness, worker version, service, timer and self-check. No remote shell, restart or extra log collection.";
         testCentre.append(verifyButton, explanation);
         item.append(testCentre);
+      }
+      if ((host.status === "paired" || host.status === "verified") && host.is_disposable_test) {
+        const rebootPanel = document.createElement("div");
+        rebootPanel.className = "settings-subsection host-worker-reboot-test";
+        const rebootHeading = document.createElement("strong");
+        rebootHeading.textContent = "Disposable VM reboot acceptance";
+        const rebootStatus = document.createElement("p");
+        rebootStatus.className = "settings-description";
+        const pendingReboot = host.last_reboot_test_status === "pending";
+        rebootStatus.textContent = pendingReboot
+          ? "Reboot baseline recorded. Reboot this disposable VM manually using its provider or host console, then wait for the next authenticated heartbeat."
+          : host.last_reboot_test_status === "passed"
+            ? "Latest reboot acceptance passed."
+            : host.last_reboot_test_status === "failed"
+              ? "Latest reboot acceptance failed. Review the result and correct the worker service before retrying."
+              : host.last_reboot_test_status === "expired"
+                ? "Previous reboot acceptance expired. Start a new run when the VM is ready."
+                : "Records the current kernel boot identity, then checks that a manual reboot returns with a fresh heartbeat and active worker service/timer.";
+        const rebootButton = document.createElement("button");
+        rebootButton.type = "button";
+        rebootButton.className = "dialog-cancel";
+        rebootButton.textContent = pendingReboot ? "Check post-reboot heartbeat" : "Start reboot acceptance";
+        rebootButton.disabled = !pendingReboot && (
+          host.heartbeat_state !== "fresh" || !host.last_heartbeat_boot_id
+        );
+        rebootButton.title = rebootButton.disabled
+          ? "A fresh authenticated heartbeat with boot identity is required first."
+          : pendingReboot
+            ? "Check for a new boot identity and healthy worker heartbeat."
+            : "Record a baseline before you manually reboot this disposable VM.";
+        rebootButton.addEventListener("click", async () => {
+          if (!pendingReboot && !window.confirm(
+            "Start reboot acceptance for this disposable VM? Orinoco will not reboot it. You must reboot it manually through the provider or host console."
+          )) return;
+          rebootButton.disabled = true;
+          rebootButton.textContent = pendingReboot ? "Checking reboot evidence…" : "Recording reboot baseline…";
+          try {
+            const csrf = await getCsrfToken();
+            const endpoint = "/api/admin/host-workers/" + encodeURIComponent(host.host_id) +
+              (pendingReboot ? "/test-centre/reboot/verify" : "/test-centre/reboot/start");
+            const response = await fetch(endpoint, {
+              method: "POST",
+              credentials: "same-origin",
+              cache: "no-store",
+              headers: { Accept: "application/json", "X-CSRF-Token": csrf },
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.detail || "Reboot acceptance request failed.");
+            const feedback = document.getElementById("host-worker-feedback");
+            if (feedback) {
+              feedback.textContent = result.instructions || result.message ||
+                (result.status === "passed" ? "Disposable VM reboot acceptance passed." :
+                 result.status === "failed" ? "Disposable VM reboot acceptance failed." :
+                 "Reboot acceptance is waiting for post-reboot evidence.");
+              feedback.className = result.status === "passed"
+                ? "settings-feedback success"
+                : result.status === "failed" || result.status === "expired"
+                  ? "settings-feedback error"
+                  : "settings-feedback";
+              feedback.hidden = false;
+            }
+            await loadHostWorkers();
+          } catch (error) {
+            const feedback = document.getElementById("host-worker-feedback");
+            if (feedback) {
+              feedback.textContent = error.message || "Reboot acceptance request failed.";
+              feedback.className = "settings-feedback error";
+              feedback.hidden = false;
+            }
+            rebootButton.disabled = false;
+            rebootButton.textContent = pendingReboot ? "Retry reboot evidence check" : "Retry reboot acceptance";
+          }
+        });
+        rebootPanel.append(rebootHeading, rebootStatus, rebootButton);
+        item.append(rebootPanel);
       }
       if (host.worker_id) {
         const worker = document.createElement("small");
