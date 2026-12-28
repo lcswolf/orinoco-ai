@@ -39,7 +39,7 @@ def _ready_disposable_host(database, admin_id: int, owner_id: int):
             SET status='paired', worker_id=?, protocol_version=1,
                 last_heartbeat_received_at=?, last_heartbeat_observed_at=?,
                 last_heartbeat_sequence=1, last_heartbeat_boot_id=?,
-                last_heartbeat_worker_version='0.2.0',
+                last_heartbeat_worker_version='0.3.0',
                 last_heartbeat_service_state='active',
                 last_heartbeat_timer_state='active',
                 last_heartbeat_self_check='pass'
