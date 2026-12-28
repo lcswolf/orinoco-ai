@@ -8,6 +8,7 @@ import pytest
 
 from orinoco_host_worker.worker import (
     MAX_RECORD_BYTES,
+    _boot_id,
     _memory_bytes,
     _read_os_release,
     write_snapshot,
@@ -146,3 +147,12 @@ def test_uninstaller_preserves_state_by_default_and_requires_explicit_purge():
     assert '[[ -d "$STATE_DIR/pairing" || -f "$STATE_DIR/worker-identity-ed25519.pem" ]]' in content
     assert 'Preserving locked service account' in content
     assert 'if [[ "${1:-}" == "--purge-state" || "$has_identity_state" != true ]]; then' in content
+
+
+
+def test_boot_identity_is_read_as_canonical_uuid_only(tmp_path: Path):
+    source = tmp_path / "boot_id"
+    source.write_text("11111111-1111-4111-8111-111111111111\n", encoding="ascii")
+    assert _boot_id(source) == "11111111-1111-4111-8111-111111111111"
+    source.write_text("not-a-boot-id", encoding="ascii")
+    assert _boot_id(source) is None
