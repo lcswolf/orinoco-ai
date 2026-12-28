@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 32
+CURRENT_SCHEMA_VERSION = 35
 
 
 class MemoryLimitExceeded(ValueError):
@@ -814,6 +814,18 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             )
             """
         )
+        host_heartbeat_columns = {
+            str(row["name"])
+            for row in connection.execute("PRAGMA table_info(host_worker_hosts)").fetchall()
+        }
+        for column_name, declaration in (
+            ("last_heartbeat_worker_version", "TEXT"),
+            ("last_heartbeat_service_state", "TEXT"),
+            ("last_heartbeat_timer_state", "TEXT"),
+            ("last_heartbeat_self_check", "TEXT"),
+        ):
+            if column_name not in host_heartbeat_columns:
+                connection.execute(f"ALTER TABLE host_worker_hosts ADD COLUMN {column_name} {declaration}")
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_host_worker_hosts_owner "
             "ON host_worker_hosts(owner_user_id, created_at DESC)"
@@ -837,8 +849,75 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             """
         )
         connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_certificates (
+                serial_number TEXT PRIMARY KEY CHECK (length(serial_number) BETWEEN 1 AND 50),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                worker_id TEXT NOT NULL CHECK (length(worker_id) = 32),
+                fingerprint_sha256 TEXT NOT NULL UNIQUE CHECK (length(fingerprint_sha256) = 64),
+                ca_fingerprint_sha256 TEXT NOT NULL CHECK (length(ca_fingerprint_sha256) = 64),
+                issued_at INTEGER NOT NULL CHECK (issued_at > 0),
+                expires_at INTEGER NOT NULL CHECK (expires_at > issued_at),
+                revoked_at INTEGER,
+                created_by_user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT,
+                csr_sha256 TEXT,
+                certificate_pem TEXT,
+                ca_certificate_pem TEXT
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_certificates_host "
+            "ON host_worker_certificates(host_id, issued_at DESC)"
+        )
+        certificate_columns = {
+            str(row["name"])
+            for row in connection.execute("PRAGMA table_info(host_worker_certificates)").fetchall()
+        }
+        for column_name in ("csr_sha256", "certificate_pem", "ca_certificate_pem"):
+            if column_name not in certificate_columns:
+                connection.execute(f"ALTER TABLE host_worker_certificates ADD COLUMN {column_name} TEXT")
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_certificates_csr "
+            "ON host_worker_certificates(csr_sha256)"
+        )
+        connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_host_worker_enrolments_host "
             "ON host_worker_enrolments(host_id, expires_at DESC)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_heartbeat_replays (
+                request_id TEXT PRIMARY KEY CHECK (length(request_id) = 32),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                sequence INTEGER NOT NULL CHECK (sequence > 0),
+                received_at INTEGER NOT NULL CHECK (received_at > 0),
+                UNIQUE(host_id, sequence)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_heartbeat_replays_time "
+            "ON host_worker_heartbeat_replays(received_at)"
+        )
+        # v35 stores bounded heartbeat health fields and correlated Test Centre evidence.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_test_runs (
+                run_id TEXT PRIMARY KEY CHECK (length(run_id) = 36),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                actor_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                correlation_id TEXT NOT NULL UNIQUE CHECK (length(correlation_id) = 36),
+                status TEXT NOT NULL CHECK (status IN ('passed', 'failed')),
+                started_at TEXT NOT NULL,
+                completed_at TEXT NOT NULL,
+                results_json TEXT NOT NULL CHECK (length(results_json) <= 16384)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_test_runs_host "
+            "ON host_worker_test_runs(host_id, completed_at DESC)"
         )
         connection.execute(
             """

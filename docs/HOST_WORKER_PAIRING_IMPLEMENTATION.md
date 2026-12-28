@@ -1,7 +1,7 @@
 # Host Worker pairing protocol implementation notes
 
-This document records the boundary between the protocol primitives and a production
-pairing service. The current code is intentionally not a remote pairing endpoint.
+This document records the boundary between the implemented one-time enrolment
+flow and the remaining production worker transport and monitoring service.
 
 The Host Worker is an independently versioned and released component. Its privileged
 installation remains an explicit administrator-run host operation; the Orinoco web
@@ -38,28 +38,95 @@ or installation boundary.
   The CA private key is stored in a private Orinoco data directory with mode
   0600; GET/status operations never create it. A constrained short-lived
   client-certificate issuer signs only a CSR that passes the validator.
+- PR #496 adds a public one-time enrolment endpoint. It validates the token
+  against the pending host and current Orinoco installation, validates the CSR,
+  signs a client certificate, then atomically consumes the token, binds the
+  worker identity and stores the certificate serial/fingerprint before
+  returning the public certificate chain. Concurrent redemption attempts fail
+  closed; host revocation revokes all issued certificates.
 - PR #486 integrates host registration, lifecycle listing and revocation into
   the existing Admin → System diagnostics → Host Worker installation & fleet
   section. It deliberately does not display pairing tokens or offer pairing
   actions yet; the existing pinned-installer flow remains separately gated.
-- The application-side host store deliberately does not mark a host paired or
-  verified. It does not yet consume a worker CSR, issue certificates, or accept
-  a heartbeat. A token issued by the admin endpoint is not proof of worker
-  identity or connectivity.
+- PR #498 adds the standalone worker `--pair` command. It prompts for the
+  one-time token interactively, submits the public CSR over verified HTTPS,
+  pins the administrator-provided CA fingerprint, validates the returned
+  certificate against the local private key and persists only public
+  certificate material alongside the host-local private key.
+- PR #500 adds a fixed-schema heartbeat ingress. It requires an exact trusted
+  proxy peer, a Caddy mTLS-verified marker, the certificate fingerprint and
+  worker URI SAN; the application independently matches the fingerprint to an
+  active, unrevoked, unexpired certificate bound to the host and installation.
+  Heartbeat sequence and request-ID replay claims are atomic. The heartbeat
+  ledger is bounded to seven days, while the host's monotonic sequence remains
+  the durable replay barrier.
+- PR #500 adds an opt-in dedicated Caddy mTLS site example, browser-site header
+  stripping, Nginx heartbeat rate limiting and an exact-IP trusted-proxy
+  environment setting. The trusted-proxy setting is empty by default.
+- PR #503 adds the first evidence-based Test Centre verification run. It
+  evaluates the latest authenticated heartbeat, current certificate and
+  installation binding, owner state, heartbeat freshness/sequence, worker
+  version, service/timer state, self-check and clock skew. It records a
+  correlated, timestamped check list. Only an explicit successful Test Centre
+  run changes Paired to Verified; a failed run leaves the host Paired (or
+  preserves Pending/Revoked). This is an evidence evaluation, not a remote
+  command runner.
+- PR #501 adds the standalone worker's mTLS heartbeat sender. It loads the
+  host-local private key and certificate bundle, validates the certificate
+  chain again before use, verifies the public server certificate through the
+  normal system trust store, and sends only the fixed heartbeat schema to a
+  separate worker-only HTTPS hostname. A file-locked, owner-only sequence
+  counter is atomically advanced before every send, so failed sends never
+  reuse a sequence. The systemd unit allows only the outbound address families
+  needed for HTTPS; the worker remains unprivileged.
+- A received heartbeat updates evidence timestamps but deliberately leaves the
+  host Paired. Only successful Test Centre acceptance may mark it Verified.
+
+## Pairing and heartbeat execution boundary
+
+The worker service runs as the dedicated unprivileged `orinoco-worker` account.
+The administrator-run pairing command must therefore also run as that account,
+so the private key, pairing bundle and heartbeat sequence state are owned by
+the service identity. Do not pair as root and then leave root-owned state that
+the worker cannot read.
+
+When uninstalling, the worker service account is removed if no worker identity
+exists. If a prepared/paired identity is retained, the locked no-login account
+is retained as its owner too; removing it would orphan the private key and
+break a safe reinstall. The explicit `--purge-state` operation removes both
+the identity state and that account.
+
+The guided Admin UI should generate the exact command with:
+- the ordinary Orinoco HTTPS origin for one-time enrolment;
+- the separately configured worker-only HTTPS hostname for mTLS heartbeats;
+- the public CA SHA-256 fingerprint shown by Orinoco;
+- the administrator-run interactive token prompt (never a token in argv).
+
+If no worker-only heartbeat URL is supplied, pairing remains local-only and
+the timer does not attempt network delivery. The periodic service runs as
+`orinoco-worker`, uses the fixed 90-second timer plus systemd jitter, and
+sends only the bounded health fields. It does not upload the local host
+inventory snapshot.
 
 ## Not yet implemented
 
-The application-side store, inventory/token endpoints, CSR validator and CA
-signing primitive now exist, but they are not yet connected into a complete
-pairing flow. There is no CSR submission/token redemption endpoint, no atomic
-consumption-and-certificate-persistence transaction, no certificate delivery
-to the worker, no mTLS transport, no certificate rotation/revocation registry,
-and no authenticated heartbeat ingestion. The CA is currently an online local
-signing key protected by filesystem ownership and mode 0600; it requires
-independent security review before production use. An offline root/online
-intermediate split or isolated signer may be required. Do not report a host as
-paired or verified until the full trust lifecycle and authenticated heartbeat
-are complete.
+The one-time token/CSR enrolment endpoint now issues and persists a short-lived
+client certificate and marks the host Paired only after the token is atomically
+consumed and certificate metadata is committed. Host revocation invalidates
+the certificate records. The server-side heartbeat ingress and Caddy mTLS configuration example now
+exist, but there is not yet a live Caddy → Nginx → Orinoco mTLS acceptance test,
+certificate rotation workflow, or a disposable-VM Test Centre install/reboot/
+recovery/rollback runner. The current Test Centre action evaluates stored
+heartbeat evidence only; it does not dispatch remote commands. The sender has
+not yet been exercised against a disposable real host and configured proxy
+path. The exact trusted-proxy
+IP must be measured and configured in the actual deployment; until then both
+enrolment and heartbeat ingress fail closed. A Paired host is not Verified.
+The CA is currently an online local signing key protected by filesystem
+ownership and mode 0600; it requires independent security review before
+production use. An offline root/online intermediate split or isolated signer
+may be required. Do not report a host as Verified until authenticated fresh
+heartbeat evidence is received.
 
 The in-memory result of `validate_request_envelope` is not a replay guarantee.
 A production dispatcher must call `claim_request` inside the authenticated
@@ -69,32 +136,30 @@ split into separate transactions.
 
 ## Required production integration
 
-1. Finish the Orinoco-led guided install and Test Centre flow, including
-   installer evidence, safe one-time token display, named tests and timestamped
-   structured results in Orinoco's existing logging system.
-2. Add an atomic CSR submission/redemption endpoint that validates the worker
-   public key, binds it to the pending host and installation, consumes the
-   one-time token exactly once, issues a client certificate and persists its
-   serial/fingerprint before returning the certificate chain.
-3. Complete the independent review of CA key custody, encrypted backup,
+1. Complete the independent review of CA key custody, encrypted backup,
    rotation and revocation. The current online local CA primitive is not
    production-approved.
-4. Implement mutual TLS on a dedicated worker endpoint with strict client
-   identity binding, proxy-header trust boundaries and fail-closed behaviour.
-5. Add authenticated, jittered, bounded heartbeat ingestion and freshness
-   tracking. Heartbeat receipt alone must not imply that every health check passed.
-6. Validate the exact envelope and atomically claim its sequence/request ID
-   before dispatch. Reject unknown operation IDs, arguments, identities and
-   stale requests.
+2. Verify the Caddy → Nginx → Orinoco trust boundary end to end on a disposable
+   Ubuntu 24.04 host, including spoofed headers on browser sites, untrusted
+   peers, revoked/expired certificates and direct-allocation bypass attempts.
+3. Complete the live Caddy → Nginx → Orinoco mTLS acceptance test on a
+   disposable Ubuntu 24.04 host, including spoofed browser headers, untrusted
+   peers, revoked/expired certificates and direct-allocation bypass attempts.
+4. Add explicit stale/unavailable heartbeat classification and alert thresholds.
+5. Build the disposable-VM Test Centre runner for prepared/installed/paired/
+   verified lifecycle, package integrity, reboot/boot heartbeat, recovery,
+   rollback and permission-boundary acceptance, with structured evidence and
+   correlated logs. Keep destructive tests isolated from customer hosts.
+6. Add any future authenticated read-only worker self-check dispatch only after
+   the request envelope and atomic replay claims are fully integrated.
 7. Keep the first operation allowlist read-only: `worker.status`,
    `host.facts`, `wings.status` (fixed `wings.service` only) and
    `worker.self_check`.
-8. No arbitrary shell, user-controlled paths, units, URLs, scripts, file globs,
-   customer-server actions, or privileged service mutations.
-9. Consent-gated diagnostics remain a separate feature and are not enabled by
-   pairing or heartbeat connectivity.
-10. Disposable Ubuntu 24.04 tests for concurrent enrolment, replay, certificate
-    expiry/revocation, reboot heartbeat, recovery, rollback, permission
-    boundaries and failure modes before enabling beta pairing.
+8. Keep arbitrary shell, user-controlled paths, units, URLs, scripts, file
+   globs, customer-server actions and privileged service mutations prohibited.
+9. Keep consent-gated diagnostics separate; heartbeat connectivity must not
+   silently enable additional collection.
+10. Complete disposable Ubuntu 24.04 install, reboot, heartbeat, revocation,
+    recovery, rollback and permission-boundary acceptance before beta enablement.
 
-Until these are complete, the Host Worker remains local-only and unpaired.
+Until these are complete, hosts may be paired in controlled testing but must not be marked Verified or enabled for production monitoring.

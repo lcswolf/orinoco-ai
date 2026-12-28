@@ -1416,6 +1416,61 @@ async function loadAdminModules() {
     feedback.hidden = false;
   }
 }
+function getHostWorkerHeartbeatOrigin() {
+  const input = document.getElementById("host-worker-heartbeat-url");
+  const value = input instanceof HTMLInputElement ? input.value.trim() : "";
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== "https:" ||
+      !url.hostname ||
+      url.username ||
+      url.password ||
+      (url.pathname !== "" && url.pathname !== "/") ||
+      url.search ||
+      url.hash ||
+      url.hostname.toLowerCase() === window.location.hostname.toLowerCase()
+    ) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+function renderHostWorkerTestRun(container, status, completedAt, checks, runId, correlationId) {
+  container.replaceChildren();
+  const heading = document.createElement("strong");
+  heading.textContent = status === "passed" ? "Latest Test Centre evidence: passed" :
+    status === "failed" ? "Latest Test Centre evidence: failed" : "Test Centre evidence not yet run";
+  container.append(heading);
+  if (completedAt) {
+    const timestamp = document.createElement("small");
+    const date = new Date(completedAt);
+    timestamp.textContent = Number.isFinite(date.getTime()) ? "Completed " + date.toLocaleString() : "Completion time unavailable";
+    container.append(timestamp);
+  }
+  if (runId || correlationId) {
+    const reference = document.createElement("small");
+    reference.textContent = "Run " + String(runId || "unknown") + " · Correlation " + String(correlationId || "unknown");
+    container.append(reference);
+  }
+  if (!Array.isArray(checks) || !checks.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "No recorded check results.";
+    container.append(empty);
+    return;
+  }
+  const list = document.createElement("ul");
+  for (const check of checks) {
+    const item = document.createElement("li");
+    item.textContent = (check.status === "passed" ? "PASS" : "FAIL") + " — " +
+      String(check.check_id || "unknown check") + ": " + String(check.message || "No explanation recorded.");
+    list.append(item);
+  }
+  container.append(list);
+}
+
 async function loadHostWorkers() {
   const summary = document.getElementById("host-worker-summary");
   const list = document.getElementById("host-worker-installations");
@@ -1457,9 +1512,9 @@ async function loadHostWorkers() {
       return;
     }
     const stateLabels = {
-      pending_pairing: "Pending pairing",
-      paired: "Paired",
-      verified: "Verified",
+      pending_pairing: "Prepared — awaiting pairing",
+      paired: "Paired — awaiting Test Centre verification",
+      verified: "Verified — Test Centre checks recorded",
       revoked: "Revoked",
     };
     for (const host of hosts) {
@@ -1479,10 +1534,228 @@ async function loadHostWorkers() {
       const date = new Date(host.created_at);
       created.textContent = Number.isFinite(date.getTime()) ? "Registered " + date.toLocaleString() : "Registration time unavailable";
       item.append(heading, meta, created);
+      const heartbeat = document.createElement("small");
+      const heartbeatStateLabels = { fresh: "Fresh", stale: "Stale", unavailable: "Unavailable", unknown: "Unknown" };
+      const heartbeatState = heartbeatStateLabels[host.heartbeat_state] || "Unknown";
+      const receivedAt = host.last_heartbeat_received_at ? new Date(host.last_heartbeat_received_at) : null;
+      const observedAt = host.last_heartbeat_observed_at ? new Date(host.last_heartbeat_observed_at) : null;
+      if (receivedAt && Number.isFinite(receivedAt.getTime())) {
+        heartbeat.textContent = "Heartbeat status: " + heartbeatState + ". Last authenticated heartbeat received: " + receivedAt.toLocaleString();
+        if (observedAt && Number.isFinite(observedAt.getTime())) {
+          heartbeat.textContent += " (host observed " + observedAt.toLocaleString() + ")";
+        }
+      } else {
+        heartbeat.textContent = "Heartbeat status: " + heartbeatState + ". " + (host.status === "paired"
+          ? "No authenticated heartbeat received — this host is not yet verified."
+          : "No authenticated heartbeat evidence is recorded.");
+      }
+      item.append(heartbeat);
+      if (host.status === "paired" || host.status === "verified") {
+        const testCentre = document.createElement("div");
+        testCentre.className = "settings-subsection host-worker-test-centre";
+        const checks = (() => {
+          try {
+            return host.last_test_run_results_json ? JSON.parse(host.last_test_run_results_json) : [];
+          } catch {
+            return [];
+          }
+        })();
+        renderHostWorkerTestRun(
+          testCentre,
+          host.last_test_run_status || null,
+          host.last_test_run_completed_at || null,
+          checks,
+          host.last_test_run_id || null,
+          host.last_test_run_correlation_id || null
+        );
+        const verifyButton = document.createElement("button");
+        verifyButton.type = "button";
+        verifyButton.className = "dialog-cancel";
+        verifyButton.textContent = "Verify latest heartbeat evidence";
+        verifyButton.disabled = !host.last_heartbeat_received_at;
+        verifyButton.title = verifyButton.disabled
+          ? "Waiting for the first authenticated heartbeat."
+          : "Evaluate the latest authenticated heartbeat. This does not execute remote commands or change services.";
+        verifyButton.addEventListener("click", async () => {
+          verifyButton.disabled = true;
+          verifyButton.textContent = "Checking evidence…";
+          try {
+            const csrf = await getCsrfToken();
+            const response = await fetch(
+              "/api/admin/host-workers/" + encodeURIComponent(host.host_id) + "/test-centre/verify",
+              {
+                method: "POST",
+                credentials: "same-origin",
+                cache: "no-store",
+                headers: {
+                  Accept: "application/json",
+                  "X-CSRF-Token": csrf,
+                },
+              }
+            );
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.detail || "Test Centre verification failed.");
+            renderHostWorkerTestRun(
+              testCentre,
+              result.status,
+              result.completed_at,
+              result.checks,
+              result.run_id,
+              result.correlation_id
+            );
+            const feedback = document.getElementById("host-worker-feedback");
+            if (feedback) {
+              feedback.textContent = result.verified
+                ? "Test Centre checks passed. The host is now Verified."
+                : "Test Centre checks failed. The host remains Paired; review the recorded results.";
+              feedback.className = result.verified ? "settings-feedback success" : "settings-feedback error";
+              feedback.hidden = false;
+            }
+            await loadHostWorkers();
+          } catch (error) {
+            const feedback = document.getElementById("host-worker-feedback");
+            if (feedback) {
+              feedback.textContent = error.message || "Test Centre verification failed.";
+              feedback.className = "settings-feedback error";
+              feedback.hidden = false;
+            }
+            verifyButton.disabled = !host.last_heartbeat_received_at;
+            verifyButton.textContent = "Retry evidence verification";
+          }
+        });
+        const explanation = document.createElement("p");
+        explanation.className = "settings-description";
+        explanation.textContent = "Evidence evaluation only: checks pairing, certificate and installation binding, heartbeat freshness, worker version, service, timer and self-check. No remote shell, restart or extra log collection.";
+        testCentre.append(verifyButton, explanation);
+        item.append(testCentre);
+      }
       if (host.worker_id) {
         const worker = document.createElement("small");
         worker.textContent = "Worker identity " + String(host.worker_id);
         item.append(worker);
+      }
+      if (host.status === "pending_pairing") {
+        const pairButton = document.createElement("button");
+        pairButton.type = "button";
+        pairButton.className = "dialog-cancel host-worker-pair-button";
+        pairButton.dataset.hostWorkerPairButton = "true";
+        pairButton.textContent = "Generate pairing token";
+        const heartbeatOrigin = getHostWorkerHeartbeatOrigin();
+        pairButton.disabled = !hostWorkerCAFingerprint || window.location.protocol !== "https:" || !heartbeatOrigin;
+        pairButton.title = pairButton.disabled
+          ? "Initialize the worker CA, open Orinoco over HTTPS and enter a separate worker-only HTTPS hostname before pairing."
+          : "Generate a short-lived, single-use token and a command configured for the dedicated mTLS heartbeat hostname.";
+        pairButton.addEventListener("click", async () => {
+          const heartbeatOrigin = getHostWorkerHeartbeatOrigin();
+          if (!heartbeatOrigin) {
+            const feedback = document.getElementById("host-worker-feedback");
+            if (feedback) {
+              feedback.textContent = "Enter a valid HTTPS worker-only hostname that differs from the browser/admin hostname before generating a pairing token.";
+              feedback.className = "settings-feedback error";
+              feedback.hidden = false;
+            }
+            return;
+          }
+          if (pairButton.dataset.issued === "true" &&
+              !window.confirm("Generate a replacement token? The previous unused token will stop working.")) return;
+          pairButton.disabled = true;
+          try {
+            const csrf = await getCsrfToken();
+            const response = await fetch(
+              "/api/admin/host-workers/" + encodeURIComponent(host.host_id) + "/pairing-token",
+              {
+                method: "POST",
+                credentials: "same-origin",
+                cache: "no-store",
+                headers: {
+                  Accept: "application/json",
+                  "Content-Type": "application/json",
+                  "X-CSRF-Token": csrf,
+                },
+                body: JSON.stringify({ ttl_seconds: 300 }),
+              }
+            );
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.detail || "Could not create a pairing token.");
+            if (typeof result.token !== "string" || !result.token) {
+              throw new Error("Orinoco did not return a pairing token.");
+            }
+            const oldPanel = item.querySelector(".host-worker-pairing-panel");
+            if (oldPanel) oldPanel.remove();
+            const panel = document.createElement("div");
+            panel.className = "settings-subsection host-worker-pairing-panel";
+            const expiry = new Date(result.expires_at_utc || result.expires_at * 1000);
+            const expiryText = Number.isFinite(expiry.getTime()) ? expiry.toLocaleString() : "approximately five minutes";
+            const instructions = document.createElement("p");
+            instructions.className = "settings-description";
+            instructions.textContent = "On the target host, run the command below as shown. The worker will prompt for the one-time token; paste it there. The token is not part of the command or shell history and expires at " + expiryText + ".";
+            const tokenLabel = document.createElement("label");
+            tokenLabel.textContent = "One-time pairing token";
+            const tokenArea = document.createElement("textarea");
+            tokenArea.rows = 2;
+            tokenArea.readOnly = true;
+            tokenArea.spellcheck = false;
+            tokenArea.value = result.token;
+            const copyToken = document.createElement("button");
+            copyToken.type = "button";
+            copyToken.className = "dialog-cancel";
+            copyToken.textContent = "Copy token";
+            copyToken.addEventListener("click", async () => {
+              try {
+                await navigator.clipboard.writeText(tokenArea.value);
+                copyToken.textContent = "Token copied";
+              } catch {
+                tokenArea.focus();
+                tokenArea.select();
+                copyToken.textContent = "Select and copy token";
+              }
+            });
+            const commandLabel = document.createElement("label");
+            commandLabel.textContent = "Pairing command — contains no secret token";
+            const commandArea = document.createElement("textarea");
+            commandArea.rows = 4;
+            commandArea.readOnly = true;
+            commandArea.spellcheck = false;
+            commandArea.value =
+              "sudo -u orinoco-worker env PYTHONPATH=/opt/orinoco-host-worker " +
+              "/opt/orinoco-host-worker/venv/bin/python -m orinoco_host_worker.worker " +
+              "--state-dir /var/lib/orinoco-host-worker --pair " +
+              "--orinoco-url " + window.location.origin +
+              " --heartbeat-url " + heartbeatOrigin +
+              " --ca-fingerprint " + hostWorkerCAFingerprint;
+            const copyCommand = document.createElement("button");
+            copyCommand.type = "button";
+            copyCommand.className = "dialog-cancel";
+            copyCommand.textContent = "Copy pairing command";
+            copyCommand.addEventListener("click", async () => {
+              try {
+                await navigator.clipboard.writeText(commandArea.value);
+                copyCommand.textContent = "Command copied";
+              } catch {
+                commandArea.focus();
+                commandArea.select();
+                copyCommand.textContent = "Select and copy command";
+              }
+            });
+            const note = document.createElement("p");
+            note.className = "settings-description";
+            note.textContent = "After the command succeeds, refresh the host list. The unprivileged worker timer will send bounded mTLS heartbeats to " + heartbeatOrigin + ". Orinoco will show Paired until the Test Centre completes its verification checks.";
+            panel.append(instructions, tokenLabel, tokenArea, copyToken, commandLabel, commandArea, copyCommand, note);
+            item.append(panel);
+            pairButton.dataset.issued = "true";
+            pairButton.textContent = "Generate replacement token";
+            pairButton.disabled = false;
+          } catch (error) {
+            const feedback = document.getElementById("host-worker-feedback");
+            if (feedback) {
+              feedback.textContent = error.message || "Could not create a pairing token.";
+              feedback.className = "settings-feedback error";
+              feedback.hidden = false;
+            }
+            pairButton.disabled = false;
+          }
+        });
+        item.append(pairButton);
       }
       if (host.status !== "revoked") {
         const revoke = document.createElement("button");
@@ -1535,9 +1808,8 @@ function showAdminView() {
   loadAdminModules();
   loadAdminHealth();
   loadComponentRegistry();
-  loadHostWorkers();
   loadHostWorkerReleaseManifest();
-  loadHostWorkerCAStatus();
+  loadHostWorkerCAStatus().then(() => loadHostWorkers());
   loadAdminAlerts();
 }
 
@@ -1709,6 +1981,7 @@ document.getElementById("admin-health-refresh").addEventListener("click", loadAd
 document.getElementById("admin-alerts-refresh").addEventListener("click", loadAdminAlerts);
 
 document.getElementById("host-worker-refresh").addEventListener("click", loadHostWorkers);
+document.getElementById("host-worker-heartbeat-url").addEventListener("change", loadHostWorkers);
 document.getElementById("host-worker-form").addEventListener("submit", async event => {
   event.preventDefault();
   const ownerId = Number(document.getElementById("host-worker-owner").value);
@@ -5525,6 +5798,7 @@ if (hostWorkerCopyButton && hostWorkerInstallScript) {
 
 // Host Worker CA management is an explicit administrator action. The UI only
 // displays the public certificate; the private CA key remains in Orinoco data.
+let hostWorkerCAFingerprint = null;
 const hostWorkerCAState = document.getElementById("host-worker-ca-state");
 const hostWorkerCAInitializeButton = document.getElementById("host-worker-ca-initialize");
 const hostWorkerCACopyButton = document.getElementById("host-worker-ca-copy");
@@ -5554,14 +5828,16 @@ async function loadHostWorkerCAStatus() {
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.detail || "Host Worker CA state is unavailable.");
     if (payload.initialized === true) {
+      hostWorkerCAFingerprint = String(payload.fingerprint_sha256 || "");
       setHostWorkerCAState(
         "Local worker CA initialized",
-        "SHA-256 fingerprint: " + String(payload.fingerprint_sha256 || "unavailable"),
+        "SHA-256 fingerprint: " + (hostWorkerCAFingerprint || "unavailable"),
         "state-healthy"
       );
       hostWorkerCAInitializeButton.disabled = true;
       if (hostWorkerCACopyButton) hostWorkerCACopyButton.hidden = false;
     } else {
+      hostWorkerCAFingerprint = null;
       setHostWorkerCAState(
         "Worker CA not initialized",
         "No signing key has been created. Initialization requires an explicit administrator action.",
@@ -5571,6 +5847,7 @@ async function loadHostWorkerCAStatus() {
       if (hostWorkerCACopyButton) hostWorkerCACopyButton.hidden = true;
     }
   } catch (error) {
+    hostWorkerCAFingerprint = null;
     setHostWorkerCAState(
       "Worker CA state unavailable",
       error instanceof Error ? error.message : "Could not read CA state.",
@@ -5609,11 +5886,13 @@ if (hostWorkerCAInitializeButton) {
         hostWorkerCAFeedback.textContent = "CA initialized. Only the public certificate is shown here; the private signing key has not been exposed.";
         hostWorkerCAFeedback.className = "settings-feedback";
       }
+      hostWorkerCAFingerprint = String(payload.fingerprint_sha256 || "");
       setHostWorkerCAState(
         "Local worker CA initialized",
-        "SHA-256 fingerprint: " + String(payload.fingerprint_sha256 || "unavailable"),
+        "SHA-256 fingerprint: " + (hostWorkerCAFingerprint || "unavailable"),
         "state-healthy"
       );
+      await loadHostWorkers();
     } catch (error) {
       if (hostWorkerCAFeedback) {
         hostWorkerCAFeedback.textContent = error instanceof Error ? error.message : "Could not initialize the Host Worker CA.";
