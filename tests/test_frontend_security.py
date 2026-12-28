@@ -226,3 +226,18 @@ def test_host_worker_test_centre_evaluates_evidence_without_remote_commands() ->
     assert "No remote shell, restart or extra log collection." in script
     assert "feedback.textContent = result.verified" in script
     assert "Test Centre checks failed. The host remains Paired" in script
+
+
+
+def test_reboot_acceptance_is_explicitly_limited_to_disposable_test_hosts():
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="host-worker-disposable-test" type="checkbox"' in html
+    assert "Never select this for a customer production host." in html
+    assert "is_disposable_test: disposableTest" in script
+    assert 'host.is_disposable_test' in script
+    assert "/test-centre/reboot/start" in script
+    assert "/test-centre/reboot/verify" in script
+    assert "Orinoco will not reboot it." in script
+    assert "Reboot this disposable VM manually using its provider or host console" in script
