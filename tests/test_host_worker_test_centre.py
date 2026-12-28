@@ -173,11 +173,12 @@ def test_test_centre_rejects_non_admin_and_invalid_host(tmp_path):
     database = tmp_path / "orinoco.sqlite3"
     initialise_database(database)
     user = create_user("testcentreuser", "a-long-user-password-123", database_path=database)
+    admin = create_user("testcentreadmin", "a-long-admin-password-123", role="admin", database_path=database)
     import pytest
     with pytest.raises(PermissionError):
         run_host_worker_test_centre_verification(
             host_id="00000000-0000-0000-0000-000000000001",
-            requested_by_user_id=user.id,
+            requested_by_user_id=admin.id,
             expected_worker_version="0.2.0",
             database_path=database,
         )
