@@ -398,6 +398,7 @@ def test_schema_v34_upgrade_adds_host_worker_test_centre_and_reboot_evidence(tmp
     database = tmp_path / "schema-v34-host-worker.sqlite3"
     initialise_database(database)
     with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE IF EXISTS host_worker_reboot_test_events")
         connection.execute("DROP TABLE IF EXISTS host_worker_reboot_tests")
         connection.execute("DROP TABLE IF EXISTS host_worker_heartbeat_replays")
         connection.execute("DROP TABLE host_worker_test_runs")
@@ -437,4 +438,5 @@ def test_schema_v34_upgrade_adds_host_worker_test_centre_and_reboot_evidence(tmp
         "host_worker_test_runs",
         "host_worker_heartbeat_replays",
         "host_worker_reboot_tests",
+        "host_worker_reboot_test_events",
     } <= tables
