@@ -92,6 +92,7 @@ def test_test_centre_passes_fresh_healthy_authenticated_evidence(tmp_path, monke
     assert all(check["status"] == "passed" for check in result["checks"])
     records = list_host_worker_records(requested_by_user_id=admin.id, database_path=database)
     assert records[0]["status"] == "verified"
+    assert records[0]["heartbeat_state"] == "fresh"
     assert records[0]["last_test_run_status"] == "passed"
     assert records[0]["last_test_run_completed_at"] == result["completed_at"]
     with sqlite3.connect(database) as connection:
@@ -149,6 +150,8 @@ def test_test_centre_fails_stale_heartbeat_and_revoked_host_stays_revoked(tmp_pa
             "UPDATE host_worker_hosts SET last_heartbeat_received_at=? WHERE host_id=?",
             (datetime.fromtimestamp(time.time() - 301, UTC).isoformat(), host["host_id"]),
         )
+    stale_records = list_host_worker_records(requested_by_user_id=admin.id, database_path=database)
+    assert stale_records[0]["heartbeat_state"] == "stale"
     stale = run_host_worker_test_centre_verification(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
@@ -167,6 +170,7 @@ def test_test_centre_fails_stale_heartbeat_and_revoked_host_stays_revoked(tmp_pa
     assert revoked["status"] == "failed"
     records = list_host_worker_records(requested_by_user_id=admin.id, database_path=database)
     assert records[0]["status"] == "revoked"
+    assert records[0]["heartbeat_state"] == "unavailable"
 
 
 def test_test_centre_rejects_non_admin_and_invalid_host(tmp_path):
