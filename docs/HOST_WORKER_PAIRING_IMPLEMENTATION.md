@@ -53,7 +53,7 @@ or installation boundary.
   pins the administrator-provided CA fingerprint, validates the returned
   certificate against the local private key and persists only public
   certificate material alongside the host-local private key.
-- PR #500 adds a fixed-schema heartbeat ingress. It requires an exact trusted
+- PR #505 adds a fixed-schema heartbeat ingress. It requires an exact trusted
   proxy peer, a Caddy mTLS-verified marker, the certificate fingerprint and
   worker URI SAN; the application independently matches the fingerprint to an
   active, unrevoked, unexpired certificate bound to the host and installation.
@@ -88,6 +88,17 @@ A production dispatcher must call `claim_request` inside the authenticated
 request path and must do so before any operation dispatch. If the claim fails,
 the request must be rejected. The sequence and request-ID claim must not be
 split into separate transactions.
+
+## Heartbeat ingress deployment notes
+
+The worker endpoint is deliberately split from the ordinary browser/admin route:
+
+- Set `ORINOCO_HOST_WORKER_TRUSTED_PROXY_IPS` only to the exact address observed as the immediate peer by the Orinoco app process. It is empty by default; do not guess a Docker/Pterodactyl bridge address.
+- Set `ORINOCO_HOST_WORKER_DOMAIN` to a dedicated DNS hostname and `ORINOCO_HOST_WORKER_CA_CERT` to the host path of the public CA PEM exported from Orinoco. Never copy the CA private key to Caddy.
+- Caddy terminates worker mTLS on that dedicated hostname and proxies only to Nginx loopback port 8082. Nginx port 8082 accepts only the heartbeat path and is not publicly bound.
+- The ordinary Caddy browser/IP sites remove all three worker identity headers. The ordinary Nginx port 8081 returns 404 for the heartbeat path. This prevents the public browser site from spoofing Caddy's mTLS assertions.
+- Keep ports 8081 and 8082 loopback-only and block direct access to the Orinoco Pterodactyl allocation. Measure the immediate peer inside the application container before setting the trusted proxy IP.
+- Validate the Caddyfile and Nginx config before reload, then test a valid worker certificate, missing certificate, invalid CA, spoofed headers via the ordinary hostname, direct listener access, revoked certificate and stale/replayed sequence on a disposable node.
 
 ## Required production integration
 
