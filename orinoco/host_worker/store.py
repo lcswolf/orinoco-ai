@@ -225,6 +225,10 @@ def list_host_worker_records(
                     ORDER BY completed_at DESC LIMIT 1) AS last_test_run_status,
                    (SELECT completed_at FROM host_worker_test_runs t WHERE t.host_id=host_worker_hosts.host_id
                     ORDER BY completed_at DESC LIMIT 1) AS last_test_run_completed_at,
+                   (SELECT run_id FROM host_worker_test_runs t WHERE t.host_id=host_worker_hosts.host_id
+                    ORDER BY completed_at DESC LIMIT 1) AS last_test_run_id,
+                   (SELECT correlation_id FROM host_worker_test_runs t WHERE t.host_id=host_worker_hosts.host_id
+                    ORDER BY completed_at DESC LIMIT 1) AS last_test_run_correlation_id,
                    (SELECT results_json FROM host_worker_test_runs t WHERE t.host_id=host_worker_hosts.host_id
                     ORDER BY completed_at DESC LIMIT 1) AS last_test_run_results_json
             FROM host_worker_hosts
