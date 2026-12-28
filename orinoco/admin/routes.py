@@ -251,7 +251,7 @@ async def read_host_worker_ca_status(request: Request) -> dict[str, object]:
 
 
 @router.post("/host-worker/ca/initialize")
-async def initialize_host_worker_ca(request: Request) -> dict[str, object]:
+async def initialize_host_worker_ca(request: Request, response: Response) -> dict[str, object]:
     """Create the Host Worker CA only after an explicit administrator action."""
     _require_csrf(request)
     _require_admin(request)
@@ -260,6 +260,9 @@ async def initialize_host_worker_ca(request: Request) -> dict[str, object]:
     from orinoco.host_worker.ca import HostWorkerCAError, HostWorkerCertificateAuthority
 
     authority = HostWorkerCertificateAuthority(get_database_path().parent / "host-worker-ca")
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Referrer-Policy"] = "no-referrer"
     try:
         certificate_pem = authority.initialize()
         certificate = x509.load_pem_x509_certificate(certificate_pem)
