@@ -77,6 +77,7 @@ def test_public_enrolment_redeems_token_and_returns_only_public_certificate_mate
     assert response.headers["referrer-policy"] == "no-referrer"
     payload = response.json()
     assert payload["host_id"] == host["host_id"]
+    assert payload["installation_id"] == issued["installation_id"]
     assert payload["worker_id"] == worker_id
     assert payload["protocol_version"] == 1
     assert "BEGIN CERTIFICATE" in payload["certificate_pem"]
