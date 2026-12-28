@@ -1037,7 +1037,7 @@ def start_host_worker_reboot_acceptance(
         if age < -60 or age > 300:
             raise HostWorkerStoreError("The latest heartbeat is not fresh enough to establish a reboot baseline.")
 
-        expired = connection.execute(
+        connection.execute(
             """
             UPDATE host_worker_reboot_tests
             SET status='expired', completed_at=?, result_json=?
