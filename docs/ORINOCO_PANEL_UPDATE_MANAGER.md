@@ -27,12 +27,12 @@ The Update Manager is also the foundation for a broader Orinoco Infrastructure M
 The first recovery policy is deliberately conservative:
 - Perform an application-level Wings health check and a separate service/process check. A live systemd process alone does not prove the node is accepting work.
 - Require three consecutive confirmed failures before recommending an automatic restart. An unknown result, timeout caused by Orinoco, or missing heartbeat alone must not be treated as proof that Wings is down.
-- Permit at most two automatic restart attempts per node in a rolling hour, with a 15-minute cooldown between attempts. Open a circuit breaker and alert an administrator when the limit is reached.
-- After a restart, require successful health observations before declaring recovery. Keep the incident, restart reason, agent result and recovery outcome in the audit history.
-- Do not restart a healthy service, repeatedly restart a flapping node, or restart Panel services as part of the Wings watchdog.
+- Require three consecutive unhealthy observations before opening an incident circuit and alerting an administrator. Unknown health never counts as a failure.
+- Keep the initial watchdog alert-only: it must not recommend or execute a Wings restart, invoke systemd, or dispatch a service action. Repeated failures require administrator investigation.
+- Close an incident circuit only after two consecutive healthy observations. Keep observations, incident reason and recovery outcome in the audit history.
 - The initial remote maintenance allowlist contains no service-restart operation, including `wings.restart`. Any future restart workflow requires a separate security review, explicit operator approval, maintenance-window handling and disposable-host acceptance; it must never be exposed as a generic command.
 
-The initial Orinoco-side watchdog policy is implemented in `orinoco/panel_updates/watchdog.py`, with tests for failure thresholds, unknown observations, cooldowns, hourly restart limits, circuit-breaker recovery and invalid policy limits. It returns a recovery decision only; no systemd action or live node connection is implemented yet.
+The initial Orinoco-side watchdog policy is implemented in `orinoco/panel_updates/watchdog.py` as an alert-only evaluator, with tests for failure thresholds, unknown observations, stable recovery observations and invalid policy limits. It never recommends a service restart and has no systemd action or live node connection.
 
 #### Node resource monitoring
 
