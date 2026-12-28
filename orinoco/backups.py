@@ -44,6 +44,9 @@ DEFAULT_BACKUP_ROOT = Path("/home/container/data/backups")
 DEFAULT_SECRET_PATH = Path("/home/container/data/.session_secret")
 ALLOWED_FILES = {"database.sqlite3", "manifest.json", "session_secret", "credential_encryption_key"}
 ALLOWED_DIRECTORIES = {"documents"}
+HOST_WORKER_CA_FILES = {"host-worker-ca-key.pem", "host-worker-ca-cert.pem"}
+MAX_HOST_WORKER_CA_KEY_BYTES = 16 * 1024
+MAX_HOST_WORKER_CA_CERT_BYTES = 64 * 1024
 
 
 class BackupError(RuntimeError):
@@ -174,6 +177,59 @@ def _session_secret_path() -> Path:
     return Path(os.environ.get("ORINOCO_SESSION_SECRET_PATH", str(get_database_path().parent / ".session_secret")))
 
 
+def _stage_host_worker_ca(source: Path, destination: Path) -> bool:
+    """Copy only a validated Host Worker CA keypair into private backup staging."""
+    if source.is_symlink():
+        raise BackupError("Host Worker CA directory must not be a symbolic link.")
+    if not source.exists():
+        return False
+    from orinoco.host_worker.ca import HostWorkerCAError, HostWorkerCertificateAuthority
+    try:
+        HostWorkerCertificateAuthority(source).ca_certificate_pem()
+        destination.mkdir(mode=0o700)
+        for name, maximum in (
+            ("host-worker-ca-key.pem", MAX_HOST_WORKER_CA_KEY_BYTES),
+            ("host-worker-ca-cert.pem", MAX_HOST_WORKER_CA_CERT_BYTES),
+        ):
+            source_file = source / name
+            info = source_file.lstat()
+            if source_file.is_symlink() or not source_file.is_file():
+                raise BackupError("Host Worker CA material must be regular files.")
+            if info.st_uid != os.geteuid() or info.st_size > maximum:
+                raise BackupError("Host Worker CA material has unsafe ownership or size.")
+            data = source_file.read_bytes()
+            if len(data) > maximum:
+                raise BackupError("Host Worker CA material exceeds its safety limit.")
+            target = destination / name
+            target.write_bytes(data)
+            target.chmod(0o600)
+        destination.chmod(0o700)
+        HostWorkerCertificateAuthority(destination).ca_certificate_pem()
+    except (HostWorkerCAError, OSError, ValueError) as exc:
+        shutil.rmtree(destination, ignore_errors=True)
+        raise BackupError("Host Worker CA material is missing, invalid or unsafe; refusing backup.") from exc
+    return True
+
+
+def _validate_staged_host_worker_ca(directory: Path) -> None:
+    """Fail closed unless an extracted CA contains exactly the supported keypair."""
+    from orinoco.host_worker.ca import HostWorkerCAError, HostWorkerCertificateAuthority
+    try:
+        if directory.is_symlink() or not directory.is_dir():
+            raise BackupError("Backup Host Worker CA must be a real directory.")
+        entries = {item.name for item in directory.iterdir()}
+        if entries != HOST_WORKER_CA_FILES:
+            raise BackupError("Backup Host Worker CA must contain exactly its key and certificate.")
+        directory.chmod(0o700)
+        for item in directory.iterdir():
+            if item.is_symlink() or not item.is_file():
+                raise BackupError("Backup Host Worker CA contains an unsafe filesystem entry.")
+            item.chmod(0o600)
+        HostWorkerCertificateAuthority(directory).ca_certificate_pem()
+    except (HostWorkerCAError, OSError, ValueError) as exc:
+        raise BackupError("Backup Host Worker CA failed validation.") from exc
+
+
 def _copy_database_snapshot(destination: Path) -> None:
     """Use SQLite's online backup API so committed WAL data is included safely."""
     source_path = get_database_path()
@@ -238,6 +294,10 @@ def _build_archive(staging: Path, archive: Path) -> dict[str, object]:
         # copied from the process; the encrypted backup records this dependency.
         pass
 
+    host_worker_ca_included = _stage_host_worker_ca(
+        get_database_path().parent / "host-worker-ca", staging / "host_worker_ca"
+    )
+
     from orinoco.runtime_settings import get_runtime_setting
 
     manifest: dict[str, object] = {
@@ -248,6 +308,7 @@ def _build_archive(staging: Path, archive: Path) -> dict[str, object]:
         "document_file_count": document_count,
         "session_secret_included": (staging / "session_secret").exists(),
         "credential_encryption_key_included": (staging / "credential_encryption_key").exists(),
+        "host_worker_ca_included": host_worker_ca_included,
         "external_session_secret_configured": bool(os.environ.get("ORINOCO_SECRET_KEY")),
         "selected_model": str(get_runtime_setting("ai.model")),
         "model_weights_included": False,
@@ -257,7 +318,7 @@ def _build_archive(staging: Path, archive: Path) -> dict[str, object]:
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
     with tarfile.open(archive, "w:gz") as tar:
-        for name in ("database.sqlite3", "documents", "session_secret", "credential_encryption_key", "manifest.json"):
+        for name in ("database.sqlite3", "documents", "session_secret", "credential_encryption_key", "host_worker_ca", "manifest.json"):
             path = staging / name
             if path.exists():
                 tar.add(path, arcname=name, recursive=True)
@@ -321,15 +382,23 @@ def _read_archive(archive: Path, extraction_root: Path) -> dict[str, object]:
                 raise BackupError("Backup contains an unsupported filesystem entry.")
 
             if member.isdir():
-                if path.parts[0] != "documents":
+                if name not in {"documents", "host_worker_ca"} and path.parts[0] != "documents":
                     raise BackupError("Backup contains an unexpected directory.")
-                (extraction_root / Path(*path.parts)).mkdir(parents=True, exist_ok=True)
+                if path.parts[0] == "host_worker_ca" and name != "host_worker_ca":
+                    raise BackupError("Host Worker CA archive contains an unexpected directory.")
+                target_directory = extraction_root / Path(*path.parts)
+                target_directory.mkdir(parents=True, exist_ok=True)
+                if name == "host_worker_ca":
+                    target_directory.chmod(0o700)
                 continue
 
             if name == "documents":
                 raise BackupError("The documents archive root must be a directory.")
             if name not in ALLOWED_FILES and path.parts[0] != "documents":
-                raise BackupError("Backup contains an unexpected file.")
+                if not (path.parts[0] == "host_worker_ca" and len(path.parts) == 2 and path.parts[1] in HOST_WORKER_CA_FILES):
+                    raise BackupError("Backup contains an unexpected file.")
+            if path.parts[0] == "host_worker_ca" and len(path.parts) != 2:
+                raise BackupError("Host Worker CA archive contains an unexpected path.")
             if path.parts[0] == "documents" and len(path.parts) < 2:
                 raise BackupError("A document file must be inside the documents directory.")
             if name == "manifest.json" and member.size > MAX_MANIFEST_BYTES:
@@ -338,6 +407,10 @@ def _read_archive(archive: Path, extraction_root: Path) -> dict[str, object]:
                 raise BackupError("Backup session secret exceeds the 4 KiB safety limit.")
             if name == "credential_encryption_key" and member.size > 128:
                 raise BackupError("Backup credential encryption key exceeds the 128-byte safety limit.")
+            if path.parts[0] == "host_worker_ca":
+                maximum = MAX_HOST_WORKER_CA_KEY_BYTES if path.parts[1] == "host-worker-ca-key.pem" else MAX_HOST_WORKER_CA_CERT_BYTES
+                if member.size > maximum:
+                    raise BackupError("Backup Host Worker CA material exceeds its safety limit.")
             if path.parts[0] == "documents" and member.size > MAX_DOCUMENT_FILE_BYTES:
                 raise BackupError("A stored document exceeds the 10 MiB file safety limit.")
 
@@ -359,6 +432,12 @@ def _read_archive(archive: Path, extraction_root: Path) -> dict[str, object]:
         raise BackupError("Backup manifest is not valid UTF-8 JSON.") from exc
     if not isinstance(manifest, dict) or manifest.get("format") != "orinoco-backup-v1":
         raise BackupError("Backup manifest version is not supported.")
+    ca_directory = extraction_root / "host_worker_ca"
+    if ca_directory.exists():
+        _validate_staged_host_worker_ca(ca_directory)
+        manifest.setdefault("host_worker_ca_included", True)
+    else:
+        manifest.setdefault("host_worker_ca_included", False)
     return manifest
 
 
