@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 35
+CURRENT_SCHEMA_VERSION = 36
 
 
 class MemoryLimitExceeded(ValueError):
@@ -823,6 +823,7 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             ("last_heartbeat_service_state", "TEXT"),
             ("last_heartbeat_timer_state", "TEXT"),
             ("last_heartbeat_self_check", "TEXT"),
+            ("last_heartbeat_boot_id", "TEXT"),
         ):
             if column_name not in host_heartbeat_columns:
                 connection.execute(f"ALTER TABLE host_worker_hosts ADD COLUMN {column_name} {declaration}")
@@ -921,6 +922,30 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         )
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS host_worker_reboot_tests (
+                test_id TEXT PRIMARY KEY CHECK (length(test_id) = 36),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                actor_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                baseline_boot_id TEXT NOT NULL CHECK (length(baseline_boot_id) = 36),
+                baseline_sequence INTEGER NOT NULL CHECK (baseline_sequence > 0),
+                started_at TEXT NOT NULL,
+                expires_at INTEGER NOT NULL CHECK (expires_at > 0),
+                completed_at TEXT,
+                status TEXT NOT NULL CHECK (status IN ('pending', 'passed', 'failed', 'expired')),
+                result_json TEXT CHECK (result_json IS NULL OR length(result_json) <= 4096)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_reboot_tests_host "
+            "ON host_worker_reboot_tests(host_id, started_at DESC)"
+        )
+        connection.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_host_worker_reboot_tests_pending "
+            "ON host_worker_reboot_tests(host_id) WHERE status='pending'"
+        )
+        connection.execute(
+            """
             CREATE TABLE IF NOT EXISTS host_worker_events (
                 event_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
@@ -929,7 +954,9 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 event_type TEXT NOT NULL CHECK (event_type IN (
                     'host_created', 'pairing_token_issued', 'pairing_token_revoked',
                     'host_revoked', 'worker_paired', 'worker_verified', 'heartbeat_received',
-                    'certificate_issued', 'certificate_rotated', 'certificate_revoked'
+                    'certificate_issued', 'certificate_rotated', 'certificate_revoked',
+                    'reboot_test_started', 'reboot_test_passed', 'reboot_test_failed',
+                    'reboot_test_expired'
                 )),
                 occurred_at TEXT NOT NULL,
                 request_id TEXT,
