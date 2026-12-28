@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Local-checkout bootstrap only. Remote download/update and worker pairing are
-# intentionally deferred until release verification and registration exist.
+# Local-checkout bootstrap only. Installation is an explicit administrator
+# action; pairing is a separate one-time, token-authorised operation.
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd -P)"
 WORKER_SOURCE="${REPO_ROOT}/orinoco_host_worker"
@@ -74,4 +74,5 @@ install -o root -g root -m 0644 "$UNIT_SOURCE/orinoco-host-worker.timer" /etc/sy
 systemctl daemon-reload
 systemctl enable --now orinoco-host-worker.timer
 printf 'Host worker bootstrap installed. Local heartbeat timer enabled.\n'
-printf 'This preview does not pair with Orinoco or perform service recovery.\n'
+printf 'Pairing is a separate explicit operation using an admin-issued one-time token.\n'
+printf 'The worker performs only bounded read-only heartbeat reporting; no remote repair actions are available.\n'
