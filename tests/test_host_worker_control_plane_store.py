@@ -295,6 +295,7 @@ def test_schema_v31_upgrade_adds_host_worker_control_plane_tables(tmp_path):
         "host_worker_hosts",
         "host_worker_enrolments",
         "host_worker_events",
+        "host_worker_certificates",
     } <= tables
     assert {
         "host_worker_events_no_update",
@@ -469,3 +470,24 @@ def test_enrolment_rejects_expired_token_and_invalid_certificate_metadata(tmp_pa
             issued_at=int(time.time()) - 1, expires_at=int(time.time()) + 100,
             database_path=database,
         )
+
+
+
+def test_schema_v32_upgrade_adds_host_worker_certificate_registry(tmp_path):
+    database = tmp_path / "schema-v32-host-worker.sqlite3"
+    _accounts(database)
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE IF EXISTS host_worker_certificates")
+        connection.execute("PRAGMA user_version=32")
+    initialise_database(database)
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(host_worker_certificates)")
+        }
+    assert version == CURRENT_SCHEMA_VERSION
+    assert {
+        "serial_number", "host_id", "worker_id", "fingerprint_sha256",
+        "ca_fingerprint_sha256", "issued_at", "expires_at", "revoked_at",
+        "created_by_user_id",
+    } <= columns
