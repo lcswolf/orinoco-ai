@@ -203,3 +203,28 @@ def test_heartbeat_store_rejects_old_observation_time_and_duplicate_request_id(t
     kwargs["sequence"] = 2
     with pytest.raises(HostWorkerStoreError):
         record_authenticated_host_worker_heartbeat(**kwargs)
+
+
+
+def test_verified_host_continues_receiving_authenticated_heartbeats(tmp_path, monkeypatch):
+    database, _, host, token, worker_id, issued = _paired_host(tmp_path, monkeypatch)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE host_worker_hosts SET status='verified', verified_at=? WHERE host_id=?",
+            (datetime.now(UTC).isoformat(), host["host_id"]),
+        )
+    monkeypatch.setenv("ORINOCO_HOST_WORKER_TRUSTED_PROXY_IPS", "127.0.0.1")
+    with TestClient(app, base_url="https://worker.example.test", client=("127.0.0.1", 8443)) as client:
+        response = client.post(
+            "/api/host-worker/v1/heartbeat",
+            json=_heartbeat_payload(host, token, worker_id),
+            headers=_headers(worker_id, issued),
+        )
+    assert response.status_code == 200
+    assert response.json()["status"] == "verified"
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            "SELECT status, last_heartbeat_sequence FROM host_worker_hosts WHERE host_id=?",
+            (host["host_id"],),
+        ).fetchone()
+    assert row == ("verified", 1)
