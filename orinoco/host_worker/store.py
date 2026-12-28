@@ -627,6 +627,12 @@ def record_authenticated_host_worker_heartbeat(
         previous_sequence = int(row["last_heartbeat_sequence"])
         if sequence <= previous_sequence:
             raise HostWorkerStoreError("Heartbeat sequence is stale or has already been received.")
+        # Keep replay evidence bounded. The monotonic per-host sequence stored
+        # on the host row remains the durable barrier after old IDs expire.
+        connection.execute(
+            "DELETE FROM host_worker_heartbeat_replays WHERE received_at < ?",
+            (now_epoch - 7 * 86400,),
+        )
         try:
             connection.execute(
                 """
