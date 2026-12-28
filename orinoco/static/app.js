@@ -1537,6 +1537,7 @@ function showAdminView() {
   loadComponentRegistry();
   loadHostWorkers();
   loadHostWorkerReleaseManifest();
+  loadHostWorkerCAStatus();
   loadAdminAlerts();
 }
 
@@ -5517,6 +5518,144 @@ if (hostWorkerCopyButton && hostWorkerInstallScript) {
       hostWorkerInstallScript.focus();
       hostWorkerInstallScript.select();
       if (hostWorkerInstallFeedback) hostWorkerInstallFeedback.textContent = "Clipboard access was unavailable. The script is selected so you can copy it manually.";
+    }
+  });
+}
+
+
+// Host Worker CA management is an explicit administrator action. The UI only
+// displays the public certificate; the private CA key remains in Orinoco data.
+const hostWorkerCAState = document.getElementById("host-worker-ca-state");
+const hostWorkerCAInitializeButton = document.getElementById("host-worker-ca-initialize");
+const hostWorkerCACopyButton = document.getElementById("host-worker-ca-copy");
+const hostWorkerCACertificate = document.getElementById("host-worker-ca-certificate");
+const hostWorkerCAFeedback = document.getElementById("host-worker-ca-feedback");
+
+function setHostWorkerCAState(titleText, detailText, stateClass = "state-unknown") {
+  if (!hostWorkerCAState) return;
+  const indicator = hostWorkerCAState.querySelector(".admin-health-indicator");
+  const title = hostWorkerCAState.querySelector("strong");
+  const detail = hostWorkerCAState.querySelector("span:last-child");
+  if (indicator) indicator.className = "admin-health-indicator " + stateClass;
+  if (title) title.textContent = titleText;
+  if (detail) detail.textContent = detailText;
+}
+
+async function loadHostWorkerCAStatus() {
+  if (!hostWorkerCAState || !hostWorkerCAInitializeButton) return;
+  setHostWorkerCAState("Checking certificate authority", "Reading CA state without creating keys.");
+  hostWorkerCAInitializeButton.disabled = true;
+  try {
+    const response = await fetch("/api/admin/host-worker/ca/status", {
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.detail || "Host Worker CA state is unavailable.");
+    if (payload.initialized === true) {
+      setHostWorkerCAState(
+        "Local worker CA initialized",
+        "SHA-256 fingerprint: " + String(payload.fingerprint_sha256 || "unavailable"),
+        "state-healthy"
+      );
+      hostWorkerCAInitializeButton.disabled = true;
+      if (hostWorkerCACopyButton) hostWorkerCACopyButton.hidden = false;
+    } else {
+      setHostWorkerCAState(
+        "Worker CA not initialized",
+        "No signing key has been created. Initialization requires an explicit administrator action.",
+        "state-unknown"
+      );
+      hostWorkerCAInitializeButton.disabled = false;
+      if (hostWorkerCACopyButton) hostWorkerCACopyButton.hidden = true;
+    }
+  } catch (error) {
+    setHostWorkerCAState(
+      "Worker CA state unavailable",
+      error instanceof Error ? error.message : "Could not read CA state.",
+      "state-warning"
+    );
+    hostWorkerCAInitializeButton.disabled = true;
+  }
+}
+
+if (hostWorkerCAInitializeButton) {
+  hostWorkerCAInitializeButton.addEventListener("click", async () => {
+    if (!window.confirm(
+      "Create Orinoco's local Host Worker signing authority? Its private key will be stored in the private Orinoco data directory. This is a security-critical key and must be backed up securely. Continue?"
+    )) return;
+    hostWorkerCAInitializeButton.disabled = true;
+    if (hostWorkerCAFeedback) {
+      hostWorkerCAFeedback.textContent = "Initializing the local certificate authority…";
+      hostWorkerCAFeedback.hidden = false;
+    }
+    try {
+      const csrf = await getCsrfToken();
+      const response = await fetch("/api/admin/host-worker/ca/initialize", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { Accept: "application/json", "X-CSRF-Token": csrf },
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.detail || "Could not initialize the Host Worker CA.");
+      if (hostWorkerCACertificate && typeof payload.ca_certificate_pem === "string") {
+        hostWorkerCACertificate.value = payload.ca_certificate_pem;
+        hostWorkerCACertificate.hidden = false;
+      }
+      if (hostWorkerCACopyButton) hostWorkerCACopyButton.hidden = false;
+      if (hostWorkerCAFeedback) {
+        hostWorkerCAFeedback.textContent = "CA initialized. Only the public certificate is shown here; the private signing key has not been exposed.";
+        hostWorkerCAFeedback.className = "settings-feedback";
+      }
+      setHostWorkerCAState(
+        "Local worker CA initialized",
+        "SHA-256 fingerprint: " + String(payload.fingerprint_sha256 || "unavailable"),
+        "state-healthy"
+      );
+    } catch (error) {
+      if (hostWorkerCAFeedback) {
+        hostWorkerCAFeedback.textContent = error instanceof Error ? error.message : "Could not initialize the Host Worker CA.";
+        hostWorkerCAFeedback.className = "settings-feedback error";
+      }
+      hostWorkerCAInitializeButton.disabled = false;
+    } finally {
+      if (hostWorkerCAFeedback) hostWorkerCAFeedback.hidden = false;
+    }
+  });
+}
+
+if (hostWorkerCACopyButton && hostWorkerCACertificate) {
+  hostWorkerCACopyButton.addEventListener("click", async () => {
+    try {
+      if (!hostWorkerCACertificate.value) {
+        const response = await fetch("/api/admin/host-worker/ca/certificate", {
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: { Accept: "application/x-pem-file" },
+        });
+        if (!response.ok) {
+          const payload = await response.json().catch(() => ({}));
+          throw new Error(payload.detail || "Public CA certificate is unavailable.");
+        }
+        hostWorkerCACertificate.value = await response.text();
+        hostWorkerCACertificate.hidden = false;
+      }
+      await navigator.clipboard.writeText(hostWorkerCACertificate.value);
+      if (hostWorkerCAFeedback) {
+        hostWorkerCAFeedback.textContent = "Public CA certificate copied. Never copy or export the private signing key.";
+        hostWorkerCAFeedback.className = "settings-feedback";
+        hostWorkerCAFeedback.hidden = false;
+      }
+    } catch (error) {
+      hostWorkerCACertificate.focus();
+      hostWorkerCACertificate.select();
+      if (hostWorkerCAFeedback) {
+        hostWorkerCAFeedback.textContent = error instanceof Error ? error.message : "Clipboard access unavailable; the public certificate is selected for copying.";
+        hostWorkerCAFeedback.className = "settings-feedback error";
+        hostWorkerCAFeedback.hidden = false;
+      }
     }
   });
 }
