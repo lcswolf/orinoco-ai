@@ -977,3 +977,271 @@ def run_host_worker_test_centre_verification(
         "completed_at": now_text,
         "checks": checks,
     }
+
+
+def start_host_worker_reboot_acceptance(
+    *,
+    host_id: str,
+    requested_by_user_id: int,
+    ttl_seconds: int = 1800,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object]:
+    """Record a reboot baseline for an explicitly disposable test host.
+
+    This never reboots or controls the host. An administrator performs the
+    reboot through the provider/host console, then asks Test Centre to verify
+    a fresh heartbeat from a different kernel boot identity.
+    """
+    actor_id = _positive_id(requested_by_user_id, "requested_by_user_id")
+    try:
+        canonical_host_id = str(uuid.UUID(host_id))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ValueError("Host identifier is invalid.") from exc
+    if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int) or not 60 <= ttl_seconds <= 3600:
+        raise ValueError("Reboot acceptance lifetime must be between 60 and 3600 seconds.")
+
+    started_at, now_epoch = _timestamp()
+    test_id = str(uuid.uuid4())
+    expires_at = now_epoch + ttl_seconds
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        _require_active_admin(connection, actor_id)
+        host = connection.execute(
+            """
+            SELECT h.status, h.is_disposable_test, h.last_heartbeat_boot_id,
+                   h.last_heartbeat_sequence, h.last_heartbeat_received_at
+            FROM host_worker_hosts h
+            WHERE h.host_id=?
+            """,
+            (canonical_host_id,),
+        ).fetchone()
+        if host is None:
+            raise LookupError("Host record not found.")
+        if host["is_disposable_test"] != 1:
+            raise HostWorkerStoreError("Reboot acceptance is restricted to explicitly designated disposable test hosts.")
+        if host["status"] not in {"paired", "verified"}:
+            raise HostWorkerStoreError("Host must be paired before reboot acceptance can start.")
+        try:
+            baseline_boot_id = str(uuid.UUID(str(host["last_heartbeat_boot_id"])))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise HostWorkerStoreError("A valid authenticated heartbeat boot identity is required before reboot acceptance.") from exc
+        if int(host["last_heartbeat_sequence"] or 0) <= 0 or not host["last_heartbeat_received_at"]:
+            raise HostWorkerStoreError("A fresh authenticated heartbeat is required before reboot acceptance.")
+        try:
+            received = datetime.fromisoformat(str(host["last_heartbeat_received_at"]))
+            if received.tzinfo is None:
+                received = received.replace(tzinfo=UTC)
+            age = (datetime.now(UTC) - received.astimezone(UTC)).total_seconds()
+        except ValueError:
+            age = float("inf")
+        if age < -60 or age > 300:
+            raise HostWorkerStoreError("The latest heartbeat is not fresh enough to establish a reboot baseline.")
+
+        expired = connection.execute(
+            """
+            UPDATE host_worker_reboot_tests
+            SET status='expired', completed_at=?, result_json=?
+            WHERE host_id=? AND status='pending' AND expires_at<=?
+            """,
+            (started_at, json.dumps({"reason": "expired_before_new_run"}), canonical_host_id, now_epoch),
+        ).rowcount
+        pending = connection.execute(
+            "SELECT test_id FROM host_worker_reboot_tests WHERE host_id=? AND status='pending' LIMIT 1",
+            (canonical_host_id,),
+        ).fetchone()
+        if pending is not None:
+            raise HostWorkerStoreError("A reboot acceptance run is already pending for this host.")
+        connection.execute(
+            """
+            INSERT INTO host_worker_reboot_tests
+                (test_id, host_id, actor_user_id, baseline_boot_id, baseline_sequence,
+                 started_at, expires_at, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
+            """,
+            (
+                test_id,
+                canonical_host_id,
+                actor_id,
+                baseline_boot_id,
+                int(host["last_heartbeat_sequence"]),
+                started_at,
+                expires_at,
+            ),
+        )
+        connection.execute(
+            """
+            INSERT INTO host_worker_events
+                (host_id, actor_user_id, actor_type, event_type, occurred_at, request_id, reason_code)
+            VALUES (?, ?, 'admin', 'reboot_test_started', ?, ?, ?)
+            """,
+            (canonical_host_id, actor_id, started_at, test_id, "disposable_vm_reboot_baseline"),
+        )
+        if expired:
+            connection.execute(
+                """
+                INSERT INTO host_worker_events
+                    (host_id, actor_user_id, actor_type, event_type, occurred_at, reason_code)
+                VALUES (?, ?, 'admin', 'reboot_test_expired', ?, 'previous_run_expired')
+                """,
+                (canonical_host_id, actor_id, started_at),
+            )
+    return {
+        "test_id": test_id,
+        "host_id": canonical_host_id,
+        "status": "pending",
+        "started_at": started_at,
+        "expires_at": datetime.fromtimestamp(expires_at, UTC).isoformat(),
+        "instructions": "Reboot this disposable VM using its provider or host console. Orinoco will not reboot it. After the worker returns and sends a fresh heartbeat, run the Test Centre check.",
+    }
+
+
+def verify_host_worker_reboot_acceptance(
+    *,
+    host_id: str,
+    requested_by_user_id: int,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object]:
+    """Verify a new kernel boot identity after an administrator-performed reboot."""
+    actor_id = _positive_id(requested_by_user_id, "requested_by_user_id")
+    try:
+        canonical_host_id = str(uuid.UUID(host_id))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ValueError("Host identifier is invalid.") from exc
+
+    now_text, now_epoch = _timestamp()
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        _require_active_admin(connection, actor_id)
+        test = connection.execute(
+            """
+            SELECT test_id, baseline_boot_id, baseline_sequence, expires_at
+            FROM host_worker_reboot_tests
+            WHERE host_id=? AND status='pending'
+            ORDER BY started_at DESC LIMIT 1
+            """,
+            (canonical_host_id,),
+        ).fetchone()
+        if test is None:
+            raise LookupError("No pending reboot acceptance run exists for this host.")
+        if int(test["expires_at"]) <= now_epoch:
+            result = {"reason": "reboot_acceptance_expired"}
+            connection.execute(
+                """
+                UPDATE host_worker_reboot_tests
+                SET status='expired', completed_at=?, result_json=?
+                WHERE test_id=? AND status='pending'
+                """,
+                (now_text, json.dumps(result), test["test_id"]),
+            )
+            connection.execute(
+                """
+                INSERT INTO host_worker_events
+                    (host_id, actor_user_id, actor_type, event_type, occurred_at, request_id, reason_code)
+                VALUES (?, ?, 'admin', 'reboot_test_expired', ?, ?, 'acceptance_window_expired')
+                """,
+                (canonical_host_id, actor_id, now_text, test["test_id"]),
+            )
+            return {
+                "test_id": str(test["test_id"]),
+                "status": "expired",
+                "verified": False,
+                "message": "The reboot acceptance window expired. Start a new run after confirming the VM is ready.",
+            }
+
+        host = connection.execute(
+            """
+            SELECT h.status, h.is_disposable_test, h.last_heartbeat_boot_id,
+                   h.last_heartbeat_sequence, h.last_heartbeat_received_at,
+                   h.last_heartbeat_service_state, h.last_heartbeat_timer_state,
+                   h.last_heartbeat_self_check
+            FROM host_worker_hosts h WHERE h.host_id=?
+            """,
+            (canonical_host_id,),
+        ).fetchone()
+        if host is None:
+            raise LookupError("Host record not found.")
+        if host["status"] == "revoked" or host["is_disposable_test"] != 1:
+            raise HostWorkerStoreError("Reboot acceptance is unavailable for this host.")
+        try:
+            received = datetime.fromisoformat(str(host["last_heartbeat_received_at"]))
+            if received.tzinfo is None:
+                received = received.replace(tzinfo=UTC)
+            age = (datetime.now(UTC) - received.astimezone(UTC)).total_seconds()
+        except (TypeError, ValueError):
+            age = float("inf")
+        sequence = int(host["last_heartbeat_sequence"] or 0)
+        if age < -60 or age > 300 or sequence <= int(test["baseline_sequence"]):
+            return {
+                "test_id": str(test["test_id"]),
+                "status": "waiting_for_heartbeat",
+                "verified": False,
+                "message": "Waiting for a fresh heartbeat after the reboot. The VM has not yet supplied new post-baseline evidence.",
+            }
+        try:
+            current_boot_id = str(uuid.UUID(str(host["last_heartbeat_boot_id"])))
+        except (ValueError, TypeError, AttributeError):
+            current_boot_id = ""
+        if current_boot_id == str(test["baseline_boot_id"]):
+            return {
+                "test_id": str(test["test_id"]),
+                "status": "waiting_for_reboot",
+                "verified": False,
+                "message": "A fresh heartbeat arrived, but it still reports the original boot identity. Reboot the disposable VM and check again.",
+            }
+
+        checks = [
+            {
+                "id": "boot_identity_changed",
+                "status": "passed",
+                "message": "The kernel boot identity changed after the recorded baseline.",
+            },
+            {
+                "id": "worker_service_active",
+                "status": "passed" if host["last_heartbeat_service_state"] == "active" else "failed",
+                "message": "Worker service is active after reboot." if host["last_heartbeat_service_state"] == "active" else "Worker service is not active after reboot.",
+            },
+            {
+                "id": "worker_timer_active",
+                "status": "passed" if host["last_heartbeat_timer_state"] == "active" else "failed",
+                "message": "Worker timer is active after reboot." if host["last_heartbeat_timer_state"] == "active" else "Worker timer is not active after reboot.",
+            },
+            {
+                "id": "worker_self_check",
+                "status": "passed" if host["last_heartbeat_self_check"] == "pass" else "failed",
+                "message": "Worker self-check passed after reboot." if host["last_heartbeat_self_check"] == "pass" else "Worker self-check did not pass after reboot.",
+            },
+        ]
+        passed = all(item["status"] == "passed" for item in checks)
+        status = "passed" if passed else "failed"
+        result_json = json.dumps(checks, separators=(",", ":"), sort_keys=True)
+        connection.execute(
+            """
+            UPDATE host_worker_reboot_tests
+            SET status=?, completed_at=?, result_json=?
+            WHERE test_id=? AND status='pending'
+            """,
+            (status, now_text, result_json, test["test_id"]),
+        )
+        connection.execute(
+            """
+            INSERT INTO host_worker_events
+                (host_id, actor_user_id, actor_type, event_type, occurred_at, request_id, reason_code)
+            VALUES (?, ?, 'admin', ?, ?, ?, ?)
+            """,
+            (
+                canonical_host_id,
+                actor_id,
+                "reboot_test_passed" if passed else "reboot_test_failed",
+                now_text,
+                test["test_id"],
+                "boot_changed_and_services_ready" if passed else "boot_changed_but_service_checks_failed",
+            ),
+        )
+    return {
+        "test_id": str(test["test_id"]),
+        "status": status,
+        "verified": passed,
+        "completed_at": now_text,
+        "checks": checks,
+        "message": "Disposable VM reboot acceptance passed." if passed else "The VM rebooted, but one or more worker service checks failed.",
+    }
