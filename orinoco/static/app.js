@@ -5665,14 +5665,11 @@ async function loadHostWorkerCAStatus() {
     if (!response.ok) throw new Error(payload.detail || "Host Worker CA state is unavailable.");
     if (payload.initialized === true) {
       hostWorkerCAFingerprint = String(payload.fingerprint_sha256 || "");
-      hostWorkerCAFingerprint = String(payload.fingerprint_sha256 || "");
-      hostWorkerCAFingerprint = String(payload.fingerprint_sha256 || "");
       setHostWorkerCAState(
         "Local worker CA initialized",
         "SHA-256 fingerprint: " + (hostWorkerCAFingerprint || "unavailable"),
         "state-healthy"
       );
-      await loadHostWorkers();
       hostWorkerCAInitializeButton.disabled = true;
       if (hostWorkerCACopyButton) hostWorkerCACopyButton.hidden = false;
     } else {
@@ -5725,11 +5722,13 @@ if (hostWorkerCAInitializeButton) {
         hostWorkerCAFeedback.textContent = "CA initialized. Only the public certificate is shown here; the private signing key has not been exposed.";
         hostWorkerCAFeedback.className = "settings-feedback";
       }
+      hostWorkerCAFingerprint = String(payload.fingerprint_sha256 || "");
       setHostWorkerCAState(
         "Local worker CA initialized",
-        "SHA-256 fingerprint: " + String(payload.fingerprint_sha256 || "unavailable"),
+        "SHA-256 fingerprint: " + (hostWorkerCAFingerprint || "unavailable"),
         "state-healthy"
       );
+      await loadHostWorkers();
     } catch (error) {
       if (hostWorkerCAFeedback) {
         hostWorkerCAFeedback.textContent = error instanceof Error ? error.message : "Could not initialize the Host Worker CA.";
