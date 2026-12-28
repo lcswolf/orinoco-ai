@@ -46,6 +46,18 @@ def test_wings_release_metadata_fails_closed(payload, version, asset):
         expected_asset_sha256(payload, version=version, asset_name=asset)
 
 
+def test_duplicate_wings_asset_metadata_is_rejected():
+    payload = {
+        "tag_name": "v1.13.6",
+        "assets": [
+            {"name": "wings_linux_amd64", "digest": "sha256:" + "a" * 64},
+            {"name": "wings_linux_amd64", "digest": "sha256:" + "b" * 64},
+        ],
+    }
+    with pytest.raises(ReleaseVerificationError, match="exactly one"):
+        expected_asset_sha256(payload, version="1.13.6", asset_name="wings_linux_amd64")
+
+
 def test_wings_asset_bytes_must_match_github_release_digest(tmp_path):
     binary = tmp_path / "wings_linux_amd64"
     binary.write_bytes(b"trusted test binary")
