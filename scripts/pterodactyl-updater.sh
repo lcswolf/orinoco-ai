@@ -181,7 +181,7 @@ main() {
   shift || true
   case "$command" in
     check) [[ "$#" -eq 0 ]] || die "check takes no options."; do_check ;;
-    wings) [[ "$#" -le 1 ]] || die "wings accepts at most one version."; update_wings "${1:-latest}" ;;
+    wings) [[ "$#" -eq 1 ]] || die "wings requires one exact version (for example v1.13.6)."; update_wings "$1" ;;
     panel-2x) update_panel_2x "$@" ;;
     -h|--help|help) usage ;;
     *) usage; die "Unknown command: $command" ;;
