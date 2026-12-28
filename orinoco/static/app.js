@@ -1438,7 +1438,7 @@ function getHostWorkerHeartbeatOrigin() {
   }
 }
 
-function renderHostWorkerTestRun(container, status, completedAt, checks) {
+function renderHostWorkerTestRun(container, status, completedAt, checks, runId, correlationId) {
   container.replaceChildren();
   const heading = document.createElement("strong");
   heading.textContent = status === "passed" ? "Latest Test Centre evidence: passed" :
@@ -1449,6 +1449,11 @@ function renderHostWorkerTestRun(container, status, completedAt, checks) {
     const date = new Date(completedAt);
     timestamp.textContent = Number.isFinite(date.getTime()) ? "Completed " + date.toLocaleString() : "Completion time unavailable";
     container.append(timestamp);
+  }
+  if (runId || correlationId) {
+    const reference = document.createElement("small");
+    reference.textContent = "Run " + String(runId || "unknown") + " · Correlation " + String(correlationId || "unknown");
+    container.append(reference);
   }
   if (!Array.isArray(checks) || !checks.length) {
     const empty = document.createElement("p");
@@ -1559,7 +1564,9 @@ async function loadHostWorkers() {
           testCentre,
           host.last_test_run_status || null,
           host.last_test_run_completed_at || null,
-          checks
+          checks,
+          host.last_test_run_id || null,
+          host.last_test_run_correlation_id || null
         );
         const verifyButton = document.createElement("button");
         verifyButton.type = "button";
@@ -1588,7 +1595,14 @@ async function loadHostWorkers() {
             );
             const result = await response.json();
             if (!response.ok) throw new Error(result.detail || "Test Centre verification failed.");
-            renderHostWorkerTestRun(testCentre, result.status, result.completed_at, result.checks);
+            renderHostWorkerTestRun(
+              testCentre,
+              result.status,
+              result.completed_at,
+              result.checks,
+              result.run_id,
+              result.correlation_id
+            );
             const feedback = document.getElementById("host-worker-feedback");
             if (feedback) {
               feedback.textContent = result.verified
