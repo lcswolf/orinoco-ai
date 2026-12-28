@@ -110,6 +110,7 @@ def test_pair_worker_submits_token_and_csr_over_https_and_stores_certificates(tm
     assert metadata["worker_id"] == identity.worker_id
     assert metadata["host_id"] == "host-test-123"
     assert metadata["installation_id"] == "installation-test-123"
+    assert metadata["heartbeat_url"] is None
     assert "token" not in metadata
     assert b"PRIVATE KEY" not in client_cert.read_bytes()
     assert b"PRIVATE KEY" not in ca_cert.read_bytes()
@@ -208,3 +209,36 @@ def test_pair_worker_rejects_ca_fingerprint_mismatch(tmp_path):
             opener=opener,
         )
     assert not (state_dir / "pairing").exists()
+
+
+
+def test_pair_worker_persists_dedicated_heartbeat_endpoint(tmp_path):
+    state_dir = tmp_path / "worker-state"
+    identity, ca_fingerprint, payload = _signed_response(tmp_path, state_dir)
+    opener = _FakeOpener(_FakeResponse(json.dumps(payload).encode("utf-8")))
+    pair_worker(
+        orinoco_url="https://orinoco.example.test",
+        heartbeat_url="https://worker.example.test",
+        token="one-time-secret-token",
+        state_dir=state_dir,
+        expected_ca_fingerprint_sha256=ca_fingerprint,
+        opener=opener,
+    )
+    metadata = json.loads((state_dir / "pairing" / "worker-pairing.json").read_text(encoding="utf-8"))
+    assert metadata["heartbeat_url"] == "https://worker.example.test"
+
+
+def test_pair_worker_rejects_heartbeat_endpoint_on_browser_hostname(tmp_path):
+    state_dir = tmp_path / "worker-state"
+    identity, ca_fingerprint, payload = _signed_response(tmp_path, state_dir)
+    opener = _FakeOpener(_FakeResponse(json.dumps(payload).encode("utf-8")))
+    with pytest.raises(WorkerPairingError, match="separate worker-only hostname"):
+        pair_worker(
+            orinoco_url="https://orinoco.example.test",
+            heartbeat_url="https://orinoco.example.test:8443",
+            token="one-time-secret-token",
+            state_dir=state_dir,
+            expected_ca_fingerprint_sha256=ca_fingerprint,
+            opener=opener,
+        )
+    assert opener.request is None
