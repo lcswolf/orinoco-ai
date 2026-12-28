@@ -875,6 +875,21 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         )
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS host_worker_heartbeat_replays (
+                request_id TEXT PRIMARY KEY CHECK (length(request_id) = 32),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                sequence INTEGER NOT NULL CHECK (sequence > 0),
+                received_at INTEGER NOT NULL CHECK (received_at > 0),
+                UNIQUE(host_id, sequence)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_heartbeat_replays_time "
+            "ON host_worker_heartbeat_replays(received_at)"
+        )
+        connection.execute(
+            """
             CREATE TABLE IF NOT EXISTS host_worker_events (
                 event_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
