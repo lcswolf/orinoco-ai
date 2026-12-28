@@ -185,6 +185,13 @@ def send_heartbeat(
     if not re.fullmatch(r"[0-9a-f]{32}", worker_id):
         raise WorkerHeartbeatError("Worker identity is invalid.")
     worker_url = _validate_orinoco_url(str(metadata["worker_url"]))
+    orinoco_url = metadata.get("orinoco_url")
+    if not isinstance(orinoco_url, str) or not orinoco_url:
+        raise WorkerHeartbeatError("Worker pairing metadata is incomplete.")
+    if __import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(worker_url).hostname == __import__(
+        "urllib.parse", fromlist=["urlsplit"]
+    ).urlsplit(_validate_orinoco_url(orinoco_url)).hostname:
+        raise WorkerHeartbeatError("Worker heartbeat URL must use the dedicated Host Worker hostname.")
 
     certificate_path = pairing_dir / "worker-client-cert.pem"
     key_path = directory / "worker-identity-ed25519.pem"
