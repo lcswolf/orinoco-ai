@@ -1,18 +1,19 @@
 # Working Method and Handoff
 
-_Last updated: 21 December 2026 — main code baseline `a440be6086f5430b8516803bf2d02da8b7d0b2a6` (PR #461 merged)._
+_Last updated: 28 December 2026 — main code baseline `4626b0bb140d59f1a31de679fdc9726251a0a432`._
 
 ## Latest handoff
 
-- Main code baseline: `a440be6086f5430b8516803bf2d02da8b7d0b2a6`. PR #460 raised the pypdf minimum to 7.4.1; PR #461 refreshed runtime and development hash locks to 7.4.2. Exact-head tests, container smoke and dependency-lock compile/install/audit all passed on #461. Main post-merge checks for `a440be6` were running at this update.
-- PR #461 is merged. The generated lock proposal branch was `automation/dependency-locks`; its final workflow step could not create a PR because repository Actions policy blocks the built-in token. PR #461 was opened manually, fully checked and merged.
-- PR #462 proposes the agreed adaptive monitoring/diagnostic-consent policy as a single-file documentation change. PR #463 proposes the host-worker scheduling/resilience design. Both are based on the immediately preceding main commit; their Python test runs were still in progress at the latest check. The older drafts #454 and #437 were closed as superseded.
-- PRs #456–#459 remain open. Their original Python tests and container builds passed, but dependency-lock compilation was cancelled. Refresh hashes and rerun exact-head checks before merge.
-- PR #455 remains draft. It contains durable, scoped, expiring diagnostic-consent storage and authenticated customer/admin routes, but does not activate collection or provide owner Discord DMs, collector orchestration, snapshot retention or scheduler integration. Keep enhanced collection disabled until consent/expiry are enforced at both request and collection boundaries.
-- PR #438 is the host-worker bootstrap foundation; #440 is stacked on #438 and adds conservative capacity recommendations. Review the combined branch after #438 is reconciled. Do not merge #440 directly to main.
-- Other active drafts include supplier inventory (#441), Game Panel infrastructure management (#430), modular architecture (#424), Discord support/catalogue work (#426), progressive investigation reports (#412), and Discord staff/support boundaries (#396/#397).
-- Last published beta baseline recorded: `0.1.0-beta.48` from `c29a9c9d720325506566e71db2af0726d9e58172`. No current-main GHCR digest, new beta publication, live Panel/Wings acceptance or production readiness is claimed.
-- Main protection/rulesets and the repository setting allowing GitHub Actions to create pull requests have not been verified as enabled. The available GitHub integration cannot change repository Actions settings; an owner must enable the setting or configure a dedicated least-privilege GitHub App/PAT secret if automatic PR creation is required.
+- Main code baseline: `4626b0bb140d59f1a31de679fdc9726251a0a432` (28 December 2026).
+- PR #492 merged as `1f25c03853ccd1c3e302dd43c626928215bd2a16`: runtime/development hash locks refreshed; lock compilation, hash-based install verification and pip-audit passed. Exact-head full Python tests and container build/startup smoke also passed.
+- PR #491 merged as `4626b0bb140d59f1a31de679fdc9726251a0a432`: verified game availability discovery wired into web chat and Discord, including Welsh-aware broad queries and stale/missing-catalogue fail-closed behaviour. Exact-head full Python tests, CodeQL and container build/startup smoke passed. Duplicate PR #481 was closed.
+- PR #484 is merged: administrator setup-definition linking is audited and atomic; it does not provision customer servers.
+- Post-merge main workflows for the combined #492 + #491 baseline are running. Wait for Tests, Container build and dependency-lock verification to complete before treating the current main baseline as fully validated.
+- PR #482 was an older status document based on the 25 December baseline. This branch refreshes the project status and working handoff against the 28 December main SHA.
+- Host Worker PRs #472, #485 and #486 remain open and need reconciliation/current-main validation. Keep the worker separate from Orinoco Core; no root credentials in the web process, no arbitrary shell, no remote pairing or fleet verification until the full protocol/security acceptance passes.
+- The complete consent-gated diagnostic request/collector/retention workflow remains outstanding under #469/#470. Enhanced evidence collection must remain disabled until owner consent, active staff authorisation, expiry/revocation, bounded redaction and collector-side enforcement are all verified.
+- Last published beta baseline recorded: `0.1.0-beta.48` from `c29a9c9d720325506566e71db2af0726d9e58172`. No beta.49 publication, registry digest or live deployment is claimed yet.
+- GitHub Actions permission to create PRs has now been enabled by the repository owner; dependency-lock PR automation successfully opened and completed PR #492. No further user setting change is currently requested.
 
 ## How we work
 
