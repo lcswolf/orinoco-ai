@@ -292,6 +292,23 @@ def test_reboot_acceptance_waits_for_new_boot_and_then_passes(tmp_path, monkeypa
     assert {check["id"] for check in passed["checks"]} == {
         "boot_identity_changed", "worker_service_active", "worker_timer_active", "worker_self_check"
     }
+    with sqlite3.connect(database) as connection:
+        events = connection.execute(
+            "SELECT event_type FROM host_worker_reboot_test_events WHERE test_id=? ORDER BY event_id",
+            (started["test_id"],),
+        ).fetchall()
+        assert events == [("started",), ("passed",)]
+        import pytest
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(
+                "UPDATE host_worker_reboot_test_events SET event_type='failed' WHERE test_id=?",
+                (started["test_id"],),
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(
+                "DELETE FROM host_worker_reboot_test_events WHERE test_id=?",
+                (started["test_id"],),
+            )
 
 
 def test_reboot_acceptance_fails_when_worker_does_not_recover_after_reboot(tmp_path, monkeypatch):
