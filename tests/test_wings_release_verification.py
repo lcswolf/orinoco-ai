@@ -69,6 +69,7 @@ def test_updater_verifies_pinned_asset_before_stopping_or_replacing_wings():
     assert "verify-wings-release.py" in script
     assert "--confirm-maintenance" in script
     assert "Type MAINTENANCE to continue" in script
+    assert script.count("--proto '=https' --proto-redir '=https'") == 2
     assert script.index("verify-wings-release.py") < script.index("Type MAINTENANCE to continue")
     assert script.index("Type MAINTENANCE to continue") < script.index('systemctl stop "$WINGS_SERVICE"')
     assert script.index("verify-wings-release.py") < script.index('install -m 755 "$tmp" "$WINGS_BIN.new"')
