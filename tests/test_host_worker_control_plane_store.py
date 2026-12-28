@@ -492,3 +492,36 @@ def test_schema_v32_upgrade_adds_host_worker_certificate_registry(tmp_path):
         "ca_fingerprint_sha256", "issued_at", "expires_at", "revoked_at",
         "created_by_user_id",
     } <= columns
+
+
+
+def test_repeated_host_revocation_repairs_unrevoked_certificate_records(tmp_path):
+    database = tmp_path / "certificate-repair.sqlite3"
+    admin, owner = _accounts(database)
+    host = create_host_record(
+        owner_user_id=owner.id, display_name="Legacy revoked node",
+        created_by_user_id=admin.id, database_path=database,
+    )
+    issued = issue_host_worker_pairing_token(
+        host_id=str(host["host_id"]), created_by_user_id=admin.id,
+        ttl_seconds=300, database_path=database,
+    )
+    _complete_pairing(database, host, issued)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE host_worker_hosts SET status='revoked' WHERE host_id=?",
+            (host["host_id"],),
+        )
+    assert revoke_host_worker_record(
+        host_id=str(host["host_id"]), revoked_by_user_id=admin.id,
+        database_path=database,
+    )
+    with sqlite3.connect(database) as connection:
+        revoked_at = connection.execute(
+            "SELECT revoked_at FROM host_worker_certificates WHERE serial_number='123456'"
+        ).fetchone()[0]
+    assert revoked_at is not None
+    assert not revoke_host_worker_record(
+        host_id=str(host["host_id"]), revoked_by_user_id=admin.id,
+        database_path=database,
+    )
