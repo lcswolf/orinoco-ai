@@ -1518,6 +1518,16 @@ async function loadHostWorkers() {
           ? "Initialize the worker CA, open Orinoco over HTTPS and enter a separate worker-only HTTPS hostname before pairing."
           : "Generate a short-lived, single-use token and a command configured for the dedicated mTLS heartbeat hostname.";
         pairButton.addEventListener("click", async () => {
+          const heartbeatOrigin = getHostWorkerHeartbeatOrigin();
+          if (!heartbeatOrigin) {
+            const feedback = document.getElementById("host-worker-feedback");
+            if (feedback) {
+              feedback.textContent = "Enter a valid HTTPS worker-only hostname that differs from the browser/admin hostname before generating a pairing token.";
+              feedback.className = "settings-feedback error";
+              feedback.hidden = false;
+            }
+            return;
+          }
           if (pairButton.dataset.issued === "true" &&
               !window.confirm("Generate a replacement token? The previous unused token will stop working.")) return;
           pairButton.disabled = true;
@@ -1583,6 +1593,7 @@ async function loadHostWorkers() {
               "/opt/orinoco-host-worker/venv/bin/python -m orinoco_host_worker.worker " +
               "--state-dir /var/lib/orinoco-host-worker --pair " +
               "--orinoco-url " + window.location.origin +
+              " --heartbeat-url " + heartbeatOrigin +
               " --ca-fingerprint " + hostWorkerCAFingerprint;
             const copyCommand = document.createElement("button");
             copyCommand.type = "button";
@@ -1600,7 +1611,7 @@ async function loadHostWorkers() {
             });
             const note = document.createElement("p");
             note.className = "settings-description";
-            note.textContent = "After the command succeeds, refresh the host list. Orinoco will show Paired; Verified still requires a fresh authenticated heartbeat.";
+            note.textContent = "After the command succeeds, refresh the host list. The unprivileged worker timer will send bounded mTLS heartbeats to " + heartbeatOrigin + ". Orinoco will show Paired until the Test Centre completes its verification checks.";
             panel.append(instructions, tokenLabel, tokenArea, copyToken, commandLabel, commandArea, copyCommand, note);
             item.append(panel);
             pairButton.dataset.issued = "true";
