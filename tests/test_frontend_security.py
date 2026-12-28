@@ -195,6 +195,10 @@ def test_host_worker_pairing_requires_separate_mtls_hostname_and_keeps_token_out
     assert '" --heartbeat-url " + heartbeatOrigin' in command_builder
     assert "result.token" not in command_builder
     assert " --ca-fingerprint " in command_builder
+    assert "Paired — awaiting Test Centre verification" in script
+    assert "Last authenticated heartbeat received:" in script
+    assert "No authenticated heartbeat received — this host is not yet verified." in script
+    assert "Paired is not the same as connected." in html
 
 
 def test_public_caddy_sites_cannot_forward_spoofed_worker_identity_headers() -> None:
