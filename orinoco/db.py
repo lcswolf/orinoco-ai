@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 33
+CURRENT_SCHEMA_VERSION = 34
 
 
 class MemoryLimitExceeded(ValueError):
@@ -847,13 +847,27 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 issued_at INTEGER NOT NULL CHECK (issued_at > 0),
                 expires_at INTEGER NOT NULL CHECK (expires_at > issued_at),
                 revoked_at INTEGER,
-                created_by_user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT
+                created_by_user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT,
+                csr_sha256 TEXT,
+                certificate_pem TEXT,
+                ca_certificate_pem TEXT
             )
             """
         )
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_host_worker_certificates_host "
             "ON host_worker_certificates(host_id, issued_at DESC)"
+        )
+        certificate_columns = {
+            str(row["name"])
+            for row in connection.execute("PRAGMA table_info(host_worker_certificates)").fetchall()
+        }
+        for column_name in ("csr_sha256", "certificate_pem", "ca_certificate_pem"):
+            if column_name not in certificate_columns:
+                connection.execute(f"ALTER TABLE host_worker_certificates ADD COLUMN {column_name} TEXT")
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_certificates_csr "
+            "ON host_worker_certificates(csr_sha256)"
         )
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_host_worker_enrolments_host "
