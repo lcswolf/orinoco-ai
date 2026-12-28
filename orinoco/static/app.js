@@ -1823,7 +1823,7 @@ document.getElementById("support-knowledge-reset")?.addEventListener("click", re
 
 // Administrator-managed trusted public knowledge sources.
 // Administrator Egg Manager: browse the cached official catalogue and review snapshots.
-const eggCatalogueState = { entries: [], selectedId: null };
+const eggCatalogueState = { entries: [], selectedId: null, requestId: null };
 const eggCatalogueList = document.getElementById("egg-catalogue-list");
 const eggCatalogueStatus = document.getElementById("egg-catalogue-status");
 const eggCatalogueSearch = document.getElementById("egg-catalogue-search");
@@ -1989,6 +1989,47 @@ async function loadEggReview(catalogueId) {
         window.location.assign("/api/admin/eggs/catalogue/" + encodeURIComponent(catalogueId) + "/export/" + encodeURIComponent(version.id));
       });
       item.append(exportButton);
+      if (eggCatalogueState.requestId) {
+        const linkButton = document.createElement("button");
+        linkButton.type = "button";
+        linkButton.className = "document-refresh";
+        linkButton.textContent = "Link this version to setup request";
+        linkButton.addEventListener("click", async () => {
+          linkButton.disabled = true;
+          try {
+            const csrf = await getCsrfToken();
+            const response = await fetch(
+              "/api/admin/server-setup-requests/" + encodeURIComponent(eggCatalogueState.requestId) + "/definition",
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-CSRF-Token": csrf,
+                  Accept: "application/json",
+                },
+                credentials: "same-origin",
+                body: JSON.stringify({
+                  catalogue_id: catalogueId,
+                  version_id: version.id,
+                  sha256: version.sha256,
+                }),
+              }
+            );
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(payload.detail || "Could not link this definition to the request.");
+            eggManagerMessage(
+              "Validated definition linked to the setup request. The exact version and SHA-256 are pinned; import and Game Panel verification remain separate steps."
+            );
+            eggCatalogueState.requestId = null;
+            await loadServerSetupAdminQueue();
+          } catch (error) {
+            eggManagerMessage(error.message || "Could not link this definition to the request.", true);
+          } finally {
+            linkButton.disabled = false;
+          }
+        });
+        item.append(linkButton);
+      }
       eggReviewContent.append(item);
     }
     eggReviewPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -2001,8 +2042,30 @@ async function loadEggReview(catalogueId) {
   }
 }
 
+async function openEggManagerForSetupRequest(gameName, requestId) {
+  if (!currentUser || currentUser.role !== "admin") return;
+  const panel = document.getElementById("egg-manager-panel");
+  if (!panel) return;
+  eggCatalogueState.requestId = String(requestId || "");
+  panel.hidden = false;
+  panel.scrollIntoView({ behavior: "smooth", block: "start" });
+  const search = document.getElementById("egg-catalogue-search");
+  if (search) search.value = String(gameName || "").slice(0, 120);
+  await loadEggCatalogue();
+  await loadCustomDefinitions();
+  if (search) {
+    search.value = String(gameName || "").slice(0, 120);
+    renderEggCatalogue();
+  }
+  eggManagerMessage(
+    "Searching the trusted installation catalogue for " + String(gameName || "this request") +
+    ". Fetch and review a suitable definition, then link its exact version to this request."
+  );
+}
+
 document.getElementById("open-egg-manager").addEventListener("click", async () => {
   if (!currentUser || currentUser.role !== "admin") return;
+  eggCatalogueState.requestId = null;
   const panel = document.getElementById("egg-manager-panel");
   panel.hidden = false;
   panel.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -5132,6 +5195,12 @@ async function loadServerSetupAdminQueue() {
       const details = document.createElement("p");
       details.textContent = [item.runtime && "Runtime: " + item.runtime, item.mod_loader && "Loader: " + item.mod_loader, item.details].filter(Boolean).join(" · ");
       card.append(title, details);
+      const findSetup = document.createElement("button");
+      findSetup.type = "button";
+      findSetup.className = "document-refresh";
+      findSetup.textContent = "Find setup in trusted catalogue";
+      findSetup.addEventListener("click", () => openEggManagerForSetupRequest(item.game, item.request_id));
+      card.append(findSetup);
       for (const message of item.messages || []) {
         const line = document.createElement("p");
         line.className = "settings-description";
