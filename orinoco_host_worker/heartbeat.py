@@ -245,6 +245,7 @@ def send_heartbeat(
     )
     if opener is None:
         opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
             _NoRedirect(),
             urllib.request.HTTPSHandler(context=context),
         )
