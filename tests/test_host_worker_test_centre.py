@@ -95,6 +95,8 @@ def test_test_centre_passes_fresh_healthy_authenticated_evidence(tmp_path, monke
     assert records[0]["heartbeat_state"] == "fresh"
     assert records[0]["last_test_run_status"] == "passed"
     assert records[0]["last_test_run_completed_at"] == result["completed_at"]
+    assert records[0]["last_test_run_id"] == result["run_id"]
+    assert records[0]["last_test_run_correlation_id"] == result["correlation_id"]
     with sqlite3.connect(database) as connection:
         run = connection.execute(
             "SELECT status, correlation_id, results_json FROM host_worker_test_runs WHERE run_id=?",
