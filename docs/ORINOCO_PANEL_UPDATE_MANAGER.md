@@ -30,7 +30,7 @@ The first recovery policy is deliberately conservative:
 - Permit at most two automatic restart attempts per node in a rolling hour, with a 15-minute cooldown between attempts. Open a circuit breaker and alert an administrator when the limit is reached.
 - After a restart, require successful health observations before declaring recovery. Keep the incident, restart reason, agent result and recovery outcome in the audit history.
 - Do not restart a healthy service, repeatedly restart a flapping node, or restart Panel services as part of the Wings watchdog.
-- A restart is a fixed `wings.restart` agent operation, never a shell command. The agent must verify its configured service identity and report the result. No caller-supplied service name or command is accepted.
+- The initial remote maintenance allowlist contains no service-restart operation, including `wings.restart`. Any future restart workflow requires a separate security review, explicit operator approval, maintenance-window handling and disposable-host acceptance; it must never be exposed as a generic command.
 
 The initial Orinoco-side watchdog policy is implemented in `orinoco/panel_updates/watchdog.py`, with tests for failure thresholds, unknown observations, cooldowns, hourly restart limits, circuit-breaker recovery and invalid policy limits. It returns a recovery decision only; no systemd action or live node connection is implemented yet.
 
