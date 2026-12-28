@@ -7,7 +7,8 @@ This helper is for **native Linux Pterodactyl installations**. It is deliberatel
 From a checked-out Orinoco repository:
 
 ```bash
-sudo install -m 0755 scripts/pterodactyl-updater.sh /usr/local/sbin/pterodactyl-updater
+sudo install -m 0755 scripts/pterodactyl-updater.sh scripts/verify-wings-release.py /usr/local/sbin/
+sudo ln -sf /usr/local/sbin/pterodactyl-updater.sh /usr/local/sbin/pterodactyl-updater
 ```
 
 Run the read-only preflight first:
@@ -24,29 +25,27 @@ sudo PANEL_DIR=/srv/panel WINGS_BIN=/usr/local/bin/wings pterodactyl-updater che
 
 ## Update Wings
 
-Update to the latest official Wings release:
-
-```bash
-sudo pterodactyl-updater wings
-```
-
-Or pin an exact release:
+Update only to an explicitly pinned official Wings release:
 
 ```bash
 sudo pterodactyl-updater wings v1.13.6
 ```
 
+There is deliberately no `latest` mode. Choose and review the exact release version before running the command.
+
 The helper:
 1. Requires root, an active Wings systemd service, a supported x86-64 or ARM64 host, and the existing binary.
-2. Downloads the binary from the official `pterodactyl/wings` GitHub release over HTTPS.
-3. Checks that the downloaded asset is a non-empty ELF executable before stopping Wings.
-4. Saves the existing binary in `/var/backups/pterodactyl-updater/`.
-5. Replaces the binary and starts Wings.
-6. Restores the previous binary automatically if Wings does not return to an active state.
+2. Fetches immutable release metadata for the exact `vX.Y.Z` tag from the official GitHub API over HTTPS.
+3. Requires GitHub's release asset metadata to contain a SHA-256 digest for the exact architecture-specific binary. Missing, malformed or duplicate asset metadata fails closed.
+4. Downloads the exact versioned binary and verifies its bytes against that SHA-256 digest before creating the backup or stopping Wings.
+5. Checks that the verified asset is a non-empty ELF executable.
+6. Saves the existing binary in `/var/backups/pterodactyl-updater/`.
+7. Replaces the binary and starts Wings.
+8. Restores the previous binary automatically if Wings does not return to an active state.
 
-It does not change `/etc/pterodactyl/config.yml`, node settings, Docker, firewall rules or game server files. The Wings service is briefly restarted; running game server containers should remain running, and console connections reconnect. Keep the saved binary until the node has been checked.
+The adjacent `verify-wings-release.py` helper performs the metadata and digest checks using only Python's standard library. Keep it beside the shell updater. If GitHub does not provide a valid SHA-256 digest for the requested release asset, the update aborts; there is no checksum bypass or fallback to `latest`.
 
-The helper does not currently verify a detached upstream checksum or signature because the documented Wings download flow publishes a direct binary asset. The HTTPS transport and ELF check are sanity checks, not cryptographic provenance verification. For higher-assurance environments, independently verify the release asset before use.
+It does not change `/etc/pterodactyl/config.yml`, node settings, Docker, firewall rules or game server files. The Wings service is briefly restarted; running game server containers should remain running, but the Wings API/control connection is interrupted during maintenance. Plan an explicit maintenance window and verify node and game-server health afterwards. Keep the saved binary until the node has been checked.
 
 ## Update an existing Panel 2.x installation
 
@@ -94,5 +93,6 @@ Follow the official, versioned procedure rather than copying commands from an ol
 - It never runs game server install scripts.
 - It never changes node configuration or customer server files.
 - It does not automate the 1.x to 2.0 database migration or rollback.
+- Remote maintenance job envelopes do not allow `wings.restart`; this script is an explicit local administrator operation.
 - Do not use it with a containerised Panel; update the image using that deployment's documented process.
 - Always test on a disposable environment before production.
