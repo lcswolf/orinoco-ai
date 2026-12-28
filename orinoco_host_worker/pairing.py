@@ -221,12 +221,17 @@ def pair_worker(
     orinoco_url: str,
     token: str,
     state_dir: Path,
+    expected_ca_fingerprint_sha256: str,
     opener: Any | None = None,
 ) -> WorkerPairingResult:
     """Submit a public CSR over verified HTTPS and persist the returned cert chain."""
     base_url = _validate_orinoco_url(orinoco_url)
     if not isinstance(token, str) or not token or len(token) > 128 or not token.isascii():
         raise WorkerPairingError("One-time enrolment token is invalid.")
+    if not isinstance(expected_ca_fingerprint_sha256, str) or not re.fullmatch(
+        r"[0-9a-f]{64}", expected_ca_fingerprint_sha256
+    ):
+        raise WorkerPairingError("Expected Orinoco CA fingerprint must be a SHA-256 hex digest.")
 
     directory = Path(state_dir)
     pairing_directory = directory / "pairing"
@@ -322,6 +327,9 @@ def pair_worker(
         )
     except (UnicodeEncodeError, ValueError) as exc:
         raise WorkerPairingError("Orinoco returned invalid certificate material.") from exc
+
+    if ca_fingerprint != expected_ca_fingerprint_sha256:
+        raise WorkerPairingError("Orinoco CA fingerprint does not match the administrator-provided value.")
 
     metadata = {
         "schema_version": 1,
