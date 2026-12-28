@@ -135,7 +135,7 @@ def test_ca_rejects_incomplete_keypair_without_regenerating(tmp_path: Path):
 def test_ca_rejects_invalid_private_key_permissions(tmp_path: Path):
     directory = tmp_path / "ca"
     ca = HostWorkerCertificateAuthority(directory)
-    ca.ca_certificate_pem()
+    ca.initialize()
     key = directory / "host-worker-ca-key.pem"
     key.chmod(0o644)
     with pytest.raises(HostWorkerCAError, match="owner-only"):
