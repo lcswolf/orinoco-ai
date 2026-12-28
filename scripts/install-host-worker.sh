@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Local-checkout bootstrap only. Remote download/update and worker pairing are
-# intentionally deferred until release verification and registration exist.
+# Local-checkout bootstrap only. The separately verified archive uses the same
+# fixed module list. Pairing remains a separate explicit administrator action.
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd -P)"
 WORKER_SOURCE="${REPO_ROOT}/orinoco_host_worker"
@@ -64,6 +64,8 @@ install -o root -g root -m 0644 "$WORKER_SOURCE/__init__.py" "$INSTALL_DIR/orino
 install -o root -g root -m 0644 "$WORKER_SOURCE/worker.py" "$INSTALL_DIR/orinoco_host_worker/worker.py"
 install -o root -g root -m 0644 "$WORKER_SOURCE/resources.py" "$INSTALL_DIR/orinoco_host_worker/resources.py"
 install -o root -g root -m 0644 "$WORKER_SOURCE/identity.py" "$INSTALL_DIR/orinoco_host_worker/identity.py"
+install -o root -g root -m 0644 "$WORKER_SOURCE/pairing.py" "$INSTALL_DIR/orinoco_host_worker/pairing.py"
+install -o root -g root -m 0644 "$WORKER_SOURCE/heartbeat.py" "$INSTALL_DIR/orinoco_host_worker/heartbeat.py"
 install -o root -g root -m 0644 "$WORKER_SOURCE/requirements.lock" "$INSTALL_DIR/orinoco_host_worker/requirements.lock"
 python3 -m venv "$INSTALL_DIR/venv"
 "$INSTALL_DIR/venv/bin/python" -m pip install --disable-pip-version-check --no-deps --require-hashes -r "$WORKER_SOURCE/requirements.lock"
