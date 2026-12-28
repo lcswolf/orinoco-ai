@@ -66,6 +66,8 @@ async def enrol_host_worker(
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Content-Type-Options"] = "nosniff"
     forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    if not _trusted_host_worker_proxy(request):
+        raise HTTPException(status_code=403, detail="Host Worker reverse proxy is not trusted.")
     if forwarded_proto != "https":
         raise HTTPException(status_code=400, detail="Host Worker enrolment is available only through the HTTPS reverse proxy.")
 
