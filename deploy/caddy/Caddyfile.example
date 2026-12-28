@@ -9,8 +9,12 @@
 # Public subdomain. Use a DNS-only A record for the initial deployment.
 {$ORINOCO_DOMAIN} {
     reverse_proxy 127.0.0.1:8081 {
-        # Replace any client-supplied forwarding value with the real peer.
+        # Browser/admin traffic must never be able to spoof worker mTLS metadata.
+        header_up -X-Orinoco-Worker-Client-Verify
+        header_up -X-Orinoco-Worker-Cert-Fingerprint
+        header_up -X-Orinoco-Worker-Cert-URI
         header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
     }
 }
 
@@ -24,6 +28,11 @@ https://{$ORINOCO_PUBLIC_IPV4}:8443 {
     }
 
     reverse_proxy 127.0.0.1:8081 {
+        # Never accept worker identity headers from ordinary public HTTPS.
+        header_up -X-Orinoco-Worker-Client-Verify
+        header_up -X-Orinoco-Worker-Cert-Fingerprint
+        header_up -X-Orinoco-Worker-Cert-URI
         header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto "https"
     }
 }
