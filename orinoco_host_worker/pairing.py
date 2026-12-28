@@ -8,7 +8,6 @@ import ssl
 import stat
 import tempfile
 import shutil
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -189,7 +188,10 @@ def _persist_pairing_bundle(directory: Path, metadata: dict[str, object], certif
     target = directory / "pairing"
     if target.exists() or target.is_symlink():
         raise WorkerPairingError("Worker already has a pairing bundle; certificate rotation must be a separate authorised operation.")
-    staging = Path(tempfile.mkdtemp(prefix=".pairing-", dir=directory))
+    try:
+        staging = Path(tempfile.mkdtemp(prefix=".pairing-", dir=directory))
+    except OSError as exc:
+        raise WorkerPairingError("Worker pairing staging directory could not be created safely.") from exc
     try:
         _write_staging_file(staging, "worker-client-cert.pem", certificate_pem, 0o600)
         _write_staging_file(staging, "worker-ca-cert.pem", ca_certificate_pem, 0o644)
@@ -200,6 +202,11 @@ def _persist_pairing_bundle(directory: Path, metadata: dict[str, object], certif
             0o600,
         )
         os.chmod(staging, 0o700)
+        staging_fd = os.open(staging, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(staging_fd)
+        finally:
+            os.close(staging_fd)
         if target.exists() or target.is_symlink():
             raise WorkerPairingError("Worker pairing state changed during certificate installation.")
         os.rename(staging, target)
