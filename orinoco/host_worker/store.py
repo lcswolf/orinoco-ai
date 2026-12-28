@@ -1068,23 +1068,6 @@ def start_host_worker_reboot_acceptance(
                 expires_at,
             ),
         )
-        connection.execute(
-            """
-            INSERT INTO host_worker_events
-                (host_id, actor_user_id, actor_type, event_type, occurred_at, request_id, reason_code)
-            VALUES (?, ?, 'admin', 'reboot_test_started', ?, ?, ?)
-            """,
-            (canonical_host_id, actor_id, started_at, test_id, "disposable_vm_reboot_baseline"),
-        )
-        if expired:
-            connection.execute(
-                """
-                INSERT INTO host_worker_events
-                    (host_id, actor_user_id, actor_type, event_type, occurred_at, reason_code)
-                VALUES (?, ?, 'admin', 'reboot_test_expired', ?, 'previous_run_expired')
-                """,
-                (canonical_host_id, actor_id, started_at),
-            )
     return {
         "test_id": test_id,
         "host_id": canonical_host_id,
@@ -1132,14 +1115,6 @@ def verify_host_worker_reboot_acceptance(
                 WHERE test_id=? AND status='pending'
                 """,
                 (now_text, json.dumps(result), test["test_id"]),
-            )
-            connection.execute(
-                """
-                INSERT INTO host_worker_events
-                    (host_id, actor_user_id, actor_type, event_type, occurred_at, request_id, reason_code)
-                VALUES (?, ?, 'admin', 'reboot_test_expired', ?, ?, 'acceptance_window_expired')
-                """,
-                (canonical_host_id, actor_id, now_text, test["test_id"]),
             )
             return {
                 "test_id": str(test["test_id"]),
@@ -1226,21 +1201,6 @@ def verify_host_worker_reboot_acceptance(
             WHERE test_id=? AND status='pending'
             """,
             (status, now_text, result_json, test["test_id"]),
-        )
-        connection.execute(
-            """
-            INSERT INTO host_worker_events
-                (host_id, actor_user_id, actor_type, event_type, occurred_at, request_id, reason_code)
-            VALUES (?, ?, 'admin', ?, ?, ?, ?)
-            """,
-            (
-                canonical_host_id,
-                actor_id,
-                "reboot_test_passed" if passed else "reboot_test_failed",
-                now_text,
-                test["test_id"],
-                "boot_changed_and_services_ready" if passed else "boot_changed_but_service_checks_failed",
-            ),
         )
     return {
         "test_id": str(test["test_id"]),
