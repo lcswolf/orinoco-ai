@@ -155,6 +155,7 @@ class HostWorkerHeartbeatRequest(BaseModel):
     observed_at: int = Field(ge=1, strict=True)
     boot_id: str | None = Field(
         default=None,
+        strict=True,
         pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
     )
     worker_version: str = Field(min_length=1, max_length=32)
