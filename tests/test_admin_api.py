@@ -570,3 +570,48 @@ def test_host_worker_admin_routes_are_csrf_protected_and_return_token_once(tmp_p
     assert rows[first_hash] is not None
     assert rows[second_hash] is not None
     assert state == "revoked"
+
+
+
+def test_host_worker_ca_is_admin_only_and_initialized_explicitly(tmp_path, monkeypatch):
+    database = tmp_path / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("caadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    create_user("causer", "a-long-user-password-456", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        anonymous = client.get("/api/admin/host-worker/ca/status")
+        sign_in(client, "causer", "a-long-user-password-456")
+        standard_user = client.get("/api/admin/host-worker/ca/status")
+        denied_init = client.post(
+            "/api/admin/host-worker/ca/initialize",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        sign_in(client, "caadmin", "a-long-admin-password-123")
+        before = client.get("/api/admin/host-worker/ca/status")
+        assert before.status_code == 200
+        assert before.json()["initialized"] is False
+        assert not (tmp_path / "host-worker-ca" / "host-worker-ca-key.pem").exists()
+        initialized = client.post(
+            "/api/admin/host-worker/ca/initialize",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        status = client.get("/api/admin/host-worker/ca/status")
+        certificate = client.get("/api/admin/host-worker/ca/certificate")
+
+    assert anonymous.status_code in {401, 403}
+    assert standard_user.status_code == 403
+    assert denied_init.status_code == 403
+    assert initialized.status_code == 200
+    payload = initialized.json()
+    assert payload["initialized"] is True
+    assert len(payload["fingerprint_sha256"]) == 64
+    assert "BEGIN CERTIFICATE" in payload["ca_certificate_pem"]
+    assert "PRIVATE KEY" not in payload["ca_certificate_pem"]
+    assert status.json()["initialized"] is True
+    assert certificate.status_code == 200
+    assert certificate.headers["cache-control"] == "no-store, private"
+    assert b"BEGIN CERTIFICATE" in certificate.content
+    key_path = tmp_path / "host-worker-ca" / "host-worker-ca-key.pem"
+    assert key_path.stat().st_mode & 0o777 == 0o600
