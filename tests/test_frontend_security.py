@@ -221,6 +221,7 @@ def test_host_worker_test_centre_evaluates_evidence_without_remote_commands() ->
     script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
     assert "function renderHostWorkerTestRun(" in script
     assert "Verify latest heartbeat evidence" in script
+    assert "heartbeatStateLabels = { fresh: \"Fresh\", stale: \"Stale\", unavailable: \"Unavailable\", unknown: \"Unknown\" }" in script
     assert "/test-centre/verify" in script
     assert "No remote shell, restart or extra log collection." in script
     assert "feedback.textContent = result.verified" in script
