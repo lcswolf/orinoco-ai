@@ -89,7 +89,7 @@ def test_rejects_non_ed25519_csr():
         validate_worker_csr(pem)
 
 
-def test_rejects_subject_with_extra_identity_fields():
+def test_rejects_subject_with_extra_identity_fields_in_separate_rdns():
     key = Ed25519PrivateKey.generate()
     public_der = key.public_key().public_bytes(
         serialization.Encoding.DER,
@@ -114,3 +114,39 @@ def test_rejects_subject_with_extra_identity_fields():
     )
     with pytest.raises(WorkerCSRValidationError, match="subject"):
         validate_worker_csr(pem)
+
+ 
+
+def test_rejects_subject_with_extra_attribute_in_same_rdn():
+    key = Ed25519PrivateKey.generate()
+    public_der = key.public_key().public_bytes(
+        serialization.Encoding.DER,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+    worker_id = hashlib.sha256(public_der).hexdigest()[:32]
+    subject = x509.Name([
+        x509.RelativeDistinguishedName([
+            x509.NameAttribute(NameOID.COMMON_NAME, worker_id),
+            x509.NameAttribute(NameOID.ORGANIZATION_NAME, "unexpected"),
+        ])
+    ])
+    pem = (
+        x509.CertificateSigningRequestBuilder()
+        .subject_name(subject)
+        .add_extension(
+            x509.SubjectAlternativeName([
+                x509.UniformResourceIdentifier(f"urn:orinoco:worker:{worker_id}")
+            ]),
+            critical=False,
+        )
+        .sign(key, algorithm=None)
+        .public_bytes(serialization.Encoding.PEM)
+    )
+    with pytest.raises(WorkerCSRValidationError, match="subject"):
+        validate_worker_csr(pem)
+
+
+def test_rejects_multiple_pem_requests_concatenated():
+    _, pem = _csr()
+    with pytest.raises(WorkerCSRValidationError, match="one PEM"):
+        validate_worker_csr(pem + pem)
