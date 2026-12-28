@@ -62,7 +62,7 @@ def test_public_enrolment_redeems_token_and_returns_only_public_certificate_mate
     authority.initialize()
     worker_id, csr_pem = _csr()
 
-    with TestClient(app, base_url="https://testserver") as client:
+    with TestClient(app, base_url="https://testserver", headers={"X-Forwarded-Proto": "https"}) as client:
         response = client.post(
             "/api/host-worker/v1/enrol",
             json={"token": issued["token"], "csr_pem": csr_pem.decode("ascii")},
@@ -121,7 +121,7 @@ def test_public_enrolment_redeems_token_and_returns_only_public_certificate_mate
 def test_enrolment_rejects_invalid_csr_without_consuming_token(tmp_path, monkeypatch):
     database, host, issued = _setup(tmp_path, monkeypatch)
     HostWorkerCertificateAuthority(tmp_path / "host-worker-ca").initialize()
-    with TestClient(app, base_url="https://testserver") as client:
+    with TestClient(app, base_url="https://testserver", headers={"X-Forwarded-Proto": "https"}) as client:
         response = client.post(
             "/api/host-worker/v1/enrol",
             json={"token": issued["token"], "csr_pem": "not a certificate request"},
@@ -142,7 +142,7 @@ def test_enrolment_rejects_invalid_csr_without_consuming_token(tmp_path, monkeyp
 def test_enrolment_requires_explicitly_initialized_ca(tmp_path, monkeypatch):
     database, host, issued = _setup(tmp_path, monkeypatch)
     _, csr_pem = _csr()
-    with TestClient(app, base_url="https://testserver") as client:
+    with TestClient(app, base_url="https://testserver", headers={"X-Forwarded-Proto": "https"}) as client:
         response = client.post(
             "/api/host-worker/v1/enrol",
             json={"token": issued["token"], "csr_pem": csr_pem.decode("ascii")},
@@ -160,7 +160,7 @@ def test_enrolment_rejects_unknown_token_and_extra_request_fields(tmp_path, monk
     _setup(tmp_path, monkeypatch)
     HostWorkerCertificateAuthority(tmp_path / "host-worker-ca").initialize()
     _, csr_pem = _csr()
-    with TestClient(app, base_url="https://testserver") as client:
+    with TestClient(app, base_url="https://testserver", headers={"X-Forwarded-Proto": "https"}) as client:
         unknown = client.post(
             "/api/host-worker/v1/enrol",
             json={"token": "unknown-token", "csr_pem": csr_pem.decode("ascii")},
