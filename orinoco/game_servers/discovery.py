@@ -68,6 +68,7 @@ def build_game_availability_reference(message: str, *, database_path=None) -> st
         return None
 
     broad = bool(_BROAD_INTENT.search(message))
+    welsh = bool(re.search(r"\b(?:pa|gemau|ar gael|gweinyddion)\b", message, re.IGNORECASE))
     if not broad and not _GAME_QUESTION.search(message):
         return None
 
@@ -87,10 +88,12 @@ def build_game_availability_reference(message: str, *, database_path=None) -> st
         return (
             "GAME HOSTING DISCOVERY (internal guidance; do not mention catalogues, "
             "installation definitions or internal terminology to customers): The customer "
-            "is asking broadly about game hosting. Give a concise, friendly shortlist of "
+            "is asking broadly about game hosting. Respond in the same language as the customer; "
+            "for Welsh input, answer naturally in Welsh. Give a concise, friendly shortlist of "
             "popular games: "
             + shortlist
-            + ". Then ask: 'Did you have a particular game in mind?' Do not imply every "
+            + (". Then ask naturally in Welsh which game they have in mind." if welsh else ". Then ask: 'Did you have a particular game in mind?'")
+            + " Do not imply every "
             "suggested game is already available for immediate setup; these suggestions "
             "are not a promise of availability. When they name a game, check the current "
             "approved availability information before answering. "
