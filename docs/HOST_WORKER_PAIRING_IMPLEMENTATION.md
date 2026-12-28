@@ -63,6 +63,14 @@ or installation boundary.
 - PR #500 adds an opt-in dedicated Caddy mTLS site example, browser-site header
   stripping, Nginx heartbeat rate limiting and an exact-IP trusted-proxy
   environment setting. The trusted-proxy setting is empty by default.
+- PR #503 adds the first evidence-based Test Centre verification run. It
+  evaluates the latest authenticated heartbeat, current certificate and
+  installation binding, owner state, heartbeat freshness/sequence, worker
+  version, service/timer state, self-check and clock skew. It records a
+  correlated, timestamped check list. Only an explicit successful Test Centre
+  run changes Paired to Verified; a failed run leaves the host Paired (or
+  preserves Pending/Revoked). This is an evidence evaluation, not a remote
+  command runner.
 - PR #501 adds the standalone worker's mTLS heartbeat sender. It loads the
   host-local private key and certificate bundle, validates the certificate
   chain again before use, verifies the public server certificate through the
@@ -107,9 +115,11 @@ client certificate and marks the host Paired only after the token is atomically
 consumed and certificate metadata is committed. Host revocation invalidates
 the certificate records. The server-side heartbeat ingress and Caddy mTLS configuration example now
 exist, but there is not yet a live Caddy → Nginx → Orinoco mTLS acceptance test,
-certificate rotation workflow, heartbeat freshness classification, or Test
-Centre verification runner. The sender is now implemented, but has not yet
-been exercised against a disposable real host and the configured proxy path. The exact trusted-proxy
+certificate rotation workflow, or a disposable-VM Test Centre install/reboot/
+recovery/rollback runner. The current Test Centre action evaluates stored
+heartbeat evidence only; it does not dispatch remote commands. The sender has
+not yet been exercised against a disposable real host and configured proxy
+path. The exact trusted-proxy
 IP must be measured and configured in the actual deployment; until then both
 enrolment and heartbeat ingress fail closed. A Paired host is not Verified.
 The CA is currently an online local signing key protected by filesystem
@@ -132,16 +142,16 @@ split into separate transactions.
 2. Verify the Caddy → Nginx → Orinoco trust boundary end to end on a disposable
    Ubuntu 24.04 host, including spoofed headers on browser sites, untrusted
    peers, revoked/expired certificates and direct-allocation bypass attempts.
-3. Add heartbeat freshness classification and a clear stale/unavailable state;
-   receipt alone must not imply that every health check passed.
-4. Finish the Orinoco-led guided install and Test Centre flow, including
-   installer evidence, safe one-time token display, named tests and timestamped
-   structured results in Orinoco's existing logging system.
-5. Add the Test Centre's authenticated read-only worker self-checks, with
-   explicit prepared/installed/paired/verified states and correlated evidence.
-6. Validate the exact request envelope and atomically claim its sequence/request
-   ID before any future dispatch. Reject unknown operation IDs, arguments,
-   identities and stale requests.
+3. Complete the live Caddy → Nginx → Orinoco mTLS acceptance test on a
+   disposable Ubuntu 24.04 host, including spoofed browser headers, untrusted
+   peers, revoked/expired certificates and direct-allocation bypass attempts.
+4. Add explicit stale/unavailable heartbeat classification and alert thresholds.
+5. Build the disposable-VM Test Centre runner for prepared/installed/paired/
+   verified lifecycle, package integrity, reboot/boot heartbeat, recovery,
+   rollback and permission-boundary acceptance, with structured evidence and
+   correlated logs. Keep destructive tests isolated from customer hosts.
+6. Add any future authenticated read-only worker self-check dispatch only after
+   the request envelope and atomic replay claims are fully integrated.
 7. Keep the first operation allowlist read-only: `worker.status`,
    `host.facts`, `wings.status` (fixed `wings.service` only) and
    `worker.self_check`.
