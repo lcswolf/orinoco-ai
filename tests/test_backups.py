@@ -53,15 +53,14 @@ def test_backup_is_encrypted_and_verifiable(tmp_path, monkeypatch) -> None:
 
 def test_backup_includes_and_restores_host_worker_ca(tmp_path, monkeypatch) -> None:
     from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
     from orinoco.host_worker.ca import HostWorkerCertificateAuthority
 
     database, _, _ = configure_backup_paths(monkeypatch, tmp_path)
     ca_directory = database.parent / "host-worker-ca"
     authority = HostWorkerCertificateAuthority(ca_directory)
     original_certificate = authority.initialize()
-    original_fingerprint = x509.load_pem_x509_certificate(original_certificate).fingerprint(
-        __import__("cryptography").hazmat.primitives.hashes.SHA256()
-    )
+    original_fingerprint = x509.load_pem_x509_certificate(original_certificate).fingerprint(hashes.SHA256())
 
     backup = backups.create_backup()
     manifest = backups.verify_backup(backup)
@@ -78,9 +77,7 @@ def test_backup_includes_and_restores_host_worker_ca(tmp_path, monkeypatch) -> N
     assert restored["host_worker_ca_included"] is True
     restored_certificate = HostWorkerCertificateAuthority(ca_directory).ca_certificate_pem()
     assert restored_certificate == original_certificate
-    assert x509.load_pem_x509_certificate(restored_certificate).fingerprint(
-        __import__("cryptography").hazmat.primitives.hashes.SHA256()
-    ) == original_fingerprint
+    assert x509.load_pem_x509_certificate(restored_certificate).fingerprint(hashes.SHA256()) == original_fingerprint
     assert (ca_directory.with_name("host-worker-ca.pre-restore")).is_dir()
 
 
