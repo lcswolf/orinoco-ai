@@ -35,7 +35,8 @@ def test_welsh_broad_game_question_is_recognised(monkeypatch):
     result = build_game_availability_reference("Pa gemau sydd ar gael?")
     assert result is not None
     assert "game hosting" in result.lower()
-    assert "Did you have a particular game in mind?" in result
+    assert "same language as the customer" in result
+    assert "ask naturally in Welsh" in result
 
 
 def test_named_game_with_install_definition_does_not_claim_commercial_availability(monkeypatch):
