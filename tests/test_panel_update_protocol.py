@@ -51,7 +51,7 @@ def test_replay_guard_survives_restart(tmp_path):
                      replay_guard=ReplayGuard(path), now=NOW)
 
 
-@pytest.mark.parametrize("operation", ["shell.exec", "panel.migrate", "../backup", "wings.update"])
+@pytest.mark.parametrize("operation", ["shell.exec", "panel.migrate", "../backup", "wings.update", "wings.restart"])
 def test_unknown_or_mutating_operation_is_rejected(operation, tmp_path):
     job = make_job(operation=operation)
     with pytest.raises(JobValidationError, match="not allowlisted"):
