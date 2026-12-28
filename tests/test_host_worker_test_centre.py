@@ -140,7 +140,7 @@ def test_test_centre_fails_on_version_mismatch_and_demotes_previous_verification
     failed = run_host_worker_test_centre_verification(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
-        expected_worker_version="0.3.0",
+        expected_worker_version="0.2.0",
         database_path=database,
     )
     assert failed["status"] == "failed"
