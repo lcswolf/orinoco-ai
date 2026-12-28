@@ -220,9 +220,21 @@ class HostWorkerCertificateAuthority:
             raise HostWorkerCAError("CA certificate has expired.")
         return key, cert
 
-    def ca_certificate_pem(self) -> bytes:
-        """Return the public CA certificate only."""
+    def initialize(self) -> bytes:
+        """Explicitly create the local CA on an administrator-authorised action."""
         _, certificate = self._load_or_create()
+        return certificate.public_bytes(serialization.Encoding.PEM)
+
+    def _load_existing(self) -> tuple[Ed25519PrivateKey, x509.Certificate]:
+        key_path = self.ca_directory / _CA_KEY_NAME
+        cert_path = self.ca_directory / _CA_CERT_NAME
+        if not key_path.exists() and not cert_path.exists():
+            raise HostWorkerCAError("Host Worker CA has not been explicitly initialized.")
+        return self._load_or_create()
+
+    def ca_certificate_pem(self) -> bytes:
+        """Return the public CA certificate only; never initialize it implicitly."""
+        _, certificate = self._load_existing()
         return certificate.public_bytes(serialization.Encoding.PEM)
 
     def issue_client_certificate(
@@ -246,7 +258,7 @@ class HostWorkerCertificateAuthority:
         issued_at = issued_at.astimezone(timezone.utc)
         validated = validate_worker_csr(csr_pem, expected_worker_id=expected_worker_id)
         request = x509.load_pem_x509_csr(csr_pem)
-        ca_key, ca_cert = self._load_or_create()
+        ca_key, ca_cert = self._load_existing()
         serial = x509.random_serial_number()
         certificate = (
             x509.CertificateBuilder()
