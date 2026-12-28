@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import sqlite3
 import secrets
 import uuid
 from datetime import UTC, datetime
@@ -634,7 +635,7 @@ def record_authenticated_host_worker_heartbeat(
                 """,
                 (request_id, canonical_host_id, sequence, now_epoch),
             )
-        except Exception as exc:
+        except sqlite3.IntegrityError as exc:
             # Unique request ID and per-host sequence constraints are replay barriers.
             raise HostWorkerStoreError("Heartbeat request has already been received.") from exc
         updated = connection.execute(
