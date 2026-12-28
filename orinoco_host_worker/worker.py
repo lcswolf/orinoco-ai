@@ -189,6 +189,11 @@ def main(argv: list[str] | None = None) -> int:
         type=str,
         help="expected SHA-256 fingerprint of the Orinoco CA shown in the admin UI",
     )
+    parser.add_argument(
+        "--worker-url",
+        type=str,
+        help="dedicated HTTPS hostname for authenticated Host Worker heartbeats",
+    )
     args = parser.parse_args(argv)
     if args.pair and args.prepare_pairing:
         parser.error("--pair and --prepare-pairing cannot be used together.")
@@ -198,6 +203,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--orinoco-url can only be used with --pair.")
     if args.pair and not args.ca_fingerprint:
         parser.error("--ca-fingerprint is required with --pair.")
+    if args.pair and not args.worker_url:
+        parser.error("--worker-url is required with --pair.")
+    if args.worker_url and not args.pair:
+        parser.error("--worker-url can only be used with --pair.")
     if args.ca_fingerprint and not args.pair:
         parser.error("--ca-fingerprint can only be used with --pair.")
     try:
@@ -211,12 +220,14 @@ def main(argv: list[str] | None = None) -> int:
                 token=token,
                 state_dir=args.state_dir,
                 expected_ca_fingerprint_sha256=args.ca_fingerprint,
+                worker_url=args.worker_url,
             )
             print(f"Host Worker paired: {result.host_id}")
             print(f"Worker ID: {result.worker_id}")
             print(f"Client certificate expires: {result.not_after}")
             print("Client certificate and public CA certificate stored in the private worker state directory.")
             print("Pairing is complete; the worker is not Verified until authenticated heartbeat checks pass.")
+            print("The periodic worker timer will send bounded mTLS heartbeats to the configured worker hostname.")
             return 0
         if args.prepare_pairing:
             from .identity import WorkerIdentityError, prepare_worker_identity
@@ -234,6 +245,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Host worker {operation} failed: {type(exc).__name__}", file=sys.stderr)
         return 1
     print(f"Host worker heartbeat written: {target}")
+    pairing_metadata = args.state_dir / "pairing" / "worker-pairing.json"
+    if pairing_metadata.exists() and not pairing_metadata.is_symlink():
+        try:
+            from .heartbeat import send_heartbeat
+            receipt = send_heartbeat(args.state_dir)
+        except (OSError, ValueError, RuntimeError) as exc:
+            print(f"Host worker authenticated heartbeat failed: {type(exc).__name__}", file=sys.stderr)
+            return 1
+        print(f"Authenticated heartbeat accepted: sequence {receipt['sequence']}")
     return 0
 
 
