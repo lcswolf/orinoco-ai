@@ -13,6 +13,7 @@ import shutil
 import ssl
 import stat
 import tempfile
+import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -266,6 +267,13 @@ def send_authenticated_heartbeat(
     except (ValueError, OverflowError) as exc:
         raise WorkerHeartbeatError("Local heartbeat observation time is invalid.") from exc
 
+    raw_boot_id = snapshot.get("boot_id")
+    try:
+        boot_id = str(uuid.UUID(raw_boot_id)) if isinstance(raw_boot_id, str) else None
+    except ValueError:
+        boot_id = None
+    if boot_id is None:
+        raise WorkerHeartbeatError("Kernel boot identity is unavailable; reboot acceptance cannot be proven.")
     wings_state = snapshot.get("wings_service_state", "unknown")
     service_state = "active"
     timer_state = _read_timer_state()
@@ -278,6 +286,7 @@ def send_authenticated_heartbeat(
         "request_id": os.urandom(16).hex(),
         "sequence": sequence,
         "observed_at": observed_at,
+        "boot_id": boot_id,
         "worker_version": str(snapshot.get("worker_version", "unknown"))[:32],
         "service_state": service_state,
         "timer_state": timer_state,
