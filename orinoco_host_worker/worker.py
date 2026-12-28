@@ -192,6 +192,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--worker-url",
+        "--heartbeat-url",
+        dest="worker_url",
         type=str,
         help="dedicated HTTPS hostname for authenticated Host Worker heartbeats",
     )
