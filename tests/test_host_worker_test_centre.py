@@ -399,16 +399,21 @@ def test_reboot_acceptance_is_closed_if_host_is_revoked(tmp_path, monkeypatch):
         revoked_by_user_id=admin.id,
         database_path=database,
     )
-    result = verify_host_worker_reboot_acceptance(
-        host_id=str(host["host_id"]),
-        requested_by_user_id=admin.id,
-        database_path=database,
-    )
-    assert result["status"] == "failed"
-    assert result["verified"] is False
+    import pytest
+    with pytest.raises(LookupError, match="No pending reboot acceptance"):
+        verify_host_worker_reboot_acceptance(
+            host_id=str(host["host_id"]),
+            requested_by_user_id=admin.id,
+            database_path=database,
+        )
     with sqlite3.connect(database) as connection:
         status = connection.execute(
             "SELECT status FROM host_worker_reboot_tests WHERE host_id=?",
             (host["host_id"],),
         ).fetchone()[0]
+        event = connection.execute(
+            "SELECT event_type FROM host_worker_reboot_test_events WHERE host_id=? ORDER BY event_id DESC LIMIT 1",
+            (host["host_id"],),
+        ).fetchone()[0]
     assert status == "failed"
+    assert event == "failed"
