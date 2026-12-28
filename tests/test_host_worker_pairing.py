@@ -91,9 +91,11 @@ def test_pair_worker_submits_token_and_csr_over_https_and_stores_certificates(tm
     assert result.worker_id == identity.worker_id
     assert result.serial_number == payload["serial_number"]
 
-    client_cert = state_dir / "worker-client-cert.pem"
-    ca_cert = state_dir / "worker-ca-cert.pem"
-    metadata_file = state_dir / "worker-pairing.json"
+    pairing_dir = state_dir / "pairing"
+    client_cert = pairing_dir / "worker-client-cert.pem"
+    ca_cert = pairing_dir / "worker-ca-cert.pem"
+    metadata_file = pairing_dir / "worker-pairing.json"
+    assert pairing_dir.stat().st_mode & 0o777 == 0o700
     assert client_cert.is_file()
     assert ca_cert.is_file()
     assert metadata_file.is_file()
@@ -106,6 +108,17 @@ def test_pair_worker_submits_token_and_csr_over_https_and_stores_certificates(tm
     assert "token" not in metadata
     assert b"PRIVATE KEY" not in client_cert.read_bytes()
     assert b"PRIVATE KEY" not in ca_cert.read_bytes()
+    with pytest.raises(WorkerPairingError, match="already has a pairing bundle"):
+        pair_worker(
+            orinoco_url="https://orinoco.example.test",
+            token="another-token",
+            state_dir=state_dir,
+            opener=opener,
+        )
+    assert opener.request.data == json.dumps(
+        {"token": "one-time-secret-token", "csr_pem": identity.csr_pem.decode("ascii")},
+        separators=(",", ":"),
+    ).encode("utf-8")
 
 
 def test_pair_worker_rejects_certificate_for_another_worker(tmp_path):
