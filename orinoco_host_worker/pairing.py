@@ -1,0 +1,294 @@
+"""HTTPS one-time enrolment client for the standalone Host Worker."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import ssl
+import stat
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from cryptography import x509
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+from .identity import WorkerIdentityError, prepare_worker_identity
+
+_MAX_RESPONSE_BYTES = 64 * 1024
+_WORKER_ID = re.compile(r"^[0-9a-f]{32}$")
+
+
+class WorkerPairingError(RuntimeError):
+    """Worker could not securely complete one-time enrolment."""
+
+
+@dataclass(frozen=True)
+class WorkerPairingResult:
+    """Non-secret pairing result suitable for a concise console message."""
+
+    host_id: str
+    worker_id: str
+    serial_number: str
+    certificate_fingerprint_sha256: str
+    ca_fingerprint_sha256: str
+    not_after: str
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never forward a one-time enrolment token to a redirect target."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _validate_orinoco_url(value: str) -> str:
+    if not isinstance(value, str) or not value or len(value) > 2048:
+        raise WorkerPairingError("Orinoco URL is invalid.")
+    try:
+        parsed = urllib.parse.urlsplit(value)
+        port = parsed.port
+    except ValueError as exc:
+        raise WorkerPairingError("Orinoco URL is invalid.") from exc
+    if (
+        parsed.scheme.lower() != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or parsed.path not in {"", "/"}
+    ):
+        raise WorkerPairingError("Pairing requires an HTTPS Orinoco origin URL without credentials or a path.")
+    host = parsed.hostname
+    if not host.isascii():
+        raise WorkerPairingError("Orinoco hostname must be an ASCII DNS name or IP address.")
+    netloc = host if port is None else f"{host}:{port}"
+    return f"https://{netloc}"
+
+
+def _load_and_validate_certificates(
+    *,
+    certificate_pem: bytes,
+    ca_certificate_pem: bytes,
+    worker_id: str,
+    expected_public_key: Ed25519PublicKey,
+    expected_serial: str,
+    expected_fingerprint: str,
+) -> tuple[x509.Certificate, x509.Certificate, str]:
+    try:
+        certificate = x509.load_pem_x509_certificate(certificate_pem)
+        ca_certificate = x509.load_pem_x509_certificate(ca_certificate_pem)
+    except (ValueError, TypeError) as exc:
+        raise WorkerPairingError("Orinoco returned an invalid certificate chain.") from exc
+
+    ca_public_key = ca_certificate.public_key()
+    if not isinstance(ca_public_key, Ed25519PublicKey):
+        raise WorkerPairingError("Orinoco CA certificate does not use Ed25519.")
+    try:
+        ca_constraints = ca_certificate.extensions.get_extension_for_class(x509.BasicConstraints).value
+        ca_usage = ca_certificate.extensions.get_extension_for_class(x509.KeyUsage).value
+        ca_public_key.verify(ca_certificate.signature, ca_certificate.tbs_certificate_bytes)
+    except (x509.ExtensionNotFound, InvalidSignature, ValueError, UnsupportedAlgorithm) as exc:
+        raise WorkerPairingError("Orinoco CA certificate failed its trust checks.") from exc
+    if (
+        ca_certificate.subject != ca_certificate.issuer
+        or not ca_constraints.ca
+        or ca_constraints.path_length != 0
+        or not ca_usage.key_cert_sign
+        or not ca_usage.crl_sign
+    ):
+        raise WorkerPairingError("Orinoco CA certificate constraints are invalid.")
+
+    try:
+        ca_public_key.verify(certificate.signature, certificate.tbs_certificate_bytes)
+        constraints = certificate.extensions.get_extension_for_class(x509.BasicConstraints).value
+        usage = certificate.extensions.get_extension_for_class(x509.KeyUsage).value
+        extended_usage = certificate.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
+        san = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    except (x509.ExtensionNotFound, InvalidSignature, ValueError, UnsupportedAlgorithm) as exc:
+        raise WorkerPairingError("Worker client certificate failed its trust checks.") from exc
+
+    certificate_public_key = certificate.public_key()
+    if not isinstance(certificate_public_key, Ed25519PublicKey):
+        raise WorkerPairingError("Worker client certificate does not use Ed25519.")
+    expected_der = expected_public_key.public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    actual_der = certificate_public_key.public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    common_names = certificate.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+    uris = san.get_values_for_type(x509.UniformResourceIdentifier)
+    if (
+        certificate.issuer != ca_certificate.subject
+        or actual_der != expected_der
+        or len(certificate.subject) != 1
+        or len(common_names) != 1
+        or common_names[0].value != worker_id
+        or uris != [f"urn:orinoco:worker:{worker_id}"]
+        or len(san) != 1
+        or constraints.ca
+        or not usage.digital_signature
+        or ExtendedKeyUsageOID.CLIENT_AUTH not in extended_usage
+        or certificate.serial_number != int(expected_serial)
+    ):
+        raise WorkerPairingError("Worker client certificate identity or usage does not match this host.")
+
+    now = datetime.now(timezone.utc)
+    if certificate.not_valid_before_utc > now + __import__("datetime").timedelta(minutes=2):
+        raise WorkerPairingError("Worker client certificate is not yet valid.")
+    if certificate.not_valid_after_utc <= now:
+        raise WorkerPairingError("Worker client certificate is already expired.")
+    fingerprint = certificate.fingerprint(__import__("cryptography.hazmat.primitives.hashes", fromlist=["SHA256"]).SHA256()).hex()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_fingerprint) or fingerprint != expected_fingerprint:
+        raise WorkerPairingError("Worker client certificate fingerprint does not match the enrolment response.")
+    ca_fingerprint = ca_certificate.fingerprint(
+        __import__("cryptography.hazmat.primitives.hashes", fromlist=["SHA256"]).SHA256()
+    ).hex()
+    return certificate, ca_certificate, ca_fingerprint
+
+
+def _atomic_write_private(directory: Path, name: str, data: bytes, mode: int) -> None:
+    target = directory / name
+    if target.is_symlink():
+        raise WorkerPairingError("Refusing to replace a symlink in worker state.")
+    descriptor, temporary_name = tempfile.mkstemp(prefix=".pairing-", dir=directory)
+    temporary = Path(temporary_name)
+    try:
+        os.fchmod(descriptor, mode)
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if target.is_symlink():
+            raise WorkerPairingError("Worker pairing target changed during write.")
+        os.replace(temporary, target)
+    except OSError as exc:
+        raise WorkerPairingError("Worker pairing state could not be stored safely.") from exc
+    finally:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def pair_worker(
+    *,
+    orinoco_url: str,
+    token: str,
+    state_dir: Path,
+    opener: Any | None = None,
+) -> WorkerPairingResult:
+    """Submit a public CSR over verified HTTPS and persist the returned cert chain."""
+    base_url = _validate_orinoco_url(orinoco_url)
+    if not isinstance(token, str) or not token or len(token) > 128 or not token.isascii():
+        raise WorkerPairingError("One-time enrolment token is invalid.")
+
+    identity = prepare_worker_identity(Path(state_dir))
+    private_key_path = Path(state_dir) / "worker-identity-ed25519.pem"
+    try:
+        key_info = private_key_path.lstat()
+        if (
+            stat.S_ISLNK(key_info.st_mode)
+            or not stat.S_ISREG(key_info.st_mode)
+            or key_info.st_mode & 0o077
+        ):
+            raise WorkerPairingError("Worker identity key permissions are unsafe.")
+        private_key_data = private_key_path.read_bytes()
+        private_key = serialization.load_pem_private_key(private_key_data, password=None)
+    except (OSError, ValueError, TypeError, UnsupportedAlgorithm) as exc:
+        raise WorkerPairingError("Worker identity key could not be loaded safely.") from exc
+    if not isinstance(private_key, type(Ed25519PrivateKey.generate())):
+        raise WorkerPairingError("Worker identity key must use Ed25519.")
+
+    payload = json.dumps(
+        {"token": token, "csr_pem": identity.csr_pem.decode("ascii")},
+        separators=(",", ":"),
+    ).encode("utf-8")
+    request = urllib.request.Request(
+        f"{base_url}/api/host-worker/v1/enrol",
+        data=payload,
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    if opener is None:
+        context = ssl.create_default_context()
+        opener = urllib.request.build_opener(
+            _NoRedirect(),
+            urllib.request.HTTPSHandler(context=context),
+        )
+    try:
+        with opener.open(request, timeout=15) as response:
+            if response.getcode() != 200:
+                raise WorkerPairingError("Orinoco enrolment request was rejected.")
+            response_data = response.read(_MAX_RESPONSE_BYTES + 1)
+    except urllib.error.HTTPError as exc:
+        raise WorkerPairingError(f"Orinoco enrolment request failed with HTTP {exc.code}.") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise WorkerPairingError("Could not establish a verified HTTPS connection to Orinoco.") from exc
+    if len(response_data) > _MAX_RESPONSE_BYTES:
+        raise WorkerPairingError("Orinoco enrolment response exceeded its size limit.")
+    try:
+        result = json.loads(response_data)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise WorkerPairingError("Orinoco returned an invalid enrolment response.") from exc
+    if not isinstance(result, dict):
+        raise WorkerPairingError("Orinoco returned an invalid enrolment response.")
+
+    required = ("host_id", "worker_id", "serial_number", "fingerprint_sha256", "certificate_pem", "ca_certificate_pem")
+    if any(not isinstance(result.get(field), str) or not result[field] for field in required):
+        raise WorkerPairingError("Orinoco enrolment response is missing required certificate fields.")
+    if result["worker_id"] != identity.worker_id or not _WORKER_ID.fullmatch(result["worker_id"]):
+        raise WorkerPairingError("Orinoco enrolment response is bound to a different worker identity.")
+    try:
+        certificate_pem = result["certificate_pem"].encode("ascii")
+        ca_certificate_pem = result["ca_certificate_pem"].encode("ascii")
+        certificate, ca_certificate, ca_fingerprint = _load_and_validate_certificates(
+            certificate_pem=certificate_pem,
+            ca_certificate_pem=ca_certificate_pem,
+            worker_id=identity.worker_id,
+            expected_public_key=private_key.public_key(),
+            expected_serial=result["serial_number"],
+            expected_fingerprint=result["fingerprint_sha256"],
+        )
+    except (UnicodeEncodeError, ValueError) as exc:
+        raise WorkerPairingError("Orinoco returned invalid certificate material.") from exc
+
+    directory = Path(state_dir)
+    metadata = {
+        "schema_version": 1,
+        "host_id": result["host_id"],
+        "worker_id": identity.worker_id,
+        "protocol_version": result.get("protocol_version", 1),
+        "serial_number": str(certificate.serial_number),
+        "certificate_fingerprint_sha256": result["fingerprint_sha256"],
+        "ca_fingerprint_sha256": ca_fingerprint,
+        "not_after": certificate.not_valid_after_utc.isoformat(),
+        "orinoco_url": base_url,
+    }
+    _atomic_write_private(directory, "worker-client-cert.pem", certificate_pem, 0o600)
+    _atomic_write_private(directory, "worker-ca-cert.pem", ca_certificate_pem, 0o644)
+    _atomic_write_private(
+        directory,
+        "worker-pairing.json",
+        json.dumps(metadata, separators=(",", ":"), sort_keys=True).encode("utf-8"),
+        0o600,
+    )
+    return WorkerPairingResult(
+        host_id=result["host_id"],
+        worker_id=identity.worker_id,
+        serial_number=str(certificate.serial_number),
+        certificate_fingerprint_sha256=result["fingerprint_sha256"],
+        ca_fingerprint_sha256=ca_fingerprint,
+        not_after=certificate.not_valid_after_utc.isoformat(),
+    )
