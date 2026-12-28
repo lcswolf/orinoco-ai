@@ -139,9 +139,10 @@ client certificate and marks the host Paired only after the token is atomically
 consumed and certificate metadata is committed. Host revocation invalidates
 the certificate records. The server-side heartbeat ingress and Caddy mTLS configuration example now
 exist, with the heartbeat route isolated behind Nginx loopback port 8082; there
-is not yet a live Caddy → Nginx → Orinoco mTLS acceptance test,
-certificate rotation workflow, or a disposable-VM Test Centre install/reboot/
-recovery/rollback runner. The current Test Centre action evaluates stored
+is not yet a live Caddy → Nginx → Orinoco mTLS acceptance test or
+certificate rotation workflow. The disposable-VM Test Centre install/reboot/
+recovery/rollback runner is implemented and covered by automated tests, but
+still requires execution against an actual disposable Ubuntu 24.04 VM. The current Test Centre action evaluates stored
 heartbeat evidence only; it does not dispatch remote commands. The sender has
 not yet been exercised against a disposable real host and configured proxy
 path. The exact trusted-proxy
@@ -152,6 +153,11 @@ ownership and mode 0600; it requires independent security review before
 production use. An offline root/online intermediate split or isolated signer
 may be required. Do not report a host as Verified until authenticated fresh
 heartbeat evidence is received.
+
+The reboot acceptance workflow itself is now implemented in the Test Centre
+and covered by automated lifecycle tests. Those checks do not replace a live
+installer, mTLS proxy, reboot, recovery and rollback exercise on a disposable
+Ubuntu 24.04 VM.
 
 The in-memory result of `validate_request_envelope` is not a replay guarantee.
 A production dispatcher must call `claim_request` inside the authenticated
@@ -171,10 +177,11 @@ split into separate transactions.
    disposable Ubuntu 24.04 host, including spoofed browser headers, untrusted
    peers, revoked/expired certificates and direct-allocation bypass attempts.
 4. Add explicit stale/unavailable heartbeat classification and alert thresholds.
-5. Build the disposable-VM Test Centre runner for prepared/installed/paired/
-   verified lifecycle, package integrity, reboot/boot heartbeat, recovery,
-   rollback and permission-boundary acceptance, with structured evidence and
-   correlated logs. Keep destructive tests isolated from customer hosts.
+5. Execute the implemented disposable-VM Test Centre acceptance against an
+   actual Ubuntu 24.04 VM: prepared/installed/paired lifecycle, package
+   integrity, authenticated heartbeat, manual reboot, recovery, rollback and
+   permission-boundary checks. Preserve structured evidence and correlated
+   logs. Keep destructive tests isolated from customer hosts.
 6. Add any future authenticated read-only worker self-check dispatch only after
    the request envelope and atomic replay claims are fully integrated.
 7. Keep the first operation allowlist read-only: `worker.status`,
