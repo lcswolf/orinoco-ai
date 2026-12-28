@@ -144,13 +144,13 @@ class HostWorkerHeartbeatRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    protocol_version: int = Field(ge=1, le=1)
+    protocol_version: int = Field(ge=1, le=1, strict=True)
     host_id: str = Field(min_length=36, max_length=36)
     installation_id: str = Field(min_length=1, max_length=128)
     worker_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
-    sequence: int = Field(ge=1)
-    observed_at: int = Field(ge=1)
+    sequence: int = Field(ge=1, strict=True)
+    observed_at: int = Field(ge=1, strict=True)
     worker_version: str = Field(min_length=1, max_length=32)
     service_state: str = Field(pattern=r"^(active|inactive|failed|unknown)$")
     timer_state: str = Field(pattern=r"^(active|inactive|failed|unknown)$")
