@@ -82,6 +82,12 @@ so the private key, pairing bundle and heartbeat sequence state are owned by
 the service identity. Do not pair as root and then leave root-owned state that
 the worker cannot read.
 
+When uninstalling, the worker service account is removed if no worker identity
+exists. If a prepared/paired identity is retained, the locked no-login account
+is retained as its owner too; removing it would orphan the private key and
+break a safe reinstall. The explicit `--purge-state` operation removes both
+the identity state and that account.
+
 The guided Admin UI should generate the exact command with:
 - the ordinary Orinoco HTTPS origin for one-time enrolment;
 - the separately configured worker-only HTTPS hostname for mTLS heartbeats;
