@@ -955,9 +955,7 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 event_type TEXT NOT NULL CHECK (event_type IN (
                     'host_created', 'pairing_token_issued', 'pairing_token_revoked',
                     'host_revoked', 'worker_paired', 'worker_verified', 'heartbeat_received',
-                    'certificate_issued', 'certificate_rotated', 'certificate_revoked',
-                    'reboot_test_started', 'reboot_test_passed', 'reboot_test_failed',
-                    'reboot_test_expired'
+                    'certificate_issued', 'certificate_rotated', 'certificate_revoked'
                 )),
                 occurred_at TEXT NOT NULL,
                 request_id TEXT,
