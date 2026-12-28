@@ -448,6 +448,12 @@ def test_host_revocation_revokes_issued_worker_certificates(tmp_path):
         }
     assert revoked_at is not None
     assert "certificate_revoked" in events
+    assert get_completed_host_worker_enrolment(
+        token=str(issued["token"]),
+        worker_id="a" * 32,
+        csr_sha256="d" * 64,
+        database_path=database,
+    ) is None
 
 
 def test_enrolment_rejects_expired_token_and_invalid_certificate_metadata(tmp_path):
