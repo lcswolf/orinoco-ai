@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 34
+CURRENT_SCHEMA_VERSION = 35
 
 
 class MemoryLimitExceeded(ValueError):
@@ -814,6 +814,18 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             )
             """
         )
+        host_heartbeat_columns = {
+            str(row["name"])
+            for row in connection.execute("PRAGMA table_info(host_worker_hosts)").fetchall()
+        }
+        for column_name, declaration in (
+            ("last_heartbeat_worker_version", "TEXT"),
+            ("last_heartbeat_service_state", "TEXT"),
+            ("last_heartbeat_timer_state", "TEXT"),
+            ("last_heartbeat_self_check", "TEXT"),
+        ):
+            if column_name not in host_heartbeat_columns:
+                connection.execute(f"ALTER TABLE host_worker_hosts ADD COLUMN {column_name} {declaration}")
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_host_worker_hosts_owner "
             "ON host_worker_hosts(owner_user_id, created_at DESC)"
@@ -887,6 +899,25 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_host_worker_heartbeat_replays_time "
             "ON host_worker_heartbeat_replays(received_at)"
+        )
+        # v35 stores bounded heartbeat health fields and correlated Test Centre evidence.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_test_runs (
+                run_id TEXT PRIMARY KEY CHECK (length(run_id) = 36),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                actor_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                correlation_id TEXT NOT NULL UNIQUE CHECK (length(correlation_id) = 36),
+                status TEXT NOT NULL CHECK (status IN ('passed', 'failed')),
+                started_at TEXT NOT NULL,
+                completed_at TEXT NOT NULL,
+                results_json TEXT NOT NULL CHECK (length(results_json) <= 16384)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_test_runs_host "
+            "ON host_worker_test_runs(host_id, completed_at DESC)"
         )
         connection.execute(
             """

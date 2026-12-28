@@ -622,3 +622,42 @@ def test_host_worker_ca_is_admin_only_and_initialized_explicitly(tmp_path, monke
     assert b"BEGIN CERTIFICATE" in certificate.content
     key_path = tmp_path / "host-worker-ca" / "host-worker-ca-key.pem"
     assert key_path.stat().st_mode & 0o777 == 0o600
+
+
+
+def test_host_worker_test_centre_route_is_admin_csrf_protected_and_records_failure(tmp_path, monkeypatch):
+    database = tmp_path / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    admin = create_user("testcentreadminapi", "a-long-admin-password-123", role="admin", database_path=database)
+    owner = create_user("testcentreownerapi", "a-long-owner-password-456", database_path=database)
+    from orinoco.host_worker.store import create_host_record
+    host = create_host_record(
+        owner_user_id=owner.id,
+        display_name="Not yet paired",
+        created_by_user_id=admin.id,
+        database_path=database,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "testcentreadminapi", "a-long-admin-password-123")
+        missing_csrf = client.post(
+            f"/api/admin/host-workers/{host['host_id']}/test-centre/verify"
+        )
+        verified = client.post(
+            f"/api/admin/host-workers/{host['host_id']}/test-centre/verify",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        listed = client.get("/api/admin/host-workers")
+
+    assert missing_csrf.status_code == 403
+    assert verified.status_code == 200
+    assert verified.json()["status"] == "failed"
+    assert verified.json()["verified"] is False
+    assert any(check["check_id"] == "host_pairing" and check["status"] == "failed" for check in verified.json()["checks"])
+    assert verified.headers["cache-control"] == "no-store, private"
+    assert listed.json()["hosts"][0]["last_test_run_status"] == "failed"
+    assert listed.json()["hosts"][0]["last_test_run_id"] == verified.json()["run_id"]
+    assert listed.json()["hosts"][0]["last_test_run_correlation_id"] == verified.json()["correlation_id"]
+    assert listed.json()["hosts"][0]["status"] == "pending_pairing"
+    assert listed.json()["hosts"][0]["heartbeat_state"] == "unknown"

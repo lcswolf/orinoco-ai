@@ -43,6 +43,7 @@ from orinoco.host_worker.store import (
     issue_host_worker_pairing_token,
     list_host_worker_records,
     revoke_host_worker_record,
+    run_host_worker_test_centre_verification,
 )
 from orinoco.hosting.adaptive_monitoring_store import (
     list_diagnostic_approvals,
@@ -314,6 +315,39 @@ async def get_host_workers(request: Request) -> dict[str, object]:
         }
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail="Administrator access is required.") from exc
+
+
+@router.post("/host-workers/{host_id}/test-centre/verify")
+async def verify_host_worker_latest_evidence(
+    host_id: str,
+    request: Request,
+    response: Response,
+) -> dict[str, object]:
+    """Evaluate the latest authenticated heartbeat without issuing remote commands."""
+    _require_csrf(request)
+    admin = _require_admin(request)
+    from orinoco.host_worker_release import host_worker_release_manifest
+
+    manifest = host_worker_release_manifest()
+    expected_version = manifest.get("version")
+    if not isinstance(expected_version, str):
+        raise HTTPException(status_code=503, detail="Host Worker release version is unavailable.")
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    try:
+        return run_host_worker_test_centre_verification(
+            host_id=host_id,
+            requested_by_user_id=admin.id,
+            expected_worker_version=expected_version,
+            database_path=get_database_path(),
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail="Administrator access is required.") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Host record not found.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post("/host-workers", status_code=status.HTTP_201_CREATED)

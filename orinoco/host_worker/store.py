@@ -7,11 +7,12 @@ certificate metadata. It never stores worker private keys or CA private keys.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import sqlite3
 import secrets
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from orinoco.db import DEFAULT_DATABASE_PATH, _database
@@ -217,14 +218,53 @@ def list_host_worker_records(
             SELECT host_id, owner_user_id, display_name, status, worker_id,
                    protocol_version, created_at, paired_at, verified_at, revoked_at,
                    last_heartbeat_received_at, last_heartbeat_observed_at,
-                   last_heartbeat_sequence
+                   last_heartbeat_sequence, last_heartbeat_worker_version,
+                   last_heartbeat_service_state, last_heartbeat_timer_state,
+                   last_heartbeat_self_check,
+                   (SELECT status FROM host_worker_test_runs t WHERE t.host_id=host_worker_hosts.host_id
+                    ORDER BY completed_at DESC LIMIT 1) AS last_test_run_status,
+                   (SELECT completed_at FROM host_worker_test_runs t WHERE t.host_id=host_worker_hosts.host_id
+                    ORDER BY completed_at DESC LIMIT 1) AS last_test_run_completed_at,
+                   (SELECT run_id FROM host_worker_test_runs t WHERE t.host_id=host_worker_hosts.host_id
+                    ORDER BY completed_at DESC LIMIT 1) AS last_test_run_id,
+                   (SELECT correlation_id FROM host_worker_test_runs t WHERE t.host_id=host_worker_hosts.host_id
+                    ORDER BY completed_at DESC LIMIT 1) AS last_test_run_correlation_id,
+                   (SELECT results_json FROM host_worker_test_runs t WHERE t.host_id=host_worker_hosts.host_id
+                    ORDER BY completed_at DESC LIMIT 1) AS last_test_run_results_json
             FROM host_worker_hosts
             ORDER BY created_at DESC, host_id
             LIMIT ?
             """,
             (limit,),
         ).fetchall()
-    return [dict(row) for row in rows]
+    records = [dict(row) for row in rows]
+    now = datetime.now(UTC)
+    for record in records:
+        if record["status"] == "revoked":
+            record["heartbeat_state"] = "unavailable"
+            record["heartbeat_age_seconds"] = None
+            continue
+        if record["status"] not in {"paired", "verified"} or not record["last_heartbeat_received_at"]:
+            record["heartbeat_state"] = "unknown"
+            record["heartbeat_age_seconds"] = None
+            continue
+        try:
+            received = datetime.fromisoformat(str(record["last_heartbeat_received_at"]))
+            if received.tzinfo is None:
+                received = received.replace(tzinfo=UTC)
+            age = (now - received.astimezone(UTC)).total_seconds()
+        except ValueError:
+            age = None
+        if age is None or age < -60:
+            record["heartbeat_state"] = "unknown"
+            record["heartbeat_age_seconds"] = None
+        elif age <= 300:
+            record["heartbeat_state"] = "fresh"
+            record["heartbeat_age_seconds"] = max(0, int(age))
+        else:
+            record["heartbeat_state"] = "stale"
+            record["heartbeat_age_seconds"] = int(age)
+    return records
 
 
 def revoke_host_worker_record(
@@ -649,11 +689,24 @@ def record_authenticated_host_worker_heartbeat(
             UPDATE host_worker_hosts
             SET last_heartbeat_received_at=?,
                 last_heartbeat_observed_at=?,
-                last_heartbeat_sequence=?
+                last_heartbeat_sequence=?,
+                last_heartbeat_worker_version=?,
+                last_heartbeat_service_state=?,
+                last_heartbeat_timer_state=?,
+                last_heartbeat_self_check=?
             WHERE host_id=? AND status='paired' AND last_heartbeat_sequence<?
             """,
-            (occurred_at, datetime.fromtimestamp(observed_at, UTC).isoformat(),
-             sequence, canonical_host_id, sequence),
+            (
+                occurred_at,
+                datetime.fromtimestamp(observed_at, UTC).isoformat(),
+                sequence,
+                worker_version,
+                service_state,
+                timer_state,
+                self_check,
+                canonical_host_id,
+                sequence,
+            ),
         ).rowcount
         if updated != 1:
             raise HostWorkerStoreError("Host heartbeat state changed during receipt.")
@@ -676,4 +729,218 @@ def record_authenticated_host_worker_heartbeat(
         "timer_state": timer_state,
         "self_check": self_check,
         "status": "paired",
+    }
+
+
+
+def run_host_worker_test_centre_verification(
+    *,
+    host_id: str,
+    requested_by_user_id: int,
+    expected_worker_version: str,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object]:
+    """Evaluate the latest authenticated heartbeat and record a Test Centre run.
+
+    This is an evidence evaluation, not a remote command runner. It never asks
+    the worker to execute commands or changes customer services.
+    """
+    actor_id = _positive_id(requested_by_user_id, "requested_by_user_id")
+    try:
+        canonical_host_id = str(uuid.UUID(host_id))
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise ValueError("Host identifier is invalid.") from exc
+    if not isinstance(expected_worker_version, str) or not re.fullmatch(
+        r"[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}", expected_worker_version
+    ):
+        raise ValueError("Expected Host Worker version is invalid.")
+
+    now_text, now_epoch = _timestamp()
+    run_id = str(uuid.uuid4())
+    correlation_id = str(uuid.uuid4())
+    freshness_seconds = 300
+
+    def _parse_timestamp(value: object) -> datetime | None:
+        if not isinstance(value, str) or not value:
+            return None
+        try:
+            parsed = datetime.fromisoformat(value)
+        except ValueError:
+            return None
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return parsed.astimezone(UTC)
+
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        _require_active_admin(connection, actor_id)
+        installation_id = _installation_id(connection)
+        row = connection.execute(
+            """
+            SELECT h.host_id, h.status, h.worker_id, h.protocol_version,
+                   h.last_heartbeat_received_at, h.last_heartbeat_observed_at,
+                   h.last_heartbeat_sequence, h.last_heartbeat_worker_version,
+                   h.last_heartbeat_service_state, h.last_heartbeat_timer_state,
+                   h.last_heartbeat_self_check,
+                   u.active AS owner_active, u.role AS owner_role,
+                   EXISTS(
+                       SELECT 1 FROM host_worker_certificates c
+                       WHERE c.host_id=h.host_id AND c.worker_id=h.worker_id
+                         AND c.revoked_at IS NULL AND c.expires_at>?
+                   ) AS active_certificate,
+                   EXISTS(
+                       SELECT 1 FROM host_worker_enrolments e
+                       WHERE e.host_id=h.host_id AND e.installation_id=?
+                         AND e.consumed_at IS NOT NULL AND e.revoked_at IS NULL
+                   ) AS current_installation
+            FROM host_worker_hosts h
+            JOIN users u ON u.id=h.owner_user_id
+            WHERE h.host_id=?
+            """,
+            (now_epoch, installation_id, canonical_host_id),
+        ).fetchone()
+        if row is None:
+            raise LookupError("Host record not found.")
+
+        received_at = _parse_timestamp(row["last_heartbeat_received_at"])
+        observed_at = _parse_timestamp(row["last_heartbeat_observed_at"])
+        age_seconds = (datetime.fromtimestamp(now_epoch, UTC) - received_at).total_seconds() if received_at else None
+        clock_skew_seconds = abs((received_at - observed_at).total_seconds()) if received_at and observed_at else None
+
+        checks = []
+
+        def add_check(check_id: str, passed: bool, message: str, observed: object) -> None:
+            checks.append({
+                "check_id": check_id,
+                "status": "passed" if passed else "failed",
+                "message": message,
+                "observed": observed,
+                "checked_at": now_text,
+            })
+
+        add_check(
+            "host_pairing",
+            row["status"] in {"paired", "verified"} and bool(row["worker_id"]),
+            "Host has a paired worker identity." if row["status"] in {"paired", "verified"} else "Host is not paired or has been revoked.",
+            row["status"],
+        )
+        add_check(
+            "protocol_version",
+            row["protocol_version"] == 1,
+            "Worker protocol version is supported." if row["protocol_version"] == 1 else "Worker protocol version is missing or unsupported.",
+            row["protocol_version"],
+        )
+        add_check(
+            "owner_account",
+            row["owner_active"] == 1 and row["owner_role"] == "user",
+            "Customer owner account is active." if row["owner_active"] == 1 and row["owner_role"] == "user" else "Customer owner account is inactive or invalid.",
+            {"active": bool(row["owner_active"]), "role": row["owner_role"]},
+        )
+        add_check(
+            "certificate_active",
+            bool(row["active_certificate"]),
+            "A current, unrevoked client certificate is registered." if row["active_certificate"] else "No active client certificate is registered.",
+            bool(row["active_certificate"]),
+        )
+        add_check(
+            "installation_binding",
+            bool(row["current_installation"]),
+            "Worker enrolment is bound to this Orinoco installation." if row["current_installation"] else "Worker enrolment does not match the current Orinoco installation.",
+            bool(row["current_installation"]),
+        )
+        fresh = age_seconds is not None and -60 <= age_seconds <= freshness_seconds
+        add_check(
+            "heartbeat_freshness",
+            fresh,
+            "Authenticated heartbeat is fresh." if fresh else "No heartbeat has been received recently; wait for the worker timer or investigate connectivity.",
+            {"received_at": row["last_heartbeat_received_at"], "age_seconds": age_seconds, "maximum_age_seconds": freshness_seconds},
+        )
+        add_check(
+            "heartbeat_sequence",
+            int(row["last_heartbeat_sequence"] or 0) > 0,
+            "A monotonic heartbeat sequence has been recorded." if int(row["last_heartbeat_sequence"] or 0) > 0 else "No authenticated heartbeat sequence has been recorded.",
+            int(row["last_heartbeat_sequence"] or 0),
+        )
+        add_check(
+            "worker_version",
+            row["last_heartbeat_worker_version"] == expected_worker_version,
+            "Worker version matches the configured release." if row["last_heartbeat_worker_version"] == expected_worker_version else "Installed worker version does not match the configured release.",
+            {"observed": row["last_heartbeat_worker_version"], "expected": expected_worker_version},
+        )
+        add_check(
+            "worker_service",
+            row["last_heartbeat_service_state"] == "active",
+            "Worker service reported active." if row["last_heartbeat_service_state"] == "active" else "Worker service is not reporting active.",
+            row["last_heartbeat_service_state"],
+        )
+        add_check(
+            "worker_timer",
+            row["last_heartbeat_timer_state"] == "active",
+            "Worker timer reported active." if row["last_heartbeat_timer_state"] == "active" else "Worker timer is not reporting active.",
+            row["last_heartbeat_timer_state"],
+        )
+        add_check(
+            "worker_self_check",
+            row["last_heartbeat_self_check"] == "pass",
+            "Worker self-check passed." if row["last_heartbeat_self_check"] == "pass" else "Worker self-check has not passed.",
+            row["last_heartbeat_self_check"],
+        )
+        clock_ok = clock_skew_seconds is not None and clock_skew_seconds <= 300
+        add_check(
+            "heartbeat_clock",
+            clock_ok,
+            "Worker and server heartbeat timestamps are within five minutes." if clock_ok else "Worker observation timestamp is missing or differs from receipt time by more than five minutes.",
+            {"observed_at": row["last_heartbeat_observed_at"], "difference_seconds": clock_skew_seconds},
+        )
+
+        passed = all(check["status"] == "passed" for check in checks)
+        run_status = "passed" if passed else "failed"
+        results_json = json.dumps(checks, separators=(",", ":"), sort_keys=True)
+        if len(results_json) > 16384:
+            raise ValueError("Test Centre result exceeded its size limit.")
+
+        if row["status"] in {"paired", "verified"}:
+            if passed:
+                connection.execute(
+                    "UPDATE host_worker_hosts SET status='verified', verified_at=? WHERE host_id=? AND status IN ('paired','verified')",
+                    (now_text, canonical_host_id),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO host_worker_events
+                        (host_id, actor_user_id, actor_type, event_type, occurred_at, request_id, reason_code)
+                    VALUES (?, ?, 'admin', 'worker_verified', ?, ?, 'test_centre_pass')
+                    """,
+                    (canonical_host_id, actor_id, now_text, correlation_id),
+                )
+            else:
+                connection.execute(
+                    "UPDATE host_worker_hosts SET status='paired', verified_at=NULL WHERE host_id=? AND status='verified'",
+                    (canonical_host_id,),
+                )
+
+        connection.execute(
+            """
+            INSERT INTO host_worker_test_runs
+                (run_id, host_id, actor_user_id, correlation_id, status,
+                 started_at, completed_at, results_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (run_id, canonical_host_id, actor_id, correlation_id, run_status, now_text, now_text, results_json),
+        )
+        retention_cutoff = (datetime.now(UTC) - timedelta(days=90)).isoformat()
+        connection.execute(
+            "DELETE FROM host_worker_test_runs WHERE completed_at < ?",
+            (retention_cutoff,),
+        )
+
+    return {
+        "run_id": run_id,
+        "correlation_id": correlation_id,
+        "host_id": canonical_host_id,
+        "status": run_status,
+        "verified": passed,
+        "started_at": now_text,
+        "completed_at": now_text,
+        "checks": checks,
     }
