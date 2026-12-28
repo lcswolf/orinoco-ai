@@ -348,7 +348,30 @@ def revoke_host_worker_record(
                 """,
                 (canonical_host_id, actor_id, occurred_at),
             )
-    return (not was_revoked) or token_changes > 0 or certificate_changes > 0
+        pending_reboots = connection.execute(
+            "SELECT test_id FROM host_worker_reboot_tests WHERE host_id=? AND status='pending'",
+            (canonical_host_id,),
+        ).fetchall()
+        reboot_changes = 0
+        for pending_reboot in pending_reboots:
+            result_json = '{"reason":"host_revoked"}'
+            reboot_changes += connection.execute(
+                """
+                UPDATE host_worker_reboot_tests
+                SET status='failed', completed_at=?, result_json=?
+                WHERE test_id=? AND status='pending'
+                """,
+                (occurred_at, result_json, pending_reboot["test_id"]),
+            ).rowcount
+            connection.execute(
+                """
+                INSERT INTO host_worker_reboot_test_events
+                    (test_id, host_id, actor_user_id, event_type, occurred_at, details_json)
+                VALUES (?, ?, ?, 'failed', ?, ?)
+                """,
+                (pending_reboot["test_id"], canonical_host_id, actor_id, occurred_at, result_json),
+            )
+    return (not was_revoked) or token_changes > 0 or certificate_changes > 0 or reboot_changes > 0
 
 def _pairing_token_hash(token: object) -> str:
     if not isinstance(token, str) or not token or len(token) > 128 or not token.isascii():
