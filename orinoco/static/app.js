@@ -5666,11 +5666,13 @@ async function loadHostWorkerCAStatus() {
     if (payload.initialized === true) {
       hostWorkerCAFingerprint = String(payload.fingerprint_sha256 || "");
       hostWorkerCAFingerprint = String(payload.fingerprint_sha256 || "");
+      hostWorkerCAFingerprint = String(payload.fingerprint_sha256 || "");
       setHostWorkerCAState(
         "Local worker CA initialized",
-        "SHA-256 fingerprint: " + String(payload.fingerprint_sha256 || "unavailable"),
+        "SHA-256 fingerprint: " + (hostWorkerCAFingerprint || "unavailable"),
         "state-healthy"
       );
+      await loadHostWorkers();
       hostWorkerCAInitializeButton.disabled = true;
       if (hostWorkerCACopyButton) hostWorkerCACopyButton.hidden = false;
     } else {
