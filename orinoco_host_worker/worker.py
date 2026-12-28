@@ -184,6 +184,11 @@ def main(argv: list[str] | None = None) -> int:
         type=str,
         help="HTTPS Orinoco origin URL used with --pair",
     )
+    parser.add_argument(
+        "--ca-fingerprint",
+        type=str,
+        help="expected SHA-256 fingerprint of the Orinoco CA shown in the admin UI",
+    )
     args = parser.parse_args(argv)
     if args.pair and args.prepare_pairing:
         parser.error("--pair and --prepare-pairing cannot be used together.")
@@ -191,6 +196,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--orinoco-url is required with --pair.")
     if args.orinoco_url and not args.pair:
         parser.error("--orinoco-url can only be used with --pair.")
+    if args.pair and not args.ca_fingerprint:
+        parser.error("--ca-fingerprint is required with --pair.")
+    if args.ca_fingerprint and not args.pair:
+        parser.error("--ca-fingerprint can only be used with --pair.")
     try:
         if args.pair:
             if not sys.stdin.isatty():
@@ -201,6 +210,7 @@ def main(argv: list[str] | None = None) -> int:
                 orinoco_url=args.orinoco_url,
                 token=token,
                 state_dir=args.state_dir,
+                expected_ca_fingerprint_sha256=args.ca_fingerprint,
             )
             print(f"Host Worker paired: {result.host_id}")
             print(f"Worker ID: {result.worker_id}")
