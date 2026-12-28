@@ -235,8 +235,8 @@ async def read_host_worker_ca_status(request: Request) -> dict[str, object]:
     from cryptography.hazmat.primitives import hashes
     from orinoco.host_worker.ca import HostWorkerCAError, HostWorkerCertificateAuthority
 
-    authority = HostWorkerCertificateAuthority(get_database_path().parent / "host-worker-ca")
     try:
+        authority = HostWorkerCertificateAuthority(get_database_path().parent / "host-worker-ca")
         initialized = authority.is_initialized()
         if not initialized:
             return {"initialized": False, "fingerprint_sha256": None}
@@ -259,11 +259,11 @@ async def initialize_host_worker_ca(request: Request, response: Response) -> dic
     from cryptography.hazmat.primitives import hashes
     from orinoco.host_worker.ca import HostWorkerCAError, HostWorkerCertificateAuthority
 
-    authority = HostWorkerCertificateAuthority(get_database_path().parent / "host-worker-ca")
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["Pragma"] = "no-cache"
     response.headers["Referrer-Policy"] = "no-referrer"
     try:
+        authority = HostWorkerCertificateAuthority(get_database_path().parent / "host-worker-ca")
         certificate_pem = authority.initialize()
         certificate = x509.load_pem_x509_certificate(certificate_pem)
     except HostWorkerCAError as exc:
@@ -283,8 +283,8 @@ async def read_host_worker_ca_certificate(request: Request) -> Response:
     _require_admin(request)
     from orinoco.host_worker.ca import HostWorkerCAError, HostWorkerCertificateAuthority
 
-    authority = HostWorkerCertificateAuthority(get_database_path().parent / "host-worker-ca")
     try:
+        authority = HostWorkerCertificateAuthority(get_database_path().parent / "host-worker-ca")
         if not authority.is_initialized():
             raise HTTPException(status_code=409, detail="Host Worker CA has not been initialized.")
         certificate_pem = authority.ca_certificate_pem()
