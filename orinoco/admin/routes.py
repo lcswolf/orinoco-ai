@@ -227,6 +227,77 @@ async def read_host_worker_install_script(request: Request) -> dict[str, object]
     }
 
 
+@router.get("/host-worker/ca/status")
+async def read_host_worker_ca_status(request: Request) -> dict[str, object]:
+    """Report CA setup state without creating or exposing private key material."""
+    _require_admin(request)
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+    from orinoco.host_worker.ca import HostWorkerCAError, HostWorkerCertificateAuthority
+
+    authority = HostWorkerCertificateAuthority(get_database_path().parent / "host-worker-ca")
+    try:
+        initialized = authority.is_initialized()
+        if not initialized:
+            return {"initialized": False, "fingerprint_sha256": None}
+        certificate = x509.load_pem_x509_certificate(authority.ca_certificate_pem())
+        return {
+            "initialized": True,
+            "fingerprint_sha256": certificate.fingerprint(hashes.SHA256()).hex(),
+            "subject": certificate.subject.rfc4514_string(),
+        }
+    except HostWorkerCAError as exc:
+        raise HTTPException(status_code=503, detail="Host Worker CA state is unsafe or unavailable.") from exc
+
+
+@router.post("/host-worker/ca/initialize")
+async def initialize_host_worker_ca(request: Request) -> dict[str, object]:
+    """Create the Host Worker CA only after an explicit administrator action."""
+    _require_csrf(request)
+    _require_admin(request)
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+    from orinoco.host_worker.ca import HostWorkerCAError, HostWorkerCertificateAuthority
+
+    authority = HostWorkerCertificateAuthority(get_database_path().parent / "host-worker-ca")
+    try:
+        certificate_pem = authority.initialize()
+        certificate = x509.load_pem_x509_certificate(certificate_pem)
+    except HostWorkerCAError as exc:
+        raise HTTPException(status_code=503, detail="Host Worker CA could not be initialized safely.") from exc
+    return {
+        "initialized": True,
+        "fingerprint_sha256": certificate.fingerprint(hashes.SHA256()).hex(),
+        "subject": certificate.subject.rfc4514_string(),
+        "ca_certificate_pem": certificate_pem.decode("ascii"),
+        "storage_boundary": "private-orinoco-data-directory",
+    }
+
+
+@router.get("/host-worker/ca/certificate")
+async def read_host_worker_ca_certificate(request: Request) -> Response:
+    """Return the public CA certificate for an administrator to configure mTLS."""
+    _require_admin(request)
+    from orinoco.host_worker.ca import HostWorkerCAError, HostWorkerCertificateAuthority
+
+    authority = HostWorkerCertificateAuthority(get_database_path().parent / "host-worker-ca")
+    try:
+        if not authority.is_initialized():
+            raise HTTPException(status_code=409, detail="Host Worker CA has not been initialized.")
+        certificate_pem = authority.ca_certificate_pem()
+    except HostWorkerCAError as exc:
+        raise HTTPException(status_code=503, detail="Host Worker CA is unsafe or unavailable.") from exc
+    return Response(
+        content=certificate_pem,
+        media_type="application/x-pem-file",
+        headers={
+            "Cache-Control": "no-store, private",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @router.get("/host-workers")
 async def get_host_workers(request: Request) -> dict[str, object]:
     """List Host Worker inventory metadata for administrators only."""
