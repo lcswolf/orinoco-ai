@@ -314,13 +314,15 @@ def pair_worker(
     if not isinstance(result, dict):
         raise WorkerPairingError("Orinoco returned an invalid enrolment response.")
 
-    required = ("host_id", "worker_id", "serial_number", "fingerprint_sha256", "certificate_pem", "ca_certificate_pem")
+    required = ("host_id", "installation_id", "worker_id", "serial_number", "fingerprint_sha256", "certificate_pem", "ca_certificate_pem")
     if any(not isinstance(result.get(field), str) or not result[field] for field in required):
         raise WorkerPairingError("Orinoco enrolment response is missing required certificate fields.")
     if result["worker_id"] != identity.worker_id or not _WORKER_ID.fullmatch(result["worker_id"]):
         raise WorkerPairingError("Orinoco enrolment response is bound to a different worker identity.")
     if not result["host_id"].isascii() or len(result["host_id"]) > 128:
         raise WorkerPairingError("Orinoco returned an invalid host identity.")
+    if not result["installation_id"].isascii() or not result["installation_id"] or len(result["installation_id"]) > 128:
+        raise WorkerPairingError("Orinoco returned an invalid installation identity.")
     if result.get("protocol_version") != 1:
         raise WorkerPairingError("Orinoco returned an unsupported worker protocol version.")
     try:
@@ -343,6 +345,7 @@ def pair_worker(
     metadata = {
         "schema_version": 1,
         "host_id": result["host_id"],
+        "installation_id": result["installation_id"],
         "worker_id": identity.worker_id,
         "protocol_version": 1,
         "serial_number": str(certificate.serial_number),
