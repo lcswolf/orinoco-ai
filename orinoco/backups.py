@@ -16,6 +16,7 @@ import re
 import secrets
 import shutil
 import sqlite3
+import stat
 import struct
 import sys
 import tarfile
@@ -179,10 +180,14 @@ def _session_secret_path() -> Path:
 
 def _stage_host_worker_ca(source: Path, destination: Path) -> bool:
     """Copy only a validated Host Worker CA keypair into private backup staging."""
-    if source.is_symlink():
-        raise BackupError("Host Worker CA directory must not be a symbolic link.")
-    if not source.exists():
+    try:
+        source_info = source.lstat()
+    except FileNotFoundError:
         return False
+    except OSError as exc:
+        raise BackupError("Host Worker CA directory cannot be inspected safely.") from exc
+    if stat.S_ISLNK(source_info.st_mode) or not stat.S_ISDIR(source_info.st_mode):
+        raise BackupError("Host Worker CA path must be a real directory, not a link or file.")
     from orinoco.host_worker.ca import HostWorkerCAError, HostWorkerCertificateAuthority
     try:
         authority = HostWorkerCertificateAuthority(source)
