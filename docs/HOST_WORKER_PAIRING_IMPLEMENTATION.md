@@ -66,15 +66,29 @@ or installation boundary.
 - A received heartbeat updates evidence timestamps but deliberately leaves the
   host Paired. Only successful Test Centre acceptance may mark it Verified.
 
+- PR #506 adds the standalone worker mTLS heartbeat sender. The one-shot timer
+  first writes the existing private local snapshot, then (only when a pairing
+  bundle exists) sends a small fixed-schema heartbeat to the separately
+  configured worker hostname using the local client certificate and private
+  key. The server hostname is verified with the system TLS trust store; ambient
+  HTTP proxy settings are bypassed. A private, locked, fsync-backed monotonic
+  sequence file and random request IDs prevent local sequence rollback and
+  request replay. Unpaired workers remain local-only.
+- PR #506 requires the dedicated worker URL at explicit pairing time and stores
+  it in the private pairing metadata. The periodic systemd service is permitted
+  AF_INET/AF_INET6 solely because the authenticated HTTPS heartbeat now needs
+  network access; it remains an unprivileged, hardened oneshot service.
+
 ## Not yet implemented
 
 The one-time token/CSR enrolment endpoint now issues and persists a short-lived
 client certificate and marks the host Paired only after the token is atomically
 consumed and certificate metadata is committed. Host revocation invalidates
 the certificate records. The server-side heartbeat ingress and Caddy mTLS configuration example now
-exist, but there is not yet a worker-side heartbeat sender, jittered periodic
-delivery, live Caddy → Nginx → Orinoco mTLS acceptance test, certificate
-rotation workflow, or Test Centre verification runner. The exact trusted-proxy
+exist, but there is not yet a live Caddy → Nginx → Orinoco mTLS acceptance test,
+certificate rotation workflow, or Test Centre verification runner. The worker
+sender is implemented in PR #506 but remains unverified against a real
+end-to-end deployment. The exact trusted-proxy
 IP must be measured and configured in the actual deployment; until then both
 enrolment and heartbeat ingress fail closed. A Paired host is not Verified.
 The CA is currently an online local signing key protected by filesystem
