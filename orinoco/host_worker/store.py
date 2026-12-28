@@ -828,7 +828,7 @@ def run_host_worker_test_centre_verification(
                    h.last_heartbeat_received_at, h.last_heartbeat_observed_at,
                    h.last_heartbeat_sequence, h.last_heartbeat_worker_version,
                    h.last_heartbeat_service_state, h.last_heartbeat_timer_state,
-                   h.last_heartbeat_self_check, h.last_heartbeat_boot_id,
+                   h.last_heartbeat_self_check, h.last_heartbeat_worker_version, h.last_heartbeat_boot_id,
                    u.active AS owner_active, u.role AS owner_role,
                    EXISTS(
                        SELECT 1 FROM host_worker_certificates c
@@ -1009,6 +1009,7 @@ def start_host_worker_reboot_acceptance(
     *,
     host_id: str,
     requested_by_user_id: int,
+    expected_worker_version: str,
     ttl_seconds: int = 1800,
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> dict[str, object]:
@@ -1035,7 +1036,8 @@ def start_host_worker_reboot_acceptance(
         host = connection.execute(
             """
             SELECT h.status, h.is_disposable_test, h.last_heartbeat_boot_id,
-                   h.last_heartbeat_sequence, h.last_heartbeat_received_at
+                   h.last_heartbeat_sequence, h.last_heartbeat_received_at,
+                   h.last_heartbeat_worker_version
             FROM host_worker_hosts h
             WHERE h.host_id=?
             """,
@@ -1047,6 +1049,10 @@ def start_host_worker_reboot_acceptance(
             raise HostWorkerStoreError("Reboot acceptance is restricted to explicitly designated disposable test hosts.")
         if host["status"] not in {"paired", "verified"}:
             raise HostWorkerStoreError("Host must be paired before reboot acceptance can start.")
+        if not isinstance(expected_worker_version, str) or not expected_worker_version:
+            raise ValueError("Expected Host Worker version is unavailable.")
+        if host["last_heartbeat_worker_version"] != expected_worker_version:
+            raise HostWorkerStoreError("Update the Host Worker to the current supported version before reboot acceptance.")
         try:
             baseline_boot_id = str(uuid.UUID(str(host["last_heartbeat_boot_id"])))
         except (ValueError, TypeError, AttributeError) as exc:
@@ -1139,6 +1145,7 @@ def verify_host_worker_reboot_acceptance(
     *,
     host_id: str,
     requested_by_user_id: int,
+    expected_worker_version: str,
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> dict[str, object]:
     """Verify a new kernel boot identity after an administrator-performed reboot."""
@@ -1258,6 +1265,11 @@ def verify_host_worker_reboot_acceptance(
             }
 
         checks = [
+            {
+                "id": "worker_version_current",
+                "status": "passed" if host["last_heartbeat_worker_version"] == expected_worker_version else "failed",
+                "message": "Worker version matches the current supported release." if host["last_heartbeat_worker_version"] == expected_worker_version else "Worker version does not match the current supported release.",
+            },
             {
                 "id": "boot_identity_changed",
                 "status": "passed",
