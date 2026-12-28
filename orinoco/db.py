@@ -938,6 +938,41 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             """
         )
         connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_reboot_test_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                test_id TEXT NOT NULL REFERENCES host_worker_reboot_tests(test_id) ON DELETE RESTRICT,
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                actor_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                event_type TEXT NOT NULL CHECK (event_type IN ('started', 'passed', 'failed', 'expired')),
+                occurred_at TEXT NOT NULL,
+                details_json TEXT CHECK (details_json IS NULL OR length(details_json) <= 4096)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_reboot_test_events_test "
+            "ON host_worker_reboot_test_events(test_id, event_id)"
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS host_worker_reboot_test_events_no_update
+            BEFORE UPDATE ON host_worker_reboot_test_events
+            BEGIN
+                SELECT RAISE(ABORT, 'Host Worker reboot test events are append-only');
+            END
+            """
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS host_worker_reboot_test_events_no_delete
+            BEFORE DELETE ON host_worker_reboot_test_events
+            BEGIN
+                SELECT RAISE(ABORT, 'Host Worker reboot test events are append-only');
+            END
+            """
+        )
+        connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_host_worker_reboot_tests_host "
             "ON host_worker_reboot_tests(host_id, started_at DESC)"
         )
