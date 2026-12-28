@@ -1647,6 +1647,39 @@ async function loadHostWorkers() {
               : host.last_reboot_test_status === "expired"
                 ? "Previous reboot acceptance expired. Start a new run when the VM is ready."
                 : "Records the current kernel boot identity, then checks that a manual reboot returns with a fresh heartbeat and active worker service/timer.";
+        if (host.last_reboot_test_started_at) {
+          const started = new Date(host.last_reboot_test_started_at);
+          if (Number.isFinite(started.getTime())) {
+            const startedLabel = document.createElement("small");
+            startedLabel.textContent = "Reboot acceptance started: " + started.toLocaleString();
+            rebootPanel.append(startedLabel);
+          }
+        }
+        if (host.last_reboot_test_result_json) {
+          try {
+            const rebootResults = JSON.parse(host.last_reboot_test_result_json);
+            if (Array.isArray(rebootResults) && rebootResults.length) {
+              const resultList = document.createElement("ul");
+              for (const check of rebootResults) {
+                if (!check || typeof check.message !== "string") continue;
+                const entry = document.createElement("li");
+                entry.textContent = (check.status === "passed" ? "Passed: " : "Failed: ") + check.message;
+                resultList.append(entry);
+              }
+              rebootPanel.append(resultList);
+            } else if (rebootResults && typeof rebootResults.reason === "string") {
+              const reason = document.createElement("p");
+              reason.className = "settings-description";
+              reason.textContent = rebootResults.reason;
+              rebootPanel.append(reason);
+            }
+          } catch {
+            const invalid = document.createElement("p");
+            invalid.className = "settings-description";
+            invalid.textContent = "Reboot acceptance result details are unavailable.";
+            rebootPanel.append(invalid);
+          }
+        }
         const rebootButton = document.createElement("button");
         rebootButton.type = "button";
         rebootButton.className = "dialog-cancel";
