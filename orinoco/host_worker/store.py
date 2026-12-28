@@ -75,11 +75,14 @@ def create_host_record(
     owner_user_id: int,
     display_name: str,
     created_by_user_id: int,
+    is_disposable_test: bool = False,
     database_path: Path = DEFAULT_DATABASE_PATH,
 ) -> dict[str, object]:
     """Create a pending host record for an active customer account."""
     owner_id = _positive_id(owner_user_id, "owner_user_id")
     actor_id = _positive_id(created_by_user_id, "created_by_user_id")
+    if not isinstance(is_disposable_test, bool):
+        raise ValueError("Disposable test host flag must be a boolean.")
     if not isinstance(display_name, str):
         raise ValueError("Host display name must be text.")
     label = display_name.strip()
@@ -100,10 +103,10 @@ def create_host_record(
         connection.execute(
             """
             INSERT INTO host_worker_hosts
-                (host_id, owner_user_id, display_name, status, created_at, created_by_user_id)
-            VALUES (?, ?, ?, 'pending_pairing', ?, ?)
+                (host_id, owner_user_id, display_name, status, created_at, created_by_user_id, is_disposable_test)
+            VALUES (?, ?, ?, 'pending_pairing', ?, ?, ?)
             """,
-            (host_id, owner_id, label, created_at, actor_id),
+            (host_id, owner_id, label, created_at, actor_id, int(is_disposable_test)),
         )
         connection.execute(
             """
@@ -118,6 +121,7 @@ def create_host_record(
         "owner_user_id": owner_id,
         "display_name": label,
         "status": "pending_pairing",
+        "is_disposable_test": is_disposable_test,
         "created_at": created_at,
     }
 
@@ -217,6 +221,7 @@ def list_host_worker_records(
             """
             SELECT host_id, owner_user_id, display_name, status, worker_id,
                    protocol_version, created_at, paired_at, verified_at, revoked_at,
+                   is_disposable_test,
                    last_heartbeat_received_at, last_heartbeat_observed_at,
                    last_heartbeat_sequence, last_heartbeat_worker_version,
                    last_heartbeat_service_state, last_heartbeat_timer_state,
