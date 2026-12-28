@@ -241,3 +241,14 @@ def test_reboot_acceptance_is_explicitly_limited_to_disposable_test_hosts():
     assert "/test-centre/reboot/verify" in script
     assert "Orinoco will not reboot it." in script
     assert "Reboot this disposable VM manually using its provider or host console" in script
+
+
+
+def test_test_centre_and_reboot_evidence_are_downloadable_as_bounded_json():
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+    assert 'downloadButton.textContent = "Download evidence"' in script
+    assert 'evidence_type: "orinoco_host_worker_test_centre"' in script
+    assert 'rebootDownload.textContent = "Download reboot evidence"' in script
+    assert 'evidence_type: "orinoco_host_worker_reboot_acceptance"' in script
+    assert "new Blob([JSON.stringify(evidence, null, 2)]" in script
+    assert "URL.revokeObjectURL(objectUrl)" in script
