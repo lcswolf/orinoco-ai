@@ -18,11 +18,13 @@ from orinoco.host_worker.store import (
     record_authenticated_host_worker_heartbeat,
     revoke_host_worker_record,
     run_host_worker_test_centre_verification,
+    start_host_worker_reboot_acceptance,
+    verify_host_worker_reboot_acceptance,
 )
 from orinoco_host_worker.identity import prepare_worker_identity
 
 
-def _paired_host(tmp_path, monkeypatch, *, service_state="active", timer_state="active", self_check="pass", worker_version="0.2.0"):
+def _paired_host(tmp_path, monkeypatch, *, service_state="active", timer_state="active", self_check="pass", worker_version="0.2.0", disposable_test=False):
     database = tmp_path / "orinoco.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     initialise_database(database)
@@ -32,6 +34,7 @@ def _paired_host(tmp_path, monkeypatch, *, service_state="active", timer_state="
         owner_user_id=owner.id,
         display_name="Test Centre node",
         created_by_user_id=admin.id,
+        is_disposable_test=disposable_test,
         database_path=database,
     )
     token = issue_host_worker_pairing_token(
@@ -69,6 +72,7 @@ def _paired_host(tmp_path, monkeypatch, *, service_state="active", timer_state="
         request_id="a" * 32,
         sequence=1,
         observed_at=int(time.time()),
+        boot_id="11111111-1111-4111-8111-111111111111",
         worker_version=worker_version,
         service_state=service_state,
         timer_state=timer_state,
