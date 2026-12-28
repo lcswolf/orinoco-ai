@@ -15,6 +15,7 @@ import stat
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Callable
@@ -188,9 +189,9 @@ def send_heartbeat(
     orinoco_url = metadata.get("orinoco_url")
     if not isinstance(orinoco_url, str) or not orinoco_url:
         raise WorkerHeartbeatError("Worker pairing metadata is incomplete.")
-    if __import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(worker_url).hostname == __import__(
-        "urllib.parse", fromlist=["urlsplit"]
-    ).urlsplit(_validate_orinoco_url(orinoco_url)).hostname:
+    if urllib.parse.urlsplit(worker_url).hostname == urllib.parse.urlsplit(
+        _validate_orinoco_url(orinoco_url)
+    ).hostname:
         raise WorkerHeartbeatError("Worker heartbeat URL must use the dedicated Host Worker hostname.")
 
     certificate_path = pairing_dir / "worker-client-cert.pem"
