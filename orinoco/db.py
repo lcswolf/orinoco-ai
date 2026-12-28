@@ -919,9 +919,6 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             "ON host_worker_test_runs(host_id, completed_at DESC)"
         )
         connection.execute(
-            "DELETE FROM host_worker_test_runs WHERE completed_at < datetime('now', '-90 days')"
-        )
-        connection.execute(
             """
             CREATE TABLE IF NOT EXISTS host_worker_events (
                 event_id INTEGER PRIMARY KEY AUTOINCREMENT,
