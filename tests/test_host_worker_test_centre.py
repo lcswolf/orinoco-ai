@@ -363,3 +363,22 @@ def test_reboot_acceptance_expires_and_prevents_parallel_pending_runs(tmp_path, 
         database_path=database,
     )
     assert expired["status"] == "expired"
+
+
+
+def test_test_centre_does_not_verify_legacy_worker_without_boot_identity(tmp_path, monkeypatch):
+    database, admin, host, _, _, _ = _paired_host(tmp_path, monkeypatch)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE host_worker_hosts SET last_heartbeat_boot_id=NULL WHERE host_id=?",
+            (host["host_id"],),
+        )
+    result = run_host_worker_test_centre_verification(
+        host_id=str(host["host_id"]),
+        requested_by_user_id=admin.id,
+        expected_worker_version="0.3.0",
+        database_path=database,
+    )
+    assert result["status"] == "failed"
+    failed = {check["check_id"] for check in result["checks"] if check["status"] == "failed"}
+    assert "heartbeat_boot_identity" in failed
