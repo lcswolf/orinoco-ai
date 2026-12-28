@@ -7,6 +7,7 @@ limit_req_zone $binary_remote_addr zone=orinoco_login:10m rate=5r/m;
 limit_req_zone $binary_remote_addr zone=orinoco_chat:10m rate=20r/m;
 limit_req_zone $binary_remote_addr zone=orinoco_api:10m rate=60r/m;
 limit_req_zone $binary_remote_addr zone=orinoco_host_worker_enrol:10m rate=5r/m;
+limit_req_zone $binary_remote_addr zone=orinoco_host_worker_heartbeat:10m rate=12r/m;
 limit_conn_zone $binary_remote_addr zone=orinoco_connections:10m;
 
 upstream orinoco_app {
@@ -54,6 +55,14 @@ server {
     location = /api/chat {
         limit_req zone=orinoco_api burst=30 nodelay;
         limit_req zone=orinoco_chat burst=10 nodelay;
+        proxy_pass http://orinoco_app;
+    }
+
+    # Host Worker heartbeats are reachable only via the dedicated Caddy site,
+    # which requires and verifies a client certificate before proxying here.
+    location = /api/host-worker/v1/heartbeat {
+        limit_req zone=orinoco_api burst=5 nodelay;
+        limit_req zone=orinoco_host_worker_heartbeat burst=3 nodelay;
         proxy_pass http://orinoco_app;
     }
 
