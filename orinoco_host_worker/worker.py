@@ -228,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, RuntimeError) as exc:
         # Do not print environment values or collected diagnostic contents.
         operation = "pairing" if args.pair else "identity preparation" if args.prepare_pairing else "heartbeat"
-        print(f"Host worker {operation} failed: {type(exc).__name__}")
+        print(f"Host worker {operation} failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
     print(f"Host worker heartbeat written: {target}")
     return 0
