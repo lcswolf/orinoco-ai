@@ -185,24 +185,28 @@ def _stage_host_worker_ca(source: Path, destination: Path) -> bool:
         return False
     from orinoco.host_worker.ca import HostWorkerCAError, HostWorkerCertificateAuthority
     try:
-        HostWorkerCertificateAuthority(source).ca_certificate_pem()
+        authority = HostWorkerCertificateAuthority(source)
+        authority.ca_certificate_pem()
         destination.mkdir(mode=0o700)
         for name, maximum in (
             ("host-worker-ca-key.pem", MAX_HOST_WORKER_CA_KEY_BYTES),
             ("host-worker-ca-cert.pem", MAX_HOST_WORKER_CA_CERT_BYTES),
         ):
-            source_file = source / name
-            info = source_file.lstat()
-            if source_file.is_symlink() or not source_file.is_file():
-                raise BackupError("Host Worker CA material must be regular files.")
-            if info.st_uid != os.geteuid() or info.st_size > maximum:
-                raise BackupError("Host Worker CA material has unsafe ownership or size.")
-            data = source_file.read_bytes()
-            if len(data) > maximum:
-                raise BackupError("Host Worker CA material exceeds its safety limit.")
+            data = authority._read_file(
+                source / name,
+                max_bytes=maximum,
+                private=(name == "host-worker-ca-key.pem"),
+            )
             target = destination / name
-            target.write_bytes(data)
-            target.chmod(0o600)
+            descriptor = os.open(
+                target,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+                0o600,
+            )
+            with os.fdopen(descriptor, "wb") as output:
+                output.write(data)
+                output.flush()
+                os.fsync(output.fileno())
         destination.chmod(0o700)
         HostWorkerCertificateAuthority(destination).ca_certificate_pem()
     except (HostWorkerCAError, OSError, ValueError) as exc:
@@ -435,9 +439,9 @@ def _read_archive(archive: Path, extraction_root: Path) -> dict[str, object]:
     ca_directory = extraction_root / "host_worker_ca"
     if ca_directory.exists():
         _validate_staged_host_worker_ca(ca_directory)
-        manifest.setdefault("host_worker_ca_included", True)
+        manifest["host_worker_ca_included"] = True
     else:
-        manifest.setdefault("host_worker_ca_included", False)
+        manifest["host_worker_ca_included"] = False
     return manifest
 
 
