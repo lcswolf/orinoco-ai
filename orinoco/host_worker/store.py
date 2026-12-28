@@ -217,7 +217,8 @@ def list_host_worker_records(
             SELECT host_id, owner_user_id, display_name, status, worker_id,
                    protocol_version, created_at, paired_at, verified_at, revoked_at,
                    last_heartbeat_received_at, last_heartbeat_observed_at,
-                   last_heartbeat_sequence
+                   last_heartbeat_sequence, last_worker_version, last_service_state,
+                   last_timer_state, last_self_check
             FROM host_worker_hosts
             ORDER BY created_at DESC, host_id
             LIMIT ?
@@ -649,11 +650,16 @@ def record_authenticated_host_worker_heartbeat(
             UPDATE host_worker_hosts
             SET last_heartbeat_received_at=?,
                 last_heartbeat_observed_at=?,
-                last_heartbeat_sequence=?
+                last_heartbeat_sequence=?,
+                last_worker_version=?,
+                last_service_state=?,
+                last_timer_state=?,
+                last_self_check=?
             WHERE host_id=? AND status='paired' AND last_heartbeat_sequence<?
             """,
             (occurred_at, datetime.fromtimestamp(observed_at, UTC).isoformat(),
-             sequence, canonical_host_id, sequence),
+             sequence, worker_version, service_state, timer_state, self_check,
+             canonical_host_id, sequence),
         ).rowcount
         if updated != 1:
             raise HostWorkerStoreError("Host heartbeat state changed during receipt.")
