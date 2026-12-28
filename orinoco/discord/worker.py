@@ -46,6 +46,7 @@ from orinoco.hosting.manual_minecraft import (
     format_manual_minecraft_reply,
     parse_manual_minecraft_target,
 )
+from orinoco.game_servers.discovery import build_game_availability_reference
 from orinoco.db import (
     claim_discord_hosting_notification,
     acquire_hosting_monitoring_capacity_lease,
@@ -2100,6 +2101,9 @@ class OrinocoDiscordClient(discord.Client):
             )
             return
 
+        game_availability_reference = build_game_availability_reference(
+            content, database_path=get_database_path()
+        )
         game_version_reference, game_version_guidance = (
             await build_discord_game_version_context(
                 content, database_path=get_database_path()
@@ -2114,7 +2118,7 @@ class OrinocoDiscordClient(discord.Client):
             database_path=get_database_path(),
             additional_reference_sections=[
                 section for section in (
-                    manual_minecraft_reference, hosting_reference, game_version_reference
+                    manual_minecraft_reference, hosting_reference, game_availability_reference, game_version_reference
                 )
                 if section is not None
             ] or None,

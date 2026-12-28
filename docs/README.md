@@ -13,7 +13,6 @@ This page is the documentation starting point. If you are new to Orinoco, begin 
 | See the historical 2 December merged-branch cleanup snapshot (not a current deletion list) | [Branch Cleanup Candidates (2 Dec 2026)](BRANCH_CLEANUP_CANDIDATES_2026-12-02.md) |
 | Install or use Orinoco (preview/staging only) | [User and Setup Guide](USER_GUIDE.md) |
 | Install with standalone Docker Compose | [Docker Compose installation](DOCKER_COMPOSE.md) |
-| Install, verify, reboot-test and roll back the local Ubuntu host worker (disposable VM only) | [Host Worker Install and Acceptance](HOST_WORKER_INSTALL.md) |
 | Import and configure the Pterodactyl Egg | [Pterodactyl Egg](PTERODACTYL_EGG.md) |
 | Understand Discord support and channel behaviour | [Discord Integration](DISCORD_INTEGRATION.md) |
 | Review the planned Discord community-staff access model (not yet implemented) | [Discord Community Staff Access](DISCORD_COMMUNITY_ACCESS.md) |
@@ -29,6 +28,7 @@ This page is the documentation starting point. If you are new to Orinoco, begin 
 | Configure freshness and source verification for shared support answers | [Support Knowledge Freshness](SUPPORT_KNOWLEDGE_FRESHNESS.md) |
 | Evaluate Welsh and English model quality | [Language Support](LANGUAGE_SUPPORT.md) |
 | Configure and test the optional Discord text worker | [Discord Integration](DISCORD_INTEGRATION.md) and [Discord Staging Runbook](DISCORD_STAGING.md) |
+| Review the planned admin Host Worker test centre and its security/acceptance contract | [Host Worker Test Centre](HOST_WORKER_TEST_CENTRE.md) |
 | Develop and test locally | [Development](DEVELOPMENT.md) |
 | Update an image or recover/roll back | [Updating and Rollback](UPDATING.md) |
 | Review detailed security and deployment release gates | [Pre-release Audit](PRE_RELEASE_AUDIT.md) |
