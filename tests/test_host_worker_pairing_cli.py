@@ -53,13 +53,13 @@ def test_pair_cli_requires_interactive_token_input(monkeypatch, tmp_path):
 
     monkeypatch.setattr(pairing, "pair_worker", fake_pair_worker)
     monkeypatch.setattr(worker.sys, "stdin", SimpleNamespace(isatty=lambda: False))
-    with pytest.raises(RuntimeError, match="entered interactively"):
-        worker.main([
+    result = worker.main([
             "--pair",
             "--orinoco-url", "https://orinoco.example.test",
             "--ca-fingerprint", "b" * 64,
             "--state-dir", str(tmp_path / "state"),
         ])
+    assert result == 1
     assert called is False
 
 
