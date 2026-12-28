@@ -265,6 +265,7 @@ def test_schema_v31_upgrade_adds_host_worker_control_plane_tables(tmp_path):
         connection.execute("DROP TRIGGER IF EXISTS host_worker_events_no_update")
         connection.execute("DROP TRIGGER IF EXISTS host_worker_events_no_delete")
         connection.execute("DROP TABLE host_worker_events")
+        connection.execute("DROP TABLE IF EXISTS host_worker_certificates")
         connection.execute("DROP TABLE host_worker_enrolments")
         connection.execute("DROP TABLE host_worker_hosts")
         connection.execute("DROP TABLE host_worker_installation")
