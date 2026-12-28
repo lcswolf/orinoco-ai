@@ -16,6 +16,7 @@ import socket
 import stat
 import subprocess
 import tempfile
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -93,6 +94,15 @@ def _wings_state() -> str:
     return state if state in {"active", "inactive", "failed", "activating", "deactivating"} else "unknown"
 
 
+def _boot_id(path: Path = Path("/proc/sys/kernel/random/boot_id")) -> str | None:
+    """Read the kernel boot UUID used only to prove a disposable VM reboot."""
+    try:
+        value = path.read_text(encoding="ascii").strip().lower()
+        return str(uuid.UUID(value)) if len(value) <= 64 else None
+    except (OSError, ValueError, UnicodeError):
+        return None
+
+
 def collect_snapshot(*, now: datetime | None = None) -> dict[str, Any]:
     current = now or datetime.now(timezone.utc)
     if current.tzinfo is None or current.utcoffset() is None:
@@ -113,6 +123,7 @@ def collect_snapshot(*, now: datetime | None = None) -> dict[str, Any]:
         "architecture": platform.machine()[:64],
         "python_version": platform.python_version()[:32],
         "uptime_seconds": _uptime_seconds(),
+        "boot_id": _boot_id(),
         "cpu_count": cpu_count,
         "cpu_load_1m": load_1m,
         "memory_total_bytes": memory_total,
