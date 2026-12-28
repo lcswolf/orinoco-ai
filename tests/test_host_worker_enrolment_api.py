@@ -83,7 +83,11 @@ def test_public_enrolment_redeems_token_and_returns_only_public_certificate_mate
     assert "BEGIN CERTIFICATE" in payload["ca_certificate_pem"]
     assert "PRIVATE KEY" not in payload["certificate_pem"]
     assert "PRIVATE KEY" not in payload["ca_certificate_pem"]
-    assert repeated.status_code == 401
+    assert repeated.status_code == 200
+    repeated_payload = repeated.json()
+    assert repeated_payload["serial_number"] == payload["serial_number"]
+    assert repeated_payload["certificate_pem"] == payload["certificate_pem"]
+    assert repeated_payload["ca_certificate_pem"] == payload["ca_certificate_pem"]
 
     client_certificate = x509.load_pem_x509_certificate(payload["certificate_pem"].encode("ascii"))
     ca_certificate = x509.load_pem_x509_certificate(payload["ca_certificate_pem"].encode("ascii"))
