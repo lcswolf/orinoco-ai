@@ -21,10 +21,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from cryptography import x509
-from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
-from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from .pairing import _load_and_validate_certificates
 
 _MAX_METADATA_BYTES = 4096
 _MAX_RESPONSE_BYTES = 4096
@@ -153,39 +153,23 @@ def _load_pairing(state_dir: Path) -> tuple[dict[str, Any], Path, Path, Path]:
     key_pem = _read_owned_file(key_path, max_bytes=4096, private=True)
     try:
         private_key = serialization.load_pem_private_key(key_pem, password=None)
-        certificate = x509.load_pem_x509_certificate(certificate_pem)
-        ca_certificate = x509.load_pem_x509_certificate(ca_pem)
     except (ValueError, TypeError, UnsupportedAlgorithm) as exc:
-        raise WorkerHeartbeatError("Worker certificate material is invalid.") from exc
+        raise WorkerHeartbeatError("Worker identity key is invalid.") from exc
     if not isinstance(private_key, Ed25519PrivateKey):
         raise WorkerHeartbeatError("Worker identity key must use Ed25519.")
-    public_der = private_key.public_key().public_bytes(
-        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
-    )
-    cert_public_der = certificate.public_key().public_bytes(
-        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
-    )
     try:
-        ca_public_key = ca_certificate.public_key()
-        ca_public_key.verify(certificate.signature, certificate.tbs_certificate_bytes)
-        ca_public_key.verify(ca_certificate.signature, ca_certificate.tbs_certificate_bytes)
-        san = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
-        constraints = ca_certificate.extensions.get_extension_for_class(x509.BasicConstraints).value
-    except (x509.ExtensionNotFound, InvalidSignature, ValueError, UnsupportedAlgorithm) as exc:
+        certificate, ca_fingerprint = _load_and_validate_certificates(
+            certificate_pem=certificate_pem,
+            ca_certificate_pem=ca_pem,
+            worker_id=metadata["worker_id"],
+            expected_public_key=private_key.public_key(),
+            expected_serial=metadata["serial_number"],
+            expected_fingerprint=metadata["certificate_fingerprint_sha256"],
+        )
+    except (ValueError, TypeError) as exc:
         raise WorkerHeartbeatError("Worker certificate chain failed its integrity checks.") from exc
-    uris = san.get_values_for_type(x509.UniformResourceIdentifier)
-    if (
-        public_der != cert_public_der
-        or uris != [f"urn:orinoco:worker:{metadata['worker_id']}"]
-        or not constraints.ca
-        or certificate.serial_number != int(metadata["serial_number"])
-        or certificate.fingerprint(hashes.SHA256()).hex() != metadata["certificate_fingerprint_sha256"]
-        or ca_certificate.fingerprint(hashes.SHA256()).hex() != metadata["ca_fingerprint_sha256"]
-    ):
-        raise WorkerHeartbeatError("Worker certificate identity does not match the pairing record.")
-    now = datetime.now(timezone.utc)
-    if certificate.not_valid_before_utc > now or certificate.not_valid_after_utc <= now:
-        raise WorkerHeartbeatError("Worker client certificate is not currently valid.")
+    if ca_fingerprint != metadata["ca_fingerprint_sha256"]:
+        raise WorkerHeartbeatError("Worker CA fingerprint does not match the pairing record.")
     return metadata, certificate_path, key_path, ca_path
 
 
