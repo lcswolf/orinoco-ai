@@ -14,28 +14,35 @@ or installation boundary.
 - `orinoco_host_worker.protocol` creates 256-bit one-time enrolment tokens and
   SHA-256 verifiers, validates immutable worker/installation/tenant/host bindings,
   and strictly validates bounded read-only request envelopes.
-- `orinoco_host_worker.pairing_store.SQLitePairingStore` persists enrolment
-  verifiers and replay state using SQLite transactions started with
-  `BEGIN IMMEDIATE`.
-- A token is bound to one worker, installation, tenant, host, protocol version
-  and expiry. Consumption is a conditional update in the same transaction; a
-  second concurrent consumer must fail.
-- Request claims require the next sequence for that worker and a unique request
-  identifier. The sequence update and request-ID insert are committed together.
-  Concurrent claims cannot both reserve the same sequence.
-- The store rejects symlink database paths and symlink parent directories,
-  requires the immediate database directory to have no group/other permission
-  bits, and sets the database file mode to owner read/write. Production must
-  provision this directory under a root-owned, service-private location.
-  SQLite journal files inherit the protection of that directory.
+- `orinoco_host_worker.pairing_store.SQLitePairingStore` is a standalone
+  worker-package SQLite primitive for atomic token-verifier and replay claims.
+  It is not the Orinoco control-plane database and is not yet called by a
+  network listener.
+- PR #486 adds `orinoco.host_worker.store` to the Orinoco application database:
+  a stable installation identifier, customer-account-bound host inventory,
+  one-time enrolment-token hashes, replacement/revocation, active-admin checks
+  and append-only content-free lifecycle events.
+- PR #486 also adds admin-only, CSRF-protected inventory create/list/revoke
+  endpoints and a one-time pairing-token endpoint. The token response is
+  marked `no-store`/private and `no-referrer`; only the hash is persisted.
+- PR #486 integrates host registration, lifecycle listing and revocation into
+  the existing Admin → System diagnostics → Host Worker installation & fleet
+  section. It deliberately does not display pairing tokens or offer pairing
+  actions yet; the existing pinned-installer flow remains separately gated.
+- The application-side host store deliberately does not mark a host paired or
+  verified. It does not yet consume a worker CSR, issue certificates, or accept
+  a heartbeat. A token issued by the admin endpoint is not proof of worker
+  identity or connectivity.
 
 ## Not yet implemented
 
-The primitives are not yet called by an admin endpoint or worker transport.
-They do not establish staff identity or permission, issue or rotate certificates,
-perform mutual TLS, check certificate revocation, or dispatch host operations.
-Do not expose these functions over HTTP until those layers are implemented and
-reviewed.
+The application-side store and initial admin inventory/token endpoints are now
+connected, but there is no worker transport or enrolment redemption endpoint.
+The HTTP routes enforce the live administrator session and CSRF; the store
+re-checks active administrator identity. The endpoints do not yet validate
+CSRs, issue or rotate certificates, perform mutual TLS, check certificate
+revocation, or dispatch host operations. Do not add CSR submission or report a
+host as paired until those layers are implemented and reviewed.
 
 The in-memory result of `validate_request_envelope` is not a replay guarantee.
 A production dispatcher must call `claim_request` inside the authenticated
@@ -45,14 +52,13 @@ split into separate transactions.
 
 ## Required production integration
 
-1. Admin-authenticated, CSRF-protected pairing request with explicit tenant and
-   host scope and an audit event.
-2. Cryptographically random, short-lived, single-use enrolment token; store only
-   its verifier and consume it atomically.
-3. Worker-generated private key that never leaves the worker; certificate
-   signing only after successful token consumption and identity checks.
-4. Mutual TLS with strict client identity binding, certificate expiry, rotation,
-   revocation and fail-closed behaviour.
+1. Extend the inventory panel into the guided install and Test Centre flow,
+   including safe one-time token display and timestamped lifecycle results.
+2. Atomic CSR submission that validates the worker-generated public key and
+   binds it to the pending host and installation before consuming the token.
+3. A reviewed certificate authority/key custody and worker-transport design,
+   issuance, secure certificate delivery, rotation and revocation.
+4. Mutual TLS with strict client identity binding and fail-closed behaviour.
 5. Validate the exact envelope and atomically claim its sequence/request ID
    before dispatch. Reject unknown operation IDs, arguments, identities and
    stale requests.

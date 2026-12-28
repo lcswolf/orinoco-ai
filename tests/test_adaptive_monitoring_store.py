@@ -3,6 +3,7 @@ from datetime import timedelta
 import pytest
 
 from orinoco.db import (
+    CURRENT_SCHEMA_VERSION,
     create_user,
     initialise_database,
     save_hosting_client_credential,
@@ -298,7 +299,7 @@ def test_schema_v30_migrates_additively_to_diagnostic_approvals(tmp_path):
             row[1]
             for row in connection.execute("PRAGMA table_info(hosting_diagnostic_approvals)")
         }
-    assert version == 31
+    assert version == CURRENT_SCHEMA_VERSION
     assert {
         "approval_id", "tenant_user_id", "server_identifier", "actor_type",
         "approver_user_id", "categories_json", "expires_at", "revoked_at",
