@@ -657,5 +657,7 @@ def test_host_worker_test_centre_route_is_admin_csrf_protected_and_records_failu
     assert any(check["check_id"] == "host_pairing" and check["status"] == "failed" for check in verified.json()["checks"])
     assert verified.headers["cache-control"] == "no-store, private"
     assert listed.json()["hosts"][0]["last_test_run_status"] == "failed"
+    assert listed.json()["hosts"][0]["last_test_run_id"] == verified.json()["run_id"]
+    assert listed.json()["hosts"][0]["last_test_run_correlation_id"] == verified.json()["correlation_id"]
     assert listed.json()["hosts"][0]["status"] == "pending_pairing"
     assert listed.json()["hosts"][0]["heartbeat_state"] == "unknown"
