@@ -230,3 +230,25 @@ def test_verified_host_continues_receiving_authenticated_heartbeats(tmp_path, mo
             (host["host_id"],),
         ).fetchone()
     assert row == ("verified", 1)
+
+
+
+def test_legacy_worker_heartbeat_without_boot_id_remains_paired_but_not_reboot_ready(tmp_path, monkeypatch):
+    database, _, host, token, worker_id, issued = _paired_host(tmp_path, monkeypatch)
+    monkeypatch.setenv("ORINOCO_HOST_WORKER_TRUSTED_PROXY_IPS", "127.0.0.1")
+    payload = _heartbeat_payload(host, token, worker_id)
+    payload.pop("boot_id")
+    with TestClient(app, base_url="https://worker.example.test", client=("127.0.0.1", 8443)) as client:
+        response = client.post(
+            "/api/host-worker/v1/heartbeat",
+            json=payload,
+            headers=_headers(worker_id, issued),
+        )
+    assert response.status_code == 200
+    assert response.json()["status"] == "paired"
+    with sqlite3.connect(database) as connection:
+        boot_id = connection.execute(
+            "SELECT last_heartbeat_boot_id FROM host_worker_hosts WHERE host_id=?",
+            (host["host_id"],),
+        ).fetchone()[0]
+    assert boot_id is None
