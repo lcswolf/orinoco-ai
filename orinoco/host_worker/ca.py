@@ -6,8 +6,8 @@ the one-time enrolment token before invoking certificate issuance.
 """
 from __future__ import annotations
 
+import hashlib
 import os
-import secrets
 import stat
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -91,6 +91,34 @@ class HostWorkerCertificateAuthority:
         except OSError as exc:
             raise HostWorkerCAError("CA material could not be written safely.") from exc
 
+    def _read_file(self, path: Path, *, max_bytes: int, private: bool) -> bytes:
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = -1
+        try:
+            descriptor = os.open(path, flags)
+            info = os.fstat(descriptor)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid():
+                raise HostWorkerCAError("CA material must be a regular file owned by Orinoco.")
+            if private and info.st_mode & 0o077:
+                raise HostWorkerCAError("CA private key must be owner-only and owned by Orinoco.")
+            if not private and info.st_mode & 0o022:
+                raise HostWorkerCAError("CA certificate must not be group/world writable.")
+            if info.st_size > max_bytes:
+                raise HostWorkerCAError("CA material exceeds its size limit.")
+            with os.fdopen(descriptor, "rb") as handle:
+                descriptor = -1
+                data = handle.read(max_bytes + 1)
+            if len(data) > max_bytes:
+                raise HostWorkerCAError("CA material exceeds its size limit.")
+            return data
+        except HostWorkerCAError:
+            raise
+        except OSError as exc:
+            raise HostWorkerCAError("CA material could not be read safely.") from exc
+        finally:
+            if descriptor >= 0:
+                os.close(descriptor)
+
     def _load_or_create(self) -> tuple[Ed25519PrivateKey, x509.Certificate]:
         key_path = self.ca_directory / _CA_KEY_NAME
         cert_path = self.ca_directory / _CA_CERT_NAME
@@ -156,16 +184,8 @@ class HostWorkerCertificateAuthority:
             return key, cert
 
         try:
-            key_info = key_path.lstat()
-            cert_info = cert_path.lstat()
-            if key_info.st_uid != os.geteuid() or key_info.st_mode & 0o077:
-                raise HostWorkerCAError("CA private key must be owner-only and owned by Orinoco.")
-            if cert_info.st_uid != os.geteuid() or cert_info.st_mode & 0o022:
-                raise HostWorkerCAError("CA certificate must be owned by Orinoco and not group/world writable.")
-            if key_info.st_size > _MAX_KEY_BYTES or cert_info.st_size > _MAX_CERT_BYTES:
-                raise HostWorkerCAError("CA material exceeds its size limit.")
-            key_data = key_path.read_bytes()
-            cert_data = cert_path.read_bytes()
+            key_data = self._read_file(key_path, max_bytes=_MAX_KEY_BYTES, private=True)
+            cert_data = self._read_file(cert_path, max_bytes=_MAX_CERT_BYTES, private=False)
             key = serialization.load_pem_private_key(key_data, password=None)
             cert = x509.load_pem_x509_certificate(cert_data)
         except HostWorkerCAError:
@@ -174,9 +194,6 @@ class HostWorkerCertificateAuthority:
             raise HostWorkerCAError("CA material could not be loaded safely.") from exc
         if not isinstance(key, Ed25519PrivateKey):
             raise HostWorkerCAError("CA private key must use Ed25519.")
-        if not isinstance(cert.public_key(), Ed25519PrivateKey.__mro__[1]):
-            # The exact public-key type is checked below by comparing DER encodings.
-            pass
         private_public = key.public_key().public_bytes(
             serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
         )
@@ -194,6 +211,8 @@ class HostWorkerCertificateAuthority:
         if not constraints.ca or constraints.path_length != 0 or not usage.key_cert_sign or not usage.crl_sign:
             raise HostWorkerCAError("CA certificate constraints are invalid.")
         now = datetime.now(timezone.utc)
+        if cert.not_valid_before_utc > now:
+            raise HostWorkerCAError("CA certificate is not yet valid.")
         if cert.not_valid_after_utc <= now:
             raise HostWorkerCAError("CA certificate has expired.")
         return key, cert
@@ -219,7 +238,7 @@ class HostWorkerCertificateAuthority:
         if isinstance(lifetime_days, bool) or not isinstance(lifetime_days, int) or not 1 <= lifetime_days <= _MAX_CERT_DAYS:
             raise ValueError("Client certificate lifetime must be between 1 and 90 days.")
         issued_at = now or datetime.now(timezone.utc)
-        if issued_at.tzinfo is None or issued_at.utcoffset() is None:
+        if not isinstance(issued_at, datetime) or issued_at.tzinfo is None or issued_at.utcoffset() is None:
             raise ValueError("Certificate issue time must be timezone-aware.")
         issued_at = issued_at.astimezone(timezone.utc)
         validated = validate_worker_csr(csr_pem, expected_worker_id=expected_worker_id)
@@ -262,7 +281,7 @@ class HostWorkerCertificateAuthority:
         return IssuedWorkerCertificate(
             worker_id=validated.worker_id,
             serial_number=str(serial),
-            fingerprint_sha256=__import__("hashlib").sha256(der).hexdigest(),
+            fingerprint_sha256=hashlib.sha256(der).hexdigest(),
             not_before=certificate.not_valid_before_utc.isoformat(),
             not_after=certificate.not_valid_after_utc.isoformat(),
             certificate_pem=certificate.public_bytes(serialization.Encoding.PEM),
