@@ -354,6 +354,9 @@ def complete_host_worker_enrolment(
     serial_number: str,
     fingerprint_sha256: str,
     ca_fingerprint_sha256: str,
+    csr_sha256: str,
+    certificate_pem: str,
+    ca_certificate_pem: str,
     issued_at: int,
     expires_at: int,
     protocol_version: int = 1,
@@ -371,6 +374,20 @@ def complete_host_worker_enrolment(
         or str(int(serial_number)) != serial_number
     ):
         raise ValueError("Certificate serial number is invalid.")
+    if not isinstance(csr_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", csr_sha256):
+        raise ValueError("CSR fingerprint must be a SHA-256 hex digest.")
+    for pem, field in (
+        (certificate_pem, "Client certificate"),
+        (ca_certificate_pem, "CA certificate"),
+    ):
+        if (
+            not isinstance(pem, str)
+            or len(pem) > 16 * 1024
+            or not pem.startswith("-----BEGIN CERTIFICATE-----")
+            or not pem.rstrip().endswith("-----END CERTIFICATE-----")
+            or "PRIVATE KEY" in pem
+        ):
+            raise ValueError(f"{field} PEM is invalid or exceeds its size limit.")
     for value, field in (
         (fingerprint_sha256, "Certificate fingerprint"),
         (ca_fingerprint_sha256, "CA fingerprint"),
@@ -416,12 +433,14 @@ def complete_host_worker_enrolment(
             """
             INSERT INTO host_worker_certificates
                 (serial_number, host_id, worker_id, fingerprint_sha256,
-                 ca_fingerprint_sha256, issued_at, expires_at, created_by_user_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                 ca_fingerprint_sha256, issued_at, expires_at, created_by_user_id,
+                 csr_sha256, certificate_pem, ca_certificate_pem)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 serial_number, host_id, worker_id, fingerprint_sha256,
                 ca_fingerprint_sha256, issued_at, expires_at, row["created_by_user_id"],
+                csr_sha256, certificate_pem, ca_certificate_pem,
             ),
         )
         connection.execute(
@@ -448,5 +467,76 @@ def complete_host_worker_enrolment(
         "ca_fingerprint_sha256": ca_fingerprint_sha256,
         "issued_at": issued_at,
         "expires_at": expires_at,
+        "csr_sha256": csr_sha256,
+        "certificate_pem": certificate_pem,
+        "ca_certificate_pem": ca_certificate_pem,
+        "status": "paired",
+    }
+
+
+def get_completed_host_worker_enrolment(
+    *,
+    token: str,
+    worker_id: str,
+    csr_sha256: str,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object] | None:
+    """Return the same public certificate response for a safe short-lived retry."""
+    token_hash = _pairing_token_hash(token)
+    if not isinstance(worker_id, str) or not re.fullmatch(r"[0-9a-f]{32}", worker_id):
+        return None
+    if not isinstance(csr_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", csr_sha256):
+        return None
+    _, now_epoch = _timestamp()
+    with _database(database_path) as connection:
+        row = connection.execute(
+            """
+            SELECT e.host_id, e.installation_id, e.consumed_at, e.revoked_at AS enrolment_revoked_at,
+                   h.status, h.worker_id, u.active AS owner_active, u.role AS owner_role,
+                   c.serial_number, c.fingerprint_sha256, c.ca_fingerprint_sha256,
+                   c.issued_at, c.expires_at AS certificate_expires_at,
+                   c.revoked_at AS certificate_revoked_at, c.csr_sha256,
+                   c.certificate_pem, c.ca_certificate_pem
+            FROM host_worker_enrolments AS e
+            JOIN host_worker_hosts AS h ON h.host_id=e.host_id
+            JOIN users AS u ON u.id=h.owner_user_id
+            JOIN host_worker_certificates AS c
+              ON c.host_id=h.host_id AND c.worker_id=h.worker_id
+            WHERE e.token_hash=?
+            ORDER BY c.issued_at DESC
+            LIMIT 1
+            """,
+            (token_hash,),
+        ).fetchone()
+        current_installation_id = _installation_id(connection) if row is not None else None
+    if (
+        row is None
+        or row["installation_id"] != current_installation_id
+        or row["consumed_at"] is None
+        or int(row["consumed_at"]) > now_epoch
+        or row["enrolment_revoked_at"] is not None
+        or row["status"] != "paired"
+        or row["worker_id"] != worker_id
+        or row["owner_active"] != 1
+        or row["owner_role"] != "user"
+        or now_epoch - int(row["consumed_at"]) > 24 * 3600
+        or row["certificate_revoked_at"] is not None
+        or int(row["certificate_expires_at"]) <= now_epoch
+        or row["csr_sha256"] != csr_sha256
+        or not row["certificate_pem"]
+        or not row["ca_certificate_pem"]
+    ):
+        return None
+    return {
+        "host_id": str(row["host_id"]),
+        "worker_id": str(row["worker_id"]),
+        "serial_number": str(row["serial_number"]),
+        "fingerprint_sha256": str(row["fingerprint_sha256"]),
+        "ca_fingerprint_sha256": str(row["ca_fingerprint_sha256"]),
+        "issued_at": int(row["issued_at"]),
+        "expires_at": int(row["certificate_expires_at"]),
+        "csr_sha256": str(row["csr_sha256"]),
+        "certificate_pem": str(row["certificate_pem"]),
+        "ca_certificate_pem": str(row["ca_certificate_pem"]),
         "status": "paired",
     }

@@ -16,6 +16,7 @@ from .csr import WorkerCSRValidationError, validate_worker_csr
 from .store import (
     HostWorkerStoreError,
     complete_host_worker_enrolment,
+    get_completed_host_worker_enrolment,
     validate_host_worker_enrolment_token,
 )
 
@@ -29,12 +30,31 @@ class HostWorkerEnrolmentRequest(BaseModel):
     csr_pem: str = Field(min_length=64, max_length=16 * 1024)
 
 
+def _certificate_response(record: dict[str, object]) -> dict[str, object]:
+    from cryptography import x509
+
+    certificate_pem = str(record["certificate_pem"])
+    ca_certificate_pem = str(record["ca_certificate_pem"])
+    certificate = x509.load_pem_x509_certificate(certificate_pem.encode("ascii"))
+    return {
+        "host_id": str(record["host_id"]),
+        "worker_id": str(record["worker_id"]),
+        "protocol_version": 1,
+        "serial_number": str(record["serial_number"]),
+        "fingerprint_sha256": str(record["fingerprint_sha256"]),
+        "not_before": certificate.not_valid_before_utc.isoformat(),
+        "not_after": certificate.not_valid_after_utc.isoformat(),
+        "certificate_pem": certificate_pem,
+        "ca_certificate_pem": ca_certificate_pem,
+    }
+
+
 @router.post("/enrol")
 async def enrol_host_worker(
     payload: HostWorkerEnrolmentRequest,
     response: Response,
 ) -> dict[str, object]:
-    """Redeem one pending enrolment token and return its client certificate once."""
+    """Redeem a one-time token and return the same certificate on safe retries."""
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["Pragma"] = "no-cache"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -42,21 +62,31 @@ async def enrol_host_worker(
 
     token = payload.token.get_secret_value()
     try:
-        binding = validate_host_worker_enrolment_token(
-            token,
-            database_path=get_database_path(),
-        )
-    except (HostWorkerStoreError, ValueError) as exc:
-        raise HTTPException(status_code=401, detail="Host Worker enrolment token is invalid or expired.") from exc
-
-    try:
         csr_pem = payload.csr_pem.encode("ascii")
         identity = validate_worker_csr(csr_pem)
     except (UnicodeEncodeError, WorkerCSRValidationError) as exc:
         raise HTTPException(status_code=422, detail="Worker certificate request is invalid.") from exc
 
+    database_path = get_database_path()
     try:
-        authority = HostWorkerCertificateAuthority(get_database_path().parent / "host-worker-ca")
+        existing = get_completed_host_worker_enrolment(
+            token=token,
+            worker_id=identity.worker_id,
+            csr_sha256=identity.csr_sha256,
+            database_path=database_path,
+        )
+    except ValueError:
+        existing = None
+    if existing is not None:
+        return _certificate_response(existing)
+
+    try:
+        binding = validate_host_worker_enrolment_token(token, database_path=database_path)
+    except (HostWorkerStoreError, ValueError) as exc:
+        raise HTTPException(status_code=401, detail="Host Worker enrolment token is invalid or expired.") from exc
+
+    try:
+        authority = HostWorkerCertificateAuthority(database_path.parent / "host-worker-ca")
         issued = authority.issue_client_certificate(
             csr_pem,
             expected_worker_id=identity.worker_id,
@@ -82,24 +112,19 @@ async def enrol_host_worker(
             serial_number=issued.serial_number,
             fingerprint_sha256=issued.fingerprint_sha256,
             ca_fingerprint_sha256=ca_fingerprint,
+            csr_sha256=identity.csr_sha256,
+            certificate_pem=issued.certificate_pem.decode("ascii"),
+            ca_certificate_pem=issued.ca_certificate_pem.decode("ascii"),
             issued_at=issued_at,
             expires_at=expires_at,
             protocol_version=1,
-            database_path=get_database_path(),
+            database_path=database_path,
         )
     except (HostWorkerStoreError, ValueError) as exc:
-        raise HTTPException(status_code=409, detail="Host Worker enrolment could not be completed; issue a new token.") from exc
+        # A concurrent request may have won the one-time redemption race. If it
+        # used this same CSR, the next retry will retrieve that committed cert.
+        raise HTTPException(status_code=409, detail="Host Worker enrolment could not be completed; retry with the same CSR or issue a new token.") from exc
 
     if completed["host_id"] != binding["host_id"]:
         raise HTTPException(status_code=409, detail="Host Worker enrolment binding changed.")
-    return {
-        "host_id": completed["host_id"],
-        "worker_id": issued.worker_id,
-        "protocol_version": 1,
-        "serial_number": issued.serial_number,
-        "fingerprint_sha256": issued.fingerprint_sha256,
-        "not_before": issued.not_before,
-        "not_after": issued.not_after,
-        "certificate_pem": issued.certificate_pem.decode("ascii"),
-        "ca_certificate_pem": issued.ca_certificate_pem.decode("ascii"),
-    }
+    return _certificate_response(completed)

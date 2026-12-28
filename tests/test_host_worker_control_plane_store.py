@@ -11,6 +11,7 @@ from orinoco.db import CURRENT_SCHEMA_VERSION, create_user, initialise_database
 from orinoco.host_worker.store import (
     HostWorkerStoreError,
     complete_host_worker_enrolment,
+    get_completed_host_worker_enrolment,
     create_host_record,
     get_host_worker_installation_id,
     issue_host_worker_pairing_token,
@@ -314,6 +315,9 @@ def _complete_pairing(database, host, issued, *, worker_id="a" * 32, serial="123
         serial_number=serial,
         fingerprint_sha256="b" * 64,
         ca_fingerprint_sha256="c" * 64,
+        csr_sha256="d" * 64,
+        certificate_pem="-----BEGIN CERTIFICATE-----\nZm9v\n-----END CERTIFICATE-----\n",
+        ca_certificate_pem="-----BEGIN CERTIFICATE-----\nYmFy\n-----END CERTIFICATE-----\n",
         issued_at=now - 120,
         expires_at=now + 30 * 86400,
         database_path=database,
@@ -444,6 +448,12 @@ def test_host_revocation_revokes_issued_worker_certificates(tmp_path):
         }
     assert revoked_at is not None
     assert "certificate_revoked" in events
+    assert get_completed_host_worker_enrolment(
+        token=str(issued["token"]),
+        worker_id="a" * 32,
+        csr_sha256="d" * 64,
+        database_path=database,
+    ) is None
 
 
 def test_enrolment_rejects_expired_token_and_invalid_certificate_metadata(tmp_path):
@@ -468,6 +478,9 @@ def test_enrolment_rejects_expired_token_and_invalid_certificate_metadata(tmp_pa
         complete_host_worker_enrolment(
             token=str(issued["token"]), worker_id="invalid", serial_number="1",
             fingerprint_sha256="b" * 64, ca_fingerprint_sha256="c" * 64,
+            csr_sha256="d" * 64,
+            certificate_pem="-----BEGIN CERTIFICATE-----\nZm9v\n-----END CERTIFICATE-----\n",
+            ca_certificate_pem="-----BEGIN CERTIFICATE-----\nYmFy\n-----END CERTIFICATE-----\n",
             issued_at=int(time.time()) - 1, expires_at=int(time.time()) + 100,
             database_path=database,
         )
@@ -525,3 +538,67 @@ def test_repeated_host_revocation_repairs_unrevoked_certificate_records(tmp_path
         host_id=str(host["host_id"]), revoked_by_user_id=admin.id,
         database_path=database,
     )
+
+
+
+def test_schema_v33_upgrade_adds_idempotent_certificate_delivery_columns(tmp_path):
+    database = tmp_path / "schema-v33-host-worker.sqlite3"
+    _accounts(database)
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE host_worker_certificates")
+        connection.execute(
+            """
+            CREATE TABLE host_worker_certificates (
+                serial_number TEXT PRIMARY KEY,
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id),
+                worker_id TEXT NOT NULL,
+                fingerprint_sha256 TEXT NOT NULL UNIQUE,
+                ca_fingerprint_sha256 TEXT NOT NULL,
+                issued_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                revoked_at INTEGER,
+                created_by_user_id INTEGER REFERENCES users(id)
+            )
+            """
+        )
+        connection.execute("PRAGMA user_version=33")
+    initialise_database(database)
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(host_worker_certificates)")
+        }
+    assert version == CURRENT_SCHEMA_VERSION
+    assert {"csr_sha256", "certificate_pem", "ca_certificate_pem"} <= columns
+
+
+
+def test_completed_enrolment_returns_same_public_certificate_for_idempotent_retry(tmp_path):
+    database = tmp_path / "enrolment-retry.sqlite3"
+    admin, owner = _accounts(database)
+    host = create_host_record(
+        owner_user_id=owner.id, display_name="Retry node",
+        created_by_user_id=admin.id, database_path=database,
+    )
+    issued = issue_host_worker_pairing_token(
+        host_id=str(host["host_id"]), created_by_user_id=admin.id,
+        ttl_seconds=300, database_path=database,
+    )
+    _complete_pairing(database, host, issued)
+    result = get_completed_host_worker_enrolment(
+        token=str(issued["token"]),
+        worker_id="a" * 32,
+        csr_sha256="d" * 64,
+        database_path=database,
+    )
+    assert result is not None
+    assert result["host_id"] == host["host_id"]
+    assert result["serial_number"] == "123456"
+    assert "BEGIN CERTIFICATE" in result["certificate_pem"]
+    assert "PRIVATE KEY" not in result["certificate_pem"]
+    assert get_completed_host_worker_enrolment(
+        token=str(issued["token"]),
+        worker_id="a" * 32,
+        csr_sha256="e" * 64,
+        database_path=database,
+    ) is None
