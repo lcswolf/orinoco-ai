@@ -118,4 +118,4 @@ split into separate transactions.
 10. Complete disposable Ubuntu 24.04 install, reboot, heartbeat, revocation,
     recovery, rollback and permission-boundary acceptance before beta enablement.
 
-Until these are complete, the Host Worker remains local-only and unpaired.
+Until these are complete, hosts may be paired in controlled testing but must not be marked Verified or enabled for production monitoring.
