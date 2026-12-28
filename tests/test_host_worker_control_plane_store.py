@@ -525,3 +525,35 @@ def test_repeated_host_revocation_repairs_unrevoked_certificate_records(tmp_path
         host_id=str(host["host_id"]), revoked_by_user_id=admin.id,
         database_path=database,
     )
+
+
+
+def test_schema_v33_upgrade_adds_idempotent_certificate_delivery_columns(tmp_path):
+    database = tmp_path / "schema-v33-host-worker.sqlite3"
+    _accounts(database)
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE host_worker_certificates")
+        connection.execute(
+            """
+            CREATE TABLE host_worker_certificates (
+                serial_number TEXT PRIMARY KEY,
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id),
+                worker_id TEXT NOT NULL,
+                fingerprint_sha256 TEXT NOT NULL UNIQUE,
+                ca_fingerprint_sha256 TEXT NOT NULL,
+                issued_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                revoked_at INTEGER,
+                created_by_user_id INTEGER REFERENCES users(id)
+            )
+            """
+        )
+        connection.execute("PRAGMA user_version=33")
+    initialise_database(database)
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(host_worker_certificates)")
+        }
+    assert version == CURRENT_SCHEMA_VERSION
+    assert {"csr_sha256", "certificate_pem", "ca_certificate_pem"} <= columns
