@@ -38,6 +38,7 @@ def _certificate_response(record: dict[str, object]) -> dict[str, object]:
     certificate = x509.load_pem_x509_certificate(certificate_pem.encode("ascii"))
     return {
         "host_id": str(record["host_id"]),
+        "installation_id": str(record["installation_id"]),
         "worker_id": str(record["worker_id"]),
         "protocol_version": 1,
         "serial_number": str(record["serial_number"]),
