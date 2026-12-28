@@ -391,3 +391,40 @@ def test_schema_v29_adds_guild_status_subscription_table(tmp_path):
         "enabled", "next_due_at", "last_success_at", "last_state",
         "lease_token", "lease_until",
     } <= columns
+
+
+
+def test_schema_v35_adds_host_worker_health_fields_and_test_centre_runs(tmp_path):
+    database = tmp_path / "schema-v34-host-worker.sqlite3"
+    initialise_database(database)
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE host_worker_test_runs")
+        for column in (
+            "last_heartbeat_worker_version",
+            "last_heartbeat_service_state",
+            "last_heartbeat_timer_state",
+            "last_heartbeat_self_check",
+        ):
+            connection.execute(f"ALTER TABLE host_worker_hosts DROP COLUMN {column}")
+        connection.execute("PRAGMA user_version = 34")
+
+    initialise_database(database)
+
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        host_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(host_worker_hosts)")
+        }
+        tables = {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+    assert version == 35
+    assert {
+        "last_heartbeat_worker_version",
+        "last_heartbeat_service_state",
+        "last_heartbeat_timer_state",
+        "last_heartbeat_self_check",
+    } <= host_columns
+    assert "host_worker_test_runs" in tables
