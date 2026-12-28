@@ -1438,6 +1438,34 @@ function getHostWorkerHeartbeatOrigin() {
   }
 }
 
+function renderHostWorkerTestRun(container, status, completedAt, checks) {
+  container.replaceChildren();
+  const heading = document.createElement("strong");
+  heading.textContent = status === "passed" ? "Latest Test Centre evidence: passed" :
+    status === "failed" ? "Latest Test Centre evidence: failed" : "Test Centre evidence not yet run";
+  container.append(heading);
+  if (completedAt) {
+    const timestamp = document.createElement("small");
+    const date = new Date(completedAt);
+    timestamp.textContent = Number.isFinite(date.getTime()) ? "Completed " + date.toLocaleString() : "Completion time unavailable";
+    container.append(timestamp);
+  }
+  if (!Array.isArray(checks) || !checks.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "No recorded check results.";
+    container.append(empty);
+    return;
+  }
+  const list = document.createElement("ul");
+  for (const check of checks) {
+    const item = document.createElement("li");
+    item.textContent = (check.status === "passed" ? "PASS" : "FAIL") + " — " +
+      String(check.check_id || "unknown check") + ": " + String(check.message || "No explanation recorded.");
+    list.append(item);
+  }
+  container.append(list);
+}
+
 async function loadHostWorkers() {
   const summary = document.getElementById("host-worker-summary");
   const list = document.getElementById("host-worker-installations");
@@ -1517,6 +1545,76 @@ async function loadHostWorkers() {
             : "Authenticated heartbeat: unknown (no evidence recorded).";
       }
       item.append(heartbeat);
+      if (host.status === "paired" || host.status === "verified") {
+        const testCentre = document.createElement("div");
+        testCentre.className = "settings-subsection host-worker-test-centre";
+        const checks = (() => {
+          try {
+            return host.last_test_run_results_json ? JSON.parse(host.last_test_run_results_json) : [];
+          } catch {
+            return [];
+          }
+        })();
+        renderHostWorkerTestRun(
+          testCentre,
+          host.last_test_run_status || null,
+          host.last_test_run_completed_at || null,
+          checks
+        );
+        const verifyButton = document.createElement("button");
+        verifyButton.type = "button";
+        verifyButton.className = "dialog-cancel";
+        verifyButton.textContent = "Verify latest heartbeat evidence";
+        verifyButton.disabled = !host.last_heartbeat_received_at;
+        verifyButton.title = verifyButton.disabled
+          ? "Waiting for the first authenticated heartbeat."
+          : "Evaluate the latest authenticated heartbeat. This does not execute remote commands or change services.";
+        verifyButton.addEventListener("click", async () => {
+          verifyButton.disabled = true;
+          verifyButton.textContent = "Checking evidence…";
+          try {
+            const csrf = await getCsrfToken();
+            const response = await fetch(
+              "/api/admin/host-workers/" + encodeURIComponent(host.host_id) + "/test-centre/verify",
+              {
+                method: "POST",
+                credentials: "same-origin",
+                cache: "no-store",
+                headers: {
+                  Accept: "application/json",
+                  "X-CSRF-Token": csrf,
+                },
+              }
+            );
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.detail || "Test Centre verification failed.");
+            renderHostWorkerTestRun(testCentre, result.status, result.completed_at, result.checks);
+            const feedback = document.getElementById("host-worker-feedback");
+            if (feedback) {
+              feedback.textContent = result.verified
+                ? "Test Centre checks passed. The host is now Verified."
+                : "Test Centre checks failed. The host remains Paired; review the recorded results.";
+              feedback.className = result.verified ? "settings-feedback success" : "settings-feedback error";
+              feedback.hidden = false;
+            }
+            await loadHostWorkers();
+          } catch (error) {
+            const feedback = document.getElementById("host-worker-feedback");
+            if (feedback) {
+              feedback.textContent = error.message || "Test Centre verification failed.";
+              feedback.className = "settings-feedback error";
+              feedback.hidden = false;
+            }
+            verifyButton.disabled = !host.last_heartbeat_received_at;
+            verifyButton.textContent = "Retry evidence verification";
+          }
+        });
+        const explanation = document.createElement("p");
+        explanation.className = "settings-description";
+        explanation.textContent = "Evidence evaluation only: checks pairing, certificate and installation binding, heartbeat freshness, worker version, service, timer and self-check. No remote shell, restart or extra log collection.";
+        testCentre.append(verifyButton, explanation);
+        item.append(testCentre);
+      }
       if (host.worker_id) {
         const worker = document.createElement("small");
         worker.textContent = "Worker identity " + String(host.worker_id);
