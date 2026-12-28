@@ -110,11 +110,11 @@ update_wings() {
   metadata="$tmpdir/release.json"
 
   log "Fetching immutable GitHub release metadata for Wings v$requested ($arch)."
-  curl --fail --silent --show-error --retry 3 --connect-timeout 15 --max-redirs 0 \
+  curl --fail --silent --show-error --retry 3 --connect-timeout 15 --max-redirs 0 --proto '=https' --proto-redir '=https' \
     -H "Accept: application/vnd.github+json" \
     -H "X-GitHub-Api-Version: 2022-11-28" "$api_url" -o "$metadata"
   log "Downloading exact release asset $asset."
-  curl --fail --location --silent --show-error --retry 3 --connect-timeout 15 "$url" -o "$tmp"
+  curl --fail --location --silent --show-error --retry 3 --connect-timeout 15 --proto '=https' --proto-redir '=https' "$url" -o "$tmp"
   [[ -s "$tmp" ]] || die "Downloaded file is empty."
   python3 "$SCRIPT_DIR/verify-wings-release.py" --version "$requested" --asset "$asset" --metadata "$metadata" --binary "$tmp" >/dev/null \
     || die "Wings release digest verification failed. No service or installed files were changed."
