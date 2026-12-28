@@ -14,6 +14,30 @@
     }
 }
 
+# Dedicated Host Worker endpoint. Publish a separate DNS name and copy only
+# the public CA certificate to the host path configured below. Caddy enforces
+# client-certificate authentication before this site can reach Orinoco.
+{$ORINOCO_HOST_WORKER_DOMAIN} {
+    tls {
+        client_auth {
+            mode require_and_verify
+            trust_pool file {
+                pem_file {$ORINOCO_HOST_WORKER_CA_CERT}
+            }
+        }
+    }
+
+    reverse_proxy 127.0.0.1:8081 {
+        # These values are overwritten here after Caddy validates the TLS client
+        # certificate. Nginx must remain loopback-only and pass them unchanged.
+        header_up X-Orinoco-Worker-Client-Verify "SUCCESS"
+        header_up X-Orinoco-Worker-Cert-Fingerprint {http.request.tls.client.fingerprint}
+        header_up X-Orinoco-Worker-Cert-URI {http.request.tls.client.san.uris.0}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto "https"
+    }
+}
+
 # Public HTTPS by IP and port. Requires Caddy 2.11+ and Let's Encrypt's
 # shortlived ACME profile for the 160-hour IP-address certificate.
 https://{$ORINOCO_PUBLIC_IPV4}:8443 {
