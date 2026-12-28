@@ -38,7 +38,7 @@ def _worker_csr():
 def test_ca_creates_private_key_and_public_root_certificate(tmp_path: Path):
     directory = tmp_path / "private-ca"
     ca = HostWorkerCertificateAuthority(directory)
-    pem = ca.ca_certificate_pem()
+    pem = ca.initialize()
     assert b"BEGIN CERTIFICATE" in pem
     assert directory.stat().st_mode & 0o777 == 0o700
     assert (directory / "host-worker-ca-key.pem").stat().st_mode & 0o777 == 0o600
@@ -49,6 +49,7 @@ def test_ca_creates_private_key_and_public_root_certificate(tmp_path: Path):
 def test_ca_issues_short_lived_client_auth_certificate(tmp_path: Path):
     worker_id, csr, worker_key = _worker_csr()
     ca = HostWorkerCertificateAuthority(tmp_path / "ca")
+    ca.initialize()
     now = datetime(2026, 12, 28, 12, 0, tzinfo=timezone.utc)
     result = ca.issue_client_certificate(csr, expected_worker_id=worker_id, now=now, lifetime_days=21)
     certificate = x509.load_pem_x509_certificate(result.certificate_pem)
@@ -139,3 +140,18 @@ def test_ca_rejects_invalid_private_key_permissions(tmp_path: Path):
     key.chmod(0o644)
     with pytest.raises(HostWorkerCAError, match="owner-only"):
         ca.ca_certificate_pem()
+
+
+
+def test_ca_is_not_created_by_read_or_issue_attempt(tmp_path: Path):
+    ca = HostWorkerCertificateAuthority(tmp_path / "ca")
+    with pytest.raises(HostWorkerCAError, match="not been explicitly initialized"):
+        ca.ca_certificate_pem()
+    assert not (tmp_path / "ca" / "host-worker-ca-key.pem").exists()
+
+
+def test_ca_requires_explicit_initialization_before_issuing(tmp_path: Path):
+    worker_id, csr, _ = _worker_csr()
+    ca = HostWorkerCertificateAuthority(tmp_path / "ca")
+    with pytest.raises(HostWorkerCAError, match="not been explicitly initialized"):
+        ca.issue_client_certificate(csr, expected_worker_id=worker_id)
