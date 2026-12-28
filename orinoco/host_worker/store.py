@@ -508,7 +508,7 @@ def get_completed_host_worker_enrolment(
             """,
             (token_hash,),
         ).fetchone()
-        current_installation_id = _installation_id(connection)
+        current_installation_id = _installation_id(connection) if row is not None else None
     if (
         row is None
         or row["installation_id"] != current_installation_id
