@@ -824,6 +824,7 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             ("last_heartbeat_timer_state", "TEXT"),
             ("last_heartbeat_self_check", "TEXT"),
             ("last_heartbeat_boot_id", "TEXT"),
+            ("is_disposable_test", "INTEGER NOT NULL DEFAULT 0 CHECK (is_disposable_test IN (0, 1))"),
         ):
             if column_name not in host_heartbeat_columns:
                 connection.execute(f"ALTER TABLE host_worker_hosts ADD COLUMN {column_name} {declaration}")
