@@ -4,7 +4,7 @@ import hashlib
 
 import pytest
 from cryptography import x509
-from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.x509.oid import NameOID
 
@@ -84,7 +84,7 @@ def test_rejects_non_ed25519_csr():
     builder = x509.CertificateSigningRequestBuilder().subject_name(
         x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "worker")])
     )
-    pem = builder.sign(key, algorithm=None).public_bytes(serialization.Encoding.PEM)
+    pem = builder.sign(key, algorithm=hashes.SHA256()).public_bytes(serialization.Encoding.PEM)
     with pytest.raises(WorkerCSRValidationError, match="Ed25519"):
         validate_worker_csr(pem)
 
