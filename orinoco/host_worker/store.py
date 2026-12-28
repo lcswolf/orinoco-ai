@@ -225,7 +225,7 @@ def list_host_worker_records(
                    last_heartbeat_received_at, last_heartbeat_observed_at,
                    last_heartbeat_sequence, last_heartbeat_worker_version,
                    last_heartbeat_service_state, last_heartbeat_timer_state,
-                   last_heartbeat_self_check,
+                   last_heartbeat_self_check, last_heartbeat_boot_id,
                    (SELECT status FROM host_worker_test_runs t WHERE t.host_id=host_worker_hosts.host_id
                     ORDER BY completed_at DESC LIMIT 1) AS last_test_run_status,
                    (SELECT completed_at FROM host_worker_test_runs t WHERE t.host_id=host_worker_hosts.host_id
@@ -235,7 +235,15 @@ def list_host_worker_records(
                    (SELECT correlation_id FROM host_worker_test_runs t WHERE t.host_id=host_worker_hosts.host_id
                     ORDER BY completed_at DESC LIMIT 1) AS last_test_run_correlation_id,
                    (SELECT results_json FROM host_worker_test_runs t WHERE t.host_id=host_worker_hosts.host_id
-                    ORDER BY completed_at DESC LIMIT 1) AS last_test_run_results_json
+                    ORDER BY completed_at DESC LIMIT 1) AS last_test_run_results_json,
+                   (SELECT status FROM host_worker_reboot_tests r WHERE r.host_id=host_worker_hosts.host_id
+                    ORDER BY started_at DESC LIMIT 1) AS last_reboot_test_status,
+                   (SELECT started_at FROM host_worker_reboot_tests r WHERE r.host_id=host_worker_hosts.host_id
+                    ORDER BY started_at DESC LIMIT 1) AS last_reboot_test_started_at,
+                   (SELECT completed_at FROM host_worker_reboot_tests r WHERE r.host_id=host_worker_hosts.host_id
+                    ORDER BY started_at DESC LIMIT 1) AS last_reboot_test_completed_at,
+                   (SELECT result_json FROM host_worker_reboot_tests r WHERE r.host_id=host_worker_hosts.host_id
+                    ORDER BY started_at DESC LIMIT 1) AS last_reboot_test_result_json
             FROM host_worker_hosts
             ORDER BY created_at DESC, host_id
             LIMIT ?
@@ -599,6 +607,7 @@ def record_authenticated_host_worker_heartbeat(
     request_id: str,
     sequence: int,
     observed_at: int,
+    boot_id: str,
     worker_version: str,
     service_state: str,
     timer_state: str,
@@ -628,6 +637,10 @@ def record_authenticated_host_worker_heartbeat(
     for value, field, minimum in ((sequence, "sequence", 1), (observed_at, "observed_at", 1)):
         if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
             raise ValueError(f"{field} must be a positive integer.")
+    try:
+        canonical_boot_id = str(uuid.UUID(boot_id))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ValueError("Heartbeat boot identity is invalid.") from exc
     if not isinstance(worker_version, str) or not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}", worker_version):
         raise ValueError("Worker version is invalid.")
     if service_state not in {"active", "inactive", "failed", "unknown"}:
@@ -695,6 +708,7 @@ def record_authenticated_host_worker_heartbeat(
             SET last_heartbeat_received_at=?,
                 last_heartbeat_observed_at=?,
                 last_heartbeat_sequence=?,
+                last_heartbeat_boot_id=?,
                 last_heartbeat_worker_version=?,
                 last_heartbeat_service_state=?,
                 last_heartbeat_timer_state=?,
@@ -705,6 +719,7 @@ def record_authenticated_host_worker_heartbeat(
                 occurred_at,
                 datetime.fromtimestamp(observed_at, UTC).isoformat(),
                 sequence,
+                canonical_boot_id,
                 worker_version,
                 service_state,
                 timer_state,
@@ -729,6 +744,7 @@ def record_authenticated_host_worker_heartbeat(
         "sequence": sequence,
         "received_at": occurred_at,
         "observed_at": datetime.fromtimestamp(observed_at, UTC).isoformat(),
+        "boot_id": canonical_boot_id,
         "worker_version": worker_version,
         "service_state": service_state,
         "timer_state": timer_state,
