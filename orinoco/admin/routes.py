@@ -57,6 +57,7 @@ class HostWorkerCreateRequest(BaseModel):
     """Admin request to register a host against one active customer account."""
     owner_user_id: int = Field(gt=0, strict=True)
     display_name: str = Field(min_length=1, max_length=80)
+    is_disposable_test: bool = Field(default=False, strict=True)
 
 
 class HostWorkerPairingTokenRequest(BaseModel):
@@ -363,6 +364,7 @@ async def add_host_worker(
             owner_user_id=payload.owner_user_id,
             display_name=payload.display_name,
             created_by_user_id=admin.id,
+            is_disposable_test=payload.is_disposable_test,
             database_path=get_database_path(),
         )
     except PermissionError as exc:
