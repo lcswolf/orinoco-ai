@@ -265,11 +265,15 @@ environment values only after the CA has been explicitly initialized and its
   certificate (for example, `/etc/caddy/host-worker-ca.pem`). Never copy the CA
   private key to Caddy or to a worker host.
 
-Caddy's dedicated site uses `require_and_verify` against that CA and overwrites
-the three `X-Orinoco-Worker-*` headers with values from the verified TLS
-client certificate. Nginx's listener must remain bound to loopback; it passes
-those headers to Orinoco and rate-limits the heartbeat endpoint. Do not expose
-Nginx or the Orinoco allocation directly.
+Use the optional site block in `deploy/caddy/host-worker.Caddyfile.example`
+and add it to the active Caddyfile only after the CA is ready. Caddy's dedicated
+site uses `require_and_verify` against that CA and overwrites the three
+`X-Orinoco-Worker-*` headers with values from the verified TLS client
+certificate. The ordinary browser/admin and IP sites explicitly strip those
+headers and overwrite `X-Forwarded-Proto`; a browser request must never be
+able to impersonate the worker ingress. Nginx's listener must remain bound to
+loopback; it passes the Caddy-authenticated headers to Orinoco and rate-limits
+the heartbeat endpoint. Do not expose Nginx or the Orinoco allocation directly.
 
 The application independently checks the certificate fingerprint and worker
 URI identity against the active, unrevoked certificate record. It also requires
