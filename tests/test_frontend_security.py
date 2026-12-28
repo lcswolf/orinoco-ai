@@ -213,3 +213,15 @@ def test_public_caddy_sites_cannot_forward_spoofed_worker_identity_headers() -> 
     assert 'header_up X-Orinoco-Worker-Client-Verify "SUCCESS"' in worker
     assert "http.request.tls.client.fingerprint" in worker
     assert "http.request.tls.client.san.uris.0" in worker
+
+
+
+def test_host_worker_test_centre_evaluates_evidence_without_remote_commands() -> None:
+    """The Test Centre button must evaluate stored evidence and remain non-mutating."""
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "function renderHostWorkerTestRun(" in script
+    assert "Verify latest heartbeat evidence" in script
+    assert "/test-centre/verify" in script
+    assert "No remote shell, restart or extra log collection." in script
+    assert 'result.verified ?' in script
+    assert "Test Centre checks failed. The host remains Paired" in script
