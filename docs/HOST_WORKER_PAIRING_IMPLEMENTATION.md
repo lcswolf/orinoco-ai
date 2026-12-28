@@ -63,6 +63,14 @@ or installation boundary.
 - PR #500 adds an opt-in dedicated Caddy mTLS site example, browser-site header
   stripping, Nginx heartbeat rate limiting and an exact-IP trusted-proxy
   environment setting. The trusted-proxy setting is empty by default.
+- PR #501 adds the standalone worker's mTLS heartbeat sender. It loads the
+  host-local private key and certificate bundle, validates the certificate
+  chain again before use, verifies the public server certificate through the
+  normal system trust store, and sends only the fixed heartbeat schema to a
+  separate worker-only HTTPS hostname. A file-locked, owner-only sequence
+  counter is atomically advanced before every send, so failed sends never
+  reuse a sequence. The systemd unit allows only the outbound address families
+  needed for HTTPS; the worker remains unprivileged.
 - A received heartbeat updates evidence timestamps but deliberately leaves the
   host Paired. Only successful Test Centre acceptance may mark it Verified.
 
@@ -72,9 +80,10 @@ The one-time token/CSR enrolment endpoint now issues and persists a short-lived
 client certificate and marks the host Paired only after the token is atomically
 consumed and certificate metadata is committed. Host revocation invalidates
 the certificate records. The server-side heartbeat ingress and Caddy mTLS configuration example now
-exist, but there is not yet a worker-side heartbeat sender, jittered periodic
-delivery, live Caddy → Nginx → Orinoco mTLS acceptance test, certificate
-rotation workflow, or Test Centre verification runner. The exact trusted-proxy
+exist, but there is not yet a live Caddy → Nginx → Orinoco mTLS acceptance test,
+certificate rotation workflow, heartbeat freshness classification, or Test
+Centre verification runner. The sender is now implemented, but has not yet
+been exercised against a disposable real host and the configured proxy path. The exact trusted-proxy
 IP must be measured and configured in the actual deployment; until then both
 enrolment and heartbeat ingress fail closed. A Paired host is not Verified.
 The CA is currently an online local signing key protected by filesystem
@@ -94,17 +103,16 @@ split into separate transactions.
 1. Complete the independent review of CA key custody, encrypted backup,
    rotation and revocation. The current online local CA primitive is not
    production-approved.
-2. Add the standalone worker's periodic, jittered mTLS heartbeat sender. It
-   must persist a monotonic sequence safely, use the dedicated worker hostname,
-   and send only the fixed bounded heartbeat schema.
-3. Verify the Caddy → Nginx → Orinoco trust boundary end to end on a disposable
+2. Verify the Caddy → Nginx → Orinoco trust boundary end to end on a disposable
    Ubuntu 24.04 host, including spoofed headers on browser sites, untrusted
    peers, revoked/expired certificates and direct-allocation bypass attempts.
-4. Add heartbeat freshness classification and a clear stale/unavailable state;
+3. Add heartbeat freshness classification and a clear stale/unavailable state;
    receipt alone must not imply that every health check passed.
-5. Finish the Orinoco-led guided install and Test Centre flow, including
+4. Finish the Orinoco-led guided install and Test Centre flow, including
    installer evidence, safe one-time token display, named tests and timestamped
    structured results in Orinoco's existing logging system.
+5. Add the Test Centre's authenticated read-only worker self-checks, with
+   explicit prepared/installed/paired/verified states and correlated evidence.
 6. Validate the exact request envelope and atomically claim its sequence/request
    ID before any future dispatch. Reject unknown operation IDs, arguments,
    identities and stale requests.
