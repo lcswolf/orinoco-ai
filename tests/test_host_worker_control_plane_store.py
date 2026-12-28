@@ -2,17 +2,21 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
 from orinoco.db import CURRENT_SCHEMA_VERSION, create_user, initialise_database
 from orinoco.host_worker.store import (
     HostWorkerStoreError,
+    complete_host_worker_enrolment,
     create_host_record,
     get_host_worker_installation_id,
     issue_host_worker_pairing_token,
     list_host_worker_records,
     revoke_host_worker_record,
+    validate_host_worker_enrolment_token,
 )
 
 
@@ -297,3 +301,171 @@ def test_schema_v31_upgrade_adds_host_worker_control_plane_tables(tmp_path):
         "host_worker_events_no_delete",
     } <= triggers
     assert host["status"] == "pending_pairing"
+
+
+
+def _complete_pairing(database, host, issued, *, worker_id="a" * 32, serial="123456"):
+    now = int(time.time())
+    return complete_host_worker_enrolment(
+        token=str(issued["token"]),
+        worker_id=worker_id,
+        serial_number=serial,
+        fingerprint_sha256="b" * 64,
+        ca_fingerprint_sha256="c" * 64,
+        issued_at=now - 120,
+        expires_at=now + 30 * 86400,
+        database_path=database,
+    )
+
+
+def test_enrolment_token_validation_binds_pending_host_and_installation(tmp_path):
+    database = tmp_path / "enrolment-validate.sqlite3"
+    admin, owner = _accounts(database)
+    host = create_host_record(
+        owner_user_id=owner.id, display_name="Pairing node",
+        created_by_user_id=admin.id, database_path=database,
+    )
+    issued = issue_host_worker_pairing_token(
+        host_id=str(host["host_id"]), created_by_user_id=admin.id,
+        ttl_seconds=300, database_path=database,
+    )
+    binding = validate_host_worker_enrolment_token(str(issued["token"]), database_path=database)
+    assert binding["host_id"] == host["host_id"]
+    assert binding["installation_id"] == issued["installation_id"]
+    assert binding["expires_at"] == issued["expires_at"]
+
+
+def test_enrolment_completion_consumes_token_and_persists_certificate_atomically(tmp_path):
+    database = tmp_path / "enrolment-complete.sqlite3"
+    admin, owner = _accounts(database)
+    host = create_host_record(
+        owner_user_id=owner.id, display_name="Pairing node",
+        created_by_user_id=admin.id, database_path=database,
+    )
+    issued = issue_host_worker_pairing_token(
+        host_id=str(host["host_id"]), created_by_user_id=admin.id,
+        ttl_seconds=300, database_path=database,
+    )
+    result = _complete_pairing(database, host, issued)
+    assert result["status"] == "paired"
+    assert result["worker_id"] == "a" * 32
+    with sqlite3.connect(database) as connection:
+        connection.row_factory = sqlite3.Row
+        host_row = connection.execute(
+            "SELECT status, worker_id, paired_at FROM host_worker_hosts WHERE host_id=?",
+            (host["host_id"],),
+        ).fetchone()
+        token_row = connection.execute(
+            "SELECT consumed_at FROM host_worker_enrolments WHERE token_hash=?",
+            (hashlib.sha256(str(issued["token"]).encode("ascii")).hexdigest(),),
+        ).fetchone()
+        certificate = connection.execute(
+            "SELECT host_id, worker_id, fingerprint_sha256, ca_fingerprint_sha256, revoked_at "
+            "FROM host_worker_certificates WHERE serial_number='123456'"
+        ).fetchone()
+        events = connection.execute(
+            "SELECT event_type FROM host_worker_events WHERE host_id=? ORDER BY event_id",
+            (host["host_id"],),
+        ).fetchall()
+    assert host_row["status"] == "paired"
+    assert host_row["worker_id"] == "a" * 32
+    assert host_row["paired_at"]
+    assert token_row["consumed_at"] is not None
+    assert certificate["host_id"] == host["host_id"]
+    assert certificate["worker_id"] == "a" * 32
+    assert certificate["fingerprint_sha256"] == "b" * 64
+    assert certificate["ca_fingerprint_sha256"] == "c" * 64
+    assert certificate["revoked_at"] is None
+    assert {row["event_type"] for row in events} >= {"worker_paired", "certificate_issued"}
+    with pytest.raises(HostWorkerStoreError):
+        validate_host_worker_enrolment_token(str(issued["token"]), database_path=database)
+    with pytest.raises(HostWorkerStoreError):
+        _complete_pairing(database, host, issued, serial="123457")
+
+
+def test_enrolment_token_can_only_be_completed_once_under_concurrency(tmp_path):
+    database = tmp_path / "enrolment-race.sqlite3"
+    admin, owner = _accounts(database)
+    host = create_host_record(
+        owner_user_id=owner.id, display_name="Concurrent node",
+        created_by_user_id=admin.id, database_path=database,
+    )
+    issued = issue_host_worker_pairing_token(
+        host_id=str(host["host_id"]), created_by_user_id=admin.id,
+        ttl_seconds=300, database_path=database,
+    )
+
+    def attempt(index):
+        try:
+            return _complete_pairing(
+                database, host, issued,
+                worker_id=f"{index:032x}", serial=str(100000 + index),
+            )
+        except HostWorkerStoreError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(attempt, range(16)))
+    assert sum(result is not None for result in results) == 1
+    with sqlite3.connect(database) as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM host_worker_certificates WHERE host_id=?",
+            (host["host_id"],),
+        ).fetchone()[0] == 1
+
+
+def test_host_revocation_revokes_issued_worker_certificates(tmp_path):
+    database = tmp_path / "certificate-revoke.sqlite3"
+    admin, owner = _accounts(database)
+    host = create_host_record(
+        owner_user_id=owner.id, display_name="Revocation node",
+        created_by_user_id=admin.id, database_path=database,
+    )
+    issued = issue_host_worker_pairing_token(
+        host_id=str(host["host_id"]), created_by_user_id=admin.id,
+        ttl_seconds=300, database_path=database,
+    )
+    _complete_pairing(database, host, issued)
+    assert revoke_host_worker_record(
+        host_id=str(host["host_id"]), revoked_by_user_id=admin.id,
+        database_path=database,
+    )
+    with sqlite3.connect(database) as connection:
+        revoked_at = connection.execute(
+            "SELECT revoked_at FROM host_worker_certificates WHERE serial_number='123456'"
+        ).fetchone()[0]
+        events = {
+            row[0] for row in connection.execute(
+                "SELECT event_type FROM host_worker_events WHERE host_id=?",
+                (host["host_id"],),
+            )
+        }
+    assert revoked_at is not None
+    assert "certificate_revoked" in events
+
+
+def test_enrolment_rejects_expired_token_and_invalid_certificate_metadata(tmp_path):
+    database = tmp_path / "enrolment-invalid.sqlite3"
+    admin, owner = _accounts(database)
+    host = create_host_record(
+        owner_user_id=owner.id, display_name="Expired node",
+        created_by_user_id=admin.id, database_path=database,
+    )
+    issued = issue_host_worker_pairing_token(
+        host_id=str(host["host_id"]), created_by_user_id=admin.id,
+        ttl_seconds=300, database_path=database,
+    )
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE host_worker_enrolments SET expires_at=? WHERE token_hash=?",
+            (int(time.time()) - 1, hashlib.sha256(str(issued["token"]).encode("ascii")).hexdigest()),
+        )
+    with pytest.raises(HostWorkerStoreError):
+        validate_host_worker_enrolment_token(str(issued["token"]), database_path=database)
+    with pytest.raises(ValueError):
+        complete_host_worker_enrolment(
+            token=str(issued["token"]), worker_id="invalid", serial_number="1",
+            fingerprint_sha256="b" * 64, ca_fingerprint_sha256="c" * 64,
+            issued_at=int(time.time()) - 1, expires_at=int(time.time()) + 100,
+            database_path=database,
+        )
