@@ -299,6 +299,7 @@ def send_authenticated_heartbeat(
         except (OSError, ssl.SSLError) as exc:
             raise WorkerHeartbeatError("Worker client certificate could not be loaded for mTLS.") from exc
         opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
             _NoRedirect(),
             urllib.request.HTTPSHandler(context=context),
         )
@@ -322,7 +323,7 @@ def send_authenticated_heartbeat(
         or result.get("host_id") != metadata["host_id"]
         or result.get("worker_id") != metadata["worker_id"]
         or result.get("sequence") != sequence
-        or result.get("status") != "paired"
+        or result.get("status") not in {"paired", "verified"}
         or not isinstance(result.get("received_at"), str)
     ):
         raise WorkerHeartbeatError("Orinoco heartbeat acknowledgement did not match this worker.")
