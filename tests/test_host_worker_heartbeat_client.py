@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
