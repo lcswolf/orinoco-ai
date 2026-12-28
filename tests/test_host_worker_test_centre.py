@@ -242,6 +242,7 @@ def test_reboot_acceptance_requires_explicit_disposable_host(tmp_path, monkeypat
         start_host_worker_reboot_acceptance(
             host_id=str(host["host_id"]),
             requested_by_user_id=admin.id,
+            expected_worker_version="0.3.0",
             database_path=database,
         )
 
@@ -253,6 +254,7 @@ def test_reboot_acceptance_waits_for_new_boot_and_then_passes(tmp_path, monkeypa
     started = start_host_worker_reboot_acceptance(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
+        expected_worker_version="0.3.0",
         database_path=database,
     )
     assert started["status"] == "pending"
@@ -261,6 +263,7 @@ def test_reboot_acceptance_waits_for_new_boot_and_then_passes(tmp_path, monkeypa
     waiting = verify_host_worker_reboot_acceptance(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
+        expected_worker_version="0.3.0",
         database_path=database,
     )
     assert waiting["status"] == "waiting_for_heartbeat"
@@ -273,6 +276,7 @@ def test_reboot_acceptance_waits_for_new_boot_and_then_passes(tmp_path, monkeypa
     not_rebooted = verify_host_worker_reboot_acceptance(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
+        expected_worker_version="0.3.0",
         database_path=database,
     )
     assert not_rebooted["status"] == "waiting_for_reboot"
@@ -285,6 +289,7 @@ def test_reboot_acceptance_waits_for_new_boot_and_then_passes(tmp_path, monkeypa
     passed = verify_host_worker_reboot_acceptance(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
+        expected_worker_version="0.3.0",
         database_path=database,
     )
     assert passed["status"] == "passed"
@@ -318,6 +323,7 @@ def test_reboot_acceptance_fails_when_worker_does_not_recover_after_reboot(tmp_p
     start_host_worker_reboot_acceptance(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
+        expected_worker_version="0.3.0",
         database_path=database,
     )
     _send_test_heartbeat(
@@ -329,6 +335,7 @@ def test_reboot_acceptance_fails_when_worker_does_not_recover_after_reboot(tmp_p
     failed = verify_host_worker_reboot_acceptance(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
+        expected_worker_version="0.3.0",
         database_path=database,
     )
     assert failed["status"] == "failed"
@@ -344,12 +351,14 @@ def test_reboot_acceptance_expires_and_prevents_parallel_pending_runs(tmp_path, 
     started = start_host_worker_reboot_acceptance(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
+        expected_worker_version="0.3.0",
         database_path=database,
     )
     with pytest.raises(HostWorkerStoreError, match="already pending"):
         start_host_worker_reboot_acceptance(
             host_id=str(host["host_id"]),
             requested_by_user_id=admin.id,
+            expected_worker_version="0.3.0",
             database_path=database,
         )
     with sqlite3.connect(database) as connection:
@@ -360,6 +369,7 @@ def test_reboot_acceptance_expires_and_prevents_parallel_pending_runs(tmp_path, 
     expired = verify_host_worker_reboot_acceptance(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
+        expected_worker_version="0.3.0",
         database_path=database,
     )
     assert expired["status"] == "expired"
@@ -392,6 +402,7 @@ def test_reboot_acceptance_is_closed_if_host_is_revoked(tmp_path, monkeypatch):
     start_host_worker_reboot_acceptance(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
+        expected_worker_version="0.3.0",
         database_path=database,
     )
     revoke_host_worker_record(
@@ -404,6 +415,7 @@ def test_reboot_acceptance_is_closed_if_host_is_revoked(tmp_path, monkeypatch):
         verify_host_worker_reboot_acceptance(
             host_id=str(host["host_id"]),
             requested_by_user_id=admin.id,
+            expected_worker_version="0.3.0",
             database_path=database,
         )
     with sqlite3.connect(database) as connection:
