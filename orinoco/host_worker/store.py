@@ -794,6 +794,12 @@ def run_host_worker_test_centre_verification(
             row["status"],
         )
         add_check(
+            "protocol_version",
+            row["protocol_version"] == 1,
+            "Worker protocol version is supported." if row["protocol_version"] == 1 else "Worker protocol version is missing or unsupported.",
+            row["protocol_version"],
+        )
+        add_check(
             "owner_account",
             row["owner_active"] == 1 and row["owner_role"] == "user",
             "Customer owner account is active." if row["owner_active"] == 1 and row["owner_role"] == "user" else "Customer owner account is inactive or invalid.",
