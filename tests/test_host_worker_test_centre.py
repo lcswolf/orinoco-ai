@@ -213,3 +213,136 @@ def test_test_centre_requires_active_timer_and_passing_self_check(tmp_path, monk
     failed = {check["check_id"] for check in result["checks"] if check["status"] == "failed"}
     assert result["status"] == "failed"
     assert {"worker_timer", "worker_self_check"} <= failed
+
+
+def _send_test_heartbeat(database, host, token, identity, issued, *, sequence, boot_id, service_state="active", timer_state="active", self_check="pass"):
+    return record_authenticated_host_worker_heartbeat(
+        certificate_fingerprint_sha256=issued.fingerprint_sha256,
+        worker_id=identity.worker_id,
+        host_id=str(host["host_id"]),
+        installation_id=str(token["installation_id"]),
+        request_id=f"{sequence:032x}",
+        sequence=sequence,
+        observed_at=int(time.time()),
+        boot_id=boot_id,
+        worker_version="0.2.0",
+        service_state=service_state,
+        timer_state=timer_state,
+        self_check=self_check,
+        database_path=database,
+    )
+
+
+def test_reboot_acceptance_requires_explicit_disposable_host(tmp_path, monkeypatch):
+    import pytest
+    from orinoco.host_worker.store import HostWorkerStoreError
+
+    database, admin, host, _, _, _ = _paired_host(tmp_path, monkeypatch, disposable_test=False)
+    with pytest.raises(HostWorkerStoreError, match="disposable test hosts"):
+        start_host_worker_reboot_acceptance(
+            host_id=str(host["host_id"]),
+            requested_by_user_id=admin.id,
+            database_path=database,
+        )
+
+
+def test_reboot_acceptance_waits_for_new_boot_and_then_passes(tmp_path, monkeypatch):
+    database, admin, host, token, identity, issued = _paired_host(
+        tmp_path, monkeypatch, disposable_test=True
+    )
+    started = start_host_worker_reboot_acceptance(
+        host_id=str(host["host_id"]),
+        requested_by_user_id=admin.id,
+        database_path=database,
+    )
+    assert started["status"] == "pending"
+    assert "Orinoco will not reboot it" in started["instructions"]
+
+    waiting = verify_host_worker_reboot_acceptance(
+        host_id=str(host["host_id"]),
+        requested_by_user_id=admin.id,
+        database_path=database,
+    )
+    assert waiting["status"] == "waiting_for_heartbeat"
+
+    _send_test_heartbeat(
+        database, host, token, identity, issued,
+        sequence=2,
+        boot_id="11111111-1111-4111-8111-111111111111",
+    )
+    not_rebooted = verify_host_worker_reboot_acceptance(
+        host_id=str(host["host_id"]),
+        requested_by_user_id=admin.id,
+        database_path=database,
+    )
+    assert not_rebooted["status"] == "waiting_for_reboot"
+
+    _send_test_heartbeat(
+        database, host, token, identity, issued,
+        sequence=3,
+        boot_id="22222222-2222-4222-8222-222222222222",
+    )
+    passed = verify_host_worker_reboot_acceptance(
+        host_id=str(host["host_id"]),
+        requested_by_user_id=admin.id,
+        database_path=database,
+    )
+    assert passed["status"] == "passed"
+    assert passed["verified"] is True
+    assert {check["id"] for check in passed["checks"]} == {
+        "boot_identity_changed", "worker_service_active", "worker_timer_active", "worker_self_check"
+    }
+
+
+def test_reboot_acceptance_fails_when_worker_does_not_recover_after_reboot(tmp_path, monkeypatch):
+    database, admin, host, token, identity, issued = _paired_host(
+        tmp_path, monkeypatch, disposable_test=True
+    )
+    start_host_worker_reboot_acceptance(
+        host_id=str(host["host_id"]),
+        requested_by_user_id=admin.id,
+        database_path=database,
+    )
+    _send_test_heartbeat(
+        database, host, token, identity, issued,
+        sequence=2,
+        boot_id="33333333-3333-4333-8333-333333333333",
+        service_state="failed",
+    )
+    failed = verify_host_worker_reboot_acceptance(
+        host_id=str(host["host_id"]),
+        requested_by_user_id=admin.id,
+        database_path=database,
+    )
+    assert failed["status"] == "failed"
+    assert failed["verified"] is False
+    assert "worker_service_active" in {check["id"] for check in failed["checks"] if check["status"] == "failed"}
+
+
+def test_reboot_acceptance_expires_and_prevents_parallel_pending_runs(tmp_path, monkeypatch):
+    import pytest
+    from orinoco.host_worker.store import HostWorkerStoreError
+
+    database, admin, host, _, _, _ = _paired_host(tmp_path, monkeypatch, disposable_test=True)
+    started = start_host_worker_reboot_acceptance(
+        host_id=str(host["host_id"]),
+        requested_by_user_id=admin.id,
+        database_path=database,
+    )
+    with pytest.raises(HostWorkerStoreError, match="already pending"):
+        start_host_worker_reboot_acceptance(
+            host_id=str(host["host_id"]),
+            requested_by_user_id=admin.id,
+            database_path=database,
+        )
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE host_worker_reboot_tests SET expires_at=? WHERE test_id=?",
+            (int(time.time()) - 1, started["test_id"]),
+        )
+    expired = verify_host_worker_reboot_acceptance(
+        host_id=str(host["host_id"]),
+        requested_by_user_id=admin.id,
+        database_path=database,
+    )
+    assert expired["status"] == "expired"
