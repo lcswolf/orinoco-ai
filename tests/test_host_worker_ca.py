@@ -60,7 +60,7 @@ def test_ca_issues_short_lived_client_auth_certificate(tmp_path: Path):
     assert certificate.issuer == root.subject
     assert certificate.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == worker_id
     assert certificate.extensions.get_extension_for_class(x509.BasicConstraints).value.ca is False
-    assert certificate.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value == [ExtendedKeyUsageOID.CLIENT_AUTH]
+    assert list(certificate.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value) == [ExtendedKeyUsageOID.CLIENT_AUTH]
     assert certificate.extensions.get_extension_for_class(x509.KeyUsage).value.digital_signature is True
     assert certificate.not_valid_after_utc - certificate.not_valid_before_utc == timedelta(days=21, minutes=2)
     assert result.fingerprint_sha256
