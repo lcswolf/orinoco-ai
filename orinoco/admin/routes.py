@@ -202,6 +202,31 @@ async def read_host_worker_release(request: Request) -> dict[str, object]:
 
     return host_worker_release_manifest()
 
+@router.get("/host-worker/install-script")
+async def read_host_worker_install_script(request: Request) -> dict[str, object]:
+    """Generate installer text for a verified release; never execute it in Orinoco."""
+    _require_admin(request)
+    from orinoco.host_worker_release import (
+        build_host_worker_install_script,
+        host_worker_release_manifest,
+    )
+
+    script = build_host_worker_install_script()
+    if script is None:
+        raise HTTPException(
+            status_code=503,
+            detail="No verified Host Worker release is configured for this Orinoco build.",
+        )
+    manifest = host_worker_release_manifest()
+    return {
+        "component_id": "host-worker",
+        "version": manifest["version"],
+        "sha256": manifest["sha256"],
+        "script": script,
+        "execution_boundary": "copy-and-run-explicitly-on-target-host",
+    }
+
+
 @router.get("/host-workers")
 async def get_host_workers(request: Request) -> dict[str, object]:
     """List Host Worker inventory metadata for administrators only."""
