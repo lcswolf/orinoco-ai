@@ -87,7 +87,7 @@ def _load_and_validate_certificates(
     expected_public_key: Ed25519PublicKey,
     expected_serial: str,
     expected_fingerprint: str,
-) -> tuple[x509.Certificate, x509.Certificate, str]:
+ ) -> tuple[x509.Certificate, str]:
     try:
         certificate = x509.load_pem_x509_certificate(certificate_pem)
         ca_certificate = x509.load_pem_x509_certificate(ca_certificate_pem)
@@ -164,13 +164,15 @@ def _load_and_validate_certificates(
         raise WorkerPairingError("Worker client certificate is not yet valid.")
     if certificate.not_valid_after_utc <= now:
         raise WorkerPairingError("Worker client certificate is already expired.")
+    if certificate.not_valid_after_utc <= certificate.not_valid_before_utc:
+        raise WorkerPairingError("Worker client certificate validity interval is invalid.")
     if certificate.not_valid_after_utc > now + timedelta(days=90, minutes=5):
         raise WorkerPairingError("Worker client certificate validity exceeds the permitted lifetime.")
     fingerprint = certificate.fingerprint(hashes.SHA256()).hex()
     if not re.fullmatch(r"[0-9a-f]{64}", expected_fingerprint) or fingerprint != expected_fingerprint:
         raise WorkerPairingError("Worker client certificate fingerprint does not match the enrolment response.")
     ca_fingerprint = ca_certificate.fingerprint(hashes.SHA256()).hex()
-    return certificate, ca_certificate, ca_fingerprint
+    return certificate, ca_fingerprint
 
 
 def _write_staging_file(directory: Path, name: str, data: bytes, mode: int) -> None:
@@ -324,7 +326,7 @@ def pair_worker(
     try:
         certificate_pem = result["certificate_pem"].encode("ascii")
         ca_certificate_pem = result["ca_certificate_pem"].encode("ascii")
-        certificate, ca_certificate, ca_fingerprint = _load_and_validate_certificates(
+        certificate, ca_fingerprint = _load_and_validate_certificates(
             certificate_pem=certificate_pem,
             ca_certificate_pem=ca_certificate_pem,
             worker_id=identity.worker_id,
