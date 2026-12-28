@@ -252,3 +252,14 @@ def test_test_centre_and_reboot_evidence_are_downloadable_as_bounded_json():
     assert 'evidence_type: "orinoco_host_worker_reboot_acceptance"' in script
     assert "new Blob([JSON.stringify(evidence, null, 2)]" in script
     assert "URL.revokeObjectURL(objectUrl)" in script
+
+
+
+def test_host_worker_ca_ui_discloses_unresolved_production_key_custody_gate():
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    assert "Production security gate:" in html
+    assert "readable by its service account" in html
+    assert "encrypted backup/recovery" in html
+    assert "key rotation/revocation" in html
+    assert "offline-root design" in html
+    assert "Disposable test hosts only." in html
