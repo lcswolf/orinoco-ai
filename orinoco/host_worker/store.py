@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import sqlite3
 import secrets
 import uuid
 from datetime import UTC, datetime
@@ -461,6 +462,7 @@ def complete_host_worker_enrolment(
         )
     return {
         "host_id": host_id,
+        "installation_id": str(row["installation_id"]),
         "worker_id": worker_id,
         "serial_number": serial_number,
         "fingerprint_sha256": fingerprint_sha256,
@@ -529,6 +531,7 @@ def get_completed_host_worker_enrolment(
         return None
     return {
         "host_id": str(row["host_id"]),
+        "installation_id": str(row["installation_id"]),
         "worker_id": str(row["worker_id"]),
         "serial_number": str(row["serial_number"]),
         "fingerprint_sha256": str(row["fingerprint_sha256"]),
@@ -538,5 +541,139 @@ def get_completed_host_worker_enrolment(
         "csr_sha256": str(row["csr_sha256"]),
         "certificate_pem": str(row["certificate_pem"]),
         "ca_certificate_pem": str(row["ca_certificate_pem"]),
+        "status": "paired",
+    }
+
+
+def record_authenticated_host_worker_heartbeat(
+    *,
+    certificate_fingerprint_sha256: str,
+    worker_id: str,
+    host_id: str,
+    installation_id: str,
+    request_id: str,
+    sequence: int,
+    observed_at: int,
+    worker_version: str,
+    service_state: str,
+    timer_state: str,
+    self_check: str,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object]:
+    """Atomically verify a live certificate binding and record one fresh heartbeat.
+
+    The caller must authenticate the reverse-proxy peer and require the proxy's
+    mTLS-verified marker before calling this function. This function independently
+    checks the exact certificate fingerprint against the active host inventory.
+    """
+    if not isinstance(certificate_fingerprint_sha256, str) or not re.fullmatch(
+        r"[0-9a-f]{64}", certificate_fingerprint_sha256
+    ):
+        raise ValueError("Client certificate fingerprint is invalid.")
+    if not isinstance(worker_id, str) or not re.fullmatch(r"[0-9a-f]{32}", worker_id):
+        raise ValueError("Worker identity is invalid.")
+    try:
+        canonical_host_id = str(uuid.UUID(host_id))
+    except (ValueError, AttributeError) as exc:
+        raise ValueError("Host identity is invalid.") from exc
+    if not isinstance(installation_id, str) or not installation_id.isascii() or not 1 <= len(installation_id) <= 128:
+        raise ValueError("Installation identity is invalid.")
+    if not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f]{32}", request_id):
+        raise ValueError("Heartbeat request ID must be 128-bit lowercase hexadecimal.")
+    for value, field, minimum in ((sequence, "sequence", 1), (observed_at, "observed_at", 1)):
+        if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+            raise ValueError(f"{field} must be a positive integer.")
+    if not isinstance(worker_version, str) or not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}", worker_version):
+        raise ValueError("Worker version is invalid.")
+    if service_state not in {"active", "inactive", "failed", "unknown"}:
+        raise ValueError("Worker service state is invalid.")
+    if timer_state not in {"active", "inactive", "failed", "unknown"}:
+        raise ValueError("Worker timer state is invalid.")
+    if self_check not in {"pass", "fail", "unknown"}:
+        raise ValueError("Worker self-check state is invalid.")
+
+    occurred_at, now_epoch = _timestamp()
+    if observed_at > now_epoch + 60 or observed_at < now_epoch - 300:
+        raise ValueError("Heartbeat observation time is outside the permitted clock-skew window.")
+
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        installation = _installation_id(connection)
+        row = connection.execute(
+            """
+            SELECT h.host_id, h.worker_id, h.status, h.last_heartbeat_sequence,
+                   h.owner_user_id, u.active AS owner_active, u.role AS owner_role,
+                   c.serial_number, c.expires_at, c.revoked_at AS certificate_revoked_at
+            FROM host_worker_hosts AS h
+            JOIN users AS u ON u.id=h.owner_user_id
+            JOIN host_worker_certificates AS c ON c.host_id=h.host_id AND c.worker_id=h.worker_id
+            WHERE c.fingerprint_sha256=? AND c.revoked_at IS NULL
+            ORDER BY c.issued_at DESC
+            LIMIT 1
+            """,
+            (certificate_fingerprint_sha256,),
+        ).fetchone()
+        if (
+            row is None
+            or row["status"] != "paired"
+            or row["worker_id"] != worker_id
+            or row["host_id"] != canonical_host_id
+            or installation != installation_id
+            or row["owner_active"] != 1
+            or row["owner_role"] != "user"
+            or int(row["expires_at"]) <= now_epoch
+        ):
+            raise HostWorkerStoreError("Client certificate is not active for this host and installation.")
+        previous_sequence = int(row["last_heartbeat_sequence"])
+        if sequence <= previous_sequence:
+            raise HostWorkerStoreError("Heartbeat sequence is stale or has already been received.")
+        # Keep replay evidence bounded. The monotonic per-host sequence stored
+        # on the host row remains the durable barrier after old IDs expire.
+        connection.execute(
+            "DELETE FROM host_worker_heartbeat_replays WHERE received_at < ?",
+            (now_epoch - 7 * 86400,),
+        )
+        try:
+            connection.execute(
+                """
+                INSERT INTO host_worker_heartbeat_replays(request_id, host_id, sequence, received_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (request_id, canonical_host_id, sequence, now_epoch),
+            )
+        except sqlite3.IntegrityError as exc:
+            # Unique request ID and per-host sequence constraints are replay barriers.
+            raise HostWorkerStoreError("Heartbeat request has already been received.") from exc
+        updated = connection.execute(
+            """
+            UPDATE host_worker_hosts
+            SET last_heartbeat_received_at=?,
+                last_heartbeat_observed_at=?,
+                last_heartbeat_sequence=?
+            WHERE host_id=? AND status='paired' AND last_heartbeat_sequence<?
+            """,
+            (occurred_at, datetime.fromtimestamp(observed_at, UTC).isoformat(),
+             sequence, canonical_host_id, sequence),
+        ).rowcount
+        if updated != 1:
+            raise HostWorkerStoreError("Host heartbeat state changed during receipt.")
+        connection.execute(
+            """
+            INSERT INTO host_worker_events
+                (host_id, actor_type, event_type, occurred_at, request_id, reason_code)
+            VALUES (?, 'worker', 'heartbeat_received', ?, ?, 'authenticated_mtls')
+            """,
+            (canonical_host_id, occurred_at, request_id),
+        )
+    return {
+        "host_id": canonical_host_id,
+        "worker_id": worker_id,
+        "sequence": sequence,
+        "received_at": occurred_at,
+        "observed_at": datetime.fromtimestamp(observed_at, UTC).isoformat(),
+        "worker_version": worker_version,
+        "service_state": service_state,
+        "timer_state": timer_state,
+        "self_check": self_check,
         "status": "paired",
     }

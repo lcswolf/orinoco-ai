@@ -56,3 +56,4 @@ def test_host_worker_enrolment_endpoint_has_dedicated_rate_limit() -> None:
     assert "zone=orinoco_host_worker_enrol:10m rate=5r/m;" in template
     assert "location = /api/host-worker/v1/enrol" in template
     assert "limit_req zone=orinoco_host_worker_enrol burst=2 nodelay;" in template
+    assert "proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;" in template

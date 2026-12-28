@@ -38,6 +38,7 @@ def _csr():
 def _setup(tmp_path, monkeypatch):
     database = tmp_path / "orinoco.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    monkeypatch.setenv("ORINOCO_HOST_WORKER_TRUSTED_PROXY_IPS", "127.0.0.1")
     initialise_database(database)
     admin = create_user("enroladmin", "a-long-admin-password-123", role="admin", database_path=database)
     owner = create_user("enrolowner", "a-long-user-password-456", database_path=database)
@@ -62,7 +63,7 @@ def test_public_enrolment_redeems_token_and_returns_only_public_certificate_mate
     authority.initialize()
     worker_id, csr_pem = _csr()
 
-    with TestClient(app, base_url="https://testserver") as client:
+    with TestClient(app, base_url="https://testserver", headers={"X-Forwarded-Proto": "https"}, client=("127.0.0.1", 8443)) as client:
         response = client.post(
             "/api/host-worker/v1/enrol",
             json={"token": issued["token"], "csr_pem": csr_pem.decode("ascii")},
@@ -77,6 +78,7 @@ def test_public_enrolment_redeems_token_and_returns_only_public_certificate_mate
     assert response.headers["referrer-policy"] == "no-referrer"
     payload = response.json()
     assert payload["host_id"] == host["host_id"]
+    assert payload["installation_id"] == issued["installation_id"]
     assert payload["worker_id"] == worker_id
     assert payload["protocol_version"] == 1
     assert "BEGIN CERTIFICATE" in payload["certificate_pem"]
@@ -121,7 +123,7 @@ def test_public_enrolment_redeems_token_and_returns_only_public_certificate_mate
 def test_enrolment_rejects_invalid_csr_without_consuming_token(tmp_path, monkeypatch):
     database, host, issued = _setup(tmp_path, monkeypatch)
     HostWorkerCertificateAuthority(tmp_path / "host-worker-ca").initialize()
-    with TestClient(app, base_url="https://testserver") as client:
+    with TestClient(app, base_url="https://testserver", headers={"X-Forwarded-Proto": "https"}, client=("127.0.0.1", 8443)) as client:
         response = client.post(
             "/api/host-worker/v1/enrol",
             json={"token": issued["token"], "csr_pem": "not a certificate request"},
@@ -142,7 +144,7 @@ def test_enrolment_rejects_invalid_csr_without_consuming_token(tmp_path, monkeyp
 def test_enrolment_requires_explicitly_initialized_ca(tmp_path, monkeypatch):
     database, host, issued = _setup(tmp_path, monkeypatch)
     _, csr_pem = _csr()
-    with TestClient(app, base_url="https://testserver") as client:
+    with TestClient(app, base_url="https://testserver", headers={"X-Forwarded-Proto": "https"}, client=("127.0.0.1", 8443)) as client:
         response = client.post(
             "/api/host-worker/v1/enrol",
             json={"token": issued["token"], "csr_pem": csr_pem.decode("ascii")},
@@ -160,7 +162,7 @@ def test_enrolment_rejects_unknown_token_and_extra_request_fields(tmp_path, monk
     _setup(tmp_path, monkeypatch)
     HostWorkerCertificateAuthority(tmp_path / "host-worker-ca").initialize()
     _, csr_pem = _csr()
-    with TestClient(app, base_url="https://testserver") as client:
+    with TestClient(app, base_url="https://testserver", headers={"X-Forwarded-Proto": "https"}, client=("127.0.0.1", 8443)) as client:
         unknown = client.post(
             "/api/host-worker/v1/enrol",
             json={"token": "unknown-token", "csr_pem": csr_pem.decode("ascii")},
@@ -171,3 +173,44 @@ def test_enrolment_rejects_unknown_token_and_extra_request_fields(tmp_path, monk
         )
     assert unknown.status_code == 401
     assert extra.status_code == 422
+
+
+
+def test_enrolment_rejects_direct_non_https_request_without_proxy_evidence(tmp_path, monkeypatch):
+    database, host, issued = _setup(tmp_path, monkeypatch)
+    _, csr_pem = _csr()
+    with TestClient(app, base_url="http://testserver", client=("127.0.0.1", 8080)) as client:
+        response = client.post(
+            "/api/host-worker/v1/enrol",
+            json={"token": issued["token"], "csr_pem": csr_pem.decode("ascii")},
+        )
+    assert response.status_code == 400
+    with sqlite3.connect(database) as connection:
+        consumed_at = connection.execute(
+            "SELECT consumed_at FROM host_worker_enrolments WHERE token_hash=?",
+            (hashlib.sha256(str(issued["token"]).encode("ascii")).hexdigest(),),
+        ).fetchone()[0]
+    assert consumed_at is None
+
+
+
+def test_enrolment_rejects_spoofed_https_header_from_untrusted_peer(tmp_path, monkeypatch):
+    database, _, issued = _setup(tmp_path, monkeypatch)
+    _, csr_pem = _csr()
+    with TestClient(
+        app,
+        base_url="https://testserver",
+        headers={"X-Forwarded-Proto": "https"},
+        client=("192.0.2.25", 8443),
+    ) as client:
+        response = client.post(
+            "/api/host-worker/v1/enrol",
+            json={"token": issued["token"], "csr_pem": csr_pem.decode("ascii")},
+        )
+    assert response.status_code == 403
+    with sqlite3.connect(database) as connection:
+        consumed_at = connection.execute(
+            "SELECT consumed_at FROM host_worker_enrolments WHERE token_hash=?",
+            (hashlib.sha256(str(issued["token"]).encode("ascii")).hexdigest(),),
+        ).fetchone()[0]
+    assert consumed_at is None

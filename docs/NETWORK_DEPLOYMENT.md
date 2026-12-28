@@ -251,3 +251,61 @@ Do not use `*`, broad private ranges or a client-editable allowlist. Test both a
 - [Tailscale Serve CLI reference](https://tailscale.com/docs/reference/tailscale-cli/serve)
 
 No public deployment should proceed until these checks are completed on the actual Leaseweb/Pterodactyl host.
+
+
+## Host Worker enrolment and mTLS heartbeat ingress
+
+The worker heartbeat uses a separate DNS name; never enable client-certificate
+authentication on the browser/admin hostname. Set these host-side Caddy
+environment values only after the CA has been explicitly initialized and its
+**public certificate** has been exported from Orinoco:
+
+- `ORINOCO_HOST_WORKER_DOMAIN`: dedicated worker-only DNS name.
+- `ORINOCO_HOST_WORKER_CA_CERT`: absolute host path to the exported public CA
+  certificate (for example, `/etc/caddy/host-worker-ca.pem`). Never copy the CA
+  private key to Caddy or to a worker host.
+
+Use the optional site block in `deploy/caddy/host-worker.Caddyfile.example`
+and add it to the active Caddyfile only after the CA is ready. Caddy's dedicated
+site uses `require_and_verify` against that CA and overwrites the three
+`X-Orinoco-Worker-*` headers with values from the verified TLS client
+certificate. The ordinary browser/admin and IP sites explicitly strip those
+headers and overwrite `X-Forwarded-Proto`; a browser request must never be
+able to impersonate the worker ingress. Nginx's listener must remain bound to
+loopback; it passes the Caddy-authenticated headers to Orinoco and rate-limits
+the heartbeat endpoint. Do not expose Nginx or the Orinoco allocation directly.
+
+The application independently checks the certificate fingerprint and worker
+URI identity against the active, unrevoked certificate record. It also requires
+the immediate TCP peer address to exactly match
+`ORINOCO_HOST_WORKER_TRUSTED_PROXY_IPS`. Configure that variable in the
+Orinoco container environment with the **exact Nginx peer IP as seen from
+inside the Orinoco container**, not the public client IP and not a broad subnet.
+It is empty by default, which intentionally rejects every heartbeat. Measure
+the peer from the actual deployment before setting it. Do not enable general
+Uvicorn forwarded-header processing to make this work.
+
+The heartbeat stores only a fixed, bounded status snapshot (worker version,
+service/timer state and self-check result), sequence and timestamps. It does not
+collect console output, customer files, process arguments, credentials or
+arbitrary logs. Sequence and request-ID replay claims are atomic. Receipt does
+not mark the host Verified; Test Centre acceptance remains a separate step.
+
+The enrolment endpoint itself remains token-bound HTTPS and is not the mTLS
+heartbeat endpoint. The application currently checks the reverse proxy's
+`X-Forwarded-Proto: https` evidence for enrolment. That check is not a
+substitute for firewalling the application allocation or authenticating the
+proxy peer.
+
+## Host Worker enrolment ingress
+
+The one-time Host Worker enrolment endpoint (`/api/host-worker/v1/enrol`) is
+available only through the HTTPS reverse-proxy path. The application rejects
+requests that do not carry the proxy's `X-Forwarded-Proto: https` evidence.
+Keep the Orinoco application/Pterodactyl allocation private behind the proxy;
+do not expose the application port directly to the internet. The Nginx example
+applies a dedicated low request rate to token redemption. Caddy must terminate
+public TLS and overwrite forwarded-protocol headers before proxying to Nginx.
+This header check is defence in depth, not a substitute for firewalling the
+application allocation.
+
