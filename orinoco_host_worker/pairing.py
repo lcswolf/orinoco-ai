@@ -300,6 +300,7 @@ def pair_worker(
     if opener is None:
         context = ssl.create_default_context()
         opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
             _NoRedirect(),
             urllib.request.HTTPSHandler(context=context),
         )
