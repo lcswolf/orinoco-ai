@@ -382,3 +382,33 @@ def test_test_centre_does_not_verify_legacy_worker_without_boot_identity(tmp_pat
     assert result["status"] == "failed"
     failed = {check["check_id"] for check in result["checks"] if check["status"] == "failed"}
     assert "heartbeat_boot_identity" in failed
+
+
+
+def test_reboot_acceptance_is_closed_if_host_is_revoked(tmp_path, monkeypatch):
+    database, admin, host, _, _, _ = _paired_host(
+        tmp_path, monkeypatch, disposable_test=True
+    )
+    start_host_worker_reboot_acceptance(
+        host_id=str(host["host_id"]),
+        requested_by_user_id=admin.id,
+        database_path=database,
+    )
+    revoke_host_worker_record(
+        host_id=str(host["host_id"]),
+        revoked_by_user_id=admin.id,
+        database_path=database,
+    )
+    result = verify_host_worker_reboot_acceptance(
+        host_id=str(host["host_id"]),
+        requested_by_user_id=admin.id,
+        database_path=database,
+    )
+    assert result["status"] == "failed"
+    assert result["verified"] is False
+    with sqlite3.connect(database) as connection:
+        status = connection.execute(
+            "SELECT status FROM host_worker_reboot_tests WHERE host_id=?",
+            (host["host_id"],),
+        ).fetchone()[0]
+    assert status == "failed"
