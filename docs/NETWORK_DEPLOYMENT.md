@@ -276,6 +276,12 @@ able to impersonate the worker ingress. Nginx's listener must remain bound to
 loopback; it passes the Caddy-authenticated headers to Orinoco and rate-limits
 the heartbeat endpoint. Do not expose Nginx or the Orinoco allocation directly.
 
+For the mTLS worker site, Caddy proxies to Nginx loopback port 8082, not
+the ordinary browser/admin listener on 8081. The 8081 listener returns 404 for
+the heartbeat path. Nginx 8082 accepts only the heartbeat path, resolves the
+real worker address from the trusted local Caddy connection and rate-limits
+per worker. Both listeners remain loopback-only; never publish 8082.
+
 The application independently checks the certificate fingerprint and worker
 URI identity against the active, unrevoked certificate record. It also requires
 the immediate TCP peer address to exactly match
