@@ -597,6 +597,10 @@ def test_host_worker_ca_is_admin_only_and_initialized_explicitly(tmp_path, monke
             "/api/admin/host-worker/ca/initialize",
             headers={"X-CSRF-Token": csrf(client)},
         )
+        initialized_again = client.post(
+            "/api/admin/host-worker/ca/initialize",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
         status = client.get("/api/admin/host-worker/ca/status")
         certificate = client.get("/api/admin/host-worker/ca/certificate")
 
@@ -604,7 +608,10 @@ def test_host_worker_ca_is_admin_only_and_initialized_explicitly(tmp_path, monke
     assert standard_user.status_code == 403
     assert denied_init.status_code == 403
     assert initialized.status_code == 200
+    assert initialized_again.status_code == 200
     payload = initialized.json()
+    assert initialized_again.json()["fingerprint_sha256"] == payload["fingerprint_sha256"]
+    assert initialized_again.json()["ca_certificate_pem"] == payload["ca_certificate_pem"]
     assert payload["initialized"] is True
     assert len(payload["fingerprint_sha256"]) == 64
     assert "BEGIN CERTIFICATE" in payload["ca_certificate_pem"]
