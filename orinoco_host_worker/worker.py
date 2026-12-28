@@ -1,7 +1,8 @@
 """Bounded local host heartbeat for the standalone Orinoco worker.
 
-This bootstrap release is read-only and writes a private local heartbeat file.
-It does not communicate remotely, run repair actions, or collect arbitrary logs.
+The worker writes a private local snapshot and, after explicit pairing, sends
+a bounded mTLS heartbeat to the dedicated Orinoco worker endpoint. It never
+runs repair actions or uploads arbitrary logs or host inventory snapshots.
 """
 from __future__ import annotations
 
@@ -246,8 +247,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Host worker {operation} failed: {type(exc).__name__}", file=sys.stderr)
         return 1
     print(f"Host worker heartbeat written: {target}")
-    pairing_metadata = args.state_dir / "pairing" / "worker-pairing.json"
-    if pairing_metadata.exists() and not pairing_metadata.is_symlink():
+    pairing_directory = args.state_dir / "pairing"
+    if pairing_directory.exists() or pairing_directory.is_symlink():
         try:
             from .heartbeat import send_heartbeat
             receipt = send_heartbeat(args.state_dir)
