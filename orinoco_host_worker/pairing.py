@@ -8,6 +8,7 @@ import re
 import ssl
 import stat
 import tempfile
+from datetime import timedelta
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -18,11 +19,12 @@ from typing import Any
 
 from cryptography import x509
 from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-from .identity import WorkerIdentityError, prepare_worker_identity
+from .identity import prepare_worker_identity
 
 _MAX_RESPONSE_BYTES = 64 * 1024
 _WORKER_ID = re.compile(r"^[0-9a-f]{32}$")
@@ -72,6 +74,8 @@ def _validate_orinoco_url(value: str) -> str:
     host = parsed.hostname
     if not host.isascii():
         raise WorkerPairingError("Orinoco hostname must be an ASCII DNS name or IP address.")
+    if ":" in host:
+        host = f"[{host}]"
     netloc = host if port is None else f"{host}:{port}"
     return f"https://{netloc}"
 
@@ -129,32 +133,42 @@ def _load_and_validate_certificates(
     )
     common_names = certificate.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
     uris = san.get_values_for_type(x509.UniformResourceIdentifier)
+    subject_attributes = [attribute for rdn in certificate.subject.rdns for attribute in rdn]
     if (
         certificate.issuer != ca_certificate.subject
         or actual_der != expected_der
-        or len(certificate.subject) != 1
+        or len(subject_attributes) != 1
         or len(common_names) != 1
         or common_names[0].value != worker_id
         or uris != [f"urn:orinoco:worker:{worker_id}"]
         or len(san) != 1
         or constraints.ca
         or not usage.digital_signature
-        or ExtendedKeyUsageOID.CLIENT_AUTH not in extended_usage
+        or usage.content_commitment
+        or usage.key_encipherment
+        or usage.data_encipherment
+        or usage.key_agreement
+        or usage.key_cert_sign
+        or usage.crl_sign
+        or list(extended_usage) != [ExtendedKeyUsageOID.CLIENT_AUTH]
+        or not expected_serial.isascii()
+        or not expected_serial.isdigit()
+        or str(int(expected_serial)) != expected_serial
         or certificate.serial_number != int(expected_serial)
     ):
         raise WorkerPairingError("Worker client certificate identity or usage does not match this host.")
 
     now = datetime.now(timezone.utc)
-    if certificate.not_valid_before_utc > now + __import__("datetime").timedelta(minutes=2):
+    if ca_certificate.not_valid_before_utc > now or ca_certificate.not_valid_after_utc <= now:
+        raise WorkerPairingError("Orinoco CA certificate is not currently valid.")
+    if certificate.not_valid_before_utc > now + timedelta(minutes=2):
         raise WorkerPairingError("Worker client certificate is not yet valid.")
     if certificate.not_valid_after_utc <= now:
         raise WorkerPairingError("Worker client certificate is already expired.")
-    fingerprint = certificate.fingerprint(__import__("cryptography.hazmat.primitives.hashes", fromlist=["SHA256"]).SHA256()).hex()
+    fingerprint = certificate.fingerprint(hashes.SHA256()).hex()
     if not re.fullmatch(r"[0-9a-f]{64}", expected_fingerprint) or fingerprint != expected_fingerprint:
         raise WorkerPairingError("Worker client certificate fingerprint does not match the enrolment response.")
-    ca_fingerprint = ca_certificate.fingerprint(
-        __import__("cryptography.hazmat.primitives.hashes", fromlist=["SHA256"]).SHA256()
-    ).hex()
+    ca_fingerprint = ca_certificate.fingerprint(hashes.SHA256()).hex()
     return certificate, ca_certificate, ca_fingerprint
 
 
@@ -196,19 +210,36 @@ def pair_worker(
 
     identity = prepare_worker_identity(Path(state_dir))
     private_key_path = Path(state_dir) / "worker-identity-ed25519.pem"
+    descriptor = -1
     try:
-        key_info = private_key_path.lstat()
+        descriptor = os.open(
+            private_key_path,
+            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+        )
+        key_info = os.fstat(descriptor)
         if (
-            stat.S_ISLNK(key_info.st_mode)
-            or not stat.S_ISREG(key_info.st_mode)
+            not stat.S_ISREG(key_info.st_mode)
+            or key_info.st_nlink != 1
             or key_info.st_mode & 0o077
+            or (hasattr(os, "geteuid") and key_info.st_uid != os.geteuid())
+            or key_info.st_size <= 0
+            or key_info.st_size > 4096
         ):
             raise WorkerPairingError("Worker identity key permissions are unsafe.")
-        private_key_data = private_key_path.read_bytes()
+        with os.fdopen(descriptor, "rb") as stream:
+            descriptor = -1
+            private_key_data = stream.read(4097)
+        if len(private_key_data) > 4096:
+            raise WorkerPairingError("Worker identity key exceeds its size limit.")
         private_key = serialization.load_pem_private_key(private_key_data, password=None)
+    except WorkerPairingError:
+        raise
     except (OSError, ValueError, TypeError, UnsupportedAlgorithm) as exc:
         raise WorkerPairingError("Worker identity key could not be loaded safely.") from exc
-    if not isinstance(private_key, type(Ed25519PrivateKey.generate())):
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+    if not isinstance(private_key, Ed25519PrivateKey):
         raise WorkerPairingError("Worker identity key must use Ed25519.")
 
     payload = json.dumps(
