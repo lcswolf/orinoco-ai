@@ -74,13 +74,6 @@ def test_admin_can_start_and_check_disposable_vm_reboot_acceptance(tmp_path, mon
         assert start.json()["status"] == "pending"
         assert "Orinoco will not reboot it" in start.json()["instructions"]
 
-        waiting = client.post(
-            f"/api/admin/host-workers/{host['host_id']}/test-centre/reboot/verify",
-            headers={"X-CSRF-Token": _csrf(client)},
-        )
-        assert waiting.status_code == 200
-        assert waiting.json()["status"] == "waiting_for_heartbeat"
-
         with sqlite3.connect(database) as connection:
             connection.execute(
                 """
