@@ -61,7 +61,7 @@ def main() -> int:
     parser.add_argument("--metadata", required=True, type=Path)
     parser.add_argument("--binary", required=True, type=Path)
     args = parser.parse_args()
-    if not re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+", args.version):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version):
         parser.error("version must be an exact semantic version such as 1.13.6")
     try:
         digest = verify_asset(args.metadata, args.binary, version=args.version, asset_name=args.asset)
