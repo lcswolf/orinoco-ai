@@ -461,6 +461,7 @@ def complete_host_worker_enrolment(
         )
     return {
         "host_id": host_id,
+        "installation_id": str(row["installation_id"]),
         "worker_id": worker_id,
         "serial_number": serial_number,
         "fingerprint_sha256": fingerprint_sha256,
@@ -529,6 +530,7 @@ def get_completed_host_worker_enrolment(
         return None
     return {
         "host_id": str(row["host_id"]),
+        "installation_id": str(row["installation_id"]),
         "worker_id": str(row["worker_id"]),
         "serial_number": str(row["serial_number"]),
         "fingerprint_sha256": str(row["fingerprint_sha256"]),
