@@ -508,9 +508,10 @@ def get_completed_host_worker_enrolment(
             """,
             (token_hash,),
         ).fetchone()
+        current_installation_id = _installation_id(connection)
     if (
         row is None
-        or row["installation_id"] != _installation_id_for_path(database_path)
+        or row["installation_id"] != current_installation_id
         or row["consumed_at"] is None
         or int(row["consumed_at"]) > now_epoch
         or row["enrolment_revoked_at"] is not None
