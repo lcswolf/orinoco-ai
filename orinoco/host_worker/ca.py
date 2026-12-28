@@ -220,6 +220,24 @@ class HostWorkerCertificateAuthority:
             raise HostWorkerCAError("CA certificate has expired.")
         return key, cert
 
+    def is_initialized(self) -> bool:
+        """Return CA setup state without generating or reading private key material."""
+        states: list[bool] = []
+        for path in (self.ca_directory / _CA_KEY_NAME, self.ca_directory / _CA_CERT_NAME):
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                states.append(False)
+                continue
+            except OSError as exc:
+                raise HostWorkerCAError("CA material cannot be inspected safely.") from exc
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+                raise HostWorkerCAError("CA material must be regular files, not symlinks.")
+            states.append(True)
+        if states[0] != states[1]:
+            raise HostWorkerCAError("CA key and certificate are incomplete; refusing automatic regeneration.")
+        return states[0]
+
     def initialize(self) -> bytes:
         """Explicitly create the local CA on an administrator-authorised action."""
         _, certificate = self._load_or_create()
