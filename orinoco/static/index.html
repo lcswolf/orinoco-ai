@@ -721,6 +721,22 @@
               <li><strong>Verified:</strong> Orinoco has confirmed the worker version, service, timer and fresh heartbeat.</li>
             </ol>
             <p class="settings-feedback" id="host-worker-install-feedback" role="status" aria-live="polite">Installation controls will become available after the independent worker release and secure pairing service pass their acceptance gates.</p>
+            <section class="settings-subsection" aria-labelledby="host-worker-ca-heading">
+              <h5 id="host-worker-ca-heading">Secure worker identity authority</h5>
+              <p class="settings-description">Orinoco uses a local certificate authority for worker identity. Its private signing key stays in the private Orinoco data directory with owner-only permissions; only the public CA certificate can be copied to the reverse proxy. Initialize this only when you are ready to configure the dedicated mutual-TLS worker endpoint.</p>
+              <div class="admin-health-overall" id="host-worker-ca-state" role="status" aria-live="polite">
+                <span class="admin-health-indicator state-unknown"></span>
+                <strong>Checking certificate authority</strong>
+                <span>CA state has not yet been checked.</span>
+              </div>
+              <div class="settings-actions">
+                <button class="dialog-cancel" id="host-worker-ca-initialize" type="button" disabled>Initialize local worker CA</button>
+                <button class="dialog-cancel" id="host-worker-ca-copy" type="button" hidden>Copy public CA certificate</button>
+              </div>
+              <label class="settings-description" for="host-worker-ca-certificate">Public CA certificate — never contains the private signing key</label>
+              <textarea id="host-worker-ca-certificate" rows="8" readonly spellcheck="false" hidden></textarea>
+              <p class="settings-feedback" id="host-worker-ca-feedback" role="status" aria-live="polite" hidden></p>
+            </section>
             <form class="settings-form" id="host-worker-form">
               <label for="host-worker-owner">Customer account</label>
               <select id="host-worker-owner" required><option value="">Loading customer accounts…</option></select>
