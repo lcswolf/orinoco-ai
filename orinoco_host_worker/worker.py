@@ -105,7 +105,7 @@ def collect_snapshot(*, now: datetime | None = None) -> dict[str, Any]:
     load_1m = _load_1m()
     record: dict[str, Any] = {
         "schema_version": 1,
-        "worker_version": "0.1.0",
+        "worker_version": "0.2.0",
         "observed_at": current.astimezone(timezone.utc).isoformat(),
         "hostname": socket.gethostname()[:128],
         "os_id": os_id,
@@ -189,6 +189,11 @@ def main(argv: list[str] | None = None) -> int:
         type=str,
         help="expected SHA-256 fingerprint of the Orinoco CA shown in the admin UI",
     )
+    parser.add_argument(
+        "--heartbeat-url",
+        type=str,
+        help="separate HTTPS worker-only hostname used for authenticated heartbeats",
+    )
     args = parser.parse_args(argv)
     if args.pair and args.prepare_pairing:
         parser.error("--pair and --prepare-pairing cannot be used together.")
@@ -200,6 +205,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--ca-fingerprint is required with --pair.")
     if args.ca_fingerprint and not args.pair:
         parser.error("--ca-fingerprint can only be used with --pair.")
+    if args.heartbeat_url and not args.pair:
+        parser.error("--heartbeat-url can only be used with --pair.")
     try:
         if args.pair:
             if not sys.stdin.isatty():
@@ -211,12 +218,17 @@ def main(argv: list[str] | None = None) -> int:
                 token=token,
                 state_dir=args.state_dir,
                 expected_ca_fingerprint_sha256=args.ca_fingerprint,
+                heartbeat_url=args.heartbeat_url,
             )
             print(f"Host Worker paired: {result.host_id}")
             print(f"Worker ID: {result.worker_id}")
             print(f"Client certificate expires: {result.not_after}")
             print("Client certificate and public CA certificate stored in the private worker state directory.")
-            print("Pairing is complete; the worker is not Verified until authenticated heartbeat checks pass.")
+            if args.heartbeat_url:
+                print("Dedicated mTLS heartbeat endpoint configured; the worker timer will begin sending bounded status heartbeats.")
+            else:
+                print("No heartbeat endpoint configured; the worker remains local-only until an administrator supplies the dedicated worker URL.")
+            print("Pairing is complete; the worker is not Verified until Test Centre checks pass.")
             return 0
         if args.prepare_pairing:
             from .identity import WorkerIdentityError, prepare_worker_identity
@@ -225,6 +237,17 @@ def main(argv: list[str] | None = None) -> int:
             print(identity.csr_pem.decode("ascii"), end="")
             return 0
         target = write_snapshot(args.state_dir)
+        try:
+            snapshot = json.loads(target.read_text(encoding="utf-8"))
+            from .heartbeat import send_authenticated_heartbeat
+            delivered = send_authenticated_heartbeat(state_dir=args.state_dir, snapshot=snapshot)
+        except RuntimeError:
+            raise
+        except (OSError, ValueError, TypeError) as exc:
+            raise RuntimeError("Heartbeat delivery failed safely.") from exc
+        if delivered is not None:
+            print(f"Authenticated heartbeat delivered: sequence {delivered.sequence}")
+            return 0
     except (OSError, ValueError, RuntimeError) as exc:
         # Do not print environment values or collected diagnostic contents.
         operation = "pairing" if args.pair else "identity preparation" if args.prepare_pairing else "heartbeat"

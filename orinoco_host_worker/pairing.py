@@ -231,10 +231,16 @@ def pair_worker(
     token: str,
     state_dir: Path,
     expected_ca_fingerprint_sha256: str,
+    heartbeat_url: str | None = None,
     opener: Any | None = None,
 ) -> WorkerPairingResult:
     """Submit a public CSR over verified HTTPS and persist the returned cert chain."""
     base_url = _validate_orinoco_url(orinoco_url)
+    heartbeat_base_url = None
+    if heartbeat_url is not None:
+        heartbeat_base_url = _validate_orinoco_url(heartbeat_url)
+        if urllib.parse.urlsplit(heartbeat_base_url).hostname == urllib.parse.urlsplit(base_url).hostname:
+            raise WorkerPairingError("Heartbeat endpoint must use a separate worker-only hostname.")
     if not isinstance(token, str) or not token or len(token) > 128 or not token.isascii():
         raise WorkerPairingError("One-time enrolment token is invalid.")
     if not isinstance(expected_ca_fingerprint_sha256, str) or not re.fullmatch(
@@ -353,6 +359,7 @@ def pair_worker(
         "ca_fingerprint_sha256": ca_fingerprint,
         "not_after": certificate.not_valid_after_utc.isoformat(),
         "orinoco_url": base_url,
+        "heartbeat_url": heartbeat_base_url,
     }
     _persist_pairing_bundle(directory, metadata, certificate_pem, ca_certificate_pem)
     return WorkerPairingResult(

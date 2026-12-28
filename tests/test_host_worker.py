@@ -65,7 +65,7 @@ def test_snapshot_refuses_symlink_target(tmp_path: Path, monkeypatch):
 def test_installer_copies_all_worker_runtime_modules():
     installer = Path(__file__).resolve().parents[1] / "scripts" / "install-host-worker.sh"
     content = installer.read_text(encoding="utf-8")
-    for module in ("__init__.py", "worker.py", "resources.py"):
+    for module in ("__init__.py", "worker.py", "resources.py", "identity.py", "pairing.py", "heartbeat.py"):
         assert f'"$WORKER_SOURCE/{module}"' in content
 
 
@@ -108,7 +108,7 @@ def test_systemd_worker_is_unprivileged_and_network_restricted():
         "RestrictSUIDSGID=true",
         "LockPersonality=true",
         "MemoryDenyWriteExecute=true",
-        "RestrictAddressFamilies=AF_UNIX",
+        "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
         "ReadWritePaths=/var/lib/orinoco-host-worker",
         "UMask=0077",
     ):
@@ -141,3 +141,7 @@ def test_uninstaller_preserves_state_by_default_and_requires_explicit_purge():
     assert 'rm -rf -- "$STATE_DIR"' in content
     assert 'chown root:root "$STATE_DIR/heartbeat.json"' in content
     assert 'chown root:root "$STATE_DIR"' in content
+    assert 'has_identity_state=false' in content
+    assert '[[ -d "$STATE_DIR/pairing" || -f "$STATE_DIR/worker-identity-ed25519.pem" ]]' in content
+    assert 'Preserving locked service account' in content
+    assert 'if [[ "${1:-}" == "--purge-state" || "$has_identity_state" != true ]]; then' in content

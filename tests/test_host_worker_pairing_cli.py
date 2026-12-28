@@ -38,6 +38,7 @@ def test_pair_cli_reads_token_interactively_and_never_prints_it(monkeypatch, cap
         "token": token,
         "state_dir": tmp_path / "state",
         "expected_ca_fingerprint_sha256": "b" * 64,
+        "heartbeat_url": None,
     }]
     assert "host-123" in output
     assert "not Verified" in output
@@ -69,3 +70,36 @@ def test_pair_cli_requires_url_and_ca_fingerprint():
         worker.main(["--pair"])
     with pytest.raises(SystemExit):
         worker.main(["--pair", "--orinoco-url", "https://orinoco.example.test"])
+
+
+
+def test_pair_cli_passes_dedicated_heartbeat_url(monkeypatch, capsys, tmp_path):
+    calls = []
+
+    def fake_pair_worker(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(
+            host_id="host-123",
+            worker_id="a" * 32,
+            not_after="2027-01-27T12:00:00+00:00",
+        )
+
+    monkeypatch.setattr(pairing, "pair_worker", fake_pair_worker)
+    monkeypatch.setattr(worker.getpass, "getpass", lambda prompt: "one-time-secret-token")
+    monkeypatch.setattr(worker.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    result = worker.main([
+        "--pair",
+        "--orinoco-url", "https://orinoco.example.test",
+        "--heartbeat-url", "https://worker.example.test",
+        "--ca-fingerprint", "b" * 64,
+        "--state-dir", str(tmp_path / "state"),
+    ])
+    output = capsys.readouterr().out
+    assert result == 0
+    assert calls[0]["heartbeat_url"] == "https://worker.example.test"
+    assert "Dedicated mTLS heartbeat endpoint configured" in output
+
+
+def test_pair_cli_rejects_heartbeat_url_without_pairing():
+    with pytest.raises(SystemExit):
+        worker.main(["--heartbeat-url", "https://worker.example.test"])
