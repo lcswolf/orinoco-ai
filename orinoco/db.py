@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 34
+CURRENT_SCHEMA_VERSION = 35
 
 
 class MemoryLimitExceeded(ValueError):
@@ -900,6 +900,7 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             "CREATE INDEX IF NOT EXISTS idx_host_worker_heartbeat_replays_time "
             "ON host_worker_heartbeat_replays(received_at)"
         )
+        # v35 stores bounded heartbeat health fields and correlated Test Centre evidence.
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS host_worker_test_runs (
