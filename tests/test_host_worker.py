@@ -111,6 +111,7 @@ def test_systemd_worker_is_unprivileged_and_network_restricted():
         "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
         "ReadWritePaths=/var/lib/orinoco-host-worker",
         "UMask=0077",
+        "TimeoutStartSec=25",
     ):
         assert directive in service
     assert "OnBootSec=30s" in timer
