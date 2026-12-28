@@ -81,6 +81,7 @@ def test_pair_worker_submits_token_and_csr_over_https_and_stores_certificates(tm
         token="one-time-secret-token",
         state_dir=state_dir,
         expected_ca_fingerprint_sha256=ca_fingerprint,
+        worker_url="https://worker.orinoco.example.test/",
         opener=opener,
     )
 
@@ -110,6 +111,7 @@ def test_pair_worker_submits_token_and_csr_over_https_and_stores_certificates(tm
     assert metadata["worker_id"] == identity.worker_id
     assert metadata["host_id"] == "host-test-123"
     assert metadata["installation_id"] == "installation-test-123"
+    assert metadata["worker_url"] == "https://worker.orinoco.example.test"
     assert "token" not in metadata
     assert b"PRIVATE KEY" not in client_cert.read_bytes()
     assert b"PRIVATE KEY" not in ca_cert.read_bytes()
