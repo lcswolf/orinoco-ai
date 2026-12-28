@@ -814,6 +814,20 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             )
             """
         )
+        host_worker_columns = {
+            str(row["name"])
+            for row in connection.execute("PRAGMA table_info(host_worker_hosts)").fetchall()
+        }
+        for column_name, declaration in (
+            ("last_worker_version", "TEXT"),
+            ("last_service_state", "TEXT"),
+            ("last_timer_state", "TEXT"),
+            ("last_self_check", "TEXT"),
+        ):
+            if column_name not in host_worker_columns:
+                connection.execute(
+                    f"ALTER TABLE host_worker_hosts ADD COLUMN {column_name} {declaration}"
+                )
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_host_worker_hosts_owner "
             "ON host_worker_hosts(owner_user_id, created_at DESC)"
