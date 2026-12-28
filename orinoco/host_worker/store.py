@@ -802,7 +802,7 @@ def run_host_worker_test_centre_verification(
                    h.last_heartbeat_received_at, h.last_heartbeat_observed_at,
                    h.last_heartbeat_sequence, h.last_heartbeat_worker_version,
                    h.last_heartbeat_service_state, h.last_heartbeat_timer_state,
-                   h.last_heartbeat_self_check,
+                   h.last_heartbeat_self_check, h.last_heartbeat_boot_id,
                    u.active AS owner_active, u.role AS owner_role,
                    EXISTS(
                        SELECT 1 FROM host_worker_certificates c
@@ -875,6 +875,18 @@ def run_host_worker_test_centre_verification(
             fresh,
             "Authenticated heartbeat is fresh." if fresh else "No heartbeat has been received recently; wait for the worker timer or investigate connectivity.",
             {"received_at": row["last_heartbeat_received_at"], "age_seconds": age_seconds, "maximum_age_seconds": freshness_seconds},
+        )
+        try:
+            boot_id_valid = bool(row["last_heartbeat_boot_id"]) and str(
+                uuid.UUID(str(row["last_heartbeat_boot_id"]))
+            ) == str(row["last_heartbeat_boot_id"])
+        except (ValueError, TypeError, AttributeError):
+            boot_id_valid = False
+        add_check(
+            "heartbeat_boot_identity",
+            boot_id_valid,
+            "A stable kernel boot identity is present for reboot acceptance." if boot_id_valid else "Worker boot identity is missing or invalid.",
+            "present" if boot_id_valid else "missing",
         )
         add_check(
             "heartbeat_sequence",
