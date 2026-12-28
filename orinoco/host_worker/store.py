@@ -655,7 +655,7 @@ def record_authenticated_host_worker_heartbeat(
         ).fetchone()
         if (
             row is None
-            or row["status"] != "paired"
+            or row["status"] not in {"paired", "verified"}
             or row["worker_id"] != worker_id
             or row["host_id"] != canonical_host_id
             or installation != installation_id
@@ -694,7 +694,7 @@ def record_authenticated_host_worker_heartbeat(
                 last_heartbeat_service_state=?,
                 last_heartbeat_timer_state=?,
                 last_heartbeat_self_check=?
-            WHERE host_id=? AND status='paired' AND last_heartbeat_sequence<?
+            WHERE host_id=? AND status IN ('paired', 'verified') AND last_heartbeat_sequence<?
             """,
             (
                 occurred_at,
@@ -728,7 +728,7 @@ def record_authenticated_host_worker_heartbeat(
         "service_state": service_state,
         "timer_state": timer_state,
         "self_check": self_check,
-        "status": "paired",
+        "status": str(row["status"]),
     }
 
 
