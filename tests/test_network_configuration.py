@@ -47,3 +47,12 @@ def test_caddy_public_ingress_keeps_domain_ip_and_tls_boundaries() -> None:
     assert "profile shortlived" in template
     assert "reverse_proxy 127.0.0.1:8081" in template
     assert "header_up X-Forwarded-For {remote_host}" in template
+
+
+
+def test_host_worker_enrolment_endpoint_has_dedicated_rate_limit() -> None:
+    """One-time public enrolment tokens are rate-limited independently."""
+    template = (ROOT / "deploy" / "nginx" / "orinoco.conf.example").read_text(encoding="utf-8")
+    assert "zone=orinoco_host_worker_enrol:10m rate=5r/m;" in template
+    assert "location = /api/host-worker/v1/enrol" in template
+    assert "limit_req zone=orinoco_host_worker_enrol burst=2 nodelay;" in template
