@@ -172,3 +172,17 @@ def test_backup_key_is_generated_locally_and_cleared_when_settings_close() -> No
     assert "value.select();" in script
     assert 'settingsDialog.addEventListener("close"' in script
     assert 'adminRecoveryDialog.addEventListener("close"' in script
+
+
+
+def test_host_worker_pairing_requires_dedicated_mtls_heartbeat_origin():
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="host-worker-heartbeat-url"' in html
+    assert "separate hostname" in html
+    assert "function getHostWorkerHeartbeatOrigin()" in script
+    assert "url.hostname.toLowerCase() === window.location.hostname.toLowerCase()" in script
+    assert "pairButton.disabled = !hostWorkerCAFingerprint || window.location.protocol !== \"https:\" || !heartbeatOrigin;" in script
+    assert '" --heartbeat-url " + heartbeatOrigin +' in script
+    assert "token is not part of the command or shell history" in script
