@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass
 
 from cryptography import x509
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.x509.oid import ExtensionOID, NameOID
@@ -59,10 +60,13 @@ def validate_worker_csr(
     try:
         if not csr.is_signature_valid:
             raise WorkerCSRValidationError("CSR signature is invalid.")
-    except (ValueError, TypeError) as exc:
+    except (ValueError, TypeError, UnsupportedAlgorithm) as exc:
         raise WorkerCSRValidationError("CSR signature could not be verified.") from exc
 
-    public_key = csr.public_key()
+    try:
+        public_key = csr.public_key()
+    except (ValueError, TypeError, UnsupportedAlgorithm) as exc:
+        raise WorkerCSRValidationError("CSR public key could not be read.") from exc
     if not isinstance(public_key, Ed25519PublicKey):
         raise WorkerCSRValidationError("Worker identity must use an Ed25519 public key.")
 
@@ -78,8 +82,12 @@ def validate_worker_csr(
         if not hmac.compare_digest(worker_id, expected_worker_id):
             raise WorkerCSRValidationError("CSR public key does not match the expected worker identity.")
 
-    common_names = csr.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
-    if len(csr.subject) != 1 or len(common_names) != 1 or common_names[0].value != worker_id:
+    subject_attributes = [attribute for rdn in csr.subject.rdns for attribute in rdn]
+    if (
+        len(subject_attributes) != 1
+        or subject_attributes[0].oid != NameOID.COMMON_NAME
+        or subject_attributes[0].value != worker_id
+    ):
         raise WorkerCSRValidationError("CSR subject does not match the derived worker identity.")
 
     if len(csr.extensions) != 1 or csr.extensions[0].oid != ExtensionOID.SUBJECT_ALTERNATIVE_NAME:
