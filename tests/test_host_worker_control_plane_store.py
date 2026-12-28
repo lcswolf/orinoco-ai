@@ -602,3 +602,37 @@ def test_completed_enrolment_returns_same_public_certificate_for_idempotent_retr
         csr_sha256="e" * 64,
         database_path=database,
     ) is None
+
+
+
+def test_schema_v34_upgrade_adds_heartbeat_replay_and_health_fields(tmp_path):
+    database = tmp_path / "schema-v34-host-worker-heartbeat.sqlite3"
+    _accounts(database)
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE IF EXISTS host_worker_heartbeat_replays")
+        for column in (
+            "last_worker_version",
+            "last_service_state",
+            "last_timer_state",
+            "last_self_check",
+        ):
+            connection.execute(f"ALTER TABLE host_worker_hosts DROP COLUMN {column}")
+        connection.execute("PRAGMA user_version=34")
+
+    initialise_database(database)
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        replay_table = connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='host_worker_heartbeat_replays'"
+        ).fetchone()
+        host_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(host_worker_hosts)")
+        }
+    assert version == CURRENT_SCHEMA_VERSION == 35
+    assert replay_table is not None
+    assert {
+        "last_worker_version",
+        "last_service_state",
+        "last_timer_state",
+        "last_self_check",
+    } <= host_columns
