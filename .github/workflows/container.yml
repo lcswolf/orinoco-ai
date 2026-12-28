@@ -239,7 +239,11 @@ jobs:
           sudo bash scripts/install-host-worker.sh
           sudo systemctl is-enabled --quiet orinoco-host-worker.timer
           sudo systemctl is-active --quiet orinoco-host-worker.timer
-          sudo systemctl start orinoco-host-worker.service
+          if ! sudo systemctl start orinoco-host-worker.service; then
+            sudo systemctl status orinoco-host-worker.service --no-pager || true
+            sudo journalctl -u orinoco-host-worker.service -n 100 --no-pager || true
+            exit 1
+          fi
           sudo test -f /var/lib/orinoco-host-worker/heartbeat.json
           test "$(sudo stat -c '%a' /var/lib/orinoco-host-worker/heartbeat.json)" = "600"
           test "$(sudo stat -c '%U:%G' /var/lib/orinoco-host-worker/heartbeat.json)" = "orinoco-worker:orinoco-worker"
