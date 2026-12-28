@@ -746,6 +746,10 @@
               <select id="host-worker-owner" required><option value="">Loading customer accounts…</option></select>
               <label for="host-worker-name">Host display name</label>
               <input id="host-worker-name" maxlength="80" required placeholder="e.g. London Game Node">
+              <label class="settings-description" for="host-worker-disposable-test">
+                <input id="host-worker-disposable-test" type="checkbox">
+                Disposable test VM — allow Test Centre reboot acceptance. Never select this for a customer production host.
+              </label>
               <button class="login-submit" id="host-worker-create" type="submit">Register host record</button>
               <p class="settings-feedback" id="host-worker-feedback" role="status" aria-live="polite" hidden></p>
             </form>
