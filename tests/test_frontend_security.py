@@ -141,6 +141,18 @@ def test_every_form_control_has_an_accessible_name() -> None:
     assert not missing, f"Form controls without accessible names: {missing}"
 
 
+def test_host_worker_ui_never_equates_pairing_with_verified_health() -> None:
+    """Host inventory distinguishes pairing from authenticated heartbeat evidence."""
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert "Paired — awaiting Test Centre verification" in script
+    assert "No authenticated heartbeat received — this host is not yet verified." in script
+    assert "Last authenticated heartbeat received:" in script
+    assert "Heartbeat evidence is missing from the inventory response" in script
+    assert "Paired is not the same as connected" in html
+
+
 def test_private_memories_navigation_prompts_for_sign_in() -> None:
     """Unauthenticated users should receive a clear sign-in prompt, not a dead link."""
     script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")

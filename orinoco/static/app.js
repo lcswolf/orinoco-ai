@@ -1457,9 +1457,9 @@ async function loadHostWorkers() {
       return;
     }
     const stateLabels = {
-      pending_pairing: "Pending pairing",
-      paired: "Paired",
-      verified: "Verified",
+      pending_pairing: "Prepared record — not paired",
+      paired: "Paired — awaiting Test Centre verification",
+      verified: "Verified — server recorded",
       revoked: "Revoked",
     };
     for (const host of hosts) {
@@ -1479,6 +1479,22 @@ async function loadHostWorkers() {
       const date = new Date(host.created_at);
       created.textContent = Number.isFinite(date.getTime()) ? "Registered " + date.toLocaleString() : "Registration time unavailable";
       item.append(heading, meta, created);
+      const heartbeat = document.createElement("small");
+      const receivedAt = host.last_heartbeat_received_at ? new Date(host.last_heartbeat_received_at) : null;
+      const observedAt = host.last_heartbeat_observed_at ? new Date(host.last_heartbeat_observed_at) : null;
+      if (receivedAt && Number.isFinite(receivedAt.getTime())) {
+        heartbeat.textContent = "Last authenticated heartbeat received: " + receivedAt.toLocaleString();
+        if (observedAt && Number.isFinite(observedAt.getTime())) {
+          heartbeat.textContent += " (host observed " + observedAt.toLocaleString() + ")";
+        }
+      } else {
+        heartbeat.textContent = host.status === "paired"
+          ? "No authenticated heartbeat received — this host is not yet verified."
+          : host.status === "verified"
+            ? "Heartbeat evidence is missing from the inventory response — verification needs review."
+            : "Authenticated heartbeat: unknown (no evidence recorded).";
+      }
+      item.append(heartbeat);
       if (host.worker_id) {
         const worker = document.createElement("small");
         worker.textContent = "Worker identity " + String(host.worker_id);
