@@ -295,7 +295,8 @@ def test_reboot_acceptance_waits_for_new_boot_and_then_passes(tmp_path, monkeypa
     assert passed["status"] == "passed"
     assert passed["verified"] is True
     assert {check["id"] for check in passed["checks"]} == {
-        "boot_identity_changed", "worker_service_active", "worker_timer_active", "worker_self_check"
+        "worker_version_current", "boot_identity_changed", "worker_service_active",
+        "worker_timer_active", "worker_self_check"
     }
     with sqlite3.connect(database) as connection:
         events = connection.execute(
