@@ -46,10 +46,15 @@ jobs:
           fi
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
           test -f orinoco_host_worker/worker.py
+          test -f orinoco_host_worker/identity.py
+          test -f orinoco_host_worker/requirements.lock
           test -f deploy/host-worker/orinoco-host-worker.service
           test -f deploy/host-worker/orinoco-host-worker.timer
           test -f scripts/install-host-worker.sh
           test -f scripts/uninstall-host-worker.sh
+          python -m venv /tmp/host-worker-verify
+          /tmp/host-worker-verify/bin/python -m pip install --disable-pip-version-check --no-deps --require-hashes -r orinoco_host_worker/requirements.lock
+          /tmp/host-worker-verify/bin/python -c 'from orinoco_host_worker.identity import prepare_worker_identity; print("identity dependency import passed")'
           bash -n scripts/install-host-worker.sh
           bash -n scripts/test-host-worker-recovery.sh
           bash -n scripts/uninstall-host-worker.sh
