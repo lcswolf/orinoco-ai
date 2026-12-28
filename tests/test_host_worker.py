@@ -141,3 +141,7 @@ def test_uninstaller_preserves_state_by_default_and_requires_explicit_purge():
     assert 'rm -rf -- "$STATE_DIR"' in content
     assert 'chown root:root "$STATE_DIR/heartbeat.json"' in content
     assert 'chown root:root "$STATE_DIR"' in content
+    assert 'has_identity_state=false' in content
+    assert '[[ -d "$STATE_DIR/pairing" || -f "$STATE_DIR/worker-identity-ed25519.pem" ]]' in content
+    assert 'Preserving locked service account' in content
+    assert 'if [[ "${1:-}" == "--purge-state" || "$has_identity_state" != true ]]; then' in content
