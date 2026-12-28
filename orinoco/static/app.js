@@ -1416,6 +1416,28 @@ async function loadAdminModules() {
     feedback.hidden = false;
   }
 }
+function getHostWorkerHeartbeatOrigin() {
+  const input = document.getElementById("host-worker-heartbeat-url");
+  const value = input instanceof HTMLInputElement ? input.value.trim() : "";
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== "https:" ||
+      !url.hostname ||
+      url.username ||
+      url.password ||
+      (url.pathname !== "" && url.pathname !== "/") ||
+      url.search ||
+      url.hash ||
+      url.hostname.toLowerCase() === window.location.hostname.toLowerCase()
+    ) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 async function loadHostWorkers() {
   const summary = document.getElementById("host-worker-summary");
   const list = document.getElementById("host-worker-installations");
@@ -1487,12 +1509,14 @@ async function loadHostWorkers() {
       if (host.status === "pending_pairing") {
         const pairButton = document.createElement("button");
         pairButton.type = "button";
-        pairButton.className = "dialog-cancel";
+        pairButton.className = "dialog-cancel host-worker-pair-button";
+        pairButton.dataset.hostWorkerPairButton = "true";
         pairButton.textContent = "Generate pairing token";
-        pairButton.disabled = !hostWorkerCAFingerprint || window.location.protocol !== "https:";
+        const heartbeatOrigin = getHostWorkerHeartbeatOrigin();
+        pairButton.disabled = !hostWorkerCAFingerprint || window.location.protocol !== "https:" || !heartbeatOrigin;
         pairButton.title = pairButton.disabled
-          ? "Initialize the worker CA and open Orinoco over HTTPS before pairing."
-          : "Generate a short-lived, single-use token for this installed worker.";
+          ? "Initialize the worker CA, open Orinoco over HTTPS and enter a separate worker-only HTTPS hostname before pairing."
+          : "Generate a short-lived, single-use token and a command configured for the dedicated mTLS heartbeat hostname.";
         pairButton.addEventListener("click", async () => {
           if (pairButton.dataset.issued === "true" &&
               !window.confirm("Generate a replacement token? The previous unused token will stop working.")) return;
@@ -1818,6 +1842,7 @@ document.getElementById("admin-health-refresh").addEventListener("click", loadAd
 document.getElementById("admin-alerts-refresh").addEventListener("click", loadAdminAlerts);
 
 document.getElementById("host-worker-refresh").addEventListener("click", loadHostWorkers);
+document.getElementById("host-worker-heartbeat-url").addEventListener("change", loadHostWorkers);
 document.getElementById("host-worker-form").addEventListener("submit", async event => {
   event.preventDefault();
   const ownerId = Number(document.getElementById("host-worker-owner").value);
