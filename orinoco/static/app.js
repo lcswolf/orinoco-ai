@@ -1438,7 +1438,7 @@ function getHostWorkerHeartbeatOrigin() {
   }
 }
 
-function renderHostWorkerTestRun(container, status, completedAt, checks, runId, correlationId) {
+function renderHostWorkerTestRun(container, status, completedAt, checks, runId, correlationId, hostId) {
   container.replaceChildren();
   const heading = document.createElement("strong");
   heading.textContent = status === "passed" ? "Latest Test Centre evidence: passed" :
@@ -1469,6 +1469,34 @@ function renderHostWorkerTestRun(container, status, completedAt, checks, runId, 
     list.append(item);
   }
   container.append(list);
+  if (runId) {
+    const downloadButton = document.createElement("button");
+    downloadButton.type = "button";
+    downloadButton.className = "dialog-cancel";
+    downloadButton.textContent = "Download evidence";
+    downloadButton.addEventListener("click", () => {
+      const evidence = {
+        schema_version: 1,
+        evidence_type: "orinoco_host_worker_test_centre",
+        host_id: hostId || null,
+        run_id: runId,
+        correlation_id: correlationId || null,
+        status,
+        completed_at: completedAt || null,
+        checks,
+      };
+      const blob = new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" });
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = "orinoco-host-worker-test-" + String(runId) + ".json";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    });
+    container.append(downloadButton);
+  }
 }
 
 async function loadHostWorkers() {
@@ -1566,7 +1594,8 @@ async function loadHostWorkers() {
           host.last_test_run_completed_at || null,
           checks,
           host.last_test_run_id || null,
-          host.last_test_run_correlation_id || null
+          host.last_test_run_correlation_id || null,
+          host.host_id
         );
         const verifyButton = document.createElement("button");
         verifyButton.type = "button";
@@ -1601,7 +1630,8 @@ async function loadHostWorkers() {
               result.completed_at,
               result.checks,
               result.run_id,
-              result.correlation_id
+              result.correlation_id,
+              result.host_id
             );
             const feedback = document.getElementById("host-worker-feedback");
             if (feedback) {
