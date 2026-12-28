@@ -223,5 +223,5 @@ def test_host_worker_test_centre_evaluates_evidence_without_remote_commands() ->
     assert "Verify latest heartbeat evidence" in script
     assert "/test-centre/verify" in script
     assert "No remote shell, restart or extra log collection." in script
-    assert 'result.verified ?' in script
+    assert "feedback.textContent = result.verified" in script
     assert "Test Centre checks failed. The host remains Paired" in script
