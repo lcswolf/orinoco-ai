@@ -394,16 +394,20 @@ def test_schema_v29_adds_guild_status_subscription_table(tmp_path):
 
 
 
-def test_schema_v35_adds_host_worker_health_fields_and_test_centre_runs(tmp_path):
+def test_schema_v34_upgrade_adds_host_worker_test_centre_and_reboot_evidence(tmp_path):
     database = tmp_path / "schema-v34-host-worker.sqlite3"
     initialise_database(database)
     with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE IF EXISTS host_worker_reboot_tests")
+        connection.execute("DROP TABLE IF EXISTS host_worker_heartbeat_replays")
         connection.execute("DROP TABLE host_worker_test_runs")
         for column in (
             "last_heartbeat_worker_version",
             "last_heartbeat_service_state",
             "last_heartbeat_timer_state",
             "last_heartbeat_self_check",
+            "last_heartbeat_boot_id",
+            "is_disposable_test",
         ):
             connection.execute(f"ALTER TABLE host_worker_hosts DROP COLUMN {column}")
         connection.execute("PRAGMA user_version = 34")
@@ -420,11 +424,17 @@ def test_schema_v35_adds_host_worker_health_fields_and_test_centre_runs(tmp_path
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )
         }
-    assert version == 35
+    assert version == CURRENT_SCHEMA_VERSION == 36
     assert {
         "last_heartbeat_worker_version",
         "last_heartbeat_service_state",
         "last_heartbeat_timer_state",
         "last_heartbeat_self_check",
+        "last_heartbeat_boot_id",
+        "is_disposable_test",
     } <= host_columns
-    assert "host_worker_test_runs" in tables
+    assert {
+        "host_worker_test_runs",
+        "host_worker_heartbeat_replays",
+        "host_worker_reboot_tests",
+    } <= tables
