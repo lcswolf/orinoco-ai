@@ -366,9 +366,14 @@ async def start_host_worker_reboot_test(
     response.headers["Pragma"] = "no-cache"
     response.headers["Referrer-Policy"] = "no-referrer"
     try:
+        from orinoco.host_worker_release import host_worker_release_manifest
+        expected_version = str(host_worker_release_manifest().get("version") or "")
+        if not expected_version:
+            raise HTTPException(status_code=503, detail="Current Host Worker release version is unavailable.")
         return start_host_worker_reboot_acceptance(
             host_id=host_id,
             requested_by_user_id=admin.id,
+            expected_worker_version=expected_version,
             database_path=get_database_path(),
         )
     except PermissionError as exc:
@@ -394,9 +399,14 @@ async def verify_host_worker_reboot_test(
     response.headers["Pragma"] = "no-cache"
     response.headers["Referrer-Policy"] = "no-referrer"
     try:
+        from orinoco.host_worker_release import host_worker_release_manifest
+        expected_version = str(host_worker_release_manifest().get("version") or "")
+        if not expected_version:
+            raise HTTPException(status_code=503, detail="Current Host Worker release version is unavailable.")
         return verify_host_worker_reboot_acceptance(
             host_id=host_id,
             requested_by_user_id=admin.id,
+            expected_worker_version=expected_version,
             database_path=get_database_path(),
         )
     except PermissionError as exc:
