@@ -195,3 +195,25 @@ def test_heartbeat_service_unit_allows_only_unprivileged_outbound_network_famili
     assert "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6" in service
     assert "ReadWritePaths=/var/lib/orinoco-host-worker" in service
     assert "sudo" not in service
+
+
+
+def test_default_mtls_opener_disables_ambient_proxy_configuration(tmp_path, monkeypatch):
+    state_dir, _, _ = _paired_state(tmp_path)
+    monkeypatch.setattr(heartbeat, "_read_timer_state", lambda: "active")
+    captured = []
+    opener = _Opener()
+
+    def fake_build_opener(*handlers):
+        captured.extend(handlers)
+        return opener
+
+    monkeypatch.setattr(heartbeat.urllib.request, "build_opener", fake_build_opener)
+    result = heartbeat.send_authenticated_heartbeat(state_dir=state_dir, snapshot=_snapshot())
+    assert result is not None
+    proxy_handlers = [
+        handler for handler in captured
+        if isinstance(handler, heartbeat.urllib.request.ProxyHandler)
+    ]
+    assert len(proxy_handlers) == 1
+    assert proxy_handlers[0].proxies == {}
