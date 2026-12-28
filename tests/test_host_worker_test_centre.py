@@ -24,7 +24,7 @@ from orinoco.host_worker.store import (
 from orinoco_host_worker.identity import prepare_worker_identity
 
 
-def _paired_host(tmp_path, monkeypatch, *, service_state="active", timer_state="active", self_check="pass", worker_version="0.2.0", disposable_test=False):
+def _paired_host(tmp_path, monkeypatch, *, service_state="active", timer_state="active", self_check="pass", worker_version="0.3.0", disposable_test=False):
     database = tmp_path / "orinoco.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     initialise_database(database)
@@ -87,7 +87,7 @@ def test_test_centre_passes_fresh_healthy_authenticated_evidence(tmp_path, monke
     result = run_host_worker_test_centre_verification(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
-        expected_worker_version="0.2.0",
+        expected_worker_version="0.3.0",
         database_path=database,
     )
     assert result["status"] == "passed"
@@ -117,7 +117,7 @@ def test_test_centre_fails_if_worker_service_is_not_active(tmp_path, monkeypatch
     result = run_host_worker_test_centre_verification(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
-        expected_worker_version="0.2.0",
+        expected_worker_version="0.3.0",
         database_path=database,
     )
     assert result["status"] == "failed"
@@ -133,7 +133,7 @@ def test_test_centre_fails_on_version_mismatch_and_demotes_previous_verification
     passed = run_host_worker_test_centre_verification(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
-        expected_worker_version="0.2.0",
+        expected_worker_version="0.3.0",
         database_path=database,
     )
     assert passed["verified"] is True
@@ -161,7 +161,7 @@ def test_test_centre_fails_stale_heartbeat_and_revoked_host_stays_revoked(tmp_pa
     stale = run_host_worker_test_centre_verification(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
-        expected_worker_version="0.2.0",
+        expected_worker_version="0.3.0",
         database_path=database,
     )
     assert stale["status"] == "failed"
@@ -170,7 +170,7 @@ def test_test_centre_fails_stale_heartbeat_and_revoked_host_stays_revoked(tmp_pa
     revoked = run_host_worker_test_centre_verification(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
-        expected_worker_version="0.2.0",
+        expected_worker_version="0.3.0",
         database_path=database,
     )
     assert revoked["status"] == "failed"
@@ -189,14 +189,14 @@ def test_test_centre_rejects_non_admin_and_invalid_host(tmp_path):
         run_host_worker_test_centre_verification(
             host_id="00000000-0000-0000-0000-000000000001",
             requested_by_user_id=user.id,
-            expected_worker_version="0.2.0",
+            expected_worker_version="0.3.0",
             database_path=database,
         )
     with pytest.raises(ValueError):
         run_host_worker_test_centre_verification(
             host_id="not-a-uuid",
             requested_by_user_id=admin.id,
-            expected_worker_version="0.2.0",
+            expected_worker_version="0.3.0",
             database_path=database,
         )
 
@@ -207,7 +207,7 @@ def test_test_centre_requires_active_timer_and_passing_self_check(tmp_path, monk
     result = run_host_worker_test_centre_verification(
         host_id=str(host["host_id"]),
         requested_by_user_id=admin.id,
-        expected_worker_version="0.2.0",
+        expected_worker_version="0.3.0",
         database_path=database,
     )
     failed = {check["check_id"] for check in result["checks"] if check["status"] == "failed"}
@@ -225,7 +225,7 @@ def _send_test_heartbeat(database, host, token, identity, issued, *, sequence, b
         sequence=sequence,
         observed_at=int(time.time()),
         boot_id=boot_id,
-        worker_version="0.2.0",
+        worker_version="0.3.0",
         service_state=service_state,
         timer_state=timer_state,
         self_check=self_check,
