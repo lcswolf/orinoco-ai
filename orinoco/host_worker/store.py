@@ -1180,7 +1180,12 @@ def verify_host_worker_reboot_acceptance(
         try:
             current_boot_id = str(uuid.UUID(str(host["last_heartbeat_boot_id"])))
         except (ValueError, TypeError, AttributeError):
-            current_boot_id = ""
+            return {
+                "test_id": str(test["test_id"]),
+                "status": "waiting_for_heartbeat",
+                "verified": False,
+                "message": "The latest heartbeat does not contain a valid kernel boot identity yet.",
+            }
         if current_boot_id == str(test["baseline_boot_id"]):
             return {
                 "test_id": str(test["test_id"]),
