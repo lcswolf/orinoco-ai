@@ -19,6 +19,8 @@ def test_docker_image_does_not_include_host_worker_sources_or_installers():
     for relative_path in (
         "orinoco_host_worker/worker.py",
         "orinoco_host_worker/resources.py",
+        "orinoco_host_worker/pairing.py",
+        "orinoco_host_worker/heartbeat.py",
         "deploy/host-worker/orinoco-host-worker.service",
         "deploy/host-worker/orinoco-host-worker.timer",
         "scripts/install-host-worker.sh",
