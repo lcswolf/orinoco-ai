@@ -153,6 +153,7 @@ class HostWorkerHeartbeatRequest(BaseModel):
     request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     sequence: int = Field(ge=1, strict=True)
     observed_at: int = Field(ge=1, strict=True)
+    boot_id: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
     worker_version: str = Field(min_length=1, max_length=32)
     service_state: str = Field(pattern=r"^(active|inactive|failed|unknown)$")
     timer_state: str = Field(pattern=r"^(active|inactive|failed|unknown)$")
@@ -213,6 +214,7 @@ async def receive_host_worker_heartbeat(
             request_id=payload.request_id,
             sequence=payload.sequence,
             observed_at=payload.observed_at,
+            boot_id=payload.boot_id,
             worker_version=payload.worker_version,
             service_state=payload.service_state,
             timer_state=payload.timer_state,
