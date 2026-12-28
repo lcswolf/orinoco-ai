@@ -33,8 +33,9 @@ class _Response:
 
 
 class _Opener:
-    def __init__(self, *, fail: bool = False):
+    def __init__(self, *, fail: bool = False, status: str = "paired"):
         self.fail = fail
+        self.status = status
         self.request = None
         self.timeout = None
         self.body = None
@@ -50,7 +51,7 @@ class _Opener:
             "worker_id": self.body["worker_id"],
             "sequence": self.body["sequence"],
             "received_at": "2026-12-28T22:00:00+00:00",
-            "status": "paired",
+            "status": self.status,
         }
         return _Response(json.dumps(response).encode("utf-8"))
 
@@ -217,3 +218,17 @@ def test_default_mtls_opener_disables_ambient_proxy_configuration(tmp_path, monk
     ]
     assert len(proxy_handlers) == 1
     assert proxy_handlers[0].proxies == {}
+
+
+
+def test_mtls_heartbeat_sender_accepts_verified_host_acknowledgement(tmp_path, monkeypatch):
+    state_dir, _, _ = _paired_state(tmp_path)
+    monkeypatch.setattr(heartbeat, "_read_timer_state", lambda: "active")
+    opener = _Opener(status="verified")
+    result = heartbeat.send_authenticated_heartbeat(
+        state_dir=state_dir,
+        snapshot=_snapshot(),
+        opener=opener,
+    )
+    assert result is not None
+    assert result.sequence == 1
