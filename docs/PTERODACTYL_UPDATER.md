@@ -28,10 +28,10 @@ sudo PANEL_DIR=/srv/panel WINGS_BIN=/usr/local/bin/wings pterodactyl-updater che
 Update only to an explicitly pinned official Wings release:
 
 ```bash
-sudo pterodactyl-updater wings v1.13.6
+sudo pterodactyl-updater wings v1.13.6 --confirm-maintenance
 ```
 
-There is deliberately no `latest` mode. Choose and review the exact release version before running the command.
+There is deliberately no `latest` mode. Choose and review the exact release version before running the command. The helper then requires an interactive confirmation: type `MAINTENANCE` after reviewing the service interruption and agreed maintenance window. Non-interactive invocations fail closed.
 
 The helper:
 1. Requires root, an active Wings systemd service, a supported x86-64 or ARM64 host, and the existing binary.
@@ -45,7 +45,7 @@ The helper:
 
 The adjacent `verify-wings-release.py` helper performs the metadata and digest checks using only Python's standard library. Keep it beside the shell updater. If GitHub does not provide a valid SHA-256 digest for the requested release asset, the update aborts; there is no checksum bypass or fallback to `latest`.
 
-It does not change `/etc/pterodactyl/config.yml`, node settings, Docker, firewall rules or game server files. The Wings service is briefly restarted; running game server containers should remain running, but the Wings API/control connection is interrupted during maintenance. Plan an explicit maintenance window and verify node and game-server health afterwards. Keep the saved binary until the node has been checked.
+It does not change `/etc/pterodactyl/config.yml`, node settings, Docker, firewall rules or game server files. The Wings service is briefly restarted; running game server containers should remain running, but the Wings API/control connection is interrupted during maintenance. Plan an explicit maintenance window, confirm it interactively, and verify node and game-server health afterwards. Keep the saved binary until the node has been checked.
 
 ## Update an existing Panel 2.x installation
 
