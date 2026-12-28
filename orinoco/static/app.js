@@ -1986,6 +1986,7 @@ document.getElementById("host-worker-form").addEventListener("submit", async eve
   event.preventDefault();
   const ownerId = Number(document.getElementById("host-worker-owner").value);
   const displayName = document.getElementById("host-worker-name").value.trim();
+  const disposableTest = document.getElementById("host-worker-disposable-test")?.checked === true;
   const feedback = document.getElementById("host-worker-feedback");
   const submit = document.getElementById("host-worker-create");
   if (!Number.isSafeInteger(ownerId) || ownerId <= 0 || !displayName) {
@@ -2002,13 +2003,21 @@ document.getElementById("host-worker-form").addEventListener("submit", async eve
       method: "POST",
       credentials: "same-origin",
       headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-Token": csrf },
-      body: JSON.stringify({ owner_user_id: ownerId, display_name: displayName }),
+      body: JSON.stringify({
+        owner_user_id: ownerId,
+        display_name: displayName,
+        is_disposable_test: disposableTest,
+      }),
       cache: "no-store",
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not register this host.");
     document.getElementById("host-worker-name").value = "";
-    feedback.textContent = "Host record registered. Its state is Pending pairing; no software has been installed or connected.";
+    const disposableControl = document.getElementById("host-worker-disposable-test");
+    if (disposableControl) disposableControl.checked = false;
+    feedback.textContent = disposableTest
+      ? "Disposable test host registered. Test Centre reboot acceptance will be available after pairing and a fresh heartbeat."
+      : "Host record registered. Its state is Pending pairing; no software has been installed or connected.";
     feedback.className = "settings-feedback";
     feedback.hidden = false;
     await loadHostWorkers();
