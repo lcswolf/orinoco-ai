@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-import stat
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -165,10 +165,9 @@ def test_pairing_url_supports_ipv6_and_explicit_port():
 
 def test_redirect_handler_never_forwards_enrolment_request():
     handler = _NoRedirect()
-    request = __import__("urllib.request", fromlist=["Request"]).Request(
+    request = urllib.request.Request(
         "https://orinoco.example.test/api/host-worker/v1/enrol",
         data=b"secret",
         method="POST",
     )
-    assert handler.redirect_request(request, None, 307, "Temporary Redirect", {}, "https://attacker.example/")
-    # urllib treats None as a refusal to follow the redirect.
+    assert handler.redirect_request(request, None, 307, "Temporary Redirect", {}, "https://attacker.example/") is None
