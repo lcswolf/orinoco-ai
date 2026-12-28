@@ -193,3 +193,17 @@ def test_test_centre_rejects_non_admin_and_invalid_host(tmp_path):
             expected_worker_version="0.2.0",
             database_path=database,
         )
+
+
+
+def test_test_centre_requires_active_timer_and_passing_self_check(tmp_path, monkeypatch):
+    database, admin, host, _, _, _ = _paired_host(tmp_path, monkeypatch, timer_state="inactive", self_check="fail")
+    result = run_host_worker_test_centre_verification(
+        host_id=str(host["host_id"]),
+        requested_by_user_id=admin.id,
+        expected_worker_version="0.2.0",
+        database_path=database,
+    )
+    failed = {check["check_id"] for check in result["checks"] if check["status"] == "failed"}
+    assert result["status"] == "failed"
+    assert {"worker_timer", "worker_self_check"} <= failed
