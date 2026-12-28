@@ -115,7 +115,7 @@ def collect_snapshot(*, now: datetime | None = None) -> dict[str, Any]:
     load_1m = _load_1m()
     record: dict[str, Any] = {
         "schema_version": 1,
-        "worker_version": "0.2.0",
+        "worker_version": "0.3.0",
         "observed_at": current.astimezone(timezone.utc).isoformat(),
         "hostname": socket.gethostname()[:128],
         "os_id": os_id,
