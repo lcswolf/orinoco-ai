@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 32
+CURRENT_SCHEMA_VERSION = 33
 
 
 class MemoryLimitExceeded(ValueError):
@@ -835,6 +835,25 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
                 revoked_at INTEGER
             )
             """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_certificates (
+                serial_number TEXT PRIMARY KEY CHECK (length(serial_number) BETWEEN 1 AND 50),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                worker_id TEXT NOT NULL CHECK (length(worker_id) = 32),
+                fingerprint_sha256 TEXT NOT NULL UNIQUE CHECK (length(fingerprint_sha256) = 64),
+                ca_fingerprint_sha256 TEXT NOT NULL CHECK (length(ca_fingerprint_sha256) = 64),
+                issued_at INTEGER NOT NULL CHECK (issued_at > 0),
+                expires_at INTEGER NOT NULL CHECK (expires_at > issued_at),
+                revoked_at INTEGER,
+                created_by_user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_certificates_host "
+            "ON host_worker_certificates(host_id, issued_at DESC)"
         )
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_host_worker_enrolments_host "
