@@ -226,3 +226,8 @@ def test_host_worker_test_centre_evaluates_evidence_without_remote_commands() ->
     assert "No remote shell, restart or extra log collection." in script
     assert "feedback.textContent = result.verified" in script
     assert "Test Centre checks failed. The host remains Paired" in script
+    assert 'downloadButton.textContent = "Download evidence"' in script
+    assert 'evidence_type: "orinoco_host_worker_test_centre"' in script
+    assert "new Blob([JSON.stringify(evidence, null, 2)]" in script
+    assert "link.download = " in script
+    assert "URL.revokeObjectURL(objectUrl)" in script
