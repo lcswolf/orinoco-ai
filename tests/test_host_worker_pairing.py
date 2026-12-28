@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from cryptography import x509
+from cryptography.hazmat.primitives import hashes
 
 from orinoco.host_worker.ca import HostWorkerCertificateAuthority
 from orinoco_host_worker.identity import prepare_worker_identity
@@ -55,7 +56,8 @@ def _signed_response(tmp_path: Path, state_dir: Path):
         identity.csr_pem,
         expected_worker_id=identity.worker_id,
     )
-    return identity, {
+    ca_fingerprint = x509.load_pem_x509_certificate(issued.ca_certificate_pem).fingerprint(hashes.SHA256()).hex()
+    return identity, ca_fingerprint, {
         "host_id": "host-test-123",
         "worker_id": identity.worker_id,
         "protocol_version": 1,
@@ -70,13 +72,14 @@ def _signed_response(tmp_path: Path, state_dir: Path):
 
 def test_pair_worker_submits_token_and_csr_over_https_and_stores_certificates(tmp_path):
     state_dir = tmp_path / "worker-state"
-    identity, payload = _signed_response(tmp_path, state_dir)
+    identity, ca_fingerprint, payload = _signed_response(tmp_path, state_dir)
     opener = _FakeOpener(_FakeResponse(json.dumps(payload).encode("utf-8")))
 
     result = pair_worker(
         orinoco_url="https://orinoco.example.test/",
         token="one-time-secret-token",
         state_dir=state_dir,
+        expected_ca_fingerprint_sha256=ca_fingerprint,
         opener=opener,
     )
 
@@ -113,6 +116,7 @@ def test_pair_worker_submits_token_and_csr_over_https_and_stores_certificates(tm
             orinoco_url="https://orinoco.example.test",
             token="another-token",
             state_dir=state_dir,
+            expected_ca_fingerprint_sha256=ca_fingerprint,
             opener=opener,
         )
     assert opener.request.data == json.dumps(
