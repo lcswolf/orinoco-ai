@@ -142,7 +142,8 @@ def _load_pairing(state_dir: Path) -> tuple[dict[str, Any], Path, Path, Path]:
     if not _WORKER_ID.fullmatch(metadata["worker_id"]):
         raise WorkerHeartbeatError("Worker pairing identity is invalid.")
     if metadata.get("heartbeat_url") is None:
-        raise WorkerHeartbeatError("No dedicated heartbeat endpoint was configured during pairing.")
+        metadata["heartbeat_url"] = None
+        return metadata, Path(), Path(), Path()
     heartbeat_url = _validate_endpoint_url(metadata["heartbeat_url"], pairing_url=metadata["orinoco_url"])
     metadata["heartbeat_url"] = heartbeat_url
 
@@ -253,6 +254,8 @@ def send_authenticated_heartbeat(
     if not pairing_dir.exists() and not pairing_dir.is_symlink():
         return None
     metadata, certificate_path, key_path, ca_path = _load_pairing(Path(state_dir))
+    if metadata["heartbeat_url"] is None:
+        return None
     heartbeat_url = metadata["heartbeat_url"]
     sequence = _next_sequence(pairing_dir)
     observed_value = snapshot.get("observed_at")
