@@ -1,0 +1,122 @@
+name: Host Worker independent release
+
+on:
+  pull_request:
+    paths:
+      - "orinoco_host_worker/**"
+      - "deploy/host-worker/**"
+      - "scripts/install-host-worker.sh"
+      - "scripts/test-host-worker-recovery.sh"
+      - "scripts/uninstall-host-worker.sh"
+      - ".github/workflows/host-worker-release.yml"
+  push:
+    tags:
+      - "host-worker-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: host-worker-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Build and verify standalone Host Worker package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify supported source layout and version
+        id: metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python -c 'from orinoco_host_worker import __version__; print(__version__)')"
+          test -n "$version"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            test "$GITHUB_REF_NAME" = "host-worker-v$version"
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          test -f orinoco_host_worker/worker.py
+          test -f deploy/host-worker/orinoco-host-worker.service
+          test -f deploy/host-worker/orinoco-host-worker.timer
+          test -f scripts/install-host-worker.sh
+          test -f scripts/uninstall-host-worker.sh
+          bash -n scripts/install-host-worker.sh
+          bash -n scripts/test-host-worker-recovery.sh
+          bash -n scripts/uninstall-host-worker.sh
+
+      - name: Assemble independent release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ steps.metadata.outputs.version }}"
+          mkdir -p dist/host-worker
+          cp -a orinoco_host_worker dist/host-worker/
+          mkdir -p dist/host-worker/deploy/host-worker dist/host-worker/scripts
+          cp -a deploy/host-worker/. dist/host-worker/deploy/host-worker/
+          cp scripts/install-host-worker.sh scripts/test-host-worker-recovery.sh scripts/uninstall-host-worker.sh dist/host-worker/scripts/
+          chmod 0755 dist/host-worker/scripts/*.sh
+          cat > dist/host-worker/RELEASE.txt <<EOF
+          Orinoco Host Worker $version
+          Separate host component; not part of the Orinoco application image.
+          Supported target: Ubuntu 24.04 with systemd.
+          Installation must be explicitly run by an administrator on the target host.
+          EOF
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='UTC 2026-01-01' \
+            -czf "dist/orinoco-host-worker-v${version}.tar.gz" -C dist host-worker
+          cd dist
+          sha256sum "orinoco-host-worker-v${version}.tar.gz" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+      - name: Upload verified package artifact for review or release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: orinoco-host-worker-${{ steps.metadata.outputs.version }}
+          path: |
+            dist/orinoco-host-worker-v${{ steps.metadata.outputs.version }}.tar.gz
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+
+  publish:
+    name: Publish verified Host Worker release
+    needs: package
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/host-worker-v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Download the package produced by the read-only build job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: orinoco-host-worker-${{ needs.package.outputs.version }}
+          path: dist
+
+      - name: Re-verify package checksum
+        working-directory: dist
+        run: sha256sum --check SHA256SUMS
+
+      - name: Publish independent GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ needs.package.outputs.version }}"
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/orinoco-host-worker-v${version}.tar.gz" \
+            dist/SHA256SUMS \
+            --verify-tag \
+            --title "Orinoco Host Worker v${version}" \
+            --notes "Standalone Host Worker release. This component is independently versioned and is not bundled into the Orinoco application image. Verify SHA256SUMS before installation. Run only on a supported disposable Ubuntu 24.04 host until the separate pairing and fleet-management acceptance gates are complete."

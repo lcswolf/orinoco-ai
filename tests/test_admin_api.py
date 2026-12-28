@@ -168,6 +168,7 @@ def test_admin_can_download_support_bundle(tmp_path, monkeypatch) -> None:
     assert "no-store" in response.headers["cache-control"]
 
 
+
 def test_admin_can_download_error_log_and_standard_user_cannot(tmp_path, monkeypatch):
     from orinoco import diagnostics
 
@@ -424,3 +425,50 @@ def test_component_registry_unknown_when_watchdog_observation_missing():
     components = {item["id"]: item for item in payload["components"]}
     assert components["orinoco-core"]["health_state"] == "not-checked"
     assert components["host-worker"]["health_state"] == "not-checked"
+
+
+def test_host_worker_release_manifest_and_script_are_admin_only_and_fail_closed_until_verified(tmp_path, monkeypatch):
+    database = tmp_path / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("hostadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    create_user("hostuser", "a-long-user-password-456", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        anonymous_manifest = client.get("/api/admin/host-worker/release")
+        sign_in(client, "hostuser", "a-long-user-password-456")
+        standard_manifest = client.get("/api/admin/host-worker/release")
+        sign_in(client, "hostadmin", "a-long-admin-password-123")
+        manifest = client.get("/api/admin/host-worker/release")
+        script = client.get("/api/admin/host-worker/install-script")
+
+    assert anonymous_manifest.status_code in {401, 403}
+    assert standard_manifest.status_code == 403
+    assert manifest.status_code == 200
+    assert manifest.json()["component_id"] == "host-worker"
+    assert manifest.json()["available"] is False
+    assert script.status_code == 503
+    assert "No verified Host Worker release" in script.json()["detail"]
+
+
+def test_host_worker_install_script_endpoint_returns_only_generated_text_for_admin(tmp_path, monkeypatch):
+    from orinoco import host_worker_release
+
+    monkeypatch.setattr(host_worker_release, "_ARCHIVE_SHA256", "b" * 64)
+    database = tmp_path / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("hostadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "hostadmin", "a-long-admin-password-123")
+        response = client.get("/api/admin/host-worker/install-script")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["component_id"] == "host-worker"
+    assert payload["version"] == "0.1.0"
+    assert payload["sha256"] == "b" * 64
+    assert payload["execution_boundary"] == "copy-and-run-explicitly-on-target-host"
+    assert "sha256sum --check" in payload["script"]
+    assert "sudo bash" in payload["script"]
