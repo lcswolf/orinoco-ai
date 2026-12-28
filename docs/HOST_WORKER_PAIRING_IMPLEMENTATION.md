@@ -74,6 +74,26 @@ or installation boundary.
 - A received heartbeat updates evidence timestamps but deliberately leaves the
   host Paired. Only successful Test Centre acceptance may mark it Verified.
 
+## Pairing and heartbeat execution boundary
+
+The worker service runs as the dedicated unprivileged `orinoco-worker` account.
+The administrator-run pairing command must therefore also run as that account,
+so the private key, pairing bundle and heartbeat sequence state are owned by
+the service identity. Do not pair as root and then leave root-owned state that
+the worker cannot read.
+
+The guided Admin UI should generate the exact command with:
+- the ordinary Orinoco HTTPS origin for one-time enrolment;
+- the separately configured worker-only HTTPS hostname for mTLS heartbeats;
+- the public CA SHA-256 fingerprint shown by Orinoco;
+- the administrator-run interactive token prompt (never a token in argv).
+
+If no worker-only heartbeat URL is supplied, pairing remains local-only and
+the timer does not attempt network delivery. The periodic service runs as
+`orinoco-worker`, uses the fixed 90-second timer plus systemd jitter, and
+sends only the bounded health fields. It does not upload the local host
+inventory snapshot.
+
 ## Not yet implemented
 
 The one-time token/CSR enrolment endpoint now issues and persists a short-lived
