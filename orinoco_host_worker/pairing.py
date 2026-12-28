@@ -1,19 +1,19 @@
 """HTTPS one-time enrolment client for the standalone Host Worker."""
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
 import ssl
 import stat
 import tempfile
-from datetime import timedelta
+import shutil
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -165,6 +165,8 @@ def _load_and_validate_certificates(
         raise WorkerPairingError("Worker client certificate is not yet valid.")
     if certificate.not_valid_after_utc <= now:
         raise WorkerPairingError("Worker client certificate is already expired.")
+    if certificate.not_valid_after_utc > now + timedelta(days=90, minutes=5):
+        raise WorkerPairingError("Worker client certificate validity exceeds the permitted lifetime.")
     fingerprint = certificate.fingerprint(hashes.SHA256()).hex()
     if not re.fullmatch(r"[0-9a-f]{64}", expected_fingerprint) or fingerprint != expected_fingerprint:
         raise WorkerPairingError("Worker client certificate fingerprint does not match the enrolment response.")
@@ -172,28 +174,46 @@ def _load_and_validate_certificates(
     return certificate, ca_certificate, ca_fingerprint
 
 
-def _atomic_write_private(directory: Path, name: str, data: bytes, mode: int) -> None:
-    target = directory / name
-    if target.is_symlink():
-        raise WorkerPairingError("Refusing to replace a symlink in worker state.")
-    descriptor, temporary_name = tempfile.mkstemp(prefix=".pairing-", dir=directory)
-    temporary = Path(temporary_name)
+def _write_staging_file(directory: Path, name: str, data: bytes, mode: int) -> None:
+    path = directory / name
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(path, flags, mode)
+    with os.fdopen(descriptor, "wb") as stream:
+        stream.write(data)
+        stream.flush()
+        os.fchmod(stream.fileno(), mode)
+        os.fsync(stream.fileno())
+
+
+def _persist_pairing_bundle(directory: Path, metadata: dict[str, object], certificate_pem: bytes, ca_certificate_pem: bytes) -> None:
+    target = directory / "pairing"
+    if target.exists() or target.is_symlink():
+        raise WorkerPairingError("Worker already has a pairing bundle; certificate rotation must be a separate authorised operation.")
+    staging = Path(tempfile.mkdtemp(prefix=".pairing-", dir=directory))
     try:
-        os.fchmod(descriptor, mode)
-        with os.fdopen(descriptor, "wb") as stream:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
-        if target.is_symlink():
-            raise WorkerPairingError("Worker pairing target changed during write.")
-        os.replace(temporary, target)
-    except OSError as exc:
-        raise WorkerPairingError("Worker pairing state could not be stored safely.") from exc
-    finally:
+        _write_staging_file(staging, "worker-client-cert.pem", certificate_pem, 0o600)
+        _write_staging_file(staging, "worker-ca-cert.pem", ca_certificate_pem, 0o644)
+        _write_staging_file(
+            staging,
+            "worker-pairing.json",
+            json.dumps(metadata, separators=(",", ":"), sort_keys=True).encode("utf-8"),
+            0o600,
+        )
+        os.chmod(staging, 0o700)
+        if target.exists() or target.is_symlink():
+            raise WorkerPairingError("Worker pairing state changed during certificate installation.")
+        os.rename(staging, target)
+        directory_fd = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
         try:
-            temporary.unlink()
-        except FileNotFoundError:
-            pass
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    except WorkerPairingError:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    except OSError as exc:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise WorkerPairingError("Worker pairing bundle could not be stored safely.") from exc
 
 
 def pair_worker(
@@ -208,8 +228,12 @@ def pair_worker(
     if not isinstance(token, str) or not token or len(token) > 128 or not token.isascii():
         raise WorkerPairingError("One-time enrolment token is invalid.")
 
-    identity = prepare_worker_identity(Path(state_dir))
-    private_key_path = Path(state_dir) / "worker-identity-ed25519.pem"
+    directory = Path(state_dir)
+    pairing_directory = directory / "pairing"
+    if pairing_directory.exists() or pairing_directory.is_symlink():
+        raise WorkerPairingError("Worker already has a pairing bundle; certificate rotation must be a separate authorised operation.")
+    identity = prepare_worker_identity(directory)
+    private_key_path = directory / "worker-identity-ed25519.pem"
     descriptor = -1
     try:
         descriptor = os.open(
@@ -281,6 +305,10 @@ def pair_worker(
         raise WorkerPairingError("Orinoco enrolment response is missing required certificate fields.")
     if result["worker_id"] != identity.worker_id or not _WORKER_ID.fullmatch(result["worker_id"]):
         raise WorkerPairingError("Orinoco enrolment response is bound to a different worker identity.")
+    if not result["host_id"].isascii() or len(result["host_id"]) > 128:
+        raise WorkerPairingError("Orinoco returned an invalid host identity.")
+    if result.get("protocol_version") != 1:
+        raise WorkerPairingError("Orinoco returned an unsupported worker protocol version.")
     try:
         certificate_pem = result["certificate_pem"].encode("ascii")
         ca_certificate_pem = result["ca_certificate_pem"].encode("ascii")
@@ -295,26 +323,18 @@ def pair_worker(
     except (UnicodeEncodeError, ValueError) as exc:
         raise WorkerPairingError("Orinoco returned invalid certificate material.") from exc
 
-    directory = Path(state_dir)
     metadata = {
         "schema_version": 1,
         "host_id": result["host_id"],
         "worker_id": identity.worker_id,
-        "protocol_version": result.get("protocol_version", 1),
+        "protocol_version": 1,
         "serial_number": str(certificate.serial_number),
         "certificate_fingerprint_sha256": result["fingerprint_sha256"],
         "ca_fingerprint_sha256": ca_fingerprint,
         "not_after": certificate.not_valid_after_utc.isoformat(),
         "orinoco_url": base_url,
     }
-    _atomic_write_private(directory, "worker-client-cert.pem", certificate_pem, 0o600)
-    _atomic_write_private(directory, "worker-ca-cert.pem", ca_certificate_pem, 0o644)
-    _atomic_write_private(
-        directory,
-        "worker-pairing.json",
-        json.dumps(metadata, separators=(",", ":"), sort_keys=True).encode("utf-8"),
-        0o600,
-    )
+    _persist_pairing_bundle(directory, metadata, certificate_pem, ca_certificate_pem)
     return WorkerPairingResult(
         host_id=result["host_id"],
         worker_id=identity.worker_id,
