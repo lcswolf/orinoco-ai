@@ -535,6 +535,9 @@ def restore_backup(backup_path: Path, *, confirm: bool = False) -> dict[str, obj
     if database_path.is_symlink():
         raise BackupError("The configured database path must not be a symbolic link.")
     document_root = get_document_root()
+    host_worker_ca_directory = database_path.parent / "host-worker-ca"
+    if host_worker_ca_directory.is_symlink():
+        raise BackupError("The configured Host Worker CA directory must not be a symbolic link.")
     secret_path = _session_secret_path()
     if secret_path.is_symlink():
         raise BackupError("The session secret path must not be a symbolic link.")
@@ -573,6 +576,22 @@ def restore_backup(backup_path: Path, *, confirm: bool = False) -> dict[str, obj
         else:
             staged_documents.mkdir()
 
+        source_host_worker_ca = extracted / "host_worker_ca"
+        restore_host_worker_ca = source_host_worker_ca.exists()
+        staged_host_worker_ca = root / "host-worker-ca.restore"
+        if restore_host_worker_ca:
+            _validate_staged_host_worker_ca(source_host_worker_ca)
+            shutil.copytree(source_host_worker_ca, staged_host_worker_ca)
+            _validate_staged_host_worker_ca(staged_host_worker_ca)
+        elif host_worker_ca_directory.exists():
+            # Older v1 backups did not carry CA material. Preserve an existing
+            # CA unchanged; never generate or silently replace signing identity.
+            from orinoco.host_worker.ca import HostWorkerCAError, HostWorkerCertificateAuthority
+            try:
+                HostWorkerCertificateAuthority(host_worker_ca_directory).ca_certificate_pem()
+            except (HostWorkerCAError, OSError, ValueError) as exc:
+                raise BackupError("The existing Host Worker CA is unsafe or invalid.") from exc
+
         database_backup = database_path.with_suffix(database_path.suffix + ".pre-restore")
         database_existed = database_path.exists()
         secret_existed = secret_path.exists()
@@ -580,10 +599,15 @@ def restore_backup(backup_path: Path, *, confirm: bool = False) -> dict[str, obj
         credential_key_backup = credential_key_path.with_name(credential_key_path.name + ".pre-restore")
         credential_key_existed = credential_key_path.exists()
         old_documents = document_root.with_name(document_root.name + ".pre-restore")
+        host_worker_ca_backup = host_worker_ca_directory.with_name(host_worker_ca_directory.name + ".pre-restore")
+        host_worker_ca_existed = host_worker_ca_directory.exists()
 
         # Check every recovery destination before creating any of the copies.
         # is_symlink() also detects dangling links, which exists() does not.
-        for recovery_path in (database_backup, secret_backup, credential_key_backup, old_documents):
+        recovery_paths = [database_backup, secret_backup, credential_key_backup, old_documents]
+        if restore_host_worker_ca:
+            recovery_paths.append(host_worker_ca_backup)
+        for recovery_path in recovery_paths:
             if recovery_path.is_symlink() or recovery_path.exists():
                 raise BackupError(f"Recovery path already exists or is unsafe: {recovery_path}")
 
@@ -607,6 +631,10 @@ def restore_backup(backup_path: Path, *, confirm: bool = False) -> dict[str, obj
         # also prevents any concurrent document operation during replacement.
         with document_storage_lock():
             try:
+                if restore_host_worker_ca and host_worker_ca_existed:
+                    host_worker_ca_directory.rename(host_worker_ca_backup)
+                if restore_host_worker_ca:
+                    staged_host_worker_ca.rename(host_worker_ca_directory)
                 if document_root.exists():
                     document_root.rename(old_documents)
                 staged_documents.rename(document_root)
@@ -622,6 +650,11 @@ def restore_backup(backup_path: Path, *, confirm: bool = False) -> dict[str, obj
                     shutil.copy2(staged_credential_key, credential_key_path)
                     credential_key_path.chmod(0o600)
             except Exception:
+                if restore_host_worker_ca:
+                    if host_worker_ca_directory.exists():
+                        shutil.rmtree(host_worker_ca_directory)
+                    if host_worker_ca_existed and host_worker_ca_backup.exists():
+                        host_worker_ca_backup.rename(host_worker_ca_directory)
                 if document_root.exists():
                     shutil.rmtree(document_root)
                 if old_documents.exists():
