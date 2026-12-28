@@ -4,6 +4,7 @@
 # side-by-side migration guide and test on an isolated copy first.
 set -Eeuo pipefail
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PANEL_DIR="${PANEL_DIR:-/var/www/pterodactyl}"
 WINGS_BIN="${WINGS_BIN:-/usr/local/bin/wings}"
 WINGS_SERVICE="${WINGS_SERVICE:-wings}"
@@ -18,13 +19,13 @@ usage() {
   cat <<'EOF'
 Usage:
   pterodactyl-updater.sh check
-  pterodactyl-updater.sh wings [latest|vX.Y.Z]
+  pterodactyl-updater.sh wings vX.Y.Z
   pterodactyl-updater.sh panel-2x --confirm-panel-2x --backup-confirmed
 
 Commands:
   check       Read-only host, Panel and Wings preflight.
-  wings       Safely replace the Wings binary from the official GitHub release.
-              The default is the latest release; a version can be pinned.
+  wings       Safely replace the Wings binary from one exact GitHub release.
+              Requires a pinned version and a matching GitHub SHA-256 asset digest.
   panel-2x    Run the Panel 2.x built-in updater (php artisan p:upgrade).
               Requires explicit confirmation and a verified backup.
 
