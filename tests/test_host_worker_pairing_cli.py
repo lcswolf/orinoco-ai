@@ -44,7 +44,7 @@ def test_pair_cli_reads_token_interactively_and_never_prints_it(monkeypatch, cap
     assert token not in output
 
 
-def test_pair_cli_requires_interactive_token_input(monkeypatch, tmp_path):
+def test_pair_cli_requires_interactive_token_input(monkeypatch, tmp_path, capsys):
     called = False
 
     def fake_pair_worker(**kwargs):
@@ -61,6 +61,7 @@ def test_pair_cli_requires_interactive_token_input(monkeypatch, tmp_path):
         ])
     assert result == 1
     assert called is False
+    assert "entered interactively" in capsys.readouterr().err
 
 
 def test_pair_cli_requires_url_and_ca_fingerprint():
