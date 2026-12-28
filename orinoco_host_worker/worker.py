@@ -227,6 +227,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Client certificate expires: {result.not_after}")
             print("Client certificate and public CA certificate stored in the private worker state directory.")
             print("Pairing is complete; the worker is not Verified until authenticated heartbeat checks pass.")
+            print("The worker timer will send bounded mTLS heartbeats to the configured worker hostname.")
             print("The periodic worker timer will send bounded mTLS heartbeats to the configured worker hostname.")
             return 0
         if args.prepare_pairing:
