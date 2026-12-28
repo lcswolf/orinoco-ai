@@ -59,6 +59,7 @@ def _signed_response(tmp_path: Path, state_dir: Path):
     ca_fingerprint = x509.load_pem_x509_certificate(issued.ca_certificate_pem).fingerprint(hashes.SHA256()).hex()
     return identity, ca_fingerprint, {
         "host_id": "host-test-123",
+        "installation_id": "installation-test-123",
         "worker_id": identity.worker_id,
         "protocol_version": 1,
         "serial_number": issued.serial_number,
@@ -108,6 +109,7 @@ def test_pair_worker_submits_token_and_csr_over_https_and_stores_certificates(tm
     metadata = json.loads(metadata_file.read_text(encoding="utf-8"))
     assert metadata["worker_id"] == identity.worker_id
     assert metadata["host_id"] == "host-test-123"
+    assert metadata["installation_id"] == "installation-test-123"
     assert "token" not in metadata
     assert b"PRIVATE KEY" not in client_cert.read_bytes()
     assert b"PRIVATE KEY" not in ca_cert.read_bytes()
