@@ -178,14 +178,14 @@ def test_test_centre_rejects_non_admin_and_invalid_host(tmp_path):
     with pytest.raises(PermissionError):
         run_host_worker_test_centre_verification(
             host_id="00000000-0000-0000-0000-000000000001",
-            requested_by_user_id=admin.id,
+            requested_by_user_id=user.id,
             expected_worker_version="0.2.0",
             database_path=database,
         )
     with pytest.raises(ValueError):
         run_host_worker_test_centre_verification(
             host_id="not-a-uuid",
-            requested_by_user_id=user.id,
+            requested_by_user_id=admin.id,
             expected_worker_version="0.2.0",
             database_path=database,
         )
