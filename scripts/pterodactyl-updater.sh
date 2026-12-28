@@ -86,36 +86,46 @@ update_wings() {
   need_cmd file
   need_cmd install
   need_cmd systemctl
+  need_cmd python3
 
-  local requested="${1:-latest}" arch asset url tmp backup stamp was_active
+  local requested="${1:-}" arch asset url api_url tmpdir tmp metadata backup stamp
   case "$(uname -m)" in
     x86_64|amd64) arch="amd64" ;;
     aarch64|arm64) arch="arm64" ;;
     *) die "Unsupported CPU architecture: $(uname -m). No changes made." ;;
   esac
 
-  if [[ "$requested" == "latest" ]]; then
-    url="https://github.com/pterodactyl/wings/releases/latest/download/wings_linux_$arch"
-  else
-    [[ "$requested" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Version must look like v1.13.6."
-    requested="${requested#v}"
-    url="https://github.com/pterodactyl/wings/releases/download/v$requested/wings_linux_$arch"
-  fi
+  [[ "$requested" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "An exact Wings version is required (for example v1.13.6); 'latest' is not accepted."
+  requested="${requested#v}"
+  asset="wings_linux_$arch"
+  url="https://github.com/pterodactyl/wings/releases/download/v$requested/$asset"
+  api_url="https://api.github.com/repos/pterodactyl/wings/releases/tags/v$requested"
 
   systemctl is-active --quiet "$WINGS_SERVICE" || die "Wings service is not active. Start/diagnose it before updating."
   [[ -x "$WINGS_BIN" ]] || die "Existing Wings binary not found at $WINGS_BIN."
+
+  tmpdir="$(mktemp -d)"
+  trap 'rm -rf "$tmpdir"' EXIT
+  tmp="$tmpdir/$asset"
+  metadata="$tmpdir/release.json"
+
+  log "Fetching immutable GitHub release metadata for Wings v$requested ($arch)."
+  curl --fail --silent --show-error --retry 3 --connect-timeout 15 --max-redirs 0 \
+    -H "Accept: application/vnd.github+json" \
+    -H "X-GitHub-Api-Version: 2022-11-28" "$api_url" -o "$metadata"
+  log "Downloading exact release asset $asset."
+  curl --fail --location --silent --show-error --retry 3 --connect-timeout 15 "$url" -o "$tmp"
+  [[ -s "$tmp" ]] || die "Downloaded file is empty."
+  python3 "$SCRIPT_DIR/verify-wings-release.py" --version "$requested" --asset "$asset" --metadata "$metadata" --binary "$tmp" >/dev/null \
+    || die "Wings release digest verification failed. No service or installed files were changed."
+  file "$tmp" | grep -q 'ELF .* executable' || die "Downloaded asset is not an ELF executable. Existing service is untouched."
+  chmod 755 "$tmp"
+
+  # All release provenance and binary checks finish before backup or service changes.
   mkdir -p "$BACKUP_DIR"
   chmod 700 "$BACKUP_DIR"
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   backup="$BACKUP_DIR/wings.$stamp"
-  tmp="$(mktemp)"
-  trap 'rm -f "$tmp"' EXIT
-
-  log "Downloading official Wings binary ($requested, $arch) over HTTPS."
-  curl --fail --location --silent --show-error --retry 3 --connect-timeout 15 "$url" -o "$tmp"
-  [[ -s "$tmp" ]] || die "Downloaded file is empty."
-  file "$tmp" | grep -q 'ELF .* executable' || die "Downloaded asset is not an ELF executable. Existing service is untouched."
-  chmod 755 "$tmp"
 
   log "Saving current binary to $backup"
   install -m 755 "$WINGS_BIN" "$backup"
