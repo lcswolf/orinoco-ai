@@ -38,6 +38,13 @@ or installation boundary.
   The CA private key is stored in a private Orinoco data directory with mode
   0600; GET/status operations never create it. A constrained short-lived
   client-certificate issuer signs only a CSR that passes the validator.
+- PR #498 adds the standalone worker `--pair` operation. It prompts for the
+  one-time token without echo or command-line exposure, submits the worker-owned
+  CSR over HTTPS with redirects disabled, pins the administrator-visible CA
+  SHA-256 fingerprint, verifies the returned client certificate against the
+  local private key and CA, and atomically stores the public certificate chain
+  and pairing metadata in a private worker-state bundle. The private key never
+  leaves the host; the token is never written to disk.
 - PR #496 adds a public one-time enrolment endpoint. It validates the token
   against the pending host and current Orinoco installation, validates the CSR,
   signs a client certificate, then atomically consumes the token, binds the
@@ -58,10 +65,13 @@ or installation boundary.
 
 The one-time token/CSR enrolment endpoint now issues and persists a short-lived
 client certificate and marks the host Paired only after the token is atomically
-consumed and certificate metadata is committed. Host revocation invalidates
-the certificate records. However, there is not yet a worker-side network pairing
-command, mTLS transport, certificate rotation/revocation check on incoming
-requests, or authenticated heartbeat ingestion. A Paired host is not Verified.
+consumed and certificate metadata is committed. The worker CLI can submit its
+CSR and store the returned public certificate chain using the private key that
+never leaves the host. Same-token/same-CSR retries return the exact certificate
+for up to 24 hours if the network response is lost. Host revocation invalidates
+the certificate records. However, there is not yet an mTLS heartbeat transport,
+certificate revocation checking on incoming requests, or authenticated
+heartbeat ingestion. A Paired host is not Verified.
 The CA is currently an online local signing key protected by filesystem
 ownership and mode 0600; it requires independent security review before
 production use. An offline root/online intermediate split or isolated signer
