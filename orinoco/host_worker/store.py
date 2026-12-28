@@ -217,7 +217,15 @@ def list_host_worker_records(
             SELECT host_id, owner_user_id, display_name, status, worker_id,
                    protocol_version, created_at, paired_at, verified_at, revoked_at,
                    last_heartbeat_received_at, last_heartbeat_observed_at,
-                   last_heartbeat_sequence
+                   last_heartbeat_sequence, last_heartbeat_worker_version,
+                   last_heartbeat_service_state, last_heartbeat_timer_state,
+                   last_heartbeat_self_check,
+                   (SELECT status FROM host_worker_test_runs t WHERE t.host_id=host_worker_hosts.host_id
+                    ORDER BY completed_at DESC LIMIT 1) AS last_test_run_status,
+                   (SELECT completed_at FROM host_worker_test_runs t WHERE t.host_id=host_worker_hosts.host_id
+                    ORDER BY completed_at DESC LIMIT 1) AS last_test_run_completed_at,
+                   (SELECT results_json FROM host_worker_test_runs t WHERE t.host_id=host_worker_hosts.host_id
+                    ORDER BY completed_at DESC LIMIT 1) AS last_test_run_results_json
             FROM host_worker_hosts
             ORDER BY created_at DESC, host_id
             LIMIT ?
@@ -649,11 +657,24 @@ def record_authenticated_host_worker_heartbeat(
             UPDATE host_worker_hosts
             SET last_heartbeat_received_at=?,
                 last_heartbeat_observed_at=?,
-                last_heartbeat_sequence=?
+                last_heartbeat_sequence=?,
+                last_heartbeat_worker_version=?,
+                last_heartbeat_service_state=?,
+                last_heartbeat_timer_state=?,
+                last_heartbeat_self_check=?
             WHERE host_id=? AND status='paired' AND last_heartbeat_sequence<?
             """,
-            (occurred_at, datetime.fromtimestamp(observed_at, UTC).isoformat(),
-             sequence, canonical_host_id, sequence),
+            (
+                occurred_at,
+                datetime.fromtimestamp(observed_at, UTC).isoformat(),
+                sequence,
+                worker_version,
+                service_state,
+                timer_state,
+                self_check,
+                canonical_host_id,
+                sequence,
+            ),
         ).rowcount
         if updated != 1:
             raise HostWorkerStoreError("Host heartbeat state changed during receipt.")
