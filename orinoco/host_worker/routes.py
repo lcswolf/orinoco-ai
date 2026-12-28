@@ -55,8 +55,8 @@ async def enrol_host_worker(
     except (UnicodeEncodeError, WorkerCSRValidationError) as exc:
         raise HTTPException(status_code=422, detail="Worker certificate request is invalid.") from exc
 
-    authority = HostWorkerCertificateAuthority(get_database_path().parent / "host-worker-ca")
     try:
+        authority = HostWorkerCertificateAuthority(get_database_path().parent / "host-worker-ca")
         issued = authority.issue_client_certificate(
             csr_pem,
             expected_worker_id=identity.worker_id,
@@ -71,10 +71,9 @@ async def enrol_host_worker(
     from cryptography.hazmat.primitives import hashes
 
     ca_certificate = x509.load_pem_x509_certificate(issued.ca_certificate_pem)
+    client_certificate = x509.load_pem_x509_certificate(issued.certificate_pem)
     issued_at = int(datetime.now(UTC).timestamp())
-    expires_at = int(ca_certificate.not_valid_after_utc.timestamp()) if False else int(
-        x509.load_pem_x509_certificate(issued.certificate_pem).not_valid_after_utc.timestamp()
-    )
+    expires_at = int(client_certificate.not_valid_after_utc.timestamp())
     ca_fingerprint = ca_certificate.fingerprint(hashes.SHA256()).hex()
     try:
         completed = complete_host_worker_enrolment(
@@ -91,6 +90,8 @@ async def enrol_host_worker(
     except (HostWorkerStoreError, ValueError) as exc:
         raise HTTPException(status_code=409, detail="Host Worker enrolment could not be completed; issue a new token.") from exc
 
+    if completed["host_id"] != binding["host_id"]:
+        raise HTTPException(status_code=409, detail="Host Worker enrolment binding changed.")
     return {
         "host_id": completed["host_id"],
         "worker_id": issued.worker_id,
