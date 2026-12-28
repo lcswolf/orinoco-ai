@@ -171,3 +171,21 @@ def test_enrolment_rejects_unknown_token_and_extra_request_fields(tmp_path, monk
         )
     assert unknown.status_code == 401
     assert extra.status_code == 422
+
+
+
+def test_enrolment_rejects_direct_non_https_request_without_proxy_evidence(tmp_path, monkeypatch):
+    database, host, issued = _setup(tmp_path, monkeypatch)
+    _, csr_pem = _csr()
+    with TestClient(app, base_url="http://testserver") as client:
+        response = client.post(
+            "/api/host-worker/v1/enrol",
+            json={"token": issued["token"], "csr_pem": csr_pem.decode("ascii")},
+        )
+    assert response.status_code == 400
+    with sqlite3.connect(database) as connection:
+        consumed_at = connection.execute(
+            "SELECT consumed_at FROM host_worker_enrolments WHERE token_hash=?",
+            (hashlib.sha256(str(issued["token"]).encode("ascii")).hexdigest(),),
+        ).fetchone()[0]
+    assert consumed_at is None
