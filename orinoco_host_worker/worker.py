@@ -1,11 +1,14 @@
 """Bounded local host heartbeat for the standalone Orinoco worker.
 
-This bootstrap release is read-only and writes a private local heartbeat file.
-It does not communicate remotely, run repair actions, or collect arbitrary logs.
+The worker writes a private local snapshot and, after explicit pairing, sends
+a bounded mTLS heartbeat to the dedicated Orinoco worker endpoint. It never
+runs repair actions or uploads arbitrary logs or host inventory snapshots.
 """
 from __future__ import annotations
 
 import argparse
+import getpass
+import sys
 import json
 import os
 import platform
@@ -172,8 +175,62 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="create/reuse a host-local identity key and print its public CSR for enrolment",
     )
+    parser.add_argument(
+        "--pair",
+        action="store_true",
+        help="redeem a one-time Orinoco enrolment token and store the returned client certificate",
+    )
+    parser.add_argument(
+        "--orinoco-url",
+        type=str,
+        help="HTTPS Orinoco origin URL used with --pair",
+    )
+    parser.add_argument(
+        "--ca-fingerprint",
+        type=str,
+        help="expected SHA-256 fingerprint of the Orinoco CA shown in the admin UI",
+    )
+    parser.add_argument(
+        "--worker-url",
+        type=str,
+        help="dedicated HTTPS hostname for authenticated Host Worker heartbeats",
+    )
     args = parser.parse_args(argv)
+    if args.pair and args.prepare_pairing:
+        parser.error("--pair and --prepare-pairing cannot be used together.")
+    if args.pair and not args.orinoco_url:
+        parser.error("--orinoco-url is required with --pair.")
+    if args.orinoco_url and not args.pair:
+        parser.error("--orinoco-url can only be used with --pair.")
+    if args.pair and not args.ca_fingerprint:
+        parser.error("--ca-fingerprint is required with --pair.")
+    if args.pair and not args.worker_url:
+        parser.error("--worker-url is required with --pair.")
+    if args.worker_url and not args.pair:
+        parser.error("--worker-url can only be used with --pair.")
+    if args.ca_fingerprint and not args.pair:
+        parser.error("--ca-fingerprint can only be used with --pair.")
     try:
+        if args.pair:
+            if not sys.stdin.isatty():
+                raise RuntimeError("Pairing token must be entered interactively; do not pass it as a command-line argument.")
+            from .pairing import pair_worker
+            token = getpass.getpass("One-time Orinoco enrolment token: ")
+            result = pair_worker(
+                orinoco_url=args.orinoco_url,
+                token=token,
+                state_dir=args.state_dir,
+                expected_ca_fingerprint_sha256=args.ca_fingerprint,
+                worker_url=args.worker_url,
+            )
+            print(f"Host Worker paired: {result.host_id}")
+            print(f"Worker ID: {result.worker_id}")
+            print(f"Client certificate expires: {result.not_after}")
+            print("Client certificate and public CA certificate stored in the private worker state directory.")
+            print("Pairing is complete; the worker is not Verified until authenticated heartbeat checks pass.")
+            print("The worker timer will send bounded mTLS heartbeats to the configured worker hostname.")
+            print("The periodic worker timer will send bounded mTLS heartbeats to the configured worker hostname.")
+            return 0
         if args.prepare_pairing:
             from .identity import WorkerIdentityError, prepare_worker_identity
             identity = prepare_worker_identity(args.state_dir)
@@ -183,10 +240,22 @@ def main(argv: list[str] | None = None) -> int:
         target = write_snapshot(args.state_dir)
     except (OSError, ValueError, RuntimeError) as exc:
         # Do not print environment values or collected diagnostic contents.
-        operation = "identity preparation" if args.prepare_pairing else "heartbeat"
-        print(f"Host worker {operation} failed: {type(exc).__name__}")
+        operation = "pairing" if args.pair else "identity preparation" if args.prepare_pairing else "heartbeat"
+        if args.pair and str(exc) == "Pairing token must be entered interactively; do not pass it as a command-line argument.":
+            print("Pairing token must be entered interactively; do not pass it as a command-line argument.", file=sys.stderr)
+        else:
+            print(f"Host worker {operation} failed: {type(exc).__name__}", file=sys.stderr)
         return 1
     print(f"Host worker heartbeat written: {target}")
+    pairing_directory = args.state_dir / "pairing"
+    if pairing_directory.exists() or pairing_directory.is_symlink():
+        try:
+            from .heartbeat import send_heartbeat
+            receipt = send_heartbeat(args.state_dir)
+        except (OSError, ValueError, RuntimeError) as exc:
+            print(f"Host worker authenticated heartbeat failed: {type(exc).__name__}", file=sys.stderr)
+            return 1
+        print(f"Authenticated heartbeat accepted: sequence {receipt['sequence']}")
     return 0
 
 
