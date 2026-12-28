@@ -19,13 +19,13 @@ usage() {
   cat <<'EOF'
 Usage:
   pterodactyl-updater.sh check
-  pterodactyl-updater.sh wings vX.Y.Z
+  pterodactyl-updater.sh wings vX.Y.Z --confirm-maintenance
   pterodactyl-updater.sh panel-2x --confirm-panel-2x --backup-confirmed
 
 Commands:
   check       Read-only host, Panel and Wings preflight.
   wings       Safely replace the Wings binary from one exact GitHub release.
-              Requires a pinned version and a matching GitHub SHA-256 asset digest.
+              Requires a pinned version, verified SHA-256 digest and explicit maintenance confirmation.
   panel-2x    Run the Panel 2.x built-in updater (php artisan p:upgrade).
               Requires explicit confirmation and a verified backup.
 
@@ -88,7 +88,7 @@ update_wings() {
   need_cmd systemctl
   need_cmd python3
 
-  local requested="${1:-}" arch asset url api_url tmpdir tmp metadata backup stamp
+  local requested="${1:-}" arch asset url api_url tmpdir tmp metadata backup stamp confirmation
   case "$(uname -m)" in
     x86_64|amd64) arch="amd64" ;;
     aarch64|arm64) arch="arm64" ;;
@@ -122,6 +122,10 @@ update_wings() {
   chmod 755 "$tmp"
 
   # All release provenance and binary checks finish before backup or service changes.
+  [[ -t 0 ]] || die "An interactive terminal is required to confirm the Wings maintenance window."
+  read -r -p "This will briefly stop the Wings API/control service. Type MAINTENANCE to continue: " confirmation </dev/tty
+  [[ "$confirmation" == "MAINTENANCE" ]] || die "Maintenance was not confirmed. No service or installed files were changed."
+
   mkdir -p "$BACKUP_DIR"
   chmod 700 "$BACKUP_DIR"
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -181,7 +185,7 @@ main() {
   shift || true
   case "$command" in
     check) [[ "$#" -eq 0 ]] || die "check takes no options."; do_check ;;
-    wings) [[ "$#" -eq 1 ]] || die "wings requires one exact version (for example v1.13.6)."; update_wings "$1" ;;
+    wings) [[ "$#" -eq 2 && "$2" == "--confirm-maintenance" ]] || die "wings requires an exact version and --confirm-maintenance."; update_wings "$1" ;;
     panel-2x) update_panel_2x "$@" ;;
     -h|--help|help) usage ;;
     *) usage; die "Unknown command: $command" ;;
