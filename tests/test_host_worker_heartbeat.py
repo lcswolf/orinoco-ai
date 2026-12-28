@@ -120,12 +120,14 @@ def test_authenticated_heartbeat_records_evidence_but_does_not_mark_verified(tmp
     assert result["self_check"] == "pass"
     with sqlite3.connect(database) as connection:
         row = connection.execute(
-            "SELECT status, last_heartbeat_sequence, last_heartbeat_received_at "
+            "SELECT status, last_heartbeat_sequence, last_heartbeat_received_at, "
+            "last_worker_version, last_service_state, last_timer_state, last_self_check "
             "FROM host_worker_hosts WHERE host_id=?", (host["host_id"],)
         ).fetchone()
     assert row[0] == "paired"  # Heartbeat is not Test Centre verification.
     assert row[1] == 1
     assert row[2]
+    assert row[3:] == ("0.1.0", "active", "active", "pass")
 
 
 def test_heartbeat_rejects_replay_and_non_monotonic_sequence(tmp_path, monkeypatch):
