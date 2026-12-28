@@ -724,6 +724,7 @@
             <section class="settings-subsection" aria-labelledby="host-worker-ca-heading">
               <h5 id="host-worker-ca-heading">Secure worker identity authority</h5>
               <p class="settings-description">Orinoco uses a local certificate authority for worker identity. Its private signing key stays in the private Orinoco data directory with owner-only permissions; only the public CA certificate can be copied to the reverse proxy. Initialize this only when you are ready to configure the dedicated mutual-TLS worker endpoint.</p>
+              <p class="settings-feedback error" role="note">Production security gate: this beta CA signing key is stored on the Orinoco application host and is readable by its service account. Do not use this authority for production workers until encrypted backup/recovery, key rotation/revocation and signer isolation (or an offline-root design) have been reviewed and configured. Disposable test hosts only.</p>
               <div class="admin-health-overall" id="host-worker-ca-state" role="status" aria-live="polite">
                 <span class="admin-health-indicator state-unknown"></span>
                 <strong>Checking certificate authority</strong>
