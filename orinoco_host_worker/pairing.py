@@ -237,6 +237,11 @@ def pair_worker(
     """Submit a public CSR over verified HTTPS and persist the returned cert chain."""
     base_url = _validate_orinoco_url(orinoco_url)
     validated_worker_url = _validate_orinoco_url(worker_url) if worker_url is not None else None
+    if validated_worker_url is not None:
+        browser_host = urllib.parse.urlsplit(base_url).hostname
+        worker_host = urllib.parse.urlsplit(validated_worker_url).hostname
+        if worker_host == browser_host:
+            raise WorkerPairingError("Worker heartbeat URL must use the dedicated Host Worker hostname.")
     if not isinstance(token, str) or not token or len(token) > 128 or not token.isascii():
         raise WorkerPairingError("One-time enrolment token is invalid.")
     if not isinstance(expected_ca_fingerprint_sha256, str) or not re.fullmatch(
