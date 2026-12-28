@@ -1037,6 +1037,13 @@ def start_host_worker_reboot_acceptance(
         if age < -60 or age > 300:
             raise HostWorkerStoreError("The latest heartbeat is not fresh enough to establish a reboot baseline.")
 
+        expired_runs = connection.execute(
+            """
+            SELECT test_id FROM host_worker_reboot_tests
+            WHERE host_id=? AND status='pending' AND expires_at<=?
+            """,
+            (canonical_host_id, now_epoch),
+        ).fetchall()
         connection.execute(
             """
             UPDATE host_worker_reboot_tests
@@ -1044,7 +1051,17 @@ def start_host_worker_reboot_acceptance(
             WHERE host_id=? AND status='pending' AND expires_at<=?
             """,
             (started_at, json.dumps({"reason": "expired_before_new_run"}), canonical_host_id, now_epoch),
-        ).rowcount
+        )
+        for expired_run in expired_runs:
+            connection.execute(
+                """
+                INSERT INTO host_worker_reboot_test_events
+                    (test_id, host_id, actor_user_id, event_type, occurred_at, details_json)
+                VALUES (?, ?, ?, 'expired', ?, ?)
+                """,
+                (expired_run["test_id"], canonical_host_id, actor_id, started_at,
+                 json.dumps({"reason": "expired_before_new_run"})),
+            )
         pending = connection.execute(
             "SELECT test_id FROM host_worker_reboot_tests WHERE host_id=? AND status='pending' LIMIT 1",
             (canonical_host_id,),
@@ -1066,6 +1083,20 @@ def start_host_worker_reboot_acceptance(
                 int(host["last_heartbeat_sequence"]),
                 started_at,
                 expires_at,
+            ),
+        )
+        connection.execute(
+            """
+            INSERT INTO host_worker_reboot_test_events
+                (test_id, host_id, actor_user_id, event_type, occurred_at, details_json)
+            VALUES (?, ?, ?, 'started', ?, ?)
+            """,
+            (
+                test_id,
+                canonical_host_id,
+                actor_id,
+                started_at,
+                json.dumps({"baseline_sequence": int(host["last_heartbeat_sequence"])}),
             ),
         )
     return {
@@ -1115,6 +1146,14 @@ def verify_host_worker_reboot_acceptance(
                 WHERE test_id=? AND status='pending'
                 """,
                 (now_text, json.dumps(result), test["test_id"]),
+            )
+            connection.execute(
+                """
+                INSERT INTO host_worker_reboot_test_events
+                    (test_id, host_id, actor_user_id, event_type, occurred_at, details_json)
+                VALUES (?, ?, ?, 'expired', ?, ?)
+                """,
+                (test["test_id"], canonical_host_id, actor_id, now_text, json.dumps(result)),
             )
             return {
                 "test_id": str(test["test_id"]),
@@ -1201,6 +1240,14 @@ def verify_host_worker_reboot_acceptance(
             WHERE test_id=? AND status='pending'
             """,
             (status, now_text, result_json, test["test_id"]),
+        )
+        connection.execute(
+            """
+            INSERT INTO host_worker_reboot_test_events
+                (test_id, host_id, actor_user_id, event_type, occurred_at, details_json)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (test["test_id"], canonical_host_id, actor_id, status, now_text, result_json),
         )
     return {
         "test_id": str(test["test_id"]),
