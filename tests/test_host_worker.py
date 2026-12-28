@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import sys
+from types import SimpleNamespace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -141,3 +143,49 @@ def test_uninstaller_preserves_state_by_default_and_requires_explicit_purge():
     assert 'rm -rf -- "$STATE_DIR"' in content
     assert 'chown root:root "$STATE_DIR/heartbeat.json"' in content
     assert 'chown root:root "$STATE_DIR"' in content
+
+
+
+def test_pair_cli_accepts_dedicated_heartbeat_url_alias(tmp_path, monkeypatch):
+    import orinoco_host_worker.pairing as pairing
+    import orinoco_host_worker.worker as worker
+
+    calls = {}
+    def fake_pair_worker(**kwargs):
+        calls.update(kwargs)
+        return SimpleNamespace(
+            host_id="host-test",
+            worker_id="worker-test",
+            not_after="2030-01-01T00:00:00+00:00",
+        )
+
+    class _InteractiveStdin:
+        def isatty(self):
+            return True
+
+    monkeypatch.setattr(worker.sys, "stdin", _InteractiveStdin())
+    monkeypatch.setattr(worker.getpass, "getpass", lambda prompt: "one-time-token")
+    monkeypatch.setattr(pairing, "pair_worker", fake_pair_worker)
+
+    result = worker.main([
+        "--state-dir", str(tmp_path / "state"),
+        "--pair",
+        "--orinoco-url", "https://orinoco.example.test",
+        "--heartbeat-url", "https://worker.orinoco.example.test",
+        "--ca-fingerprint", "a" * 64,
+    ])
+    assert result == 0
+    assert calls["worker_url"] == "https://worker.orinoco.example.test"
+
+
+def test_pair_cli_requires_dedicated_heartbeat_url(tmp_path):
+    import orinoco_host_worker.worker as worker
+
+    with pytest.raises(SystemExit) as error:
+        worker.main([
+            "--state-dir", str(tmp_path / "state"),
+            "--pair",
+            "--orinoco-url", "https://orinoco.example.test",
+            "--ca-fingerprint", "a" * 64,
+        ])
+    assert error.value.code == 2
