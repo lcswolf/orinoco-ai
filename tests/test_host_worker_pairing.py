@@ -210,3 +210,19 @@ def test_pair_worker_rejects_ca_fingerprint_mismatch(tmp_path):
             opener=opener,
         )
     assert not (state_dir / "pairing").exists()
+
+
+
+def test_pair_worker_requires_a_separate_worker_hostname(tmp_path):
+    state_dir = tmp_path / "worker-state"
+    _, ca_fingerprint, payload = _signed_response(tmp_path, state_dir)
+    opener = _FakeOpener(_FakeResponse(json.dumps(payload).encode("utf-8")))
+    with pytest.raises(WorkerPairingError, match="dedicated Host Worker hostname"):
+        pair_worker(
+            orinoco_url="https://orinoco.example.test",
+            worker_url="https://orinoco.example.test",
+            token="one-time-secret-token",
+            state_dir=state_dir,
+            expected_ca_fingerprint_sha256=ca_fingerprint,
+            opener=opener,
+        )
