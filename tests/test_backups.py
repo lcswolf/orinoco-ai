@@ -51,6 +51,95 @@ def test_backup_is_encrypted_and_verifiable(tmp_path, monkeypatch) -> None:
     assert manifest["session_secret_included"] is True
 
 
+def test_backup_includes_and_restores_host_worker_ca(tmp_path, monkeypatch) -> None:
+    from cryptography import x509
+    from orinoco.host_worker.ca import HostWorkerCertificateAuthority
+
+    database, _, _ = configure_backup_paths(monkeypatch, tmp_path)
+    ca_directory = database.parent / "host-worker-ca"
+    authority = HostWorkerCertificateAuthority(ca_directory)
+    original_certificate = authority.initialize()
+    original_fingerprint = x509.load_pem_x509_certificate(original_certificate).fingerprint(
+        __import__("cryptography").hazmat.primitives.hashes.SHA256()
+    )
+
+    backup = backups.create_backup()
+    manifest = backups.verify_backup(backup)
+    assert manifest["host_worker_ca_included"] is True
+    assert b"host-worker-ca-key.pem" not in backup.read_bytes()
+    assert b"PRIVATE KEY" not in backup.read_bytes()
+
+    import shutil
+    shutil.rmtree(ca_directory)
+    HostWorkerCertificateAuthority(ca_directory).initialize()
+    assert HostWorkerCertificateAuthority(ca_directory).ca_certificate_pem() != original_certificate
+
+    restored = backups.restore_backup(backup, confirm=True)
+    assert restored["host_worker_ca_included"] is True
+    restored_certificate = HostWorkerCertificateAuthority(ca_directory).ca_certificate_pem()
+    assert restored_certificate == original_certificate
+    assert x509.load_pem_x509_certificate(restored_certificate).fingerprint(
+        __import__("cryptography").hazmat.primitives.hashes.SHA256()
+    ) == original_fingerprint
+    assert (ca_directory.with_name("host-worker-ca.pre-restore")).is_dir()
+
+
+def test_backup_rejects_invalid_host_worker_ca(tmp_path, monkeypatch) -> None:
+    from orinoco.host_worker.ca import HostWorkerCertificateAuthority
+
+    database, _, _ = configure_backup_paths(monkeypatch, tmp_path)
+    ca_directory = database.parent / "host-worker-ca"
+    HostWorkerCertificateAuthority(ca_directory).initialize()
+    (ca_directory / "host-worker-ca-cert.pem").write_text("not a certificate", encoding="ascii")
+
+    with pytest.raises(backups.BackupError, match="Host Worker CA"):
+        backups.create_backup()
+
+
+def test_legacy_backup_preserves_existing_host_worker_ca(tmp_path, monkeypatch) -> None:
+    from orinoco.host_worker.ca import HostWorkerCertificateAuthority
+
+    database, _, _ = configure_backup_paths(monkeypatch, tmp_path)
+    backup = backups.create_backup()
+    ca_directory = database.parent / "host-worker-ca"
+    original_certificate = HostWorkerCertificateAuthority(ca_directory).initialize()
+
+    manifest = backups.restore_backup(backup, confirm=True)
+    assert manifest["host_worker_ca_included"] is False
+    assert HostWorkerCertificateAuthority(ca_directory).ca_certificate_pem() == original_certificate
+    assert not ca_directory.with_name("host-worker-ca.pre-restore").exists()
+
+
+def test_failed_restore_rolls_back_host_worker_ca(tmp_path, monkeypatch) -> None:
+    from pathlib import Path
+    from orinoco.host_worker.ca import HostWorkerCertificateAuthority
+
+    database, _, _ = configure_backup_paths(monkeypatch, tmp_path)
+    ca_directory = database.parent / "host-worker-ca"
+    original_certificate = HostWorkerCertificateAuthority(ca_directory).initialize()
+    backup = backups.create_backup()
+    import shutil
+    shutil.rmtree(ca_directory)
+    HostWorkerCertificateAuthority(ca_directory).initialize()
+    current_certificate = HostWorkerCertificateAuthority(ca_directory).ca_certificate_pem()
+    assert current_certificate != original_certificate
+
+    secret_path = tmp_path / "data" / ".session_secret"
+    original_chmod = Path.chmod
+
+    def fail_live_secret_chmod(path, mode, *args, **kwargs):
+        if path == secret_path:
+            raise OSError("simulated session secret permission failure")
+        return original_chmod(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "chmod", fail_live_secret_chmod)
+    with pytest.raises(OSError, match="simulated session secret"):
+        backups.restore_backup(backup, confirm=True)
+
+    assert HostWorkerCertificateAuthority(ca_directory).ca_certificate_pem() == current_certificate
+    assert not ca_directory.with_name("host-worker-ca.pre-restore").exists()
+
+
 def test_backup_rejects_wrong_encryption_key(tmp_path, monkeypatch) -> None:
     configure_backup_paths(monkeypatch, tmp_path)
     backup = backups.create_backup()
