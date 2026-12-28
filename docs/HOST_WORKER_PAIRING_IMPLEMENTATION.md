@@ -93,8 +93,11 @@ mark a record as a **Disposable test VM** when registering it before the reboot
 acceptance controls appear. This designation is not inferred from its name or
 customer account.
 
-The worker reports only the kernel boot UUID alongside its bounded health
-heartbeat. Test Centre records the current boot UUID and sequence as a baseline,
+Host Worker 0.3.0 reports only the kernel boot UUID alongside its bounded
+health heartbeat. The server accepts legacy heartbeats without that optional
+field so older installations remain Paired, but they cannot pass current
+Test Centre verification or start reboot acceptance. Test Centre records the
+current boot UUID and sequence as a baseline,
 then instructs the administrator to reboot the disposable VM manually through
 the provider or host console. Orinoco never issues a reboot, shell command,
 service restart or other remote host action. After the worker timer returns,
