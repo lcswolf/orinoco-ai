@@ -61,8 +61,10 @@ or installation boundary.
   ledger is bounded to seven days, while the host's monotonic sequence remains
   the durable replay barrier.
 - PR #500 adds an opt-in dedicated Caddy mTLS site example, browser-site header
-  stripping, Nginx heartbeat rate limiting and an exact-IP trusted-proxy
-  environment setting. The trusted-proxy setting is empty by default.
+  stripping, a separate loopback-only Nginx listener on 8082 for heartbeat
+  traffic, and an exact-IP trusted-proxy environment setting. The ordinary
+  browser listener on 8081 returns 404 for heartbeat requests. The
+  trusted-proxy setting is empty by default.
 - PR #503 adds the first evidence-based Test Centre verification run. It
   evaluates the latest authenticated heartbeat, current certificate and
   installation binding, owner state, heartbeat freshness/sequence, worker
@@ -81,6 +83,8 @@ or installation boundary.
   needed for HTTPS; the worker remains unprivileged.
 - A received heartbeat updates evidence timestamps but deliberately leaves the
   host Paired. Only successful Test Centre acceptance may mark it Verified.
+  Verified hosts continue to send authenticated heartbeats; heartbeat receipt
+  must not demote them back to Paired.
 
 ## Pairing and heartbeat execution boundary
 
@@ -114,7 +118,8 @@ The one-time token/CSR enrolment endpoint now issues and persists a short-lived
 client certificate and marks the host Paired only after the token is atomically
 consumed and certificate metadata is committed. Host revocation invalidates
 the certificate records. The server-side heartbeat ingress and Caddy mTLS configuration example now
-exist, but there is not yet a live Caddy → Nginx → Orinoco mTLS acceptance test,
+exist, with the heartbeat route isolated behind Nginx loopback port 8082; there
+is not yet a live Caddy → Nginx → Orinoco mTLS acceptance test,
 certificate rotation workflow, or a disposable-VM Test Centre install/reboot/
 recovery/rollback runner. The current Test Centre action evaluates stored
 heartbeat evidence only; it does not dispatch remote commands. The sender has
