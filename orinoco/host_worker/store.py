@@ -1201,6 +1201,7 @@ def verify_host_worker_reboot_acceptance(
             """
             SELECT h.status, h.is_disposable_test, h.last_heartbeat_boot_id,
                    h.last_heartbeat_sequence, h.last_heartbeat_received_at,
+                   h.last_heartbeat_worker_version,
                    h.last_heartbeat_service_state, h.last_heartbeat_timer_state,
                    h.last_heartbeat_self_check
             FROM host_worker_hosts h WHERE h.host_id=?
