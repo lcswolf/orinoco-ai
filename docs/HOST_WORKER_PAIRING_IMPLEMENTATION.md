@@ -139,10 +139,26 @@ request path and must do so before any operation dispatch. If the claim fails,
 the request must be rejected. The sequence and request-ID claim must not be
 split into separate transactions.
 
+## CA backup and restore
+
+The encrypted Orinoco backup now includes only the validated Host Worker CA
+private key and public certificate when the CA has been explicitly initialized.
+The keypair is protected by the existing AES-256-GCM backup encryption and
+requires the same off-host backup key for recovery. Restore validates the CA
+keypair before replacement and preserves the previous CA for rollback.
+
+Older v1 backups without CA material remain compatible: restore preserves an
+already-present CA and never creates or silently replaces one. If no CA exists,
+an older backup does not recreate it. A restore manifest reports
+`host_worker_ca_included` so an administrator can distinguish these cases.
+The implementation and regression tests are tracked in PR #509; do not treat
+this as production approval until its CI and recovery acceptance are complete.
+
 ## Required production integration
 
-1. Complete the independent review of CA key custody, encrypted backup,
-   rotation and revocation. The current online local CA primitive is not
+1. Complete the independent review of online CA key custody, rotation and
+   revocation. Encrypted backup/recovery is implemented in PR #509 but remains
+   subject to CI and acceptance; the current online local CA primitive is not
    production-approved.
 2. Verify the Caddy → Nginx → Orinoco trust boundary end to end on a disposable
    Ubuntu 24.04 host, including spoofed headers on browser sites, untrusted
