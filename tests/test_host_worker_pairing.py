@@ -127,7 +127,7 @@ def test_pair_worker_submits_token_and_csr_over_https_and_stores_certificates(tm
 
 def test_pair_worker_rejects_certificate_for_another_worker(tmp_path):
     state_dir = tmp_path / "worker-state"
-    identity, payload = _signed_response(tmp_path, state_dir)
+    identity, ca_fingerprint, payload = _signed_response(tmp_path, state_dir)
     payload["worker_id"] = "0" * 32
     opener = _FakeOpener(_FakeResponse(json.dumps(payload).encode("utf-8")))
     with pytest.raises(WorkerPairingError, match="different worker identity"):
@@ -135,9 +135,10 @@ def test_pair_worker_rejects_certificate_for_another_worker(tmp_path):
             orinoco_url="https://orinoco.example.test",
             token="one-time-secret-token",
             state_dir=state_dir,
+            expected_ca_fingerprint_sha256=ca_fingerprint,
             opener=opener,
         )
-    assert not (state_dir / "worker-client-cert.pem").exists()
+    assert not (state_dir / "pairing" / "worker-client-cert.pem").exists()
 
 
 def test_pair_worker_rejects_certificate_signed_by_untrusted_ca(tmp_path):
@@ -188,3 +189,19 @@ def test_redirect_handler_never_forwards_enrolment_request():
         method="POST",
     )
     assert handler.redirect_request(request, None, 307, "Temporary Redirect", {}, "https://attacker.example/") is None
+
+
+
+def test_pair_worker_rejects_ca_fingerprint_mismatch(tmp_path):
+    state_dir = tmp_path / "worker-state"
+    identity, ca_fingerprint, payload = _signed_response(tmp_path, state_dir)
+    opener = _FakeOpener(_FakeResponse(json.dumps(payload).encode("utf-8")))
+    with pytest.raises(WorkerPairingError, match="fingerprint does not match"):
+        pair_worker(
+            orinoco_url="https://orinoco.example.test",
+            token="one-time-secret-token",
+            state_dir=state_dir,
+            expected_ca_fingerprint_sha256="0" * 64 if ca_fingerprint != "0" * 64 else "1" * 64,
+            opener=opener,
+        )
+    assert not (state_dir / "pairing").exists()
