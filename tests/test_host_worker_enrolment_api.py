@@ -2,9 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
-from datetime import datetime, timezone
-
-import pytest
 from fastapi.testclient import TestClient
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
@@ -133,7 +130,7 @@ def test_enrolment_rejects_invalid_csr_without_consuming_token(tmp_path, monkeyp
 
 def test_enrolment_requires_explicitly_initialized_ca(tmp_path, monkeypatch):
     database, host, issued = _setup(tmp_path, monkeypatch)
-    worker_id, csr_pem = _csr()
+    _, csr_pem = _csr()
     with TestClient(app, base_url="https://testserver") as client:
         response = client.post(
             "/api/host-worker/v1/enrol",
@@ -151,7 +148,7 @@ def test_enrolment_requires_explicitly_initialized_ca(tmp_path, monkeypatch):
 def test_enrolment_rejects_unknown_token_and_extra_request_fields(tmp_path, monkeypatch):
     _setup(tmp_path, monkeypatch)
     HostWorkerCertificateAuthority(tmp_path / "host-worker-ca").initialize()
-    worker_id, csr_pem = _csr()
+    _, csr_pem = _csr()
     with TestClient(app, base_url="https://testserver") as client:
         unknown = client.post(
             "/api/host-worker/v1/enrol",
