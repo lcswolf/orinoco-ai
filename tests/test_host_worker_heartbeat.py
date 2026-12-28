@@ -205,3 +205,22 @@ def test_heartbeat_store_rejects_old_observation_time_and_duplicate_request_id(t
     kwargs["sequence"] = 2
     with pytest.raises(HostWorkerStoreError):
         record_authenticated_host_worker_heartbeat(**kwargs)
+
+
+
+def test_heartbeat_rejects_boolean_protocol_and_sequence_fields(tmp_path, monkeypatch):
+    _, _, host, token, worker_id, issued = _paired_host(tmp_path, monkeypatch)
+    monkeypatch.setenv("ORINOCO_HOST_WORKER_TRUSTED_PROXY_IPS", "127.0.0.1")
+    payload = _heartbeat_payload(host, token, worker_id)
+    payload["sequence"] = True
+    with TestClient(app, base_url="https://worker.example.test", client=("127.0.0.1", 8443)) as client:
+        boolean_sequence = client.post(
+            "/api/host-worker/v1/heartbeat", json=payload, headers=_headers(worker_id, issued)
+        )
+        payload = _heartbeat_payload(host, token, worker_id)
+        payload["protocol_version"] = True
+        boolean_protocol = client.post(
+            "/api/host-worker/v1/heartbeat", json=payload, headers=_headers(worker_id, issued)
+        )
+    assert boolean_sequence.status_code == 422
+    assert boolean_protocol.status_code == 422
