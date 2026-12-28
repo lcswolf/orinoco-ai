@@ -1154,6 +1154,8 @@ def verify_host_worker_reboot_acceptance(
         canonical_host_id = str(uuid.UUID(host_id))
     except (ValueError, TypeError, AttributeError) as exc:
         raise ValueError("Host identifier is invalid.") from exc
+    if not isinstance(expected_worker_version, str) or not expected_worker_version:
+        raise ValueError("Expected Host Worker version is unavailable.")
 
     now_text, now_epoch = _timestamp()
     with _database(database_path) as connection:
