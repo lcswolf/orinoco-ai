@@ -47,8 +47,11 @@ def validate_worker_csr(
     """
     if not isinstance(csr_pem, bytes) or not csr_pem or len(csr_pem) > _MAX_CSR_BYTES:
         raise WorkerCSRValidationError("CSR must be non-empty PEM within the size limit.")
-    if not csr_pem.startswith(b"-----BEGIN CERTIFICATE REQUEST-----") or not csr_pem.rstrip().endswith(
-        b"-----END CERTIFICATE REQUEST-----"
+    if (
+        not csr_pem.startswith(b"-----BEGIN CERTIFICATE REQUEST-----")
+        or not csr_pem.rstrip().endswith(b"-----END CERTIFICATE REQUEST-----")
+        or csr_pem.count(b"-----BEGIN CERTIFICATE REQUEST-----") != 1
+        or csr_pem.count(b"-----END CERTIFICATE REQUEST-----") != 1
     ):
         raise WorkerCSRValidationError("CSR must contain one PEM certificate request.")
 
