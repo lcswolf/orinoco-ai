@@ -251,3 +251,17 @@ Do not use `*`, broad private ranges or a client-editable allowlist. Test both a
 - [Tailscale Serve CLI reference](https://tailscale.com/docs/reference/tailscale-cli/serve)
 
 No public deployment should proceed until these checks are completed on the actual Leaseweb/Pterodactyl host.
+
+
+## Host Worker enrolment ingress
+
+The one-time Host Worker enrolment endpoint (`/api/host-worker/v1/enrol`) is
+available only through the HTTPS reverse-proxy path. The application rejects
+requests that do not carry the proxy's `X-Forwarded-Proto: https` evidence.
+Keep the Orinoco application/Pterodactyl allocation private behind the proxy;
+do not expose the application port directly to the internet. The Nginx example
+applies a dedicated low request rate to token redemption. Caddy must terminate
+public TLS and overwrite forwarded-protocol headers before proxying to Nginx.
+This header check is defence in depth, not a substitute for firewalling the
+application allocation.
+
