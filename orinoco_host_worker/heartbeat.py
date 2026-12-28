@@ -176,10 +176,10 @@ def send_heartbeat(
         raise WorkerHeartbeatError("Worker pairing directory permissions are unsafe.")
 
     metadata = _read_private_json(pairing_dir / "worker-pairing.json", maximum=_MAX_METADATA_BYTES)
-    required = ("host_id", "installation_id", "worker_id", "protocol_version", "worker_url")
+    required = ("host_id", "installation_id", "worker_id", "worker_url")
     if any(not isinstance(metadata.get(key), str) or not metadata[key] for key in required):
         raise WorkerHeartbeatError("Worker pairing metadata is incomplete.")
-    if metadata["protocol_version"] != 1:
+    if isinstance(metadata.get("protocol_version"), bool) or metadata.get("protocol_version") != 1:
         raise WorkerHeartbeatError("Worker pairing protocol version is unsupported.")
     worker_id = str(metadata["worker_id"])
     if not re.fullmatch(r"[0-9a-f]{32}", worker_id):
