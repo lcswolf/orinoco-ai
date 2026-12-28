@@ -491,7 +491,7 @@ def get_completed_host_worker_enrolment(
     with _database(database_path) as connection:
         row = connection.execute(
             """
-            SELECT e.host_id, e.consumed_at, e.revoked_at AS enrolment_revoked_at,
+            SELECT e.host_id, e.installation_id, e.consumed_at, e.revoked_at AS enrolment_revoked_at,
                    h.status, h.worker_id, u.active AS owner_active, u.role AS owner_role,
                    c.serial_number, c.fingerprint_sha256, c.ca_fingerprint_sha256,
                    c.issued_at, c.expires_at AS certificate_expires_at,
@@ -510,7 +510,9 @@ def get_completed_host_worker_enrolment(
         ).fetchone()
     if (
         row is None
+        or row["installation_id"] != _installation_id_for_path(database_path)
         or row["consumed_at"] is None
+        or int(row["consumed_at"]) > now_epoch
         or row["enrolment_revoked_at"] is not None
         or row["status"] != "paired"
         or row["worker_id"] != worker_id
