@@ -10,6 +10,7 @@ import json
 import os
 import socket
 import stat
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -323,7 +324,7 @@ class IntermediateSigner:
         raise SignerError("operation is not permitted")
 
 
-def serve(socket_path: Path, signer: IntermediateSigner) -> None:
+def serve(socket_path: Path, signer: IntermediateSigner, *, stop_event: threading.Event | None = None) -> None:
     socket_path = Path(socket_path)
     if not socket_path.is_absolute():
         raise ValueError("socket path must be absolute")
@@ -337,9 +338,13 @@ def serve(socket_path: Path, signer: IntermediateSigner) -> None:
     server.bind(str(socket_path))
     os.chmod(socket_path, 0o660)
     server.listen(8)
+    server.settimeout(0.25)
     try:
-        while True:
-            connection, _ = server.accept()
+        while stop_event is None or not stop_event.is_set():
+            try:
+                connection, _ = server.accept()
+            except socket.timeout:
+                continue
             with connection:
                 connection.settimeout(3.0)
                 credentials = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
