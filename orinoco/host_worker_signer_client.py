@@ -93,7 +93,49 @@ class HostWorkerSignerClient:
         now = datetime.now(timezone.utc)
         if parsed_root.not_valid_before_utc > now or parsed_root.not_valid_after_utc <= now:
             raise HostWorkerSignerClientError("signer root certificate is not currently valid")
-        return {"ready": True, "root_certificate_pem": certificate, "root_fingerprint_sha256": fingerprint}
+        intermediate_pem = result.get("intermediate_certificate_pem")
+        crl_pem = result.get("crl_pem")
+        crl_number = result.get("crl_number")
+        if not isinstance(intermediate_pem, str) or not isinstance(crl_pem, str):
+            raise HostWorkerSignerClientError("signer intermediate or revocation list is missing")
+        if isinstance(crl_number, bool) or not isinstance(crl_number, int) or crl_number < 1:
+            raise HostWorkerSignerClientError("signer CRL number is invalid")
+        try:
+            intermediate = x509.load_pem_x509_certificate(intermediate_pem.encode("ascii"))
+            crl = x509.load_pem_x509_crl(crl_pem.encode("ascii"))
+            intermediate_key = intermediate.public_key()
+            if not isinstance(intermediate_key, Ed25519PublicKey):
+                raise HostWorkerSignerClientError("signer intermediate uses an unsupported key type")
+            intermediate_key.verify(intermediate.signature, intermediate.tbs_certificate_bytes) if intermediate.subject == intermediate.issuer else parsed_root.public_key().verify(intermediate.signature, intermediate.tbs_certificate_bytes)
+            intermediate_constraints = intermediate.extensions.get_extension_for_class(x509.BasicConstraints).value
+            if intermediate.issuer != parsed_root.subject or not intermediate_constraints.ca or intermediate_constraints.path_length != 0:
+                raise HostWorkerSignerClientError("signer intermediate constraints or issuer are invalid")
+            intermediate.not_valid_before_utc <= now < intermediate.not_valid_after_utc or (_ for _ in ()).throw(HostWorkerSignerClientError("signer intermediate is not currently valid"))
+            if crl.issuer != intermediate.subject:
+                raise HostWorkerSignerClientError("signer CRL issuer is invalid")
+            intermediate_key.verify(crl.signature, crl.tbs_certlist_bytes)
+            actual_crl_number = crl.extensions.get_extension_for_class(x509.CRLNumber).value.crl_number
+            if actual_crl_number != crl_number or crl.next_update_utc <= now or crl.last_update_utc > now:
+                raise HostWorkerSignerClientError("signer CRL is stale or inconsistent")
+        except HostWorkerSignerClientError:
+            raise
+        except (ValueError, UnicodeError, x509.ExtensionNotFound, InvalidSignature, AttributeError) as exc:
+            raise HostWorkerSignerClientError("signer intermediate or CRL failed validation") from exc
+        return {"ready": True, "root_certificate_pem": certificate,
+                "root_fingerprint_sha256": fingerprint,
+                "intermediate_certificate_pem": intermediate_pem,
+                "crl_pem": crl_pem, "crl_number": crl_number}
+
+    def revoke_worker_certificate(self, serial_number: str) -> dict[str, Any]:
+        if not isinstance(serial_number, str) or not serial_number.isascii() or not serial_number.isdigit() or not 1 <= len(serial_number) <= 48:
+            raise ValueError("certificate serial is invalid")
+        result = self._request({"operation": "revoke_worker_certificate", "serial_number": serial_number})
+        if result.get("revoked") is not True or result.get("serial_number") != serial_number:
+            raise HostWorkerSignerClientError("signer did not confirm certificate revocation")
+        number = result.get("crl_number")
+        if isinstance(number, bool) or not isinstance(number, int) or number < 1:
+            raise HostWorkerSignerClientError("signer returned an invalid CRL number")
+        return {"revoked": True, "serial_number": serial_number, "crl_number": number}
 
     def issue_worker_certificate(self, *, worker_id: str, csr_pem: str, expected_root_fingerprint_sha256: str) -> dict[str, Any]:
         if not isinstance(worker_id, str) or len(worker_id) != 32 or any(c not in "0123456789abcdef" for c in worker_id):
