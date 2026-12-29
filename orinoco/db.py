@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 34
+CURRENT_SCHEMA_VERSION = 37
 
 
 class MemoryLimitExceeded(ValueError):
@@ -941,6 +941,245 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_host_worker_enrolments_host "
             "ON host_worker_enrolments(host_id, expires_at DESC)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                actor_user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT,
+                actor_type TEXT NOT NULL CHECK (actor_type IN ('admin', 'worker', 'system')),
+                event_type TEXT NOT NULL CHECK (event_type IN (
+                    'host_created', 'pairing_token_issued', 'pairing_token_revoked',
+                    'host_revoked', 'worker_paired', 'worker_verified', 'heartbeat_received',
+                    'certificate_issued', 'certificate_rotated', 'certificate_revoked'
+                )),
+                occurred_at TEXT NOT NULL,
+                request_id TEXT,
+                reason_code TEXT
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_events_host "
+            "ON host_worker_events(host_id, event_id DESC)"
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS host_worker_events_no_update
+            BEFORE UPDATE ON host_worker_events
+            BEGIN
+                SELECT RAISE(ABORT, 'Host Worker events are append-only');
+            END
+            """
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS host_worker_events_no_delete
+            BEFORE DELETE ON host_worker_events
+            BEGIN
+                SELECT RAISE(ABORT, 'Host Worker events are append-only');
+            END
+            """
+        )
+        # v32 introduces Orinoco-side Host Worker inventory and one-time enrolment state.
+        # These records belong in the application database, not the separately installed
+        # worker package. Only token hashes are stored; raw enrolment secrets are returned
+        # once to the explicitly authorised administrator and are never persisted.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_installation (
+                singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
+                installation_id TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_hosts (
+                host_id TEXT PRIMARY KEY,
+                owner_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                display_name TEXT NOT NULL CHECK (length(display_name) BETWEEN 1 AND 80),
+                status TEXT NOT NULL CHECK (status IN ('pending_pairing', 'paired', 'verified', 'revoked')),
+                worker_id TEXT UNIQUE,
+                protocol_version INTEGER,
+                created_at TEXT NOT NULL,
+                created_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                paired_at TEXT,
+                verified_at TEXT,
+                revoked_at TEXT,
+                last_heartbeat_received_at TEXT,
+                last_heartbeat_observed_at TEXT,
+                last_heartbeat_sequence INTEGER NOT NULL DEFAULT 0 CHECK (last_heartbeat_sequence >= 0)
+            )
+            """
+        )
+        host_heartbeat_columns = {
+            str(row["name"])
+            for row in connection.execute("PRAGMA table_info(host_worker_hosts)").fetchall()
+        }
+        for column_name, declaration in (
+            ("last_heartbeat_worker_version", "TEXT"),
+            ("last_heartbeat_service_state", "TEXT"),
+            ("last_heartbeat_timer_state", "TEXT"),
+            ("last_heartbeat_self_check", "TEXT"),
+            ("last_heartbeat_boot_id", "TEXT"),
+            ("is_disposable_test", "INTEGER NOT NULL DEFAULT 0 CHECK (is_disposable_test IN (0, 1))"),
+        ):
+            if column_name not in host_heartbeat_columns:
+                connection.execute(f"ALTER TABLE host_worker_hosts ADD COLUMN {column_name} {declaration}")
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_hosts_owner "
+            "ON host_worker_hosts(owner_user_id, created_at DESC)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_hosts_status "
+            "ON host_worker_hosts(status, last_heartbeat_received_at DESC)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_enrolments (
+                token_hash TEXT PRIMARY KEY CHECK (length(token_hash) = 64),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                installation_id TEXT NOT NULL,
+                expires_at INTEGER NOT NULL CHECK (expires_at > 0),
+                created_at TEXT NOT NULL,
+                created_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                consumed_at INTEGER,
+                revoked_at INTEGER
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_certificates (
+                serial_number TEXT PRIMARY KEY CHECK (length(serial_number) BETWEEN 1 AND 50),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                worker_id TEXT NOT NULL CHECK (length(worker_id) = 32),
+                fingerprint_sha256 TEXT NOT NULL UNIQUE CHECK (length(fingerprint_sha256) = 64),
+                ca_fingerprint_sha256 TEXT NOT NULL CHECK (length(ca_fingerprint_sha256) = 64),
+                issued_at INTEGER NOT NULL CHECK (issued_at > 0),
+                expires_at INTEGER NOT NULL CHECK (expires_at > issued_at),
+                revoked_at INTEGER,
+                created_by_user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT,
+                csr_sha256 TEXT,
+                certificate_pem TEXT,
+                ca_certificate_pem TEXT
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_certificates_host "
+            "ON host_worker_certificates(host_id, issued_at DESC)"
+        )
+        certificate_columns = {
+            str(row["name"])
+            for row in connection.execute("PRAGMA table_info(host_worker_certificates)").fetchall()
+        }
+        for column_name in ("csr_sha256", "certificate_pem", "ca_certificate_pem"):
+            if column_name not in certificate_columns:
+                connection.execute(f"ALTER TABLE host_worker_certificates ADD COLUMN {column_name} TEXT")
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_certificates_csr "
+            "ON host_worker_certificates(csr_sha256)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_enrolments_host "
+            "ON host_worker_enrolments(host_id, expires_at DESC)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_heartbeat_replays (
+                request_id TEXT PRIMARY KEY CHECK (length(request_id) = 32),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                sequence INTEGER NOT NULL CHECK (sequence > 0),
+                received_at INTEGER NOT NULL CHECK (received_at > 0),
+                UNIQUE(host_id, sequence)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_heartbeat_replays_time "
+            "ON host_worker_heartbeat_replays(received_at)"
+        )
+        # v35 stores bounded heartbeat health fields and correlated Test Centre evidence.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_test_runs (
+                run_id TEXT PRIMARY KEY CHECK (length(run_id) = 36),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                actor_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                correlation_id TEXT NOT NULL UNIQUE CHECK (length(correlation_id) = 36),
+                status TEXT NOT NULL CHECK (status IN ('passed', 'failed')),
+                started_at TEXT NOT NULL,
+                completed_at TEXT NOT NULL,
+                results_json TEXT NOT NULL CHECK (length(results_json) <= 16384)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_test_runs_host "
+            "ON host_worker_test_runs(host_id, completed_at DESC)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_reboot_tests (
+                test_id TEXT PRIMARY KEY CHECK (length(test_id) = 36),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                actor_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                baseline_boot_id TEXT NOT NULL CHECK (length(baseline_boot_id) = 36),
+                baseline_sequence INTEGER NOT NULL CHECK (baseline_sequence > 0),
+                started_at TEXT NOT NULL,
+                expires_at INTEGER NOT NULL CHECK (expires_at > 0),
+                completed_at TEXT,
+                status TEXT NOT NULL CHECK (status IN ('pending', 'passed', 'failed', 'expired')),
+                result_json TEXT CHECK (result_json IS NULL OR length(result_json) <= 4096)
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_reboot_test_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                test_id TEXT NOT NULL REFERENCES host_worker_reboot_tests(test_id) ON DELETE RESTRICT,
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                actor_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                event_type TEXT NOT NULL CHECK (event_type IN ('started', 'passed', 'failed', 'expired')),
+                occurred_at TEXT NOT NULL,
+                details_json TEXT CHECK (details_json IS NULL OR length(details_json) <= 4096)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_reboot_test_events_test "
+            "ON host_worker_reboot_test_events(test_id, event_id)"
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS host_worker_reboot_test_events_no_update
+            BEFORE UPDATE ON host_worker_reboot_test_events
+            BEGIN
+                SELECT RAISE(ABORT, 'Host Worker reboot test events are append-only');
+            END
+            """
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS host_worker_reboot_test_events_no_delete
+            BEFORE DELETE ON host_worker_reboot_test_events
+            BEGIN
+                SELECT RAISE(ABORT, 'Host Worker reboot test events are append-only');
+            END
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_reboot_tests_host "
+            "ON host_worker_reboot_tests(host_id, started_at DESC)"
+        )
+        connection.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_host_worker_reboot_tests_pending "
+            "ON host_worker_reboot_tests(host_id) WHERE status='pending'"
         )
         connection.execute(
             """
