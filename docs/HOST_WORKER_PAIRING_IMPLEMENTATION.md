@@ -1,7 +1,7 @@
 # Host Worker pairing protocol implementation notes
 
-This document records the boundary between the implemented one-time enrolment
-flow and the remaining production worker transport and monitoring service.
+This document separates the implemented Host Worker protocol and application
+flows from the deployment acceptance and production-hardening work that remains.
 
 The Host Worker is an independently versioned and released component. Its privileged
 installation remains an explicit administrator-run host operation; the Orinoco web
@@ -133,9 +133,11 @@ the timer does not attempt network delivery. The periodic service runs as
 sends only the bounded health fields. It does not upload the local host
 inventory snapshot.
 
-## Not yet implemented
+## Production acceptance and hardening still outstanding
 
-The one-time token/CSR enrolment endpoint now delegates certificate issuance to
+The following protocol and application capabilities are implemented, but have
+not yet passed complete deployment acceptance. The one-time token/CSR enrolment
+endpoint delegates certificate issuance to
 the isolated signer and persists the returned leaf + intermediate chain with
 the offline root certificate. The worker validates the exact chain, root
 fingerprint, worker identity and CSR public key before storing the bundle.
@@ -177,28 +179,25 @@ split into separate transactions.
    under its dedicated identity, verify peer-UID/socket permissions, and
    rehearse encrypted backup, staged restore and intermediate rotation.
 2. Verify the Caddy → Nginx → Orinoco trust boundary end to end on a disposable
-   Ubuntu 24.04 host, including spoofed headers on browser sites, untrusted
-   peers, revoked/expired certificates and direct-allocation bypass attempts.
-3. Complete the live Caddy → Nginx → Orinoco mTLS acceptance test on a
-   disposable Ubuntu 24.04 host, including spoofed browser headers, untrusted
-   peers, revoked/expired certificates and direct-allocation bypass attempts.
-4. Add explicit stale/unavailable heartbeat classification and alert thresholds.
-5. Execute the implemented disposable-VM Test Centre acceptance against an
+   Ubuntu 24.04 host, including spoofed browser headers, untrusted peers,
+   revoked/expired certificates and direct-allocation bypass attempts.
+3. Add explicit stale/unavailable heartbeat classification and alert thresholds.
+4. Execute the implemented disposable-VM Test Centre acceptance against an
    actual Ubuntu 24.04 VM: prepared/installed/paired lifecycle, package
    integrity, authenticated heartbeat, manual reboot, recovery, rollback and
    permission-boundary checks. Preserve structured evidence and correlated
    logs. Keep destructive tests isolated from customer hosts.
-6. Add any future authenticated read-only worker self-check dispatch only after
+5. Add any future authenticated read-only worker self-check dispatch only after
    the request envelope and atomic replay claims are fully integrated.
-7. Keep the first operation allowlist read-only: `worker.status`,
+6. Keep the first operation allowlist read-only: `worker.status`,
    `host.facts`, `wings.status` (fixed `wings.service` only) and
    `worker.self_check`.
-8. Keep arbitrary shell, user-controlled paths, units, URLs, scripts, file
+7. Keep arbitrary shell, user-controlled paths, units, URLs, scripts, file
    globs, customer-server actions and privileged service mutations prohibited.
-9. Keep consent-gated diagnostics separate; heartbeat connectivity must not
+8. Keep consent-gated diagnostics separate; heartbeat connectivity must not
    silently enable additional collection.
-10. Complete disposable Ubuntu 24.04 install, reboot, heartbeat, revocation,
-    recovery, rollback and permission-boundary acceptance before beta enablement.
+9. Complete disposable Ubuntu 24.04 install, reboot, heartbeat, revocation,
+   recovery, rollback and permission-boundary acceptance before beta enablement.
 
 Until these are complete, hosts may be paired in controlled testing but must not be marked Verified or enabled for production monitoring.
 
