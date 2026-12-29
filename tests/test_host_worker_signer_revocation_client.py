@@ -25,7 +25,7 @@ def test_revoke_worker_certificate_uses_fixed_serial_operation(tmp_path: Path):
                     captured.append(json.loads(stream.readline(16 * 1024 + 1)))
                 conn.sendall(json.dumps({"ok": True, "result": {
                     "revoked": True, "serial_number": "123456", "crl_number": 9
-                }}).encode() + b"\\n")
+                }}).encode() + b"\n")
         finally:
             listener.close()
 
