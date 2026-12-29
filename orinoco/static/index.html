@@ -762,6 +762,7 @@
               <h5 id="host-worker-ca-heading">Secure worker identity authority</h5>
               <p class="settings-description">Worker identity is issued by a separately versioned, least-privilege signer. The offline root private key stays on a disconnected operator workstation; the online intermediate key is readable only by the dedicated signer service. Orinoco's web process never stores or reads either CA private key.</p>
               <p class="settings-feedback" role="note">Provisioning is an operator-run host task. Install and verify the pinned signer package, provision its intermediate from the offline root, then return here to check readiness and copy the public root certificate. Do not enable production pairing until the worker integration and recovery acceptance gates pass.</p>
+              <p class="settings-feedback" role="alert"><strong>Production security gate:</strong> production pairing remains disabled until signer key custody is independently reviewed, the intermediate key is readable by its service account only, encrypted backup/recovery is verified, key rotation/revocation is documented, and the offline-root design has passed disposable test-host acceptance. Disposable test hosts only.</p>
               <div class="admin-health-overall" id="host-worker-ca-state" role="status" aria-live="polite">
                 <span class="admin-health-indicator state-unknown"></span>
                 <strong>Checking certificate authority</strong>
