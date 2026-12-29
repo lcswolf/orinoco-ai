@@ -31,6 +31,9 @@ services:
       ENABLE_GAME_SERVER_STATUS: ${ENABLE_GAME_SERVER_STATUS:-false}
       ORINOCO_PTERODACTYL_URL: ${ORINOCO_PTERODACTYL_URL:-}
       ORINOCO_TRUSTED_PROXY_IPS: ${ORINOCO_TRUSTED_PROXY_IPS:-}
+      # Exact Nginx peer IP as observed by Orinoco. Empty means mTLS heartbeat
+      # ingress fails closed until the proxy path has been measured and pinned.
+      ORINOCO_HOST_WORKER_TRUSTED_PROXY_IPS: ${ORINOCO_HOST_WORKER_TRUSTED_PROXY_IPS:-}
       ORINOCO_BOOTSTRAP_TOKEN: ${ORINOCO_BOOTSTRAP_TOKEN:-}
       ORINOCO_BACKUP_ENABLED: ${ORINOCO_BACKUP_ENABLED:-false}
       ORINOCO_BACKUP_KEY: ${ORINOCO_BACKUP_KEY:-}
