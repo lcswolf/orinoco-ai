@@ -723,16 +723,15 @@
             <p class="settings-feedback" id="host-worker-install-feedback" role="status" aria-live="polite">Installation controls will become available after the independent worker release and secure pairing service pass their acceptance gates.</p>
             <section class="settings-subsection" aria-labelledby="host-worker-ca-heading">
               <h5 id="host-worker-ca-heading">Secure worker identity authority</h5>
-              <p class="settings-description">Orinoco uses a local certificate authority for worker identity. Its private signing key stays in the private Orinoco data directory with owner-only permissions; only the public CA certificate can be copied to the reverse proxy. Initialize this only when you are ready to configure the dedicated mutual-TLS worker endpoint.</p>
-              <p class="settings-feedback error" role="note">Production security gate: this beta CA signing key is stored on the Orinoco application host and is readable by its service account. Do not use this authority for production workers until encrypted backup/recovery, key rotation/revocation and signer isolation (or an offline-root design) have been reviewed and configured. Disposable test hosts only.</p>
+              <p class="settings-description">Worker identity is issued by a separately versioned, least-privilege signer. The offline root private key stays on a disconnected operator workstation; the online intermediate key is readable only by the dedicated signer service. Orinoco's web process never stores or reads either CA private key.</p>
+              <p class="settings-feedback" role="note">Provisioning is an operator-run host task. Install and verify the pinned signer package, provision its intermediate from the offline root, then return here to check readiness and copy the public root certificate. Do not enable production pairing until the worker integration and recovery acceptance gates pass.</p>
               <div class="admin-health-overall" id="host-worker-ca-state" role="status" aria-live="polite">
                 <span class="admin-health-indicator state-unknown"></span>
                 <strong>Checking certificate authority</strong>
                 <span>CA state has not yet been checked.</span>
               </div>
               <div class="settings-actions">
-                <button class="dialog-cancel" id="host-worker-ca-initialize" type="button" disabled>Initialize local worker CA</button>
-                <button class="dialog-cancel" id="host-worker-ca-copy" type="button" hidden>Copy public CA certificate</button>
+                <button class="dialog-cancel" id="host-worker-ca-copy" type="button" hidden>Copy public root certificate</button>
               </div>
               <label class="settings-description" for="host-worker-ca-certificate">Public CA certificate — never contains the private signing key</label>
               <textarea id="host-worker-ca-certificate" rows="8" readonly spellcheck="false" hidden></textarea>
