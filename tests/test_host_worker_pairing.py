@@ -97,8 +97,8 @@ def _signed_response(tmp_path: Path, state_dir: Path):
         "fingerprint_sha256": leaf.fingerprint(hashes.SHA256()).hex(),
         "not_before": leaf.not_valid_before_utc.isoformat(),
         "not_after": leaf.not_valid_after_utc.isoformat(),
-        "certificate_pem": leaf_pem + intermediate_pem,
-        "ca_certificate_pem": root_pem,
+        "certificate_pem": (leaf_pem + intermediate_pem).decode("ascii"),
+        "ca_certificate_pem": root_pem.decode("ascii"),
     }
     return identity, fingerprint, {
         "host_id": "host-test-123",
