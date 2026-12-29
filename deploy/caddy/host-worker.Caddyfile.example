@@ -20,13 +20,21 @@
         }
     }
 
-    reverse_proxy 127.0.0.1:8082 {
-        # These values are overwritten here after Caddy validates the TLS client
-        # certificate. Nginx port 8082 is a separate loopback-only listener.
+    # Loopback is not an authentication boundary: authenticate Caddy to Nginx
+    # as well, so local processes cannot forge the worker-verification headers.
+    reverse_proxy https://127.0.0.1:8082 {
         header_up X-Orinoco-Worker-Client-Verify "SUCCESS"
         header_up X-Orinoco-Worker-Cert-Fingerprint {http.request.tls.client.fingerprint}
         header_up X-Orinoco-Worker-Cert-URI {http.request.tls.client.san.uris.0}
         header_up X-Forwarded-For {remote_host}
         header_up X-Forwarded-Proto "https"
+
+        transport http {
+            tls_server_name orinoco-host-worker-proxy.internal
+            tls_trust_pool file {
+                pem_file {$ORINOCO_HOST_WORKER_PROXY_CA_CERT}
+            }
+            tls_client_auth {$ORINOCO_HOST_WORKER_PROXY_CLIENT_CERT} {$ORINOCO_HOST_WORKER_PROXY_CLIENT_KEY}
+        }
     }
 }
