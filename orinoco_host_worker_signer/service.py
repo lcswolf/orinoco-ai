@@ -47,6 +47,34 @@ def _verify_ed25519_certificate(cert: x509.Certificate, issuer: x509.Certificate
         raise SignerError("certificate chain signature is invalid") from exc
 
 
+def _read_regular_file(path: Path, *, private: bool, max_bytes: int = 64 * 1024) -> bytes:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = -1
+    try:
+        descriptor = os.open(path, flags)
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid():
+            raise SignerError("signer material must be a regular file owned by the signer identity")
+        if private and info.st_mode & 0o077:
+            raise SignerError("intermediate private key must be owner-only")
+        if not private and info.st_mode & 0o022:
+            raise SignerError("public trust files must not be writable by group or other")
+        if info.st_size > max_bytes:
+            raise SignerError("signer material exceeds size limit")
+        with os.fdopen(descriptor, "rb") as handle:
+            descriptor = -1
+            data = handle.read(max_bytes + 1)
+        if len(data) > max_bytes:
+            raise SignerError("signer material exceeds size limit")
+        return data
+    except SignerError:
+        raise
+    except OSError as exc:
+        raise SignerError("signer material could not be read safely") from exc
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+
 class IntermediateSigner:
     def __init__(self, state_dir: Path, *, allowed_app_uid: int, audit_path: Path):
         self.state_dir = Path(state_dir)
@@ -59,22 +87,9 @@ class IntermediateSigner:
         self.root_path = self.state_dir / "root-cert.pem"
 
     def _load_chain(self) -> tuple[Ed25519PrivateKey, x509.Certificate, x509.Certificate]:
-        for path in (self.key_path, self.intermediate_path, self.root_path):
-            try:
-                info = path.lstat()
-            except OSError as exc:
-                raise SignerError("signer material is not provisioned") from exc
-            if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
-                raise SignerError("signer material must be regular files")
-            if info.st_uid != os.geteuid():
-                raise SignerError("signer material must be owned by the signer identity")
-            if path == self.key_path and info.st_mode & 0o077:
-                raise SignerError("intermediate private key must be owner-only")
-            if path != self.key_path and info.st_mode & 0o022:
-                raise SignerError("public trust files must not be writable by group or other")
-            if info.st_size > 64 * 1024:
-                raise SignerError("signer material exceeds size limit")
-        key = serialization.load_pem_private_key(self.key_path.read_bytes(), password=None)
+        key = serialization.load_pem_private_key(_read_regular_file(self.key_path, private=True), password=None)
+        intermediate = x509.load_pem_x509_certificate(_read_regular_file(self.intermediate_path, private=False))
+        root = x509.load_pem_x509_certificate(_read_regular_file(self.root_path, private=False))
         if not isinstance(key, Ed25519PrivateKey):
             raise SignerError("intermediate key must be Ed25519")
         intermediate = _load_cert(self.intermediate_path)
