@@ -661,6 +661,23 @@ def get_active_host_worker_certificate_binding(
     }
 
 
+
+def list_host_worker_certificate_serials(
+    *, host_id: str, database_path: Path = DEFAULT_DATABASE_PATH
+) -> list[str]:
+    """Return all issued serials for a host so signer revocation can be retried idempotently."""
+    try:
+        canonical_host_id = str(uuid.UUID(host_id))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ValueError("Host identity is invalid.") from exc
+    with _database(database_path) as connection:
+        rows = connection.execute(
+            "SELECT serial_number FROM host_worker_certificates WHERE host_id=? ORDER BY issued_at",
+            (canonical_host_id,),
+        ).fetchall()
+    return [str(row["serial_number"]) for row in rows]
+
+
 def complete_host_worker_certificate_renewal(
     *,
     current_certificate_fingerprint_sha256: str,
