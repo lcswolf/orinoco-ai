@@ -65,6 +65,39 @@ jobs:
           set -euo pipefail
           caddy_log="$RUNNER_TEMP/caddy-validation.log"
           nginx_log="$RUNNER_TEMP/nginx-validation.log"
+          proxy_pki="$RUNNER_TEMP/orinoco-host-worker-proxy"
+          mkdir -m 0700 "$proxy_pki"
+
+          # Generate throwaway local-hop credentials for config validation.
+          openssl genpkey -algorithm ED25519 -out "$proxy_pki/ca.key"
+          openssl req -x509 -new -key "$proxy_pki/ca.key" -out "$proxy_pki/ca.crt" -days 2 \
+            -subj "/CN=CI Orinoco Host Worker Proxy CA" \
+            -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
+            -addext "keyUsage=critical,keyCertSign,cRLSign"
+          openssl genpkey -algorithm ED25519 -out "$proxy_pki/server.key"
+          openssl req -new -key "$proxy_pki/server.key" -out "$proxy_pki/server.csr" \
+            -subj "/CN=orinoco-host-worker-proxy.internal"
+          cat > "$proxy_pki/server.ext" <<'EOF'
+          basicConstraints=critical,CA:FALSE
+          keyUsage=critical,digitalSignature
+          extendedKeyUsage=serverAuth
+          subjectAltName=DNS:orinoco-host-worker-proxy.internal
+          EOF
+          openssl x509 -req -in "$proxy_pki/server.csr" -CA "$proxy_pki/ca.crt" \
+            -CAkey "$proxy_pki/ca.key" -CAcreateserial -out "$proxy_pki/server.crt" \
+            -days 2 -extfile "$proxy_pki/server.ext"
+          openssl genpkey -algorithm ED25519 -out "$proxy_pki/client.key"
+          openssl req -new -key "$proxy_pki/client.key" -out "$proxy_pki/client.csr" \
+            -subj "/CN=orinoco-caddy-proxy"
+          cat > "$proxy_pki/client.ext" <<'EOF'
+          basicConstraints=critical,CA:FALSE
+          keyUsage=critical,digitalSignature
+          extendedKeyUsage=clientAuth
+          subjectAltName=URI:urn:orinoco:proxy:caddy
+          EOF
+          openssl x509 -req -in "$proxy_pki/client.csr" -CA "$proxy_pki/ca.crt" \
+            -CAkey "$proxy_pki/ca.key" -CAserial "$proxy_pki/ca.srl" \
+            -out "$proxy_pki/client.crt" -days 2 -extfile "$proxy_pki/client.ext"
 
           set +e
           docker run --rm \
@@ -91,6 +124,7 @@ jobs:
             --env ORINOCO_HOST_WORKER_DOMAIN=worker.example.net \
             --env ORINOCO_HOST_WORKER_CA_CERT=/etc/ssl/cert.pem \
             --volume "$worker_caddyfile:/etc/caddy/Caddyfile:ro" \
+            --volume "$proxy_pki:/etc/orinoco-host-worker-proxy:ro" \
             caddy:2.11.9-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile \
             >"$worker_caddy_log" 2>&1
           worker_caddy_status=$?
@@ -98,6 +132,7 @@ jobs:
 
           docker run --rm \
             --volume "$PWD/deploy/nginx/orinoco.conf.example:/etc/nginx/conf.d/orinoco.conf:ro" \
+            --volume "$proxy_pki:/etc/orinoco-host-worker-proxy:ro" \
             nginx:1.28-alpine nginx -t >"$nginx_log" 2>&1
           nginx_status=$?
           cat "$nginx_log"
