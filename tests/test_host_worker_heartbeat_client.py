@@ -112,7 +112,7 @@ def _snapshot():
     }
 
 
-def test_mtls_heartbeat_sends_only_bounded_health_fields(tmp_path, monkeypatch, monkeypatch):
+def test_mtls_heartbeat_sends_only_bounded_health_fields(tmp_path, monkeypatch):
     state_dir, metadata, _ = _paired_state(tmp_path, monkeypatch)
     monkeypatch.setattr(heartbeat, "_read_timer_state", lambda: "active")
     opener = _Opener()
@@ -140,7 +140,7 @@ def test_mtls_heartbeat_sends_only_bounded_health_fields(tmp_path, monkeypatch, 
     assert "private-hostname" not in opener.request.data.decode("utf-8")
 
 
-def test_failed_delivery_consumes_sequence_and_next_send_increments(tmp_path, monkeypatch, monkeypatch):
+def test_failed_delivery_consumes_sequence_and_next_send_increments(tmp_path, monkeypatch):
     state_dir, _, _ = _paired_state(tmp_path, monkeypatch)
     monkeypatch.setattr(heartbeat, "_read_timer_state", lambda: "unknown")
     failed = _Opener(fail=True)
@@ -202,7 +202,7 @@ def test_heartbeat_service_unit_allows_only_unprivileged_outbound_network_famili
 
 
 
-def test_default_mtls_opener_disables_ambient_proxy_configuration(tmp_path, monkeypatch, monkeypatch):
+def test_default_mtls_opener_disables_ambient_proxy_configuration(tmp_path, monkeypatch):
     state_dir, _, _ = _paired_state(tmp_path, monkeypatch)
     monkeypatch.setattr(heartbeat, "_read_timer_state", lambda: "active")
     captured = []
@@ -224,7 +224,7 @@ def test_default_mtls_opener_disables_ambient_proxy_configuration(tmp_path, monk
 
 
 
-def test_mtls_heartbeat_sender_accepts_verified_host_acknowledgement(tmp_path, monkeypatch, monkeypatch):
+def test_mtls_heartbeat_sender_accepts_verified_host_acknowledgement(tmp_path, monkeypatch):
     state_dir, _, _ = _paired_state(tmp_path, monkeypatch)
     monkeypatch.setattr(heartbeat, "_read_timer_state", lambda: "active")
     opener = _Opener(status="verified")
