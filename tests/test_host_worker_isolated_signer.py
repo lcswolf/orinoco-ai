@@ -111,3 +111,29 @@ def test_rejects_unprovisioned_or_incomplete_signer_state(tmp_path):
         audit_path=tmp_path / "audit.jsonl")
     with pytest.raises(SignerError, match="not provisioned"):
         signer.status()
+
+
+def test_revocation_persists_and_publishes_signed_crl(tmp_path):
+    signer = _signer(tmp_path)
+    issued = signer.issue(_csr(), "a" * 32)
+    revoked = signer.handle(os.geteuid(), {
+        "operation": "revoke_worker_certificate", "serial_number": issued["serial_number"]
+    })["result"]
+    assert revoked["revoked"] is True
+    status = signer.status()
+    crl = x509.load_pem_x509_crl(status["crl_pem"].encode("ascii"))
+    assert status["crl_number"] == revoked["crl_number"]
+    assert any(item.serial_number == int(issued["serial_number"]) for item in crl)
+    intermediate = x509.load_pem_x509_certificate(status["intermediate_certificate_pem"].encode("ascii"))
+    intermediate.public_key().verify(crl.signature, crl.tbs_certlist_bytes)
+    assert signer.revoke(issued["serial_number"])["crl_number"] == revoked["crl_number"]
+
+
+def test_revocation_rejects_invalid_serial_and_unapproved_operation_fields(tmp_path):
+    signer = _signer(tmp_path)
+    with pytest.raises(SignerError, match="serial is invalid"):
+        signer.revoke("../bad")
+    with pytest.raises(SignerError, match="not permitted"):
+        signer.handle(os.geteuid(), {
+            "operation": "revoke_worker_certificate", "serial_number": "123", "reason": "anything"
+        })
