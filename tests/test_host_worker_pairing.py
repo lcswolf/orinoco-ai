@@ -17,6 +17,7 @@ from orinoco_host_worker.pairing import (
     _NoRedirect,
     _validate_orinoco_url,
     pair_worker,
+    _write_staging_file,
 )
 
 
@@ -109,6 +110,28 @@ def _signed_response(tmp_path: Path, state_dir: Path):
             "certificate_pem": issued["certificate_pem"],
             "ca_certificate_pem": issued["ca_certificate_pem"]},
     }
+
+
+
+def test_pairing_staging_writer_refuses_overwrite_and_symlinks(tmp_path):
+    target = tmp_path / "target"
+    target.write_bytes(b"original")
+    link = tmp_path / "linked"
+    link.symlink_to(target)
+
+    with pytest.raises(WorkerPairingError, match="could not be written safely"):
+        _write_staging_file(tmp_path, "target", b"replacement", 0o600)
+    with pytest.raises(WorkerPairingError, match="could not be written safely"):
+        _write_staging_file(tmp_path, "linked", b"replacement", 0o600)
+
+    assert target.read_bytes() == b"original"
+    assert link.is_symlink()
+
+
+def test_pairing_staging_writer_rejects_path_names_and_unsupported_modes(tmp_path):
+    for name, mode in (("../outside", 0o600), ("nested/file", 0o600), ("file", 0o640)):
+        with pytest.raises(WorkerPairingError, match="parameters are invalid"):
+            _write_staging_file(tmp_path, name, b"content", mode)
 
 
 def test_pair_worker_submits_token_and_csr_over_https_and_stores_certificates(tmp_path):
