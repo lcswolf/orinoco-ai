@@ -89,37 +89,49 @@ def _load_and_validate_certificates(
     expected_fingerprint: str,
 ) -> tuple[x509.Certificate, str]:
     try:
-        certificate = x509.load_pem_x509_certificate(certificate_pem)
-        ca_certificate = x509.load_pem_x509_certificate(ca_certificate_pem)
+        chain = x509.load_pem_x509_certificates(certificate_pem)
+        if len(chain) != 2:
+            raise WorkerPairingError("Orinoco must return exactly a worker leaf and intermediate certificate.")
+        certificate, intermediate = chain
+        root = x509.load_pem_x509_certificate(ca_certificate_pem)
     except (ValueError, TypeError) as exc:
         raise WorkerPairingError("Orinoco returned an invalid certificate chain.") from exc
 
-    ca_public_key = ca_certificate.public_key()
-    if not isinstance(ca_public_key, Ed25519PublicKey):
-        raise WorkerPairingError("Orinoco CA certificate does not use Ed25519.")
+    root_key = root.public_key()
+    intermediate_key = intermediate.public_key()
+    if not isinstance(root_key, Ed25519PublicKey) or not isinstance(intermediate_key, Ed25519PublicKey):
+        raise WorkerPairingError("Orinoco CA chain must use Ed25519.")
     try:
-        ca_constraints = ca_certificate.extensions.get_extension_for_class(x509.BasicConstraints).value
-        ca_usage = ca_certificate.extensions.get_extension_for_class(x509.KeyUsage).value
-        ca_public_key.verify(ca_certificate.signature, ca_certificate.tbs_certificate_bytes)
-    except (x509.ExtensionNotFound, InvalidSignature, ValueError, UnsupportedAlgorithm) as exc:
-        raise WorkerPairingError("Orinoco CA certificate failed its trust checks.") from exc
-    if (
-        ca_certificate.subject != ca_certificate.issuer
-        or not ca_constraints.ca
-        or ca_constraints.path_length != 0
-        or not ca_usage.key_cert_sign
-        or not ca_usage.crl_sign
-    ):
-        raise WorkerPairingError("Orinoco CA certificate constraints are invalid.")
-
-    try:
-        ca_public_key.verify(certificate.signature, certificate.tbs_certificate_bytes)
+        root_constraints = root.extensions.get_extension_for_class(x509.BasicConstraints).value
+        root_usage = root.extensions.get_extension_for_class(x509.KeyUsage).value
+        intermediate_constraints = intermediate.extensions.get_extension_for_class(x509.BasicConstraints).value
+        intermediate_usage = intermediate.extensions.get_extension_for_class(x509.KeyUsage).value
         constraints = certificate.extensions.get_extension_for_class(x509.BasicConstraints).value
         usage = certificate.extensions.get_extension_for_class(x509.KeyUsage).value
         extended_usage = certificate.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
         san = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+        root_key.verify(root.signature, root.tbs_certificate_bytes)
+        root_key.verify(intermediate.signature, intermediate.tbs_certificate_bytes)
+        intermediate_key.verify(certificate.signature, certificate.tbs_certificate_bytes)
     except (x509.ExtensionNotFound, InvalidSignature, ValueError, UnsupportedAlgorithm) as exc:
-        raise WorkerPairingError("Worker client certificate failed its trust checks.") from exc
+        raise WorkerPairingError("Worker certificate chain failed its signature or constraints checks.") from exc
+
+    if (
+        root.subject != root.issuer
+        or intermediate.issuer != root.subject
+        or certificate.issuer != intermediate.subject
+        or not root_constraints.ca
+        or root_constraints.path_length != 1
+        or not root_usage.key_cert_sign
+        or not root_usage.crl_sign
+        or not intermediate_constraints.ca
+        or intermediate_constraints.path_length != 0
+        or not intermediate_usage.key_cert_sign
+        or not intermediate_usage.crl_sign
+        or not root.extensions.get_extension_for_class(x509.BasicConstraints).critical
+        or not intermediate.extensions.get_extension_for_class(x509.BasicConstraints).critical
+    ):
+        raise WorkerPairingError("Orinoco root or intermediate CA constraints are invalid.")
 
     certificate_public_key = certificate.public_key()
     if not isinstance(certificate_public_key, Ed25519PublicKey):
@@ -134,8 +146,7 @@ def _load_and_validate_certificates(
     uris = san.get_values_for_type(x509.UniformResourceIdentifier)
     subject_attributes = [attribute for rdn in certificate.subject.rdns for attribute in rdn]
     if (
-        certificate.issuer != ca_certificate.subject
-        or actual_der != expected_der
+        actual_der != expected_der
         or len(subject_attributes) != 1
         or len(common_names) != 1
         or common_names[0].value != worker_id
@@ -158,32 +169,24 @@ def _load_and_validate_certificates(
         raise WorkerPairingError("Worker client certificate identity or usage does not match this host.")
 
     now = datetime.now(timezone.utc)
-    if ca_certificate.not_valid_before_utc > now or ca_certificate.not_valid_after_utc <= now:
-        raise WorkerPairingError("Orinoco CA certificate is not currently valid.")
+    for ca_certificate in (root, intermediate):
+        if ca_certificate.not_valid_before_utc > now or ca_certificate.not_valid_after_utc <= now:
+            raise WorkerPairingError("Orinoco CA chain contains a certificate that is not currently valid.")
+    if intermediate.not_valid_before_utc < root.not_valid_before_utc or intermediate.not_valid_after_utc > root.not_valid_after_utc:
+        raise WorkerPairingError("Orinoco intermediate validity exceeds the offline root.")
     if certificate.not_valid_before_utc > now + timedelta(minutes=2):
         raise WorkerPairingError("Worker client certificate is not yet valid.")
     if certificate.not_valid_after_utc <= now:
         raise WorkerPairingError("Worker client certificate is already expired.")
     if certificate.not_valid_after_utc <= certificate.not_valid_before_utc:
         raise WorkerPairingError("Worker client certificate validity interval is invalid.")
-    if certificate.not_valid_after_utc > now + timedelta(days=90, minutes=5):
-        raise WorkerPairingError("Worker client certificate validity exceeds the permitted lifetime.")
+    if certificate.not_valid_after_utc > now + timedelta(hours=24, minutes=5):
+        raise WorkerPairingError("Worker client certificate validity exceeds the fixed 24-hour lifetime.")
     fingerprint = certificate.fingerprint(hashes.SHA256()).hex()
     if not re.fullmatch(r"[0-9a-f]{64}", expected_fingerprint) or fingerprint != expected_fingerprint:
         raise WorkerPairingError("Worker client certificate fingerprint does not match the enrolment response.")
-    ca_fingerprint = ca_certificate.fingerprint(hashes.SHA256()).hex()
+    ca_fingerprint = root.fingerprint(hashes.SHA256()).hex()
     return certificate, ca_fingerprint
-
-
-def _write_staging_file(directory: Path, name: str, data: bytes, mode: int) -> None:
-    path = directory / name
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(path, flags, mode)
-    with os.fdopen(descriptor, "wb") as stream:
-        stream.write(data)
-        stream.flush()
-        os.fchmod(stream.fileno(), mode)
-        os.fsync(stream.fileno())
 
 
 def _persist_pairing_bundle(directory: Path, metadata: dict[str, object], certificate_pem: bytes, ca_certificate_pem: bytes) -> None:
