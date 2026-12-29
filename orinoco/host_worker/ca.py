@@ -52,6 +52,9 @@ class HostWorkerCertificateAuthority:
             "Host Worker signer using the offline-root operator procedure."
         )
 
+    def revoke_worker_certificate(self, serial_number: str) -> dict[str, object]:
+        return self.client.revoke_worker_certificate(serial_number)
+
     def ca_certificate_pem(self) -> bytes:
         try:
             return self.client.status()["root_certificate_pem"].encode("ascii")
