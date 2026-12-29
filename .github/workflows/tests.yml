@@ -33,7 +33,7 @@ jobs:
       - name: Check frontend JavaScript syntax
         run: node --check orinoco/static/app.js
       - name: Compile Python source and scripts
-        run: python -m compileall -q orinoco scripts tests
+        run: python -m compileall -q orinoco orinoco_host_worker orinoco_host_worker_signer scripts tests
       - name: Run tests
         run: python -m pytest -q
       # Keep security audits blocking, but run them after the test suite so an
