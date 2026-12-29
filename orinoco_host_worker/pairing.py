@@ -361,6 +361,8 @@ def pair_worker(
         "certificate_fingerprint_sha256": result["fingerprint_sha256"],
         "ca_fingerprint_sha256": ca_fingerprint,
         "not_after": certificate.not_valid_after_utc.isoformat(),
+        "client_certificate_pem": certificate_pem.decode("ascii"),
+        "renewal_attempt_at": None,
         "orinoco_url": base_url,
         "heartbeat_url": heartbeat_base_url,
     }
