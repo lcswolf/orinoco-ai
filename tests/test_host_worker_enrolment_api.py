@@ -319,8 +319,9 @@ def test_mtls_certificate_renewal_is_bound_to_current_certificate_and_idempotent
         assert enrolled.status_code == 200
         current = enrolled.json()
         headers = {
-            "X-Orinoco-Host-Worker-MTLS-Verified": "1",
-            "X-Orinoco-Host-Worker-Client-Fingerprint": current["fingerprint_sha256"],
+            "X-Orinoco-Worker-Client-Verify": "SUCCESS",
+            "X-Orinoco-Worker-Cert-Fingerprint": current["fingerprint_sha256"],
+            "X-Orinoco-Worker-Cert-URI": f"urn:orinoco:worker:{worker_id}",
         }
         renewed = client.post(
             "/api/host-worker/v1/renew",
@@ -330,6 +331,11 @@ def test_mtls_certificate_renewal_is_bound_to_current_certificate_and_idempotent
         repeated = client.post(
             "/api/host-worker/v1/renew",
             headers=headers,
+            json={"csr_pem": csr_pem.decode("ascii")},
+        )
+        wrong_identity = client.post(
+            "/api/host-worker/v1/renew",
+            headers={**headers, "X-Orinoco-Worker-Cert-URI": "urn:orinoco:worker:" + ("0" * 32)},
             json={"csr_pem": csr_pem.decode("ascii")},
         )
         unauthenticated = client.post(
@@ -342,6 +348,7 @@ def test_mtls_certificate_renewal_is_bound_to_current_certificate_and_idempotent
     assert renewed.json()["serial_number"] != current["serial_number"]
     assert repeated.status_code == 200
     assert repeated.json()["serial_number"] == renewed.json()["serial_number"]
+    assert wrong_identity.status_code == 401
     assert unauthenticated.status_code == 401
     with sqlite3.connect(database) as connection:
         rows = connection.execute(
