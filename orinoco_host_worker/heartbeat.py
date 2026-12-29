@@ -22,9 +22,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from cryptography import x509
 from cryptography.exceptions import UnsupportedAlgorithm
-from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from .pairing import WorkerPairingError, _load_and_validate_certificates
@@ -328,7 +327,7 @@ def renew_worker_certificate_if_due(
         not_after = datetime.fromisoformat(metadata["not_after"])
     except (TypeError, ValueError) as exc:
         raise WorkerHeartbeatError("Worker certificate expiry metadata is invalid.") from exc
-    if not_after.tzinfo is None or not_after.utcoffset():
+    if not_after.tzinfo is None or not_after.utcoffset() is None:
         raise WorkerHeartbeatError("Worker certificate expiry metadata must be timezone-aware.")
     if not_after - now > renewal_window:
         return False
