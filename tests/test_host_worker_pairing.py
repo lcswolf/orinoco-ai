@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import json
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 from cryptography import x509
-from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-from orinoco.host_worker.ca import HostWorkerCertificateAuthority
 from orinoco_host_worker.identity import prepare_worker_identity
 from orinoco_host_worker.pairing import (
     WorkerPairingError,
@@ -50,24 +52,60 @@ class _FakeOpener:
 
 def _signed_response(tmp_path: Path, state_dir: Path):
     identity = prepare_worker_identity(state_dir)
-    ca = HostWorkerCertificateAuthority(tmp_path / "test-ca")
-    ca.initialize()
-    issued = ca.issue_client_certificate(
-        identity.csr_pem,
-        expected_worker_id=identity.worker_id,
+    worker_key = serialization.load_pem_private_key(
+        (state_dir / "worker-identity-ed25519.pem").read_bytes(), password=None
     )
-    ca_fingerprint = x509.load_pem_x509_certificate(issued.ca_certificate_pem).fingerprint(hashes.SHA256()).hex()
-    return identity, ca_fingerprint, {
+    now = datetime.now(timezone.utc)
+    root_key = Ed25519PrivateKey.generate()
+    root_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Orinoco Test Offline Root")])
+    root = (x509.CertificateBuilder().subject_name(root_name).issuer_name(root_name)
+        .public_key(root_key.public_key()).serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=5)).not_valid_after(now + timedelta(days=3650))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=1), critical=True)
+        .add_extension(x509.KeyUsage(digital_signature=False, content_commitment=False,
+            key_encipherment=False, data_encipherment=False, key_agreement=False,
+            key_cert_sign=True, crl_sign=True, encipher_only=None, decipher_only=None), critical=True)
+        .sign(root_key, algorithm=None))
+    intermediate_key = Ed25519PrivateKey.generate()
+    intermediate_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Orinoco Test Intermediate")])
+    intermediate = (x509.CertificateBuilder().subject_name(intermediate_name).issuer_name(root_name)
+        .public_key(intermediate_key.public_key()).serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=5)).not_valid_after(now + timedelta(days=365))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+        .add_extension(x509.KeyUsage(digital_signature=False, content_commitment=False,
+            key_encipherment=False, data_encipherment=False, key_agreement=False,
+            key_cert_sign=True, crl_sign=True, encipher_only=None, decipher_only=None), critical=True)
+        .sign(root_key, algorithm=None))
+    csr = x509.load_pem_x509_csr(identity.csr_pem)
+    leaf = (x509.CertificateBuilder().subject_name(csr.subject).issuer_name(intermediate_name)
+        .public_key(worker_key.public_key()).serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=2)).not_valid_after(now + timedelta(hours=24))
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .add_extension(x509.KeyUsage(digital_signature=True, content_commitment=False,
+            key_encipherment=False, data_encipherment=False, key_agreement=False,
+            key_cert_sign=False, crl_sign=False, encipher_only=None, decipher_only=None), critical=True)
+        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), critical=True)
+        .add_extension(csr.extensions.get_extension_for_class(x509.SubjectAlternativeName).value, critical=False)
+        .sign(intermediate_key, algorithm=None))
+    leaf_pem = leaf.public_bytes(serialization.Encoding.PEM)
+    intermediate_pem = intermediate.public_bytes(serialization.Encoding.PEM)
+    root_pem = root.public_bytes(serialization.Encoding.PEM)
+    fingerprint = root.fingerprint(hashes.SHA256()).hex()
+    issued = {
+        "worker_id": identity.worker_id,
+        "serial_number": str(leaf.serial_number),
+        "fingerprint_sha256": leaf.fingerprint(hashes.SHA256()).hex(),
+        "not_before": leaf.not_valid_before_utc.isoformat(),
+        "not_after": leaf.not_valid_after_utc.isoformat(),
+        "certificate_pem": leaf_pem + intermediate_pem,
+        "ca_certificate_pem": root_pem,
+    }
+    return identity, fingerprint, {
         "host_id": "host-test-123",
         "installation_id": "installation-test-123",
         "worker_id": identity.worker_id,
         "protocol_version": 1,
-        "serial_number": issued.serial_number,
-        "fingerprint_sha256": issued.fingerprint_sha256,
-        "not_before": issued.not_before,
-        "not_after": issued.not_after,
-        "certificate_pem": issued.certificate_pem.decode("ascii"),
-        "ca_certificate_pem": issued.ca_certificate_pem.decode("ascii"),
+        **issued,
     }
 
 
@@ -147,15 +185,11 @@ def test_pair_worker_rejects_certificate_for_another_worker(tmp_path):
 def test_pair_worker_rejects_certificate_signed_by_untrusted_ca(tmp_path):
     state_dir = tmp_path / "worker-state"
     identity, ca_fingerprint, payload = _signed_response(tmp_path, state_dir)
-    other_ca = HostWorkerCertificateAuthority(tmp_path / "other-ca")
-    other_ca.initialize()
-    other_issued = other_ca.issue_client_certificate(
-        identity.csr_pem,
-        expected_worker_id=identity.worker_id,
-    )
-    payload["ca_certificate_pem"] = other_issued.ca_certificate_pem.decode("ascii")
+    other_state = tmp_path / "other-worker"
+    _, other_fingerprint, other_payload = _signed_response(tmp_path, other_state)
+    payload["ca_certificate_pem"] = other_payload["ca_certificate_pem"]
     opener = _FakeOpener(_FakeResponse(json.dumps(payload).encode("utf-8")))
-    with pytest.raises(WorkerPairingError, match="trust checks"):
+    with pytest.raises(WorkerPairingError, match="fingerprint does not match|chain"):
         pair_worker(
             orinoco_url="https://orinoco.example.test",
             token="one-time-secret-token",
