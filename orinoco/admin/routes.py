@@ -38,6 +38,8 @@ from orinoco.admin.settings_catalog import describe_settings, validate_settings_
 from orinoco.runtime_settings import get_runtime_setting
 from orinoco.discord.credentials import discord_bot_token_configured
 from orinoco.research.webpage import SafeFetchError, fetch_public_page
+from orinoco.host_worker.ca import HostWorkerCertificateAuthority
+from orinoco.host_worker_signer_client import HostWorkerSignerClientError
 from orinoco.host_worker.store import (
     HostWorkerStoreError,
     create_host_record,
