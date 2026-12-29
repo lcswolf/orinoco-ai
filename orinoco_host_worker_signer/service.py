@@ -182,9 +182,15 @@ class IntermediateSigner:
 
     def _audit(self, event: dict[str, Any]) -> None:
         self.audit_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        parent_info = self.audit_path.parent.lstat()
+        if stat.S_ISLNK(parent_info.st_mode) or not stat.S_ISDIR(parent_info.st_mode) or parent_info.st_uid != os.geteuid() or parent_info.st_mode & 0o077:
+            raise SignerError("audit directory must be a private signer-owned directory")
         fd = os.open(self.audit_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
         try:
-            os.write(fd, (json.dumps(event, sort_keys=True, separators=(",", ":"))+"\n").encode())
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+                raise SignerError("audit file must be a private signer-owned regular file")
+            os.write(fd, (json.dumps(event, sort_keys=True, separators=(",", ":")) + "\n").encode())
             os.fsync(fd)
         finally:
             os.close(fd)
