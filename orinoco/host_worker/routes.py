@@ -19,6 +19,8 @@ from .csr import WorkerCSRValidationError, validate_worker_csr
 from .store import (
     HostWorkerStoreError,
     complete_host_worker_enrolment,
+    complete_host_worker_certificate_renewal,
+    get_active_host_worker_certificate_binding,
     get_completed_host_worker_enrolment,
     validate_host_worker_enrolment_token,
     record_authenticated_host_worker_heartbeat,
@@ -185,6 +187,78 @@ def _trusted_host_worker_proxy(request: Request) -> bool:
     except ValueError:
         return False
     return peer in trusted
+
+
+class HostWorkerCertificateRenewalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    csr_pem: str = Field(min_length=64, max_length=16 * 1024)
+
+
+@router.post("/renew")
+async def renew_host_worker_certificate(
+    payload: HostWorkerCertificateRenewalRequest,
+    request: Request,
+    response: Response,
+) -> dict[str, object]:
+    """Renew a worker certificate over its existing verified mTLS connection."""
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    if not _trusted_host_worker_proxy(request):
+        raise HTTPException(status_code=403, detail="Host Worker reverse proxy is not trusted.")
+    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    if forwarded_proto != "https":
+        raise HTTPException(status_code=400, detail="Host Worker certificate renewal requires HTTPS.")
+    if request.headers.get("x-orinoco-host-worker-mtls-verified") != "1":
+        raise HTTPException(status_code=401, detail="An existing verified Host Worker client certificate is required.")
+    current_fingerprint = request.headers.get("x-orinoco-host-worker-client-fingerprint", "").strip().lower()
+    try:
+        binding = get_active_host_worker_certificate_binding(
+            certificate_fingerprint_sha256=current_fingerprint,
+            database_path=get_database_path(),
+        )
+    except (ValueError, HostWorkerStoreError) as exc:
+        raise HTTPException(status_code=401, detail="Current Host Worker certificate is not authorised for renewal.") from exc
+    if binding is None:
+        raise HTTPException(status_code=401, detail="Current Host Worker certificate is not active for renewal.")
+    try:
+        csr_pem = payload.csr_pem.encode("ascii")
+        identity = validate_worker_csr(csr_pem, expected_worker_id=str(binding["worker_id"]))
+    except (UnicodeEncodeError, WorkerCSRValidationError) as exc:
+        raise HTTPException(status_code=422, detail="Renewal CSR does not match the authenticated worker identity.") from exc
+
+    try:
+        authority = HostWorkerCertificateAuthority(get_database_path().parent / "host-worker-ca")
+        issued = authority.issue_client_certificate(
+            csr_pem,
+            expected_worker_id=identity.worker_id,
+        )
+    except (HostWorkerCAError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="Isolated Host Worker signer could not renew the certificate.") from exc
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+    try:
+        leaf = x509.load_pem_x509_certificate(issued.certificate_pem)
+        root = x509.load_pem_x509_certificate(issued.ca_certificate_pem)
+        renewed = complete_host_worker_certificate_renewal(
+            current_certificate_fingerprint_sha256=current_fingerprint,
+            worker_id=identity.worker_id,
+            csr_sha256=identity.csr_sha256,
+            serial_number=issued.serial_number,
+            fingerprint_sha256=issued.fingerprint_sha256,
+            ca_fingerprint_sha256=root.fingerprint(hashes.SHA256()).hex(),
+            issued_at=int(leaf.not_valid_before_utc.timestamp()),
+            expires_at=int(leaf.not_valid_after_utc.timestamp()),
+            certificate_pem=issued.certificate_pem.decode("ascii"),
+            ca_certificate_pem=issued.ca_certificate_pem.decode("ascii"),
+            database_path=get_database_path(),
+        )
+    except (ValueError, HostWorkerStoreError, UnicodeError) as exc:
+        raise HTTPException(status_code=409, detail="Host Worker certificate renewal could not be committed safely.") from exc
+    return _certificate_response(renewed)
 
 
 @router.post("/heartbeat")
