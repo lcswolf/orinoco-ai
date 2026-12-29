@@ -78,7 +78,9 @@ def _read_regular_file(path: Path, *, private: bool, max_bytes: int = 64 * 1024)
 class IntermediateSigner:
     def __init__(self, state_dir: Path, *, allowed_app_uid: int, audit_path: Path):
         self.state_dir = Path(state_dir)
-        self.allowed_app_uid = int(allowed_app_uid)
+        if isinstance(allowed_app_uid, bool) or not isinstance(allowed_app_uid, int) or allowed_app_uid < 1:
+            raise ValueError("allowed application UID must be a positive integer")
+        self.allowed_app_uid = allowed_app_uid
         self.audit_path = Path(audit_path)
         if not self.state_dir.is_absolute() or not self.audit_path.is_absolute():
             raise ValueError("signer paths must be absolute")
@@ -205,6 +207,9 @@ def serve(socket_path: Path, signer: IntermediateSigner) -> None:
     if not socket_path.is_absolute():
         raise ValueError("socket path must be absolute")
     socket_path.parent.mkdir(mode=0o750, parents=True, exist_ok=True)
+    parent_info = socket_path.parent.lstat()
+    if stat.S_ISLNK(parent_info.st_mode) or not stat.S_ISDIR(parent_info.st_mode) or parent_info.st_uid != os.geteuid() or parent_info.st_mode & 0o002:
+        raise SignerError("signer socket directory must be a real signer-owned directory")
     if socket_path.exists() or socket_path.is_symlink():
         raise SignerError("refusing to replace an existing signer socket path")
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
