@@ -131,6 +131,14 @@ server {
         proxy_pass http://orinoco_app;
     }
 
+    # Certificate renewal is allowed only on this mTLS-only listener; the
+    # application revalidates the current certificate and signer CRL.
+    location = /api/host-worker/v1/renew {
+        limit_req zone=orinoco_api burst=2 nodelay;
+        limit_req zone=orinoco_host_worker_heartbeat burst=1 nodelay;
+        proxy_pass http://orinoco_app;
+    }
+
     location / {
         return 404;
     }
