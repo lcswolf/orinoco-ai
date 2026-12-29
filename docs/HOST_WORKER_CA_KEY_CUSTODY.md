@@ -2,9 +2,9 @@
 
 ## Status
 
-**Proposed security design — not implemented and not an approval to enable production enrolment.**
+**Selected architecture — implementation and disposable-host acceptance remain outstanding.**
 
-This decision record addresses the remaining CA key-custody gate in Host Worker PRs #495 and #509. The current implementation can issue and validate worker certificates and can preserve the CA keypair in encrypted backups. The CA signing key is still online and readable by the Orinoco application service account. Encrypted backup does not remove the risk of online key compromise.
+The project will use the two-tier offline-root/isolated-online-intermediate model below. The current implementation still has an online CA key readable by the Orinoco application service account; that implementation is not approved for production. Encrypted backup is recovery protection, not a substitute for key isolation.
 
 ## Recommended production model
 
@@ -13,7 +13,7 @@ Use a two-tier CA with a narrowly isolated online intermediate signer:
 1. **Offline root CA:** generated and held offline by the operator. It signs the online intermediate CA certificate and is not mounted into Orinoco, the Host Worker, the container, or the normal backup service.
 2. **Online intermediate signer:** a separately versioned, least-privilege host service, not part of the Orinoco web process. Its private key is readable only by the signer identity. The Orinoco application has no filesystem permission to read it.
 3. **Orinoco issuer client:** submits a bounded CSR and an authenticated, server-side enrolment context over a local Unix-domain socket. The signer independently validates the request profile and issues only short-lived Host Worker client certificates. It does not accept arbitrary subject names, SANs, validity periods, extensions or CA requests from the caller.
-4. **Worker identity:** certificates bind the immutable installation, tenant and host identities. The worker trusts the pinned intermediate/root chain provisioned during explicit pairing. It does not trust a caller-supplied CA bundle.
+4. **Worker identity:** the leaf certificate contains only the worker public-key-derived identity. The control plane separately binds that certificate to the immutable installation, tenant and host record in its database. The worker pins the offline root fingerprint during explicit pairing and validates the intermediate-to-root chain; it does not trust a caller-supplied chain without that pin.
 5. **Short-lived leaf certificates:** target a 24-hour lifetime with renewal well before expiry, subject to the final availability/recovery design. Certificate renewal must not silently create a new host identity or bypass revocation.
 
 The signer must expose only a fixed issuance operation. No generic signing API, arbitrary file path, shell, root credential, remote TCP listener or web-accessible private-key endpoint is permitted.
@@ -64,11 +64,14 @@ For the recommended model:
 9. Encrypted backup restore preserves the exact expected chain and fingerprints; rollback restores the previous valid state.
 10. A disposable VM can recover the signer and worker after reboot and loss of network, without granting the web process root access.
 
-## Decision required before production
+## Implementation and release gates
 
-The project owner must approve the two-tier offline-root/isolated-online-intermediate model, or explicitly choose another reviewed custody model. Until then:
-- keep PR #495 and #509 draft;
-- do not publish a production Host Worker release or enable production enrolment;
-- do not treat CI or encrypted backup success as approval of online key custody.
+The two-tier model is selected. The remaining work is implementation, not another owner decision:
+- replace in-process signing with a fixed-protocol Unix-domain-socket client;
+- add the separately versioned signer service, strict peer-credential checks and fixed 24-hour leaf issuance;
+- add offline-root and intermediate provisioning/rotation procedures;
+- update the worker chain validator and mTLS deployment examples to validate the intermediate chain against the pinned root;
+- remove the old app-readable CA key and ensure migrations fail closed rather than silently creating or importing a new root;
+- complete signer isolation, rotation, revocation, encrypted recovery and disposable Ubuntu 24.04 acceptance.
 
-Beta application testing may continue with Host Worker pairing and production enrolment disabled.
+Until those gates pass, keep production enrolment disabled and do not publish a production Host Worker release. Beta application testing may continue with Host Worker pairing and production enrolment disabled.
