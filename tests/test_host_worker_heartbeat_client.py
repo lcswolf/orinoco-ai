@@ -245,6 +245,7 @@ class _RenewalOpener:
     def open(self, request, timeout):
         self.request = request
         self.timeout = timeout
+        self.body = json.loads(request.data)
         return _Response(json.dumps(self.payload).encode("utf-8"))
 
 
