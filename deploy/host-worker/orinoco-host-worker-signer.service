@@ -25,8 +25,7 @@ RestrictSUIDSGID=true
 LockPersonality=true
 MemoryDenyWriteExecute=true
 RestrictAddressFamilies=AF_UNIX
-ReadWritePaths=/run/orinoco-host-worker-signer /var/log/orinoco-host-worker-signer
-ReadOnlyPaths=/var/lib/orinoco-host-worker-signer
+ReadWritePaths=/run/orinoco-host-worker-signer /var/log/orinoco-host-worker-signer /var/lib/orinoco-host-worker-signer
 CapabilityBoundingSet=
 AmbientCapabilities=
 
