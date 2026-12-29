@@ -14,6 +14,7 @@ from cryptography.x509.oid import NameOID
 
 from orinoco.db import create_user, initialise_database
 from orinoco.host_worker.ca import HostWorkerCertificateAuthority
+from orinoco.host_worker import ca as ca_module
 from orinoco.host_worker.csr import validate_worker_csr
 from orinoco.host_worker.store import (
     complete_host_worker_enrolment,
@@ -253,3 +254,22 @@ def test_legacy_worker_heartbeat_without_boot_id_remains_paired_but_not_reboot_r
             (host["host_id"],),
         ).fetchone()[0]
     assert boot_id is None
+
+def test_authenticated_heartbeat_rejects_certificate_revoked_in_signer_crl(tmp_path, monkeypatch):
+    database, _, host, token, worker_id, issued = _paired_host(tmp_path, monkeypatch)
+    monkeypatch.setenv("ORINOCO_HOST_WORKER_TRUSTED_PROXY_IPS", "127.0.0.1")
+    signer = ca_module.HostWorkerSignerClient()
+    signer.revoke_worker_certificate(issued.serial_number)
+    with TestClient(app, base_url="https://worker.example.test", client=("127.0.0.1", 50000)) as client:
+        response = client.post(
+            "/api/host-worker/v1/heartbeat",
+            headers=_headers(worker_id, issued),
+            json=_heartbeat_payload(host, token, worker_id),
+        )
+    assert response.status_code == 401
+    assert "revoked by the signer" in response.json()["detail"]
+    with sqlite3.connect(database) as connection:
+        assert connection.execute(
+            "SELECT last_heartbeat_sequence FROM host_worker_hosts WHERE host_id=?",
+            (host["host_id"],),
+        ).fetchone()[0] == 0
