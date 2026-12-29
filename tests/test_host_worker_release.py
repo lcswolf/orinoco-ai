@@ -9,7 +9,7 @@ def test_release_manifest_fails_closed_until_a_verified_digest_is_configured():
     manifest = host_worker_release.host_worker_release_manifest()
 
     assert manifest["component_id"] == "host-worker"
-    assert manifest["version"] == "0.1.0"
+    assert manifest["version"] == "0.3.0"
     assert manifest["available"] is False
     assert manifest["sha256"] is None
     assert manifest["supported_platforms"] == ["ubuntu-24.04-x86_64"]
@@ -25,7 +25,7 @@ def test_generated_script_is_version_pinned_checksum_verified_and_runs_only_on_t
 
     assert manifest["available"] is True
     assert manifest["sha256"] == digest
-    assert "host-worker-v0.1.0" in script
+    assert "host-worker-v0.3.0" in script
     assert digest in script
     assert "sha256sum --check" in script
     assert "sudo bash" in script
