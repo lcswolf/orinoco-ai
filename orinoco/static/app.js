@@ -1817,7 +1817,7 @@ async function loadHostWorkers() {
         const heartbeatOrigin = getHostWorkerHeartbeatOrigin();
         pairButton.disabled = !hostWorkerCAFingerprint || window.location.protocol !== "https:" || !heartbeatOrigin;
         pairButton.title = pairButton.disabled
-          ? "Initialize the worker CA, open Orinoco over HTTPS and enter a separate worker-only HTTPS hostname before pairing."
+          ? "Provision the isolated signer, open Orinoco over HTTPS and enter a separate worker-only HTTPS hostname before pairing."
           : "Generate a short-lived, single-use token and a command configured for the dedicated mTLS heartbeat hostname.";
         pairButton.addEventListener("click", async () => {
           const heartbeatOrigin = getHostWorkerHeartbeatOrigin();
