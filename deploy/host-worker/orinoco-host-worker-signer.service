@@ -1,0 +1,31 @@
+[Unit]
+Description=Orinoco Host Worker isolated intermediate CA signer
+After=local-fs.target
+Before=orinoco.service
+
+[Service]
+Type=simple
+User=orinoco-worker-signer
+Group=orinoco-host-worker
+UMask=0007
+ExecStart=/opt/orinoco-host-worker-signer/venv/bin/python -m orinoco_host_worker_signer --allowed-app-uid=10001
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/run/orinoco-host-worker-signer /var/log/orinoco-host-worker-signer
+ReadOnlyPaths=/var/lib/orinoco-host-worker-signer
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target
