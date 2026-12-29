@@ -46,3 +46,25 @@ revocation and rotation, encrypted intermediate-key backup and staged restore,
 systemd socket ownership/peer UID deployment, and disposable Ubuntu 24.04
 end-to-end acceptance. Until those gates pass, the existing local-CA issuer
 must remain disabled and this signer must not be considered production-ready.
+
+
+## Operator provisioning sequence
+
+Provisioning is deliberately split across two trust zones.
+
+1. On a disconnected operator workstation, run `python scripts/host-worker-create-offline-root.py --output-dir /absolute/path/host-worker-root-v1`. The script prompts for a strong passphrase and creates an encrypted root private key (0600) and public root certificate (0644). Keep the private key and its encrypted backup offline.
+2. On the signer host, under the dedicated signer identity, run `python scripts/host-worker-prepare-intermediate.py --state-dir /var/lib/orinoco-host-worker-signer`. This creates an unencrypted Ed25519 intermediate private key (0600) and a CSR (0600). The private key never leaves this host.
+3. Transfer only `intermediate.csr.pem` to the offline workstation. Sign it with the constrained profile:
+   `python scripts/host-worker-sign-intermediate.py --root-key /absolute/path/host-worker-root-v1/host-worker-offline-root-key.pem --root-cert /absolute/path/host-worker-root-v1/host-worker-offline-root-cert.pem --csr /absolute/path/intermediate.csr.pem --output /absolute/path/intermediate-cert.pem`.
+4. Transfer the public `intermediate-cert.pem` and `host-worker-offline-root-cert.pem` back to the signer host. Install them as `intermediate-cert.pem` and `root-cert.pem` in the signer state directory, owned by the signer user, mode 0644. Keep `intermediate-key.pem` owned by the signer user, mode 0600. Never transfer the root private key.
+5. Configure the Orinoco application service account's numeric UID in the root-owned `/etc/orinoco-host-worker-signer.conf` (0640). The Orinoco service account must be a member of the `orinoco-host-worker` group to connect to the 0660 socket. The signer service must run as a dedicated non-root user and must not share its private-key directory with Orinoco.
+6. Start the signer service and confirm the local status operation reports the expected root fingerprint. Pairing must separately pin that fingerprint; a status response alone is not an authorisation to enrol a host.
+
+The provisioning scripts refuse to overwrite existing key/CSR/certificate outputs. Re-keying or replacement is a separately reviewed rotation operation, not a rerun of first-time provisioning.
+
+## Runtime and trust limitations
+
+- The signer socket is local-only; no TCP listener is created. The service checks Linux peer credentials on every accepted connection and only accepts the configured Orinoco UID.
+- The socket directory must be a real signer-owned directory. The issuance audit directory and file must be signer-owned and private.
+- The app client validates the returned root fingerprint, self-signature and root constraints. On issuance it verifies the exact leaf + intermediate + pinned-root chain, worker CN/SAN, client-auth EKU, CA path lengths, validity and certificate metadata before returning material to the enrolment flow.
+- The intermediate is fixed to a one-year certificate and leaf certificates to 24 hours. Rotation overlap, revocation distribution to the mTLS verifier and encrypted signer-key backup/restore are still outstanding; do not enable production pairing until those are implemented.
