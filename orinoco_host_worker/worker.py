@@ -250,7 +250,14 @@ def main(argv: list[str] | None = None) -> int:
         target = write_snapshot(args.state_dir)
         try:
             snapshot = json.loads(target.read_text(encoding="utf-8"))
-            from .heartbeat import send_authenticated_heartbeat
+            from .heartbeat import WorkerHeartbeatError, renew_worker_certificate_if_due, send_authenticated_heartbeat
+            try:
+                if renew_worker_certificate_if_due(state_dir=args.state_dir):
+                    print("Worker client certificate renewed successfully.")
+            except WorkerHeartbeatError:
+                # Renewal failures are retried with a bounded cooldown. The
+                # current certificate remains usable until its expiry.
+                print("Worker certificate renewal deferred; retry will occur after the local cooldown.", file=sys.stderr)
             delivered = send_authenticated_heartbeat(state_dir=args.state_dir, snapshot=snapshot)
         except RuntimeError:
             raise
