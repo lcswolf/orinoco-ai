@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -11,7 +12,8 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.x509.oid import NameOID
 
-from orinoco_host_worker_signer.service import IntermediateSigner, SignerError
+from orinoco_host_worker_signer.service import IntermediateSigner, SignerError, serve
+from orinoco.host_worker_signer_client import HostWorkerSignerClient
 
 
 def _write_ca_chain(directory: Path) -> None:
@@ -137,3 +139,25 @@ def test_revocation_rejects_invalid_serial_and_unapproved_operation_fields(tmp_p
         signer.handle(os.geteuid(), {
             "operation": "revoke_worker_certificate", "serial_number": "123", "reason": "anything"
         })
+
+
+def test_unix_socket_server_and_orinoco_client_complete_status_handshake(tmp_path):
+    signer = _signer(tmp_path)
+    socket_path = tmp_path / "run" / "signer.sock"
+    stop = threading.Event()
+    thread = threading.Thread(target=serve, args=(socket_path, signer), kwargs={"stop_event": stop}, daemon=True)
+    thread.start()
+    try:
+        for _ in range(50):
+            if socket_path.exists():
+                break
+            __import__("time").sleep(0.02)
+        result = HostWorkerSignerClient(socket_path).status()
+        assert result["ready"] is True
+        assert len(result["root_fingerprint_sha256"]) == 64
+        assert result["crl_number"] >= 1
+    finally:
+        stop.set()
+        thread.join(timeout=2)
+    assert not thread.is_alive()
+    assert not socket_path.exists()
