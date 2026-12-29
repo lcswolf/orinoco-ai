@@ -1,6 +1,6 @@
 # Discord Integration
 
-**Status: Discord text integration and Discord-native customer account linking are merged on main.** Automated checks pass; live Discord gateway and disposable Game Panel acceptance are still pending. Community-staff access has partial groundwork in draft PR [#380](https://github.com/lcswolf/orinoco-ai/pull/380): Admin grants/audit and read-only `/staff_servers` discovery. Staff support/status workflows, delegated grants, general privileged-interaction enforcement and disposable staging acceptance remain outstanding; see [Discord Community Staff Access](DISCORD_COMMUNITY_ACCESS.md).
+**Status: Discord text integration and Discord-native customer account linking are merged on main.** Automated checks pass; live Discord gateway and disposable Game Panel acceptance are still pending. Community-staff access has partial groundwork in draft PR [#397](https://github.com/lcswolf/orinoco-ai/pull/397): Admin grants/audit and read-only `/staff_servers` discovery. Staff support/status workflows, delegated grants, general privileged-interaction enforcement and disposable staging acceptance remain outstanding; see [Discord Community Staff Access](DISCORD_COMMUNITY_ACCESS.md).
 
 ## Scope and module behaviour
 
