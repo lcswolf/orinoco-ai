@@ -62,7 +62,6 @@ def _paired_state(tmp_path: Path, monkeypatch, *, heartbeat_url: str | None = "h
     identity = prepare_worker_identity(state_dir)
     _install_fake_signer(monkeypatch)
     ca = HostWorkerCertificateAuthority(tmp_path / "test-ca")
-    ca.initialize()
     issued = ca.issue_client_certificate(identity.csr_pem, expected_worker_id=identity.worker_id)
     ca_cert = x509.load_pem_x509_certificate(issued.ca_certificate_pem)
     pairing_dir = state_dir / "pairing"
