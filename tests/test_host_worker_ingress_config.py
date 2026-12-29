@@ -31,7 +31,9 @@ def test_worker_heartbeat_is_denied_on_browser_listener_and_only_allowed_on_auth
     browser = nginx.split("server {", 1)[1]
     assert "listen 127.0.0.1:8081;" in browser
     assert "8082" not in browser
-    assert "location = /api/host-worker/v1/heartbeat" not in browser
+    assert "location = /api/host-worker/v1/heartbeat" in browser
+    assert "location = /api/host-worker/v1/renew" in browser
+    assert browser.count("return 404;") >= 2
 
     worker = (ROOT / "deploy/nginx/host-worker.conf.example").read_text(encoding="utf-8")
     assert "listen 127.0.0.1:8082 ssl;" in worker
