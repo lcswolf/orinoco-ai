@@ -12,6 +12,7 @@ setup(
     entry_points={
         "console_scripts": [
             "orinoco-host-worker-signer=orinoco_host_worker_signer.__main__:main",
+            "orinoco-host-worker-signer-backup=orinoco_host_worker_signer.backup:main",
         ]
     },
 )
