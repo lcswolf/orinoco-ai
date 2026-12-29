@@ -199,3 +199,12 @@ split into separate transactions.
     recovery, rollback and permission-boundary acceptance before beta enablement.
 
 Until these are complete, hosts may be paired in controlled testing but must not be marked Verified or enabled for production monitoring.
+
+
+## Certificate renewal
+
+Worker client certificates have a fixed 24-hour lifetime. The worker timer checks the certificate before each heartbeat and attempts renewal during the final six hours over the existing verified mTLS connection. Renewal is bound to the current certificate fingerprint in the control-plane database and to a new CSR for the same persistent worker key and identity. The signer chooses the new serial and expiry; the worker validates the pinned root, full chain and CSR key before accepting the replacement.
+
+Renewal retries are locally rate-limited to one attempt per 15 minutes. The old certificate remains active until it expires, so a failed update does not immediately strand a worker. The worker commits its certificate file first and its owner-only pairing metadata second; the metadata contains the last committed public certificate chain and allows recovery if the process stops between those writes. Repeated renewal requests for the same CSR are idempotent in the control-plane store.
+
+If the certificate expires before renewal can succeed, the worker fails closed and requires an authorised re-pair. Production acceptance must exercise renewal, lost responses, retry idempotency, process interruption during bundle replacement and the 24-hour expiry boundary.
