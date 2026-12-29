@@ -1,0 +1,82 @@
+"""Compatibility facade for the separately versioned Host Worker signer.
+
+No CA key is generated, loaded or stored by the Orinoco application process.
+All issuance is delegated to the isolated local signer over its fixed UDS API.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from orinoco.host_worker_signer_client import (
+    HostWorkerSignerClient,
+    HostWorkerSignerClientError,
+)
+
+
+class HostWorkerCAError(RuntimeError):
+    """The isolated Host Worker signer is unavailable or unsafe."""
+
+
+@dataclass(frozen=True)
+class IssuedWorkerCertificate:
+    worker_id: str
+    serial_number: str
+    fingerprint_sha256: str
+    not_before: str
+    not_after: str
+    certificate_pem: bytes
+    ca_certificate_pem: bytes
+
+
+class HostWorkerCertificateAuthority:
+    """Legacy API facade backed only by the isolated intermediate signer."""
+
+    def __init__(self, ca_directory: Path | None = None):
+        # ca_directory remains accepted for call-site compatibility only. It is
+        # never inspected or used; the web process must not own CA key material.
+        self.client = HostWorkerSignerClient()
+
+    def is_initialized(self) -> bool:
+        try:
+            return self.client.status().get("ready") is True
+        except HostWorkerSignerClientError:
+            return False
+
+    def initialize(self) -> bytes:
+        raise HostWorkerCAError(
+            "Local CA initialisation is disabled. Provision the separately versioned "
+            "Host Worker signer using the offline-root operator procedure."
+        )
+
+    def ca_certificate_pem(self) -> bytes:
+        try:
+            return self.client.status()["root_certificate_pem"].encode("ascii")
+        except (HostWorkerSignerClientError, UnicodeError) as exc:
+            raise HostWorkerCAError("Isolated Host Worker signer is not ready.") from exc
+
+    def issue_client_certificate(
+        self,
+        csr_pem: bytes,
+        *,
+        expected_worker_id: str,
+    ) -> IssuedWorkerCertificate:
+        try:
+            csr_text = csr_pem.decode("ascii")
+            status = self.client.status()
+            issued = self.client.issue_worker_certificate(
+                worker_id=expected_worker_id,
+                csr_pem=csr_text,
+                expected_root_fingerprint_sha256=status["root_fingerprint_sha256"],
+            )
+        except (UnicodeError, HostWorkerSignerClientError, ValueError) as exc:
+            raise HostWorkerCAError("Isolated Host Worker signer could not issue the worker certificate safely.") from exc
+        return IssuedWorkerCertificate(
+            worker_id=issued["worker_id"],
+            serial_number=issued["serial_number"],
+            fingerprint_sha256=issued["fingerprint_sha256"],
+            not_before=issued["not_before"],
+            not_after=issued["not_after"],
+            certificate_pem=issued["certificate_pem"].encode("ascii"),
+            ca_certificate_pem=issued["ca_certificate_pem"].encode("ascii"),
+        )
