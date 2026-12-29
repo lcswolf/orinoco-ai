@@ -145,6 +145,16 @@ class HostWorkerSignerClient:
             raise ValueError("worker identity is invalid")
         if not isinstance(csr_pem, str) or not csr_pem.startswith("-----BEGIN CERTIFICATE REQUEST-----"):
             raise ValueError("worker CSR is invalid")
+        try:
+            csr = x509.load_pem_x509_csr(csr_pem.encode("ascii"))
+            csr_san = csr.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+            if (not csr.is_signature_valid or not isinstance(csr.public_key(), Ed25519PublicKey)
+                    or csr.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value != worker_id
+                    or csr_san.get_values_for_type(x509.UniformResourceIdentifier) != [f"urn:orinoco:worker:{worker_id}"]
+                    or len(csr.extensions) != 1 or len(csr_san) != 1):
+                raise ValueError("CSR identity is invalid")
+        except (ValueError, UnicodeError, x509.ExtensionNotFound, IndexError) as exc:
+            raise ValueError("worker CSR is invalid") from exc
         if not isinstance(expected_root_fingerprint_sha256, str) or len(expected_root_fingerprint_sha256) != 64 or any(c not in "0123456789abcdef" for c in expected_root_fingerprint_sha256):
             raise ValueError("expected root fingerprint is invalid")
         result = self._request({
@@ -160,11 +170,11 @@ class HostWorkerSignerClient:
             raise HostWorkerSignerClientError("signer returned a different worker identity")
         if "PRIVATE KEY" in result["certificate_pem"] or "PRIVATE KEY" in result["ca_certificate_pem"]:
             raise HostWorkerSignerClientError("signer response unexpectedly contains private key material")
-        self._validate_certificate_chain(result, worker_id, expected_root_fingerprint_sha256)
+        self._validate_certificate_chain(result, worker_id, expected_root_fingerprint_sha256, csr.public_key())
         return result
 
     @staticmethod
-    def _validate_certificate_chain(result: dict[str, Any], worker_id: str, expected_root_fingerprint: str) -> None:
+    def _validate_certificate_chain(result: dict[str, Any], worker_id: str, expected_root_fingerprint: str, expected_worker_public_key: Ed25519PublicKey) -> None:
         try:
             chain = x509.load_pem_x509_certificates(result["certificate_pem"].encode("ascii"))
             roots = x509.load_pem_x509_certificates(result["ca_certificate_pem"].encode("ascii"))
@@ -176,6 +186,8 @@ class HostWorkerSignerClient:
                 raise HostWorkerSignerClientError("signer root does not match the pinned root fingerprint")
             if leaf.issuer != intermediate.subject or intermediate.issuer != root.subject or root.subject != root.issuer:
                 raise HostWorkerSignerClientError("signer certificate chain has unexpected issuer names")
+            if leaf.public_key().public_bytes(__import__("cryptography").hazmat.primitives.serialization.Encoding.DER, __import__("cryptography").hazmat.primitives.serialization.PublicFormat.SubjectPublicKeyInfo) != expected_worker_public_key.public_bytes(__import__("cryptography").hazmat.primitives.serialization.Encoding.DER, __import__("cryptography").hazmat.primitives.serialization.PublicFormat.SubjectPublicKeyInfo):
+                raise HostWorkerSignerClientError("issued certificate public key does not match the worker CSR")
             for cert, issuer in ((leaf, intermediate), (intermediate, root), (root, root)):
                 issuer_key = issuer.public_key()
                 if not isinstance(issuer_key, Ed25519PublicKey):
@@ -194,9 +206,9 @@ class HostWorkerSignerClient:
                 raise HostWorkerSignerClientError("issued certificate SAN does not match worker identity")
             if leaf_constraints.ca or ExtendedKeyUsageOID.CLIENT_AUTH not in leaf_usage:
                 raise HostWorkerSignerClientError("issued certificate is not a client-only leaf")
-            if not intermediate_constraints.ca or intermediate_constraints.path_length != 0 or not intermediate_usage.key_cert_sign:
+            if not intermediate_constraints.ca or intermediate_constraints.path_length != 0 or not intermediate_usage.key_cert_sign or not intermediate_usage.crl_sign:
                 raise HostWorkerSignerClientError("intermediate certificate constraints are invalid")
-            if not root_constraints.ca or root_constraints.path_length != 1 or not root_usage.key_cert_sign:
+            if not root_constraints.ca or root_constraints.path_length != 1 or not root_usage.key_cert_sign or not root_usage.crl_sign:
                 raise HostWorkerSignerClientError("root certificate constraints are invalid")
             now = datetime.now(timezone.utc)
             for cert in (leaf, intermediate, root):
