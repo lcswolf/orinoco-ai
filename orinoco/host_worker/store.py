@@ -637,7 +637,7 @@ def get_active_host_worker_certificate_binding(
             """
             SELECT h.host_id, h.worker_id, h.status, h.owner_user_id,
                    u.active AS owner_active, u.role AS owner_role,
-                   c.serial_number, c.expires_at, c.revoked_at
+                   c.serial_number, c.ca_fingerprint_sha256, c.expires_at, c.revoked_at
             FROM host_worker_hosts AS h
             JOIN users AS u ON u.id=h.owner_user_id
             JOIN host_worker_certificates AS c ON c.host_id=h.host_id AND c.worker_id=h.worker_id
@@ -657,6 +657,7 @@ def get_active_host_worker_certificate_binding(
         "worker_id": str(row["worker_id"]),
         "installation_id": installation_id,
         "serial_number": str(row["serial_number"]),
+        "ca_fingerprint_sha256": str(row["ca_fingerprint_sha256"]),
         "expires_at": int(row["expires_at"]),
     }
 
