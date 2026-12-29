@@ -87,6 +87,8 @@ class IntermediateSigner:
         self.key_path = self.state_dir / "intermediate-key.pem"
         self.intermediate_path = self.state_dir / "intermediate-cert.pem"
         self.root_path = self.state_dir / "root-cert.pem"
+        self.revocations_path = self.state_dir / "revocations.json"
+        self.crl_path = self.state_dir / "worker-intermediate.crl.pem"
 
     def _load_chain(self) -> tuple[Ed25519PrivateKey, x509.Certificate, x509.Certificate]:
         key = serialization.load_pem_private_key(_read_regular_file(self.key_path, private=True), password=None)
@@ -126,11 +128,111 @@ class IntermediateSigner:
             raise SignerError("intermediate validity must be contained within root validity")
         return key, intermediate, root
 
+    def _load_revocations(self) -> tuple[int, list[int]]:
+        try:
+            raw = _read_regular_file(self.revocations_path, private=True, max_bytes=256 * 1024)
+        except SignerError as exc:
+            if not self.revocations_path.exists():
+                return 0, []
+            raise exc
+        try:
+            payload = json.loads(raw.decode("ascii"))
+            number = payload["crl_number"]
+            serials = payload["serials"]
+        except (ValueError, UnicodeError, KeyError, TypeError) as exc:
+            raise SignerError("revocation ledger is invalid") from exc
+        if isinstance(number, bool) or not isinstance(number, int) or number < 0 or not isinstance(serials, list) or len(serials) > 4096:
+            raise SignerError("revocation ledger is invalid")
+        if any(isinstance(item, bool) or not isinstance(item, int) or item < 1 or item.bit_length() > 159 for item in serials) or len(set(serials)) != len(serials):
+            raise SignerError("revocation ledger contains invalid serials")
+        return number, sorted(serials)
+
+    def _write_private_state(self, path: Path, payload: bytes) -> None:
+        directory_info = self.state_dir.lstat()
+        if stat.S_ISLNK(directory_info.st_mode) or not stat.S_ISDIR(directory_info.st_mode) or directory_info.st_uid != os.geteuid() or directory_info.st_mode & 0o077:
+            raise SignerError("signer state directory must be private and signer-owned")
+        temporary = self.state_dir / f".{path.name}.{os.getpid()}.{time.monotonic_ns()}.tmp"
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        try:
+            with os.fdopen(descriptor, "wb") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, path)
+            directory_fd = os.open(self.state_dir, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        except OSError as exc:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise SignerError("signer state could not be persisted safely") from exc
+
+    def _build_crl(self, key: Ed25519PrivateKey, intermediate: x509.Certificate, *, number: int, serials: list[int]) -> bytes:
+        now = datetime.now(timezone.utc)
+        builder = (x509.CertificateRevocationListBuilder().issuer_name(intermediate.subject)
+            .last_update(now).next_update(now + timedelta(hours=24))
+            .add_extension(x509.CRLNumber(number), critical=False))
+        for serial in serials:
+            revoked = (x509.RevokedCertificateBuilder().serial_number(serial)
+                .revocation_date(now)
+                .add_extension(x509.CRLReason(x509.ReasonFlags.unspecified), critical=False)
+                .build())
+            builder = builder.add_revoked_certificate(revoked)
+        return builder.sign(private_key=key, algorithm=None).public_bytes(serialization.Encoding.PEM)
+
+    def _current_crl(self, key: Ed25519PrivateKey, intermediate: x509.Certificate) -> tuple[int, bytes]:
+        number, serials = self._load_revocations()
+        try:
+            raw = _read_regular_file(self.crl_path, private=False, max_bytes=256 * 1024)
+            crl = x509.load_pem_x509_crl(raw)
+            crl_number = crl.extensions.get_extension_for_class(x509.CRLNumber).value.crl_number
+            if crl_number == number and crl.issuer == intermediate.subject:
+                intermediate.public_key().verify(crl.signature, crl.tbs_certlist_bytes)
+                if crl.next_update_utc > datetime.now(timezone.utc):
+                    return number, raw
+        except (SignerError, ValueError, x509.ExtensionNotFound, InvalidSignature, AttributeError):
+            pass
+        number += 1
+        pem = self._build_crl(key, intermediate, number=number, serials=serials)
+        self._write_private_state(self.revocations_path, json.dumps(
+            {"crl_number": number, "serials": serials}, sort_keys=True, separators=(",", ":")
+        ).encode("ascii"))
+        self._write_private_state(self.crl_path, pem)
+        return number, pem
+
+    def revoke(self, serial_number: str) -> dict[str, Any]:
+        if not isinstance(serial_number, str) or not serial_number.isascii() or not serial_number.isdigit() or not 1 <= len(serial_number) <= 48:
+            raise SignerError("certificate serial is invalid")
+        serial = int(serial_number)
+        if serial < 1 or serial.bit_length() > 159:
+            raise SignerError("certificate serial is invalid")
+        key, intermediate, _ = self._load_chain()
+        number, serials = self._load_revocations()
+        if serial not in serials:
+            serials.append(serial)
+            serials.sort()
+            number += 1
+            self._write_private_state(self.revocations_path, json.dumps(
+                {"crl_number": number, "serials": serials}, sort_keys=True, separators=(",", ":")
+            ).encode("ascii"))
+            crl_pem = self._build_crl(key, intermediate, number=number, serials=serials)
+            self._write_private_state(self.crl_path, crl_pem)
+            self._audit({"event":"certificate_revoked","serial":serial_number,
+                "timestamp":int(time.time()),"crl_number":number})
+        return {"revoked": True, "serial_number":serial_number, "crl_number":number}
+
     def status(self) -> dict[str, Any]:
-        _, _, root = self._load_chain()
+        key, intermediate, root = self._load_chain()
+        crl_number, crl_pem = self._current_crl(key, intermediate)
         pem = root.public_bytes(serialization.Encoding.PEM).decode("ascii")
         return {"ready": True, "root_certificate_pem": pem,
-                "root_fingerprint_sha256": root.fingerprint(hashes.SHA256()).hex()}
+                "root_fingerprint_sha256": root.fingerprint(hashes.SHA256()).hex(),
+                "intermediate_certificate_pem": intermediate.public_bytes(serialization.Encoding.PEM).decode("ascii"),
+                "crl_pem": crl_pem.decode("ascii"), "crl_number": crl_number}
 
     def issue(self, csr_pem: str, expected_worker_id: str) -> dict[str, Any]:
         if not isinstance(expected_worker_id, str) or len(expected_worker_id) != WORKER_ID_LENGTH or any(c not in "0123456789abcdef" for c in expected_worker_id):
@@ -205,6 +307,8 @@ class IntermediateSigner:
             return {"ok": True, "result": self.status()}
         if operation == "issue_worker_certificate" and set(request) == {"operation", "csr_pem", "worker_id"}:
             return {"ok": True, "result": self.issue(request["csr_pem"], request["worker_id"])}
+        if operation == "revoke_worker_certificate" and set(request) == {"operation", "serial_number"}:
+            return {"ok": True, "result": self.revoke(request["serial_number"])}
         raise SignerError("operation is not permitted")
 
 
