@@ -58,8 +58,12 @@ server {
         proxy_pass http://orinoco_app;
     }
 
-    # The ordinary public browser/admin listener never exposes worker heartbeat.
+    # The ordinary public browser/admin listener never exposes worker heartbeat or renewal.
     location = /api/host-worker/v1/heartbeat {
+        return 404;
+    }
+
+    location = /api/host-worker/v1/renew {
         return 404;
     }
 
