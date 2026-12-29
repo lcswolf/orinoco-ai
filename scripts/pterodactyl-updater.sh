@@ -87,8 +87,9 @@ update_wings() {
   need_cmd install
   need_cmd systemctl
   need_cmd python3
+  need_cmd docker
 
-  local requested="${1:-}" arch asset url api_url tmpdir tmp metadata backup stamp confirmation
+  local requested="${1:-}" arch asset url api_url tmpdir tmp metadata backup stamp confirmation running_containers
   case "$(uname -m)" in
     x86_64|amd64) arch="amd64" ;;
     aarch64|arm64) arch="arm64" ;;
@@ -122,6 +123,9 @@ update_wings() {
   chmod 755 "$tmp"
 
   # All release provenance and binary checks finish before backup or service changes.
+  running_containers="$(docker ps --quiet | wc -l | tr -d '[:space:]')" || die "Could not inspect running Docker containers; no changes made."
+  log "Maintenance impact preview: $running_containers Docker containers currently running."
+  log "Wings API/control access will be interrupted while the service is stopped. Containers are expected to continue running, but must be checked after maintenance."
   [[ -t 0 ]] || die "An interactive terminal is required to confirm the Wings maintenance window."
   read -r -p "This will briefly stop the Wings API/control service. Type MAINTENANCE to continue: " confirmation </dev/tty
   [[ "$confirmation" == "MAINTENANCE" ]] || die "Maintenance was not confirmed. No service or installed files were changed."
