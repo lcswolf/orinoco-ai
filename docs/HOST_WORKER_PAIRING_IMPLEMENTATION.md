@@ -139,14 +139,16 @@ The one-time token/CSR enrolment endpoint now delegates certificate issuance to
 the isolated signer and persists the returned leaf + intermediate chain with
 the offline root certificate. The worker validates the exact chain, root
 fingerprint, worker identity and CSR public key before storing the bundle.
-Host revocation invalidates the active certificate record in the Orinoco
-control-plane database, so heartbeat requests are rejected even if the proxy
-still completes a TLS handshake. The signer also maintains a signed CRL and
-serial revocation ledger; proxy-level CRL enforcement and signer-initiated
-revocation synchronisation remain integration work. The server-side heartbeat
-ingress and Caddy mTLS configuration example exist, with the heartbeat route
-isolated behind Nginx loopback port 8082; there is not yet a live Caddy → Nginx
-→ Orinoco mTLS acceptance test or intermediate rotation rehearsal. The
+Host revocation invalidates the active certificate records in the Orinoco
+control-plane database and synchronises every issued serial to the signer's
+signed CRL. Both heartbeat and certificate-renewal routes validate the current
+signer root and CRL before accepting a request; a missing, stale or unavailable
+CRL fails closed. The application denies a signer-revoked serial even if Caddy
+still completes the TLS handshake. Proxy-level CRL enforcement at Caddy remains
+a separate hardening gate. The dedicated Nginx loopback listener on port 8082
+exposes only heartbeat and certificate-renewal routes; all other paths return
+404. A live Caddy → Nginx → Orinoco mTLS acceptance test and intermediate
+rotation rehearsal are still outstanding. The
 disposable-VM Test Centre install/reboot/recovery/rollback runner is
 implemented and covered by automated tests, but still requires execution
 against an actual disposable Ubuntu 24.04 VM. The current Test Centre action
