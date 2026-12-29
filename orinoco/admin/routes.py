@@ -43,11 +43,13 @@ from orinoco.host_worker.store import (
     create_host_record,
     issue_host_worker_pairing_token,
     list_host_worker_records,
+    list_host_worker_certificate_serials,
     revoke_host_worker_record,
     run_host_worker_test_centre_verification,
     start_host_worker_reboot_acceptance,
     verify_host_worker_reboot_acceptance,
 )
+from orinoco.host_worker_signer_client import HostWorkerSignerClient, HostWorkerSignerClientError
 from orinoco.hosting.adaptive_monitoring_store import (
     list_diagnostic_approvals,
     revoke_diagnostic_approval,
@@ -471,6 +473,17 @@ async def revoke_host_worker(
     _require_csrf(request)
     admin = _require_admin(request)
     try:
+        serials = list_host_worker_certificate_serials(
+            host_id=host_id, database_path=get_database_path()
+        )
+        signer_sync_failed = False
+        if serials:
+            try:
+                signer = HostWorkerSignerClient()
+                for serial_number in serials:
+                    signer.revoke_worker_certificate(serial_number)
+            except HostWorkerSignerClientError:
+                signer_sync_failed = True
         revoked = revoke_host_worker_record(
             host_id=host_id,
             revoked_by_user_id=admin.id,
@@ -482,6 +495,14 @@ async def revoke_host_worker(
         raise HTTPException(status_code=404, detail="Host record not found.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if signer_sync_failed:
+        # The application DB revocation above is already effective for every
+        # heartbeat. Return a retryable warning because the signer CRL still
+        # needs to be synchronised before the next renewal or TLS policy check.
+        raise HTTPException(
+            status_code=503,
+            detail="Host is revoked in Orinoco, but signer CRL synchronisation failed. Retry this revocation after the signer is available.",
+        )
     return {"revoked": revoked}
 
 
