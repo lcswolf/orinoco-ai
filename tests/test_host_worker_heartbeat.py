@@ -176,7 +176,7 @@ def test_heartbeat_rejects_revoked_host_and_expired_or_invalid_payload(tmp_path,
     with TestClient(app, base_url="https://worker.example.test", client=("127.0.0.1", 8443)) as client:
         revoked = client.post("/api/host-worker/v1/heartbeat", json=_heartbeat_payload(host, token, worker_id), headers=_headers(worker_id, issued))
         extra = client.post("/api/host-worker/v1/heartbeat", json={**_heartbeat_payload(host, token, worker_id, request_id="c" * 32), "shell": "id"}, headers=_headers(worker_id, issued))
-    assert revoked.status_code == 409
+    assert revoked.status_code == 401
     assert extra.status_code == 422
 
 
