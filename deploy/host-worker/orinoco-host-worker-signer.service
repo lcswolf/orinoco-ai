@@ -2,6 +2,7 @@
 Description=Orinoco Host Worker isolated intermediate CA signer
 After=local-fs.target
 Before=orinoco.service
+ConditionPathExists=/var/lib/orinoco-host-worker-signer/intermediate-cert.pem
 
 [Service]
 Type=simple
