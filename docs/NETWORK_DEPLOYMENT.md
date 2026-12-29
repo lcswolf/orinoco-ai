@@ -44,10 +44,15 @@ Tailnet browser
 Caddy is the public TLS endpoint. Nginx is deliberately placed behind it because stock Caddy does not provide the Nginx-style per-client HTTP request limiting used in this plan. Nginx listens on loopback only; it must not be reachable directly from the internet. Tailscale Serve is a separate tailnet-only ingress to that same local Nginx listener.
 
 Ready-to-edit examples are committed at `deploy/caddy/Caddyfile.example`
-and `deploy/nginx/orinoco.conf.example`. The Nginx file belongs in
+and `deploy/nginx/orinoco.conf.example`. The base Nginx file belongs in
 `/etc/nginx/conf.d/` (inside the `http` context); replace its example
-Pterodactyl port before validating it. These are templates, not a script that
-automatically changes the host.
+Pterodactyl port before validating it. The optional Host Worker listener is a
+separate file, `deploy/nginx/host-worker.conf.example`, and must not be
+installed until its local Caddy→Nginx mTLS certificates have been provisioned.
+Install it as `/etc/nginx/conf.d/zz-host-worker.conf` so the `orinoco_app`
+upstream is defined first. The base browser configuration remains usable
+without Host Worker certificates or signer installation. These are templates,
+not a script that automatically changes the host.
 
 ## 1. Nginx edge limits
 
@@ -276,10 +281,13 @@ able to impersonate the worker ingress. Nginx's listener must remain bound to
 loopback; it passes the Caddy-authenticated headers to Orinoco and rate-limits
 the heartbeat endpoint. Do not expose Nginx or the Orinoco allocation directly.
 
-For the mTLS worker site, Caddy proxies to Nginx loopback port 8082, not
-the ordinary browser/admin listener on 8081. The 8081 listener returns 404 for
-the heartbeat path. Nginx 8082 accepts only the heartbeat path, resolves the
-real worker address from the trusted local Caddy connection and rate-limits
+For the mTLS worker site, Caddy proxies over authenticated HTTPS to Nginx
+loopback port 8082, not the ordinary browser/admin listener on 8081. The 8081
+listener returns 404 for the heartbeat path. Nginx 8082 requires Caddy's local
+client certificate before it can forward the worker-verification headers; a
+local process without that credential is rejected during TLS negotiation.
+The worker listener accepts only heartbeat and renewal paths, resolves the
+real worker address from the authenticated Caddy connection and rate-limits
 per worker. Both listeners remain loopback-only; never publish 8082.
 
 The application independently checks the certificate fingerprint and worker
