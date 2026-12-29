@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from orinoco.db import get_database_path
 from .ca import HostWorkerCAError, HostWorkerCertificateAuthority
 from .csr import WorkerCSRValidationError, validate_worker_csr
+from orinoco.host_worker_signer_client import HostWorkerSignerClientError
 from .store import (
     HostWorkerStoreError,
     complete_host_worker_enrolment,
@@ -54,6 +55,23 @@ def _certificate_response(record: dict[str, object]) -> dict[str, object]:
         "certificate_pem": certificate_pem,
         "ca_certificate_pem": ca_certificate_pem,
     }
+
+
+def _require_current_signer_crl(binding: dict[str, object]) -> None:
+    """Fail closed unless the live signer CRL trusts this exact active certificate."""
+    from cryptography import x509
+
+    try:
+        signer_status = HostWorkerCertificateAuthority().status()
+        if signer_status["root_fingerprint_sha256"] != binding["ca_fingerprint_sha256"]:
+            raise HTTPException(status_code=401, detail="Host Worker certificate is not issued by the active signer root.")
+        crl = x509.load_pem_x509_crl(str(signer_status["crl_pem"]).encode("ascii"))
+        if any(item.serial_number == int(str(binding["serial_number"])) for item in crl):
+            raise HTTPException(status_code=401, detail="Host Worker client certificate has been revoked by the signer.")
+    except HostWorkerSignerClientError as exc:
+        raise HTTPException(status_code=503, detail="Host Worker signer revocation status is unavailable; request denied.") from exc
+    except (KeyError, ValueError, UnicodeError) as exc:
+        raise HTTPException(status_code=503, detail="Host Worker signer revocation status is invalid; request denied.") from exc
 
 
 @router.post("/enrol")
@@ -223,6 +241,7 @@ async def renew_host_worker_certificate(
         raise HTTPException(status_code=401, detail="Current Host Worker certificate is not authorised for renewal.") from exc
     if binding is None:
         raise HTTPException(status_code=401, detail="Current Host Worker certificate is not active for renewal.")
+    _require_current_signer_crl(binding)
     try:
         csr_pem = payload.csr_pem.encode("ascii")
         identity = validate_worker_csr(csr_pem, expected_worker_id=str(binding["worker_id"]))
@@ -289,12 +308,7 @@ async def receive_host_worker_heartbeat(
         )
         if binding is None:
             raise HTTPException(status_code=401, detail="Host Worker client certificate is not active.")
-        signer_status = HostWorkerCertificateAuthority().status()
-        if signer_status["root_fingerprint_sha256"] != binding["ca_fingerprint_sha256"]:
-            raise HTTPException(status_code=401, detail="Host Worker certificate is not issued by the active signer root.")
-        current_crl = x509.load_pem_x509_crl(signer_status["crl_pem"].encode("ascii"))
-        if any(item.serial_number == int(binding["serial_number"]) for item in current_crl):
-            raise HTTPException(status_code=401, detail="Host Worker client certificate has been revoked by the signer.")
+        _require_current_signer_crl(binding)
         receipt = record_authenticated_host_worker_heartbeat(
             certificate_fingerprint_sha256=fingerprint,
             worker_id=payload.worker_id,
