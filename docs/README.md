@@ -14,10 +14,9 @@ This page is the documentation starting point. If you are new to Orinoco, begin 
 | Install or use Orinoco (preview/staging only) | [User and Setup Guide](USER_GUIDE.md) |
 | Install with standalone Docker Compose | [Docker Compose installation](DOCKER_COMPOSE.md) |
 | Import and configure the Pterodactyl Egg | [Pterodactyl Egg](PTERODACTYL_EGG.md) |
-| Review the proposed Orinoco-managed Panel 1.x-to-2.0 migration and Update Manager | [Orinoco Panel Update Manager](ORINOCO_PANEL_UPDATE_MANAGER.md) |
-| Check and update a native Panel or Wings installation (current helper scope) | [Panel and Wings updater](PTERODACTYL_UPDATER.md) |
 | Understand Discord support and channel behaviour | [Discord Integration](DISCORD_INTEGRATION.md) |
-| Review the planned Discord community-staff access model (not yet implemented) | [Discord Community Staff Access](DISCORD_COMMUNITY_ACCESS.md) |
+| Review the Discord community-staff access model and current implementation status | [Discord Community Staff Access](DISCORD_COMMUNITY_ACCESS.md) |
+| Manage Discord community staff grants and review remaining security gates | [Discord Staff Access](DISCORD_STAFF_ACCESS_IMPLEMENTATION.md) |
 | Link a customer's Cymru Hosting Game Panel account privately in Discord | [Discord Pterodactyl Linking](DISCORD_PTERODACTYL_LINKING.md) |
 | Run the current disposable Discord/Pterodactyl staging test | [Discord Staging Runbook](DISCORD_STAGING.md) |
 | Read the superseded shared-VPS test proposal | [Legacy Test VPS Runbook](TEST_VPS_RUNBOOK.md) |
