@@ -81,3 +81,13 @@ def test_ca_facade_fails_closed_when_signer_is_unavailable(monkeypatch):
     assert ca.is_initialized() is False
     with pytest.raises(HostWorkerCAError, match="not ready"):
         ca.ca_certificate_pem()
+
+def test_ca_facade_fails_closed_when_legacy_app_readable_key_remains(monkeypatch, tmp_path: Path):
+    fake = _FakeSignerClient()
+    monkeypatch.setattr(ca_module, "HostWorkerSignerClient", lambda: fake)
+    legacy_dir = tmp_path / "legacy-host-worker-ca"
+    legacy_dir.mkdir(mode=0o700)
+    (legacy_dir / "host-worker-ca-key.pem").write_text("legacy-private-key", encoding="ascii")
+    with pytest.raises(HostWorkerCAError, match="legacy Host Worker CA private key"):
+        HostWorkerCertificateAuthority(legacy_dir)
+    assert fake.status_calls == 0
