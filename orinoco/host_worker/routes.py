@@ -12,10 +12,12 @@ import re
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from cryptography import x509
 
 from orinoco.db import get_database_path
 from .ca import HostWorkerCAError, HostWorkerCertificateAuthority
 from .csr import WorkerCSRValidationError, validate_worker_csr
+from orinoco.host_worker_signer_client import HostWorkerSignerClient, HostWorkerSignerClientError
 from .store import (
     HostWorkerStoreError,
     complete_host_worker_enrolment,
@@ -283,6 +285,18 @@ async def receive_host_worker_heartbeat(
     if worker_uri != f"urn:orinoco:worker:{payload.worker_id}":
         raise HTTPException(status_code=401, detail="Host Worker certificate identity does not match the heartbeat.")
     try:
+        binding = get_active_host_worker_certificate_binding(
+            certificate_fingerprint_sha256=fingerprint,
+            database_path=get_database_path(),
+        )
+        if binding is None:
+            raise HTTPException(status_code=401, detail="Host Worker client certificate is not active.")
+        signer_status = HostWorkerSignerClient().status()
+        if signer_status["root_fingerprint_sha256"] != binding["ca_fingerprint_sha256"]:
+            raise HTTPException(status_code=401, detail="Host Worker certificate is not issued by the active signer root.")
+        current_crl = x509.load_pem_x509_crl(signer_status["crl_pem"].encode("ascii"))
+        if any(item.serial_number == int(binding["serial_number"]) for item in current_crl):
+            raise HTTPException(status_code=401, detail="Host Worker client certificate has been revoked by the signer.")
         receipt = record_authenticated_host_worker_heartbeat(
             certificate_fingerprint_sha256=fingerprint,
             worker_id=payload.worker_id,
@@ -298,6 +312,8 @@ async def receive_host_worker_heartbeat(
             self_check=payload.self_check,
             database_path=get_database_path(),
         )
+    except HostWorkerSignerClientError as exc:
+        raise HTTPException(status_code=503, detail="Host Worker signer revocation status is unavailable; heartbeat denied.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="Host Worker heartbeat is invalid.") from exc
     except HostWorkerStoreError as exc:
