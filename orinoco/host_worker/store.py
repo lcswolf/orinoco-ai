@@ -726,7 +726,7 @@ def complete_host_worker_certificate_renewal(
         existing = connection.execute(
             """
             SELECT serial_number, fingerprint_sha256, ca_fingerprint_sha256, issued_at,
-                   expires_at, csr_sha256, certificate_pem, ca_certificate_pem
+                   expires_at, revoked_at, csr_sha256, certificate_pem, ca_certificate_pem
             FROM host_worker_certificates
             WHERE host_id=? AND worker_id=? AND csr_sha256=?
             ORDER BY issued_at DESC LIMIT 1
