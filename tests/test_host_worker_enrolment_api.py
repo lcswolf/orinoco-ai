@@ -2,14 +2,16 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 from cryptography import x509
-from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.x509.oid import ExtendedKeyUsageOID
 from cryptography.x509.oid import NameOID
 
 from orinoco.db import create_user, initialise_database
-from orinoco.host_worker.ca import HostWorkerCertificateAuthority
+from orinoco.host_worker import ca as ca_module
 from orinoco.host_worker.store import create_host_record, issue_host_worker_pairing_token
 from orinoco.main import app
 
@@ -33,6 +35,69 @@ def _csr():
         .sign(key, algorithm=None)
     )
     return worker_id, request.public_bytes(serialization.Encoding.PEM)
+
+
+class _FakeIsolatedSigner:
+    def __init__(self):
+        now = datetime.now(timezone.utc)
+        self.root_key = Ed25519PrivateKey.generate()
+        self.root_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Orinoco Test Offline Root")])
+        self.root = (x509.CertificateBuilder().subject_name(self.root_name).issuer_name(self.root_name)
+            .public_key(self.root_key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(minutes=5)).not_valid_after(now + timedelta(days=3650))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=1), critical=True)
+            .add_extension(x509.KeyUsage(digital_signature=False, content_commitment=False,
+                key_encipherment=False, data_encipherment=False, key_agreement=False,
+                key_cert_sign=True, crl_sign=True, encipher_only=None, decipher_only=None), critical=True)
+            .sign(self.root_key, algorithm=None))
+        self.intermediate_key = Ed25519PrivateKey.generate()
+        self.intermediate_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Orinoco Test Intermediate")])
+        self.intermediate = (x509.CertificateBuilder().subject_name(self.intermediate_name).issuer_name(self.root_name)
+            .public_key(self.intermediate_key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(minutes=5)).not_valid_after(now + timedelta(days=365))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+            .add_extension(x509.KeyUsage(digital_signature=False, content_commitment=False,
+                key_encipherment=False, data_encipherment=False, key_agreement=False,
+                key_cert_sign=True, crl_sign=True, encipher_only=None, decipher_only=None), critical=True)
+            .sign(self.root_key, algorithm=None))
+        self.root_pem = self.root.public_bytes(serialization.Encoding.PEM)
+        self.root_fingerprint = self.root.fingerprint(hashes.SHA256()).hex()
+
+    def status(self):
+        return {"ready": True, "root_certificate_pem": self.root_pem.decode("ascii"),
+                "root_fingerprint_sha256": self.root_fingerprint}
+
+    def issue_worker_certificate(self, *, worker_id, csr_pem, expected_root_fingerprint_sha256):
+        assert expected_root_fingerprint_sha256 == self.root_fingerprint
+        csr = x509.load_pem_x509_csr(csr_pem.encode("ascii"))
+        now = datetime.now(timezone.utc)
+        leaf = (x509.CertificateBuilder().subject_name(csr.subject).issuer_name(self.intermediate_name)
+            .public_key(csr.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(minutes=2)).not_valid_after(now + timedelta(hours=24))
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+            .add_extension(x509.KeyUsage(digital_signature=True, content_commitment=False,
+                key_encipherment=False, data_encipherment=False, key_agreement=False,
+                key_cert_sign=False, crl_sign=False, encipher_only=None, decipher_only=None), critical=True)
+            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), critical=True)
+            .add_extension(csr.extensions.get_extension_for_class(x509.SubjectAlternativeName).value, critical=False)
+            .sign(self.intermediate_key, algorithm=None))
+        leaf_der = leaf.public_bytes(serialization.Encoding.DER)
+        return {
+            "worker_id": worker_id,
+            "serial_number": str(leaf.serial_number),
+            "fingerprint_sha256": hashlib.sha256(leaf_der).hexdigest(),
+            "not_before": leaf.not_valid_before_utc.isoformat(),
+            "not_after": leaf.not_valid_after_utc.isoformat(),
+            "certificate_pem": (leaf.public_bytes(serialization.Encoding.PEM) +
+                self.intermediate.public_bytes(serialization.Encoding.PEM)).decode("ascii"),
+            "ca_certificate_pem": self.root_pem.decode("ascii"),
+        }
+
+
+def _install_fake_signer(monkeypatch):
+    signer = _FakeIsolatedSigner()
+    monkeypatch.setattr(ca_module, "HostWorkerSignerClient", lambda: signer)
+    return signer
 
 
 def _setup(tmp_path, monkeypatch):
@@ -59,8 +124,7 @@ def _setup(tmp_path, monkeypatch):
 
 def test_public_enrolment_redeems_token_and_returns_only_public_certificate_material(tmp_path, monkeypatch):
     database, host, issued = _setup(tmp_path, monkeypatch)
-    authority = HostWorkerCertificateAuthority(tmp_path / "host-worker-ca")
-    authority.initialize()
+    signer = _install_fake_signer(monkeypatch)
     worker_id, csr_pem = _csr()
 
     with TestClient(app, base_url="https://testserver", headers={"X-Forwarded-Proto": "https"}, client=("127.0.0.1", 8443)) as client:
@@ -98,9 +162,12 @@ def test_public_enrolment_redeems_token_and_returns_only_public_certificate_mate
     assert different_worker_id != worker_id
     assert different_request.status_code == 401
 
-    client_certificate = x509.load_pem_x509_certificate(payload["certificate_pem"].encode("ascii"))
+    certificate_chain = x509.load_pem_x509_certificates(payload["certificate_pem"].encode("ascii"))
+    client_certificate, intermediate_certificate = certificate_chain
     ca_certificate = x509.load_pem_x509_certificate(payload["ca_certificate_pem"].encode("ascii"))
-    ca_certificate.public_key().verify(client_certificate.signature, client_certificate.tbs_certificate_bytes)
+    intermediate_certificate.public_key().verify(client_certificate.signature, client_certificate.tbs_certificate_bytes)
+    ca_certificate.public_key().verify(intermediate_certificate.signature, intermediate_certificate.tbs_certificate_bytes)
+    assert ca_certificate.fingerprint(hashes.SHA256()).hex() == signer.root_fingerprint
     with sqlite3.connect(database) as connection:
         host_state = connection.execute(
             "SELECT status, worker_id FROM host_worker_hosts WHERE host_id=?",
@@ -122,7 +189,7 @@ def test_public_enrolment_redeems_token_and_returns_only_public_certificate_mate
 
 def test_enrolment_rejects_invalid_csr_without_consuming_token(tmp_path, monkeypatch):
     database, host, issued = _setup(tmp_path, monkeypatch)
-    HostWorkerCertificateAuthority(tmp_path / "host-worker-ca").initialize()
+    _install_fake_signer(monkeypatch)
     with TestClient(app, base_url="https://testserver", headers={"X-Forwarded-Proto": "https"}, client=("127.0.0.1", 8443)) as client:
         response = client.post(
             "/api/host-worker/v1/enrol",
@@ -160,7 +227,7 @@ def test_enrolment_requires_explicitly_initialized_ca(tmp_path, monkeypatch):
 
 def test_enrolment_rejects_unknown_token_and_extra_request_fields(tmp_path, monkeypatch):
     _setup(tmp_path, monkeypatch)
-    HostWorkerCertificateAuthority(tmp_path / "host-worker-ca").initialize()
+    _install_fake_signer(monkeypatch)
     _, csr_pem = _csr()
     with TestClient(app, base_url="https://testserver", headers={"X-Forwarded-Proto": "https"}, client=("127.0.0.1", 8443)) as client:
         unknown = client.post(
