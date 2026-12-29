@@ -707,7 +707,7 @@ def complete_host_worker_certificate_renewal(
             """
             SELECT h.host_id, h.worker_id, h.status, h.owner_user_id,
                    u.active AS owner_active, u.role AS owner_role,
-                   c.revoked_at, c.expires_at
+                   c.revoked_at, c.expires_at, c.issued_at
             FROM host_worker_hosts AS h
             JOIN users AS u ON u.id=h.owner_user_id
             JOIN host_worker_certificates AS c ON c.host_id=h.host_id AND c.worker_id=h.worker_id
@@ -728,10 +728,10 @@ def complete_host_worker_certificate_renewal(
             SELECT serial_number, fingerprint_sha256, ca_fingerprint_sha256, issued_at,
                    expires_at, revoked_at, csr_sha256, certificate_pem, ca_certificate_pem
             FROM host_worker_certificates
-            WHERE host_id=? AND worker_id=? AND csr_sha256=?
+            WHERE host_id=? AND worker_id=? AND csr_sha256=? AND issued_at>?
             ORDER BY issued_at DESC LIMIT 1
             """,
-            (current["host_id"], worker_id, csr_sha256),
+            (current["host_id"], worker_id, csr_sha256, int(current["issued_at"])),
         ).fetchone()
         if existing is not None and existing["revoked_at"] is None and int(existing["expires_at"]) > now_epoch:
             return {
