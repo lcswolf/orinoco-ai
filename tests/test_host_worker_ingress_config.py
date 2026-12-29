@@ -12,7 +12,10 @@ def test_worker_mtls_caddy_site_uses_separate_loopback_listener():
     assert "{$ORINOCO_HOST_WORKER_DOMAIN}" not in browser
     assert "mode require_and_verify" in worker
     assert "trust_pool file" in worker
-    assert "127.0.0.1:8082" in worker
+    assert "https://127.0.0.1:8082" in worker
+    assert "tls_client_auth" in worker
+    assert "tls_trust_pool file" in worker
+    assert "orinoco-host-worker-proxy.internal" in worker
     assert "{http.request.tls.client.fingerprint}" in worker
     assert "{http.request.tls.client.san.uris.0}" in worker
     for header in (
@@ -30,7 +33,9 @@ def test_worker_heartbeat_is_denied_on_browser_listener_and_only_allowed_on_loop
     assert "location = /api/host-worker/v1/heartbeat {\n        return 404;" in browser
 
     worker = nginx.split("# Dedicated loopback-only listener", 1)[1]
-    assert "listen 127.0.0.1:8082;" in worker
+    assert "listen 127.0.0.1:8082 ssl;" in worker
+    assert "ssl_verify_client on;" in worker
+    assert 'if ($ssl_client_s_dn != "CN=orinoco-caddy-proxy")' in worker
     assert "set_real_ip_from 127.0.0.1;" in worker
     assert "real_ip_header X-Forwarded-For;" in worker
     assert "location = /api/host-worker/v1/heartbeat" in worker
