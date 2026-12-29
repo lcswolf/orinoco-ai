@@ -49,7 +49,6 @@ from orinoco.host_worker.store import (
     start_host_worker_reboot_acceptance,
     verify_host_worker_reboot_acceptance,
 )
-from orinoco.host_worker_signer_client import HostWorkerSignerClient, HostWorkerSignerClientError
 from orinoco.hosting.adaptive_monitoring_store import (
     list_diagnostic_approvals,
     revoke_diagnostic_approval,
@@ -493,7 +492,7 @@ async def revoke_host_worker(
     signer_sync_failed = False
     if serials:
         try:
-            signer = HostWorkerSignerClient()
+            signer = HostWorkerCertificateAuthority()
             for serial_number in serials:
                 signer.revoke_worker_certificate(serial_number)
         except HostWorkerSignerClientError:
