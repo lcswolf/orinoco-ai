@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import urllib.error
+from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -234,3 +235,52 @@ def test_mtls_heartbeat_sender_accepts_verified_host_acknowledgement(tmp_path, m
     )
     assert result is not None
     assert result.sequence == 1
+
+class _RenewalOpener:
+    def __init__(self, payload):
+        self.payload = payload
+        self.request = None
+        self.timeout = None
+
+    def open(self, request, timeout):
+        self.request = request
+        self.timeout = timeout
+        return _Response(json.dumps(self.payload).encode("utf-8"))
+
+
+def test_worker_renews_24_hour_certificate_before_expiry_and_commits_bundle_atomically(tmp_path, monkeypatch):
+    state_dir, metadata, issued = _paired_state(tmp_path, monkeypatch)
+    metadata["not_after"] = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+    metadata_path = state_dir / "pairing" / "worker-pairing.json"
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+    payload = {
+        "host_id": metadata["host_id"],
+        "installation_id": metadata["installation_id"],
+        "worker_id": metadata["worker_id"],
+        "serial_number": issued.serial_number,
+        "fingerprint_sha256": issued.fingerprint_sha256,
+        "certificate_pem": issued.certificate_pem.decode("ascii"),
+        "ca_certificate_pem": issued.ca_certificate_pem.decode("ascii"),
+    }
+    opener = _RenewalOpener(payload)
+    assert heartbeat.renew_worker_certificate_if_due(state_dir=state_dir, opener=opener) is True
+    assert opener.request.full_url == "https://worker.example.test/api/host-worker/v1/renew"
+    assert opener.request.get_method() == "POST"
+    assert opener.body["csr_pem"].startswith("-----BEGIN CERTIFICATE REQUEST-----")
+    updated = json.loads(metadata_path.read_text(encoding="utf-8"))
+    assert updated["serial_number"] == issued.serial_number
+    assert updated["certificate_fingerprint_sha256"] == issued.fingerprint_sha256
+    assert updated["client_certificate_pem"] == issued.certificate_pem.decode("ascii")
+    assert updated["renewal_attempt_at"] is None
+    assert (state_dir / "pairing" / "worker-client-cert.pem").read_bytes() == issued.certificate_pem
+    assert heartbeat.renew_worker_certificate_if_due(state_dir=state_dir, opener=opener) is False
+
+
+def test_worker_certificate_renewal_has_bounded_retry_cooldown(tmp_path, monkeypatch):
+    state_dir, metadata, _ = _paired_state(tmp_path, monkeypatch)
+    metadata["not_after"] = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+    metadata["renewal_attempt_at"] = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+    (state_dir / "pairing" / "worker-pairing.json").write_text(json.dumps(metadata), encoding="utf-8")
+    opener = _RenewalOpener({})
+    assert heartbeat.renew_worker_certificate_if_due(state_dir=state_dir, opener=opener) is False
+    assert opener.request is None
