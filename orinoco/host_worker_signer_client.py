@@ -196,7 +196,8 @@ class HostWorkerSignerClient:
             leaf_constraints = leaf.extensions.get_extension_for_class(x509.BasicConstraints).value
             intermediate_constraints = intermediate.extensions.get_extension_for_class(x509.BasicConstraints).value
             root_constraints = root.extensions.get_extension_for_class(x509.BasicConstraints).value
-            leaf_usage = leaf.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
+            leaf_usage = leaf.extensions.get_extension_for_class(x509.KeyUsage).value
+            leaf_extended_usage = leaf.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
             intermediate_usage = intermediate.extensions.get_extension_for_class(x509.KeyUsage).value
             root_usage = root.extensions.get_extension_for_class(x509.KeyUsage).value
             san = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
@@ -204,7 +205,10 @@ class HostWorkerSignerClient:
                 raise HostWorkerSignerClientError("issued certificate subject does not match worker identity")
             if san.get_values_for_type(x509.UniformResourceIdentifier) != [f"urn:orinoco:worker:{worker_id}"] or len(san) != 1:
                 raise HostWorkerSignerClientError("issued certificate SAN does not match worker identity")
-            if leaf_constraints.ca or ExtendedKeyUsageOID.CLIENT_AUTH not in leaf_usage:
+            if (leaf_constraints.ca or not leaf_usage.digital_signature or leaf_usage.content_commitment
+                    or leaf_usage.key_encipherment or leaf_usage.data_encipherment or leaf_usage.key_agreement
+                    or leaf_usage.key_cert_sign or leaf_usage.crl_sign
+                    or list(leaf_extended_usage) != [ExtendedKeyUsageOID.CLIENT_AUTH]):
                 raise HostWorkerSignerClientError("issued certificate is not a client-only leaf")
             if not intermediate_constraints.ca or intermediate_constraints.path_length != 0 or not intermediate_usage.key_cert_sign or not intermediate_usage.crl_sign:
                 raise HostWorkerSignerClientError("intermediate certificate constraints are invalid")
@@ -214,6 +218,11 @@ class HostWorkerSignerClient:
             for cert in (leaf, intermediate, root):
                 if cert.not_valid_before_utc > now or cert.not_valid_after_utc <= now:
                     raise HostWorkerSignerClientError("signer returned an expired or not-yet-valid certificate")
+            if (intermediate.not_valid_before_utc < root.not_valid_before_utc
+                    or intermediate.not_valid_after_utc > root.not_valid_after_utc
+                    or leaf.not_valid_before_utc < intermediate.not_valid_before_utc
+                    or leaf.not_valid_after_utc > intermediate.not_valid_after_utc):
+                raise HostWorkerSignerClientError("signer certificate validity exceeds its issuer")
             if leaf.not_valid_after_utc - leaf.not_valid_before_utc > timedelta(hours=24, minutes=3):
                 raise HostWorkerSignerClientError("issued leaf certificate exceeds the fixed lifetime")
             actual_leaf_fingerprint = leaf.fingerprint(hashes.SHA256()).hex()
