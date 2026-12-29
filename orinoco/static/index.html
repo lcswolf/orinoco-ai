@@ -758,11 +758,35 @@
               <li><strong>Verified:</strong> Orinoco has confirmed the worker version, service, timer and fresh heartbeat.</li>
             </ol>
             <p class="settings-feedback" id="host-worker-install-feedback" role="status" aria-live="polite">Installation controls will become available after the independent worker release and secure pairing service pass their acceptance gates.</p>
+            <section class="settings-subsection" aria-labelledby="host-worker-ca-heading">
+              <h5 id="host-worker-ca-heading">Secure worker identity authority</h5>
+              <p class="settings-description">Worker identity is issued by a separately versioned, least-privilege signer. The offline root private key stays on a disconnected operator workstation; the online intermediate key is readable only by the dedicated signer service. Orinoco's web process never stores or reads either CA private key.</p>
+              <p class="settings-feedback" role="note">Provisioning is an operator-run host task. Install and verify the pinned signer package, provision its intermediate from the offline root, then return here to check readiness and copy the public root certificate. Do not enable production pairing until the worker integration and recovery acceptance gates pass.</p>
+              <div class="admin-health-overall" id="host-worker-ca-state" role="status" aria-live="polite">
+                <span class="admin-health-indicator state-unknown"></span>
+                <strong>Checking certificate authority</strong>
+                <span>CA state has not yet been checked.</span>
+              </div>
+              <div class="settings-actions">
+                <button class="dialog-cancel" id="host-worker-ca-copy" type="button" hidden>Copy public root certificate</button>
+              </div>
+              <label class="settings-description" for="host-worker-ca-certificate">Public CA certificate — never contains the private signing key</label>
+              <textarea id="host-worker-ca-certificate" rows="8" readonly spellcheck="false" hidden></textarea>
+              <p class="settings-feedback" id="host-worker-ca-feedback" role="status" aria-live="polite" hidden></p>
+            </section>
+            <label class="settings-description" for="host-worker-heartbeat-url">Dedicated worker-only HTTPS hostname</label>
+            <input id="host-worker-heartbeat-url" type="url" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://worker.example.com">
+            <p class="settings-description">Enter the separate hostname configured with the optional Caddy mTLS site. It must differ from this browser/admin hostname. This value is used only to generate the pairing command; it is not saved by Orinoco. Pairing stays disabled until a valid dedicated HTTPS hostname is entered.</p>
+            <p class="settings-description">Before pairing, add the optional <code>deploy/caddy/host-worker.Caddyfile.example</code> site to Caddy, export only the public CA certificate to its trust path, and configure the exact trusted Nginx peer IP in <code>ORINOCO_HOST_WORKER_TRUSTED_PROXY_IPS</code>. The browser/admin hostname must remain ordinary HTTPS.</p>
             <form class="settings-form" id="host-worker-form">
               <label for="host-worker-owner">Customer account</label>
               <select id="host-worker-owner" required><option value="">Loading customer accounts…</option></select>
               <label for="host-worker-name">Host display name</label>
               <input id="host-worker-name" maxlength="80" required placeholder="e.g. London Game Node">
+              <label class="settings-description" for="host-worker-disposable-test">
+                <input id="host-worker-disposable-test" type="checkbox">
+                Disposable test VM — allow Test Centre reboot acceptance. Never select this for a customer production host.
+              </label>
               <button class="login-submit" id="host-worker-create" type="submit">Register host record</button>
               <p class="settings-feedback" id="host-worker-feedback" role="status" aria-live="polite" hidden></p>
             </form>
@@ -770,12 +794,11 @@
               <h5>Registered host records</h5>
               <button class="document-refresh" id="host-worker-refresh" type="button">Refresh hosts</button>
             </div>
-            <p class="settings-description">Paired is not the same as connected. A host is not Verified until authenticated, fresh heartbeat evidence and required Test Centre checks have been recorded. This inventory view reports stored evidence only; it does not run remote tests.</p>
             <p class="settings-description" id="host-worker-summary" role="status" aria-live="polite">Loading host inventory…</p>
             <div class="user-list" id="host-worker-installations" aria-live="polite">
               <p class="conversation-empty">No host records have been registered yet.</p>
             </div>
-            <p class="settings-description">The UI will show host identity, installed and available versions, compatibility, last heartbeat, last successful check and health state. Missing or stale evidence is shown as unknown or stale, never healthy by assumption.</p>
+            <p class="settings-description">Paired is not the same as connected. This inventory displays stored evidence only; it does not run remote tests. A host is not Verified until the Test Centre records the required checks. Missing heartbeat evidence remains unknown, never healthy by assumption.</p>
           </section>
           <section class="settings-section" aria-labelledby="component-registry-heading">
             <h4 id="component-registry-heading">Managed component registry</h4>
