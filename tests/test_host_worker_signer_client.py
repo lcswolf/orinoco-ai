@@ -172,3 +172,15 @@ def test_rejects_relative_socket_path_and_invalid_identity(tmp_path: Path):
             worker_id="not-a-worker-id", csr_pem="-----BEGIN CERTIFICATE REQUEST-----",
             expected_root_fingerprint_sha256="a" * 64
         )
+
+
+def test_issue_rejects_leaf_public_key_not_matching_submitted_csr(tmp_path: Path):
+    path = tmp_path / "signer.sock"
+    csr, _ = _certificate_bundle()
+    _, other_bundle = _certificate_bundle()
+    _one_shot_signer(path, {"ok": True, "result": other_bundle["result"]})
+    with pytest.raises(HostWorkerSignerClientError, match="public key does not match"):
+        HostWorkerSignerClient(path).issue_worker_certificate(
+            worker_id="b" * 32, csr_pem=csr,
+            expected_root_fingerprint_sha256=other_bundle["root_fingerprint"]
+        )
