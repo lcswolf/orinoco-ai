@@ -255,11 +255,11 @@ def test_test_centre_and_reboot_evidence_are_downloadable_as_bounded_json():
 
 
 
-def test_host_worker_ca_ui_discloses_unresolved_production_key_custody_gate():
+def test_host_worker_ca_ui_explains_isolated_signer_and_offline_root_boundary():
     html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
-    assert "Production security gate:" in html
-    assert "readable by its service account" in html
-    assert "encrypted backup/recovery" in html
-    assert "key rotation/revocation" in html
+    assert "separately versioned, least-privilege signer" in html
+    assert "offline root private key stays on a disconnected operator workstation" in html
+    assert "Provisioning is an operator-run host task" in html
+    assert "production pairing" in html
     assert "offline-root design" in html
     assert "Disposable test hosts only." in html
