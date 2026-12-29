@@ -34,12 +34,12 @@ sudo pterodactyl-updater wings v1.13.6 --confirm-maintenance
 There is deliberately no `latest` mode. Choose and review the exact release version before running the command. The helper then requires an interactive confirmation: type `MAINTENANCE` after reviewing the service interruption and agreed maintenance window. Non-interactive invocations fail closed.
 
 The helper:
-1. Requires root, an active Wings systemd service, Docker CLI access for a read-only running-container count, a supported x86-64 or ARM64 host, and the existing binary.
+1. Requires root, an active Wings systemd service, Docker CLI access for a read-only, 10-second-bounded running-container count, a supported x86-64 or ARM64 host, and the existing binary.
 2. Fetches immutable release metadata for the exact `vX.Y.Z` tag from the official GitHub API over HTTPS.
 3. Requires GitHub's release asset metadata to contain a SHA-256 digest for the exact architecture-specific binary. Missing, malformed or duplicate asset metadata fails closed.
 4. Downloads the exact versioned binary and verifies its bytes against that SHA-256 digest before creating the backup or stopping Wings.
 5. Checks that the verified asset is a non-empty ELF executable.
-6. Displays a maintenance impact preview with the current running Docker container count and the expected Wings API/control interruption; if Docker cannot be queried, the update aborts.
+6. Displays a maintenance impact preview with the current running Docker container count and the expected Wings API/control interruption; if Docker cannot be queried within 10 seconds, the update aborts.
 7. Saves the existing binary in `/var/backups/pterodactyl-updater/`.
 8. Replaces the binary and starts Wings.
 9. Restores the previous binary automatically if Wings does not return to an active state.
