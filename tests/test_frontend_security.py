@@ -149,8 +149,8 @@ def test_host_worker_ui_never_equates_pairing_with_verified_health() -> None:
     assert "Paired — awaiting Test Centre verification" in script
     assert "No authenticated heartbeat received — this host is not yet verified." in script
     assert "Last authenticated heartbeat received:" in script
-    assert "Heartbeat evidence is missing from the inventory response" in script
-    assert "Paired is not the same as connected" in html
+    assert "No authenticated heartbeat evidence is recorded." in script
+    assert "Paired is not the same as connected." in html
 
 
 def test_private_memories_navigation_prompts_for_sign_in() -> None:
