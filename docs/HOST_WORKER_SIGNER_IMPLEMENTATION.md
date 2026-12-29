@@ -68,3 +68,22 @@ The provisioning scripts refuse to overwrite existing key/CSR/certificate output
 - The socket directory must be a real signer-owned directory. The issuance audit directory and file must be signer-owned and private.
 - The app client validates the returned root fingerprint, self-signature and root constraints. On issuance it verifies the exact leaf + intermediate + pinned-root chain, worker CN/SAN, client-auth EKU, CA path lengths, validity and certificate metadata before returning material to the enrolment flow.
 - The intermediate is fixed to a one-year certificate and leaf certificates to 24 hours. Rotation overlap, revocation distribution to the mTLS verifier and encrypted signer-key backup/restore are still outstanding; do not enable production pairing until those are implemented.
+
+
+## Encrypted backup and staged recovery
+
+The independent signer package exposes `orinoco-host-worker-signer-backup`.
+
+- Create an encrypted backup from the signer state directory with `orinoco-host-worker-signer-backup create --state-dir /var/lib/orinoco-host-worker-signer --output /absolute/secure/path/signer-backup.enc`.
+- The command prompts twice for a passphrase of at least 20 characters. It uses Scrypt key derivation and AES-256-GCM authenticated encryption. The offline root private key is never included.
+- The backup contains the online intermediate private key, public intermediate/root certificates, revocation ledger and signed CRL. A SHA-256 manifest is authenticated inside the encrypted payload.
+- Restore only to a new staging directory with `orinoco-host-worker-signer-backup restore --backup /absolute/secure/path/signer-backup.enc --staging-dir /absolute/path/signer-restore-staging`.
+- Restore verifies authenticated decryption, every file digest, key/certificate match, root/intermediate constraints, signatures, CRL signature and ledger agreement. It creates a private staging directory and does not overwrite or activate the running signer state.
+
+The encrypted backup and its passphrase must be stored separately. Restore activation, rollback and a disposable-host recovery rehearsal remain required before production use.
+
+## Revocation behaviour
+
+The signer maintains a private, durable serial ledger and publishes an intermediate-signed CRL with a monotonically increasing CRL number and 24-hour freshness window. The only revocation request is `revoke_worker_certificate` with a decimal certificate serial; caller-provided reason, path, lifetime or certificate fields are rejected. Repeating a revocation is idempotent.
+
+The Orinoco client validates the CRL signature, issuer, freshness and CRL number. The worker mTLS verifier still needs to load and enforce the latest CRL before this revocation path can be considered effective end-to-end. A signer CRL update by itself does not terminate an already-established TLS session.
