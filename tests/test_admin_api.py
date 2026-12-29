@@ -573,7 +573,7 @@ def test_host_worker_admin_routes_are_csrf_protected_and_return_token_once(tmp_p
 
 
 
-def test_host_worker_ca_is_admin_only_and_initialized_explicitly(tmp_path, monkeypatch):
+def test_host_worker_ca_is_admin_only_and_local_initialization_is_disabled(tmp_path, monkeypatch):
     database = tmp_path / "orinoco.sqlite3"
     monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
     initialise_database(database)
@@ -590,9 +590,6 @@ def test_host_worker_ca_is_admin_only_and_initialized_explicitly(tmp_path, monke
         )
         sign_in(client, "caadmin", "a-long-admin-password-123")
         before = client.get("/api/admin/host-worker/ca/status")
-        assert before.status_code == 200
-        assert before.json()["initialized"] is False
-        assert not (tmp_path / "host-worker-ca" / "host-worker-ca-key.pem").exists()
         initialized = client.post(
             "/api/admin/host-worker/ca/initialize",
             headers={"X-CSRF-Token": csrf(client)},
@@ -607,21 +604,13 @@ def test_host_worker_ca_is_admin_only_and_initialized_explicitly(tmp_path, monke
     assert anonymous.status_code in {401, 403}
     assert standard_user.status_code == 403
     assert denied_init.status_code == 403
-    assert initialized.status_code == 200
-    assert initialized_again.status_code == 200
-    payload = initialized.json()
-    assert initialized_again.json()["fingerprint_sha256"] == payload["fingerprint_sha256"]
-    assert initialized_again.json()["ca_certificate_pem"] == payload["ca_certificate_pem"]
-    assert payload["initialized"] is True
-    assert len(payload["fingerprint_sha256"]) == 64
-    assert "BEGIN CERTIFICATE" in payload["ca_certificate_pem"]
-    assert "PRIVATE KEY" not in payload["ca_certificate_pem"]
-    assert status.json()["initialized"] is True
-    assert certificate.status_code == 200
-    assert certificate.headers["cache-control"] == "no-store, private"
-    assert b"BEGIN CERTIFICATE" in certificate.content
-    key_path = tmp_path / "host-worker-ca" / "host-worker-ca-key.pem"
-    assert key_path.stat().st_mode & 0o777 == 0o600
+    assert before.status_code == 200
+    assert before.json()["initialized"] is False
+    assert initialized.status_code == 410
+    assert initialized_again.status_code == 410
+    assert status.json()["initialized"] is False
+    assert certificate.status_code == 409
+    assert not (tmp_path / "host-worker-ca" / "host-worker-ca-key.pem").exists()
 
 
 
