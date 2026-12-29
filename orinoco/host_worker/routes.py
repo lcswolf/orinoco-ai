@@ -68,8 +68,8 @@ def _require_current_signer_crl(binding: dict[str, object]) -> None:
         crl = x509.load_pem_x509_crl(str(signer_status["crl_pem"]).encode("ascii"))
         if any(item.serial_number == int(str(binding["serial_number"])) for item in crl):
             raise HTTPException(status_code=401, detail="Host Worker client certificate has been revoked by the signer.")
-    except HostWorkerSignerClientError as exc:
-        raise HTTPException(status_code=503, detail="Host Worker signer revocation status is unavailable; request denied.") from exc
+    except (HostWorkerCAError, HostWorkerSignerClientError) as exc:
+        raise HTTPException(status_code=503, detail="Host Worker signer revocation status is unavailable or legacy CA custody is unresolved; request denied.") from exc
     except (KeyError, ValueError, UnicodeError) as exc:
         raise HTTPException(status_code=503, detail="Host Worker signer revocation status is invalid; request denied.") from exc
 
