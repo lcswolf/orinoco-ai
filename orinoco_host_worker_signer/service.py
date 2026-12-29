@@ -90,7 +90,16 @@ class IntermediateSigner:
         self.revocations_path = self.state_dir / "revocations.json"
         self.crl_path = self.state_dir / "worker-intermediate.crl.pem"
 
+    def _ensure_state_directory(self) -> None:
+        try:
+            info = self.state_dir.lstat()
+        except OSError as exc:
+            raise SignerError("signer state directory is unavailable") from exc
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise SignerError("signer state directory must be private and signer-owned")
+
     def _load_chain(self) -> tuple[Ed25519PrivateKey, x509.Certificate, x509.Certificate]:
+        self._ensure_state_directory()
         key = serialization.load_pem_private_key(_read_regular_file(self.key_path, private=True), password=None)
         intermediate = x509.load_pem_x509_certificate(_read_regular_file(self.intermediate_path, private=False))
         root = x509.load_pem_x509_certificate(_read_regular_file(self.root_path, private=False))
@@ -132,7 +141,7 @@ class IntermediateSigner:
         try:
             raw = _read_regular_file(self.revocations_path, private=True, max_bytes=256 * 1024)
         except SignerError as exc:
-            if not self.revocations_path.exists():
+            if not self.revocations_path.exists() and not self.revocations_path.is_symlink():
                 return 0, []
             raise exc
         try:
@@ -187,6 +196,8 @@ class IntermediateSigner:
     def _current_crl(self, key: Ed25519PrivateKey, intermediate: x509.Certificate) -> tuple[int, bytes]:
         number, serials = self._load_revocations()
         try:
+            if self.crl_path.is_symlink():
+                raise SignerError("signer CRL must not be a symlink")
             raw = _read_regular_file(self.crl_path, private=False, max_bytes=256 * 1024)
             crl = x509.load_pem_x509_crl(raw)
             crl_number = crl.extensions.get_extension_for_class(x509.CRLNumber).value.crl_number
