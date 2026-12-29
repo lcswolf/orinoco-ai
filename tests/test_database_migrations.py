@@ -439,6 +439,7 @@ def test_schema_v34_upgrade_adds_host_worker_test_centre_and_reboot_evidence(tmp
         "host_worker_heartbeat_replays",
         "host_worker_reboot_tests",
         "host_worker_reboot_test_events",
+        "host_worker_certificate_renewals",
     } <= tables
 
 
