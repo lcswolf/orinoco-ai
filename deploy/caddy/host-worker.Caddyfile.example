@@ -32,9 +32,9 @@
         transport http {
             tls_server_name orinoco-host-worker-proxy.internal
             tls_trust_pool file {
-                pem_file {$ORINOCO_HOST_WORKER_PROXY_CA_CERT}
+                pem_file /etc/orinoco-host-worker-proxy/ca.crt
             }
-            tls_client_auth {$ORINOCO_HOST_WORKER_PROXY_CLIENT_CERT} {$ORINOCO_HOST_WORKER_PROXY_CLIENT_KEY}
+            tls_client_auth /etc/orinoco-host-worker-proxy/client.crt /etc/orinoco-host-worker-proxy/client.key
         }
     }
 }
