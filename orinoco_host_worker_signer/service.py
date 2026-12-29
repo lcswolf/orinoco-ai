@@ -17,8 +17,8 @@ from typing import Any
 
 from cryptography import x509
 from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 MAX_REQUEST_BYTES = 16 * 1024
@@ -39,11 +39,8 @@ def _load_cert(path: Path) -> x509.Certificate:
 
 def _verify_ed25519_certificate(cert: x509.Certificate, issuer: x509.Certificate) -> None:
     key = issuer.public_key()
-    if not isinstance(key, Ed25519PrivateKey.__mro__[1]):
-        # The concrete public-key check below avoids accepting unsupported issuers.
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-        if not isinstance(key, Ed25519PublicKey):
-            raise SignerError("only Ed25519 CA certificates are supported")
+    if not isinstance(key, Ed25519PublicKey):
+        raise SignerError("only Ed25519 CA certificates are supported")
     try:
         key.verify(cert.signature, cert.tbs_certificate_bytes)
     except InvalidSignature as exc:
@@ -110,7 +107,7 @@ class IntermediateSigner:
         _, _, root = self._load_chain()
         pem = root.public_bytes(serialization.Encoding.PEM).decode("ascii")
         return {"ready": True, "root_certificate_pem": pem,
-                "root_fingerprint_sha256": root.fingerprint(__import__("cryptography").hazmat.primitives.hashes.SHA256()).hex()}
+                "root_fingerprint_sha256": root.fingerprint(hashes.SHA256()).hex()}
 
     def issue(self, csr_pem: str, expected_worker_id: str) -> dict[str, Any]:
         if not isinstance(expected_worker_id, str) or len(expected_worker_id) != WORKER_ID_LENGTH or any(c not in "0123456789abcdef" for c in expected_worker_id):
@@ -121,7 +118,7 @@ class IntermediateSigner:
             csr = x509.load_pem_x509_csr(csr_pem.encode("ascii"))
         except (ValueError, UnicodeError) as exc:
             raise SignerError("CSR is malformed") from exc
-        if not csr.is_signature_valid or not isinstance(csr.public_key(), __import__("cryptography").hazmat.primitives.asymmetric.ed25519.Ed25519PublicKey):
+        if not csr.is_signature_valid or not isinstance(csr.public_key(), Ed25519PublicKey):
             raise SignerError("CSR signature or key type is invalid")
         if csr.subject.rfc4514_string() != f"CN={expected_worker_id}":
             raise SignerError("CSR subject does not match worker identity")
