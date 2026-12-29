@@ -33,8 +33,24 @@ class HostWorkerCertificateAuthority:
     """Legacy API facade backed only by the isolated intermediate signer."""
 
     def __init__(self, ca_directory: Path | None = None):
-        # ca_directory remains accepted for call-site compatibility only. It is
-        # never inspected or used; the web process must not own CA key material.
+        # The legacy path is inspected only for the presence of an old key. The
+        # web process never opens or reads it. If present, the operator must
+        # move it to an offline/root-only archive before the signer is enabled.
+        if ca_directory is None:
+            from orinoco.db import get_database_path
+            ca_directory = get_database_path().parent / "host-worker-ca"
+        legacy_key = Path(ca_directory) / "host-worker-ca-key.pem"
+        try:
+            legacy_key.lstat()
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            raise HostWorkerCAError("Legacy Host Worker CA key path cannot be inspected safely.") from exc
+        else:
+            raise HostWorkerCAError(
+                "A legacy Host Worker CA private key remains in the Orinoco-readable data directory. "
+                "Stop Orinoco and move it to a root-only offline archive before enabling the isolated signer."
+            )
         self.client = HostWorkerSignerClient()
 
     def status(self) -> dict[str, object]:
@@ -43,7 +59,7 @@ class HostWorkerCertificateAuthority:
     def is_initialized(self) -> bool:
         try:
             return self.status().get("ready") is True
-        except HostWorkerSignerClientError:
+        except (HostWorkerCAError, HostWorkerSignerClientError):
             return False
 
     def initialize(self) -> bytes:
@@ -58,7 +74,7 @@ class HostWorkerCertificateAuthority:
     def ca_certificate_pem(self) -> bytes:
         try:
             return self.client.status()["root_certificate_pem"].encode("ascii")
-        except (HostWorkerSignerClientError, UnicodeError) as exc:
+        except (HostWorkerCAError, HostWorkerSignerClientError, UnicodeError) as exc:
             raise HostWorkerCAError("Isolated Host Worker signer is not ready.") from exc
 
     def issue_client_certificate(
@@ -75,7 +91,7 @@ class HostWorkerCertificateAuthority:
                 csr_pem=csr_text,
                 expected_root_fingerprint_sha256=status["root_fingerprint_sha256"],
             )
-        except (UnicodeError, HostWorkerSignerClientError, ValueError) as exc:
+        except (HostWorkerCAError, UnicodeError, HostWorkerSignerClientError, ValueError) as exc:
             raise HostWorkerCAError("Isolated Host Worker signer could not issue the worker certificate safely.") from exc
         return IssuedWorkerCertificate(
             worker_id=issued["worker_id"],
