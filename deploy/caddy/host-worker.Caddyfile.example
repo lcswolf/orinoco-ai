@@ -3,6 +3,8 @@
 # 1. The separately versioned signer is provisioned and its status is healthy.
 # 2. The offline root public certificate has been exported and copied to the host.
 # 3. ORINOCO_HOST_WORKER_DOMAIN and ORINOCO_HOST_WORKER_CA_CERT are set.
+# 4. The separate local Caddy→Nginx proxy mTLS certificates are provisioned
+#    under /etc/orinoco-host-worker-proxy as documented in the deployment guide.
 # Never copy the CA private key to Caddy or to any worker host.
 #
 # This hostname is worker-only. Do not add client_auth to the browser/admin site.
