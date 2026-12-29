@@ -497,3 +497,24 @@ def test_schema_v33_adds_incident_bound_diagnostic_request_table(tmp_path):
         "delivered_at", "responded_at",
     } <= columns
 
+
+
+def test_schema_v37_upgrade_adds_idempotent_host_worker_certificate_renewals(tmp_path):
+    database = tmp_path / "schema-v37-worker-renewal.sqlite3"
+    initialise_database(database)
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE IF EXISTS host_worker_certificate_renewals")
+        connection.execute("PRAGMA user_version = 37")
+
+    initialise_database(database)
+
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(host_worker_certificate_renewals)")}
+    assert version == 38
+    assert columns == {
+        "current_certificate_fingerprint_sha256",
+        "csr_sha256",
+        "new_certificate_serial_number",
+        "created_at",
+    }
