@@ -281,3 +281,47 @@ def test_enrolment_rejects_spoofed_https_header_from_untrusted_peer(tmp_path, mo
             (hashlib.sha256(str(issued["token"]).encode("ascii")).hexdigest(),),
         ).fetchone()[0]
     assert consumed_at is None
+
+def test_mtls_certificate_renewal_is_bound_to_current_certificate_and_idempotent(tmp_path, monkeypatch):
+    database, host, issued = _setup(tmp_path, monkeypatch)
+    _install_fake_signer(monkeypatch)
+    worker_id, csr_pem = _csr()
+    with TestClient(app, base_url="https://testserver", headers={"X-Forwarded-Proto": "https"}, client=("127.0.0.1", 8443)) as client:
+        enrolled = client.post(
+            "/api/host-worker/v1/enrol",
+            json={"token": issued["token"], "csr_pem": csr_pem.decode("ascii")},
+        )
+        assert enrolled.status_code == 200
+        current = enrolled.json()
+        headers = {
+            "X-Orinoco-Host-Worker-MTLS-Verified": "1",
+            "X-Orinoco-Host-Worker-Client-Fingerprint": current["fingerprint_sha256"],
+        }
+        renewed = client.post(
+            "/api/host-worker/v1/renew",
+            headers=headers,
+            json={"csr_pem": csr_pem.decode("ascii")},
+        )
+        repeated = client.post(
+            "/api/host-worker/v1/renew",
+            headers=headers,
+            json={"csr_pem": csr_pem.decode("ascii")},
+        )
+        unauthenticated = client.post(
+            "/api/host-worker/v1/renew",
+            json={"csr_pem": csr_pem.decode("ascii")},
+        )
+    assert renewed.status_code == 200
+    assert renewed.json()["host_id"] == host["host_id"]
+    assert renewed.json()["worker_id"] == worker_id
+    assert renewed.json()["serial_number"] != current["serial_number"]
+    assert repeated.status_code == 200
+    assert repeated.json()["serial_number"] == renewed.json()["serial_number"]
+    assert unauthenticated.status_code == 401
+    with sqlite3.connect(database) as connection:
+        rows = connection.execute(
+            "SELECT serial_number, revoked_at FROM host_worker_certificates WHERE host_id=? ORDER BY issued_at",
+            (host["host_id"],),
+        ).fetchall()
+    assert len(rows) == 2
+    assert all(row[1] is None for row in rows)
