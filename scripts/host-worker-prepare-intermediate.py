@@ -20,6 +20,9 @@ def main() -> int:
     if not directory.is_absolute():
         parser.error("--state-dir must be absolute")
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = directory.lstat()
+    if info.st_uid != os.geteuid() or not directory.is_dir() or directory.is_symlink() or info.st_mode & 0o077:
+        parser.error("state directory must be a real, private directory owned by the signer account")
     key_path = directory / "intermediate-key.pem"
     csr_path = directory / "intermediate.csr.pem"
     if key_path.exists() or csr_path.exists():
