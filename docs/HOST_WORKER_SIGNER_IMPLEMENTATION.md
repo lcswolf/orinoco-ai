@@ -87,3 +87,10 @@ The encrypted backup and its passphrase must be stored separately. Restore activ
 The signer maintains a private, durable serial ledger and publishes an intermediate-signed CRL with a monotonically increasing CRL number and 24-hour freshness window. The only revocation request is `revoke_worker_certificate` with a decimal certificate serial; caller-provided reason, path, lifetime or certificate fields are rejected. Repeating a revocation is idempotent.
 
 The Orinoco client validates the CRL signature, issuer, freshness and CRL number. The worker mTLS verifier still needs to load and enforce the latest CRL before this revocation path can be considered effective end-to-end. A signer CRL update by itself does not terminate an already-established TLS session.
+
+
+## Container and Pterodactyl deployment boundary
+
+The signer is a host-side service and the Orinoco app may run inside a container. In that deployment, the app must receive **only the signer socket**, never the signer state directory or key files. Bind-mount the host socket directory `/run/orinoco-host-worker-signer` into the app container at the same path, read-only, and make the container's Orinoco process a member of the matching `orinoco-host-worker` group. Configure `ORINOCO_APP_UID` with the UID that Linux `SO_PEERCRED` actually reports for the app process on the host.
+
+Container user-namespace remapping can change the host-visible UID/GID. Do not guess the mapping: verify it on the disposable acceptance host before allowing the signer socket. If the mapping cannot be established safely, fail closed and do not enable signer access. Never mount `/var/lib/orinoco-host-worker-signer`, the intermediate key, or the audit directory into the Orinoco container. The app's read-only socket mount must not permit it to replace or unlink the socket.
