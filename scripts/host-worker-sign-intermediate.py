@@ -11,7 +11,7 @@ from pathlib import Path
 from cryptography import x509
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.x509.oid import NameOID
 
 
@@ -44,7 +44,6 @@ def main() -> int:
         root.public_key().verify(root.signature, root.tbs_certificate_bytes)
         constraints = root.extensions.get_extension_for_class(x509.BasicConstraints).value
         usage = root.extensions.get_extension_for_class(x509.KeyUsage).value
-        csr.extensions
         if not csr.is_signature_valid:
             raise InvalidSignature
     except (InvalidSignature, x509.ExtensionNotFound) as exc:
@@ -57,10 +56,8 @@ def main() -> int:
     expected_subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Orinoco Host Worker Intermediate CA v1")])
     if csr.subject != expected_subject or len(csr.extensions) != 0:
         parser.error("CSR subject or requested extensions do not match the fixed intermediate profile")
-    if not isinstance(csr.public_key(), Ed25519PrivateKey.__mro__[1]):
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-        if not isinstance(csr.public_key(), Ed25519PublicKey):
-            parser.error("intermediate CSR must use Ed25519")
+    if not isinstance(csr.public_key(), Ed25519PublicKey):
+        parser.error("intermediate CSR must use Ed25519")
     cert = (x509.CertificateBuilder().subject_name(expected_subject).issuer_name(root.subject)
         .public_key(csr.public_key()).serial_number(x509.random_serial_number())
         .not_valid_before(max(now - timedelta(minutes=5), root.not_valid_before_utc))
