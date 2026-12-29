@@ -96,15 +96,21 @@ def _validate_payload(files: dict[str, bytes]) -> None:
             raise BackupError("signer backup CA certificate is expired or not yet valid")
         constraints = cert.extensions.get_extension_for_class(x509.BasicConstraints).value
         usage = cert.extensions.get_extension_for_class(x509.KeyUsage).value
-        if not constraints.ca or not usage.key_cert_sign or not usage.crl_sign:
+        if not constraints.ca or not usage.key_cert_sign or not usage.crl_sign or not cert.extensions.get_extension_for_class(x509.BasicConstraints).critical:
             raise BackupError("signer backup CA constraints are invalid")
     if root.extensions.get_extension_for_class(x509.BasicConstraints).value.path_length != 1:
         raise BackupError("signer backup root path length is invalid")
     if intermediate.extensions.get_extension_for_class(x509.BasicConstraints).value.path_length != 0:
         raise BackupError("signer backup intermediate path length is invalid")
+    if intermediate.not_valid_before_utc < root.not_valid_before_utc or intermediate.not_valid_after_utc > root.not_valid_after_utc:
+        raise BackupError("signer backup intermediate validity exceeds the offline root")
     crl_number = crl.extensions.get_extension_for_class(x509.CRLNumber).value.crl_number
     if crl.issuer != intermediate.subject or crl_number != number or not isinstance(serials, list):
         raise BackupError("signer backup CRL and revocation ledger do not match")
+    if crl.next_update_utc <= now or crl.last_update_utc > now:
+        raise BackupError("signer backup CRL is expired or not yet valid")
+    if any(isinstance(item, bool) or not isinstance(item, int) or item < 1 or item.bit_length() > 159 for item in serials):
+        raise BackupError("signer backup revocation ledger contains invalid serials")
     ledger_serials = sorted(serials)
     crl_serials = sorted(item.serial_number for item in crl)
     if ledger_serials != crl_serials:
