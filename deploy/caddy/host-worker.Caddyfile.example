@@ -1,0 +1,32 @@
+# Optional dedicated Host Worker site.
+# Add this site block to the active Caddyfile only after:
+# 1. The separately versioned signer is provisioned and its status is healthy.
+# 2. The offline root public certificate has been exported and copied to the host.
+# 3. ORINOCO_HOST_WORKER_DOMAIN and ORINOCO_HOST_WORKER_CA_CERT are set.
+# Never copy the CA private key to Caddy or to any worker host.
+#
+# This hostname is worker-only. Do not add client_auth to the browser/admin site.
+
+# Dedicated Host Worker endpoint. Publish a separate DNS name and copy only
+# the public CA certificate to the host path configured below. Caddy enforces
+# client-certificate authentication before this site can reach Orinoco.
+{$ORINOCO_HOST_WORKER_DOMAIN} {
+    tls {
+        client_auth {
+            mode require_and_verify
+            trust_pool file {
+                pem_file {$ORINOCO_HOST_WORKER_CA_CERT}
+            }
+        }
+    }
+
+    reverse_proxy 127.0.0.1:8082 {
+        # These values are overwritten here after Caddy validates the TLS client
+        # certificate. Nginx port 8082 is a separate loopback-only listener.
+        header_up X-Orinoco-Worker-Client-Verify "SUCCESS"
+        header_up X-Orinoco-Worker-Cert-Fingerprint {http.request.tls.client.fingerprint}
+        header_up X-Orinoco-Worker-Cert-URI {http.request.tls.client.san.uris.0}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto "https"
+    }
+}
