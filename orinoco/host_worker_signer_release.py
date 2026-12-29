@@ -50,14 +50,14 @@ readonly EXPECTED_SHA256='{digest}'
 readonly APP_UID='{app_uid}'
 readonly APP_GID='{app_gid}'
 
-fail() {{ printf 'Orinoco Host Worker signer: %s\\n' "$1" >&2; exit 1; }}
+fail() {{ printf 'Orinoco Host Worker signer: %s\n' "$1" >&2; exit 1; }}
 [[ "$(id -u)" -ne 0 ]] || fail "run this bootstrap from a normal administrator account, not a root shell."
 for tool in curl sha256sum tar sudo; do command -v "$tool" >/dev/null 2>&1 || fail "required tool missing: $tool"; done
 work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT
 archive="$work_dir/$ARCHIVE_NAME"
 curl --proto '=https' --proto-redir '=https' --tlsv1.2 --fail --show-error --location --output "$archive" "$ARCHIVE_URL"
-printf '%s  %s\\n' "$EXPECTED_SHA256" "$archive" | sha256sum --check --status || fail "signer release archive checksum mismatch."
+printf '%s  %s\n' "$EXPECTED_SHA256" "$archive" | sha256sum --check --status || fail "signer release archive checksum mismatch."
 tar --extract --gzip --file "$archive" --directory "$work_dir" --no-same-owner
 readonly release_dir="$work_dir/orinoco-host-worker-signer-v$VERSION"
 [[ -f "$release_dir/install-host-worker-signer.sh" ]] || fail "verified archive has an unexpected layout."
