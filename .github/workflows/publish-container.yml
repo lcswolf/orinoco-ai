@@ -32,6 +32,16 @@ jobs:
       - name: Check out selected source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Protect the beta channel
+        if: inputs.channel == 'beta'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" != "refs/heads/main" ]]; then
+            echo "Beta images can only be published from main after changes have been merged and approved."
+            exit 1
+          fi
+
       - name: Protect the stable channel
         if: inputs.channel == 'stable'
         shell: bash
@@ -53,6 +63,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and publish selected channel
+        id: publish_image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -74,11 +85,30 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Report published image
+      - name: Report published image and digest
         env:
           IMAGE_CHANNEL: ${{ inputs.channel }}
           IMAGE_TAG: ghcr.io/lcswolf/orinoco-ai:${{ inputs.channel == 'stable' && 'latest-stable' || 'latest-beta' }}
           IMMUTABLE_TAG: ghcr.io/lcswolf/orinoco-ai:sha-${{ github.sha }}
+          IMAGE_DIGEST: ${{ steps.publish_image.outputs.digest }}
+        shell: bash
         run: |
+          set -euo pipefail
+          if [[ ! "${IMAGE_DIGEST}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "The registry did not return a valid immutable image digest."
+            exit 1
+          fi
+          IMMUTABLE_REFERENCE="ghcr.io/lcswolf/orinoco-ai@${IMAGE_DIGEST}"
+          {
+            echo "## Published Orinoco image"
+            echo
+            echo "- Channel: ${IMAGE_CHANNEL}"
+            echo "- Moving channel tag: ${IMAGE_TAG}"
+            echo "- Commit-pinned tag: ${IMMUTABLE_TAG}"
+            echo "- Registry digest: ${IMAGE_DIGEST}"
+            echo "- Immutable pull reference: ${IMMUTABLE_REFERENCE}"
+          } >> "${GITHUB_STEP_SUMMARY}"
           echo "Published ${IMAGE_CHANNEL} image: ${IMAGE_TAG}"
-          echo "Immutable rollback image: ${IMMUTABLE_TAG}"
+          echo "Commit-pinned tag: ${IMMUTABLE_TAG}"
+          echo "Registry digest: ${IMAGE_DIGEST}"
+          echo "Immutable pull reference: ${IMMUTABLE_REFERENCE}"
