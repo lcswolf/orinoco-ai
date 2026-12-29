@@ -391,3 +391,30 @@ def test_schema_v29_adds_guild_status_subscription_table(tmp_path):
         "enabled", "next_due_at", "last_success_at", "last_state",
         "lease_token", "lease_until",
     } <= columns
+
+
+def test_schema_v33_adds_incident_bound_diagnostic_request_table(tmp_path):
+    database = tmp_path / "schema-v32-diagnostic-requests.sqlite3"
+    initialise_database(database)
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP INDEX IF EXISTS idx_hosting_diagnostic_requests_cooldown")
+        connection.execute("DROP INDEX IF EXISTS idx_hosting_diagnostic_requests_state")
+        connection.execute("DROP TABLE IF EXISTS hosting_diagnostic_requests")
+        connection.execute("PRAGMA user_version = 32")
+
+    initialise_database(database)
+
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {
+            row[1] for row in connection.execute(
+                "PRAGMA table_info(hosting_diagnostic_requests)"
+            )
+        }
+    assert version == CURRENT_SCHEMA_VERSION
+    assert {
+        "request_id", "incident_key", "tenant_user_id", "server_identifier",
+        "reason", "categories_json", "state", "created_at", "expires_at",
+        "delivered_at", "responded_at",
+    } <= columns
+
