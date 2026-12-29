@@ -34,6 +34,12 @@ jobs:
         run: node --check orinoco/static/app.js
       - name: Compile Python source and scripts
         run: python -m compileall -q orinoco orinoco_host_worker orinoco_host_worker_signer scripts tests
+      - name: Build and inspect independent signer wheel
+        run: |
+          mkdir -p "$RUNNER_TEMP/host-worker-signer-wheel" "$RUNNER_TEMP/host-worker-signer-install"
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/host-worker-signer-wheel" ./orinoco_host_worker_signer
+          python -m pip install --no-deps --target "$RUNNER_TEMP/host-worker-signer-install" "$RUNNER_TEMP"/host-worker-signer-wheel/*.whl
+          PYTHONPATH="$RUNNER_TEMP/host-worker-signer-install" python -c "from orinoco_host_worker_signer.service import IntermediateSigner; from orinoco_host_worker_signer import __version__; assert __version__ == '0.1.0'; print('isolated signer wheel import passed')"
       - name: Run tests
         run: python -m pytest -q
       # Keep security audits blocking, but run them after the test suite so an
