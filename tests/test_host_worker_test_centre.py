@@ -22,6 +22,7 @@ from orinoco.host_worker.store import (
     verify_host_worker_reboot_acceptance,
 )
 from orinoco_host_worker.identity import prepare_worker_identity
+from test_host_worker_enrolment_api import _install_fake_signer
 
 
 def _paired_host(tmp_path, monkeypatch, *, service_state="active", timer_state="active", self_check="pass", worker_version="0.3.0", disposable_test=False):
@@ -45,6 +46,7 @@ def _paired_host(tmp_path, monkeypatch, *, service_state="active", timer_state="
     )
     state_dir = tmp_path / "worker-state"
     identity = prepare_worker_identity(state_dir)
+    _install_fake_signer(monkeypatch)
     authority = HostWorkerCertificateAuthority(tmp_path / "host-worker-ca")
     authority.initialize()
     issued = authority.issue_client_certificate(identity.csr_pem, expected_worker_id=identity.worker_id)
