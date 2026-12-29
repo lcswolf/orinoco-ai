@@ -621,6 +621,152 @@ def get_completed_host_worker_enrolment(
     }
 
 
+
+def get_active_host_worker_certificate_binding(
+    *,
+    certificate_fingerprint_sha256: str,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object] | None:
+    """Resolve the active host binding for a proxy-verified client certificate."""
+    if not isinstance(certificate_fingerprint_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", certificate_fingerprint_sha256):
+        raise ValueError("Client certificate fingerprint is invalid.")
+    _, now_epoch = _timestamp()
+    with _database(database_path) as connection:
+        installation_id = _installation_id(connection)
+        row = connection.execute(
+            """
+            SELECT h.host_id, h.worker_id, h.status, h.owner_user_id,
+                   u.active AS owner_active, u.role AS owner_role,
+                   c.serial_number, c.expires_at, c.revoked_at
+            FROM host_worker_hosts AS h
+            JOIN users AS u ON u.id=h.owner_user_id
+            JOIN host_worker_certificates AS c ON c.host_id=h.host_id AND c.worker_id=h.worker_id
+            WHERE c.fingerprint_sha256=?
+            LIMIT 1
+            """,
+            (certificate_fingerprint_sha256,),
+        ).fetchone()
+    if (
+        row is None or row["status"] not in {"paired", "verified"}
+        or row["owner_active"] != 1 or row["owner_role"] != "user"
+        or row["revoked_at"] is not None or int(row["expires_at"]) <= now_epoch
+    ):
+        return None
+    return {
+        "host_id": str(row["host_id"]),
+        "worker_id": str(row["worker_id"]),
+        "installation_id": installation_id,
+        "serial_number": str(row["serial_number"]),
+        "expires_at": int(row["expires_at"]),
+    }
+
+
+def complete_host_worker_certificate_renewal(
+    *,
+    current_certificate_fingerprint_sha256: str,
+    worker_id: str,
+    csr_sha256: str,
+    serial_number: str,
+    fingerprint_sha256: str,
+    ca_fingerprint_sha256: str,
+    issued_at: int,
+    expires_at: int,
+    certificate_pem: str,
+    ca_certificate_pem: str,
+    database_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[str, object]:
+    """Persist an idempotent renewal only for a currently active mTLS certificate."""
+    for value, label in (
+        (current_certificate_fingerprint_sha256, "current certificate fingerprint"),
+        (fingerprint_sha256, "new certificate fingerprint"),
+        (ca_fingerprint_sha256, "CA fingerprint"),
+        (csr_sha256, "CSR digest"),
+    ):
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+            raise ValueError(f"{label} is invalid.")
+    if not isinstance(worker_id, str) or not re.fullmatch(r"[0-9a-f]{32}", worker_id):
+        raise ValueError("Worker identity is invalid.")
+    if not isinstance(serial_number, str) or not re.fullmatch(r"[1-9][0-9]{0,49}", serial_number):
+        raise ValueError("Certificate serial is invalid.")
+    if isinstance(issued_at, bool) or not isinstance(issued_at, int) or issued_at < 1:
+        raise ValueError("Certificate issue time is invalid.")
+    if isinstance(expires_at, bool) or not isinstance(expires_at, int) or expires_at <= issued_at:
+        raise ValueError("Certificate expiry is invalid.")
+    if not isinstance(certificate_pem, str) or not 64 <= len(certificate_pem) <= 16 * 1024:
+        raise ValueError("Certificate chain is invalid.")
+    if not isinstance(ca_certificate_pem, str) or not 64 <= len(ca_certificate_pem) <= 64 * 1024:
+        raise ValueError("CA certificate is invalid.")
+    _, now_epoch = _timestamp()
+    if issued_at > now_epoch + 60 or expires_at <= now_epoch:
+        raise ValueError("Renewed certificate validity is outside the permitted time window.")
+
+    with _database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        installation_id = _installation_id(connection)
+        current = connection.execute(
+            """
+            SELECT h.host_id, h.worker_id, h.status, h.owner_user_id,
+                   u.active AS owner_active, u.role AS owner_role,
+                   c.revoked_at, c.expires_at
+            FROM host_worker_hosts AS h
+            JOIN users AS u ON u.id=h.owner_user_id
+            JOIN host_worker_certificates AS c ON c.host_id=h.host_id AND c.worker_id=h.worker_id
+            WHERE c.fingerprint_sha256=?
+            LIMIT 1
+            """,
+            (current_certificate_fingerprint_sha256,),
+        ).fetchone()
+        if (
+            current is None or current["status"] not in {"paired", "verified"}
+            or current["worker_id"] != worker_id or current["revoked_at"] is not None
+            or int(current["expires_at"]) <= now_epoch
+            or current["owner_active"] != 1 or current["owner_role"] != "user"
+        ):
+            raise HostWorkerStoreError("Current worker certificate is not active for renewal.")
+        existing = connection.execute(
+            """
+            SELECT serial_number, fingerprint_sha256, ca_fingerprint_sha256, issued_at,
+                   expires_at, csr_sha256, certificate_pem, ca_certificate_pem
+            FROM host_worker_certificates
+            WHERE host_id=? AND worker_id=? AND csr_sha256=?
+            ORDER BY issued_at DESC LIMIT 1
+            """,
+            (current["host_id"], worker_id, csr_sha256),
+        ).fetchone()
+        if existing is not None and existing["revoked_at"] is None and int(existing["expires_at"]) > now_epoch:
+            return {
+                "host_id": str(current["host_id"]), "installation_id": installation_id,
+                "worker_id": worker_id, "serial_number": str(existing["serial_number"]),
+                "fingerprint_sha256": str(existing["fingerprint_sha256"]),
+                "ca_fingerprint_sha256": str(existing["ca_fingerprint_sha256"]),
+                "issued_at": int(existing["issued_at"]), "expires_at": int(existing["expires_at"]),
+                "csr_sha256": str(existing["csr_sha256"]),
+                "certificate_pem": str(existing["certificate_pem"]),
+                "ca_certificate_pem": str(existing["ca_certificate_pem"]), "status": str(current["status"]),
+            }
+        connection.execute(
+            """
+            INSERT INTO host_worker_certificates
+                (serial_number, host_id, worker_id, fingerprint_sha256, ca_fingerprint_sha256,
+                 issued_at, expires_at, revoked_at, created_by_user_id, csr_sha256,
+                 certificate_pem, ca_certificate_pem)
+            VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)
+            """,
+            (
+                serial_number, current["host_id"], worker_id, fingerprint_sha256,
+                ca_fingerprint_sha256, issued_at, expires_at, current["owner_user_id"],
+                csr_sha256, certificate_pem, ca_certificate_pem,
+            ),
+        )
+        return {
+            "host_id": str(current["host_id"]), "installation_id": installation_id,
+            "worker_id": worker_id, "serial_number": serial_number,
+            "fingerprint_sha256": fingerprint_sha256, "ca_fingerprint_sha256": ca_fingerprint_sha256,
+            "issued_at": issued_at, "expires_at": expires_at, "csr_sha256": csr_sha256,
+            "certificate_pem": certificate_pem, "ca_certificate_pem": ca_certificate_pem,
+            "status": str(current["status"]),
+        }
+
 def record_authenticated_host_worker_heartbeat(
     *,
     certificate_fingerprint_sha256: str,
