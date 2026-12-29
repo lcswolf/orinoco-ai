@@ -23,6 +23,7 @@ from orinoco.host_worker.store import (
     revoke_host_worker_record,
 )
 from orinoco.main import app
+from test_host_worker_enrolment_api import _install_fake_signer
 
 
 def _paired_host(tmp_path, monkeypatch):
@@ -59,8 +60,8 @@ def _paired_host(tmp_path, monkeypatch):
     )
     csr_pem = csr.public_bytes(serialization.Encoding.PEM)
     identity = validate_worker_csr(csr_pem)
+    _install_fake_signer(monkeypatch)
     ca = HostWorkerCertificateAuthority(tmp_path / "host-worker-ca")
-    ca.initialize()
     issued = ca.issue_client_certificate(csr_pem, expected_worker_id=worker_id)
     ca_cert = x509.load_pem_x509_certificate(issued.ca_certificate_pem)
     cert = x509.load_pem_x509_certificate(issued.certificate_pem)
