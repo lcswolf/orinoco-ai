@@ -92,7 +92,7 @@ def _one_shot_signer(path: Path, response: dict[str, object], captured: list[dic
                     request = json.loads(stream.readline(16 * 1024 + 1))
                 if captured is not None:
                     captured.append(request)
-                connection.sendall((json.dumps(response, separators=(",", ":")) + "\\n").encode())
+                connection.sendall((json.dumps(response, separators=(",", ":")) + "\n").encode())
         finally:
             listener.close()
 
@@ -137,10 +137,10 @@ def test_issue_rejects_root_pin_mismatch(tmp_path: Path):
 
 @pytest.mark.parametrize("response", [
     b"",
-    b"not-json\\n",
+    b"not-json\n",
     b" " * (96 * 1024 + 1),
-    json.dumps({"ok": False, "error": "details"}).encode() + b"\\n",
-    json.dumps({"ok": True, "result": []}).encode() + b"\\n",
+    json.dumps({"ok": False, "error": "details"}).encode() + b"\n",
+    json.dumps({"ok": True, "result": []}).encode() + b"\n",
 ])
 def test_rejects_invalid_signer_responses(tmp_path: Path, response: bytes):
     path = tmp_path / "signer.sock"
