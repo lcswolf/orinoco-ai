@@ -92,8 +92,6 @@ class IntermediateSigner:
         root = x509.load_pem_x509_certificate(_read_regular_file(self.root_path, private=False))
         if not isinstance(key, Ed25519PrivateKey):
             raise SignerError("intermediate key must be Ed25519")
-        intermediate = _load_cert(self.intermediate_path)
-        root = _load_cert(self.root_path)
         if intermediate.issuer != root.subject or root.subject != root.issuer:
             raise SignerError("configured CA chain has unexpected issuer names")
         if not isinstance(intermediate.public_key(), type(key.public_key())):
@@ -102,9 +100,11 @@ class IntermediateSigner:
             raise SignerError("intermediate private key does not match certificate")
         for cert, issuer in ((intermediate, root), (root, root)):
             issuer_key = issuer.public_key()
+            if not isinstance(issuer_key, Ed25519PublicKey):
+                raise SignerError("only Ed25519 CA certificates are supported")
             try:
                 issuer_key.verify(cert.signature, cert.tbs_certificate_bytes)
-            except (InvalidSignature, AttributeError) as exc:
+            except InvalidSignature as exc:
                 raise SignerError("CA chain signature validation failed") from exc
         now = datetime.now(timezone.utc)
         for cert in (intermediate, root):
@@ -114,8 +114,14 @@ class IntermediateSigner:
             usage = cert.extensions.get_extension_for_class(x509.KeyUsage).value
             if not constraints.ca or not usage.key_cert_sign or not usage.crl_sign:
                 raise SignerError("CA certificate constraints are invalid")
-        if intermediate.extensions.get_extension_for_class(x509.BasicConstraints).value.path_length != 0:
-            raise SignerError("intermediate must have path_length zero")
+            if not cert.extensions.get_extension_for_class(x509.BasicConstraints).critical:
+                raise SignerError("CA basic constraints must be critical")
+        root_constraints = root.extensions.get_extension_for_class(x509.BasicConstraints).value
+        intermediate_constraints = intermediate.extensions.get_extension_for_class(x509.BasicConstraints).value
+        if root_constraints.path_length != 1 or intermediate_constraints.path_length != 0:
+            raise SignerError("root and intermediate path-length constraints are invalid")
+        if intermediate.not_valid_before_utc < root.not_valid_before_utc or intermediate.not_valid_after_utc > root.not_valid_after_utc:
+            raise SignerError("intermediate validity must be contained within root validity")
         return key, intermediate, root
 
     def status(self) -> dict[str, Any]:
