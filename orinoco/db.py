@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 32
+CURRENT_SCHEMA_VERSION = 33
 
 
 class MemoryLimitExceeded(ValueError):
@@ -984,6 +984,37 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_hosting_diagnostic_approvals_approver "
             "ON hosting_diagnostic_approvals(approver_user_id, created_at DESC)"
+        )
+        # v33 stores incident-bound diagnostic requests independently of consent.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS hosting_diagnostic_requests (
+                request_id TEXT PRIMARY KEY CHECK (length(request_id) BETWEEN 16 AND 128),
+                incident_key TEXT NOT NULL CHECK (length(incident_key) BETWEEN 1 AND 128),
+                tenant_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                server_identifier TEXT NOT NULL CHECK (length(server_identifier) BETWEEN 1 AND 64),
+                reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 500),
+                categories_json TEXT NOT NULL,
+                state TEXT NOT NULL CHECK (state IN (
+                    'pending_delivery', 'delivered', 'approved', 'declined',
+                    'staff_help_requested', 'delivery_failed', 'expired'
+                )),
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                delivered_at TEXT,
+                responded_at TEXT,
+                UNIQUE (tenant_user_id, server_identifier, incident_key),
+                CHECK (expires_at > created_at)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_hosting_diagnostic_requests_cooldown "
+            "ON hosting_diagnostic_requests(tenant_user_id, server_identifier, created_at DESC)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_hosting_diagnostic_requests_state "
+            "ON hosting_diagnostic_requests(state, expires_at)"
         )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
