@@ -33,11 +33,12 @@ or installation boundary.
 - PR #494 adds strict Orinoco-side validation for worker-generated Ed25519
   CSRs: signature verification, public-key-derived worker ID, exact subject,
   exact single URI SAN and rejection of extra extensions or concatenated PEM.
-- PR #495 adds an explicit Admin UI action to initialize a local Host Worker
-  certificate authority, read its state and export only its public certificate.
-  The CA private key is stored in a private Orinoco data directory with mode
-  0600; GET/status operations never create it. A constrained short-lived
-  client-certificate issuer signs only a CSR that passes the validator.
+- Host Worker certificate issuance now delegates through
+  `orinoco.host_worker_signer_client` to the separately versioned signer
+  component. The Orinoco web process has no local CA key creation, loading or
+  signing path. Admin status is read-only and exposes only the offline root
+  public certificate and SHA-256 fingerprint. The legacy initialize endpoint
+  returns HTTP 410 and cannot create key material.
 - PR #496 adds a public one-time enrolment endpoint. It validates the token
   against the pending host and current Orinoco installation, validates the CSR,
   signs a client certificate, then atomically consumes the token, binds the
@@ -134,25 +135,27 @@ inventory snapshot.
 
 ## Not yet implemented
 
-The one-time token/CSR enrolment endpoint now issues and persists a short-lived
-client certificate and marks the host Paired only after the token is atomically
-consumed and certificate metadata is committed. Host revocation invalidates
-the certificate records. The server-side heartbeat ingress and Caddy mTLS configuration example now
-exist, with the heartbeat route isolated behind Nginx loopback port 8082; there
-is not yet a live Caddy → Nginx → Orinoco mTLS acceptance test or
-certificate rotation workflow. The disposable-VM Test Centre install/reboot/
-recovery/rollback runner is implemented and covered by automated tests, but
-still requires execution against an actual disposable Ubuntu 24.04 VM. The current Test Centre action evaluates stored
-heartbeat evidence only; it does not dispatch remote commands. The sender has
-not yet been exercised against a disposable real host and configured proxy
-path. The exact trusted-proxy
-IP must be measured and configured in the actual deployment; until then both
-enrolment and heartbeat ingress fail closed. A Paired host is not Verified.
-The CA is currently an online local signing key protected by filesystem
-ownership and mode 0600; it requires independent security review before
-production use. An offline root/online intermediate split or isolated signer
-may be required. Do not report a host as Verified until authenticated fresh
-heartbeat evidence is received.
+The one-time token/CSR enrolment endpoint now delegates certificate issuance to
+the isolated signer and persists the returned leaf + intermediate chain with
+the offline root certificate. The worker validates the exact chain, root
+fingerprint, worker identity and CSR public key before storing the bundle.
+Host revocation invalidates the active certificate record in the Orinoco
+control-plane database, so heartbeat requests are rejected even if the proxy
+still completes a TLS handshake. The signer also maintains a signed CRL and
+serial revocation ledger; proxy-level CRL enforcement and signer-initiated
+revocation synchronisation remain integration work. The server-side heartbeat
+ingress and Caddy mTLS configuration example exist, with the heartbeat route
+isolated behind Nginx loopback port 8082; there is not yet a live Caddy → Nginx
+→ Orinoco mTLS acceptance test or intermediate rotation rehearsal. The
+disposable-VM Test Centre install/reboot/recovery/rollback runner is
+implemented and covered by automated tests, but still requires execution
+against an actual disposable Ubuntu 24.04 VM. The current Test Centre action
+evaluates stored heartbeat evidence only; it does not dispatch remote commands.
+The sender has not yet been exercised against a disposable real host and
+configured proxy path. The exact trusted-proxy IP must be measured and
+configured in the actual deployment; until then both enrolment and heartbeat
+ingress fail closed. A Paired host is not Verified. Do not report a host as
+Verified until authenticated fresh heartbeat evidence is received.
 
 The reboot acceptance workflow itself is now implemented in the Test Centre
 and covered by automated lifecycle tests. Those checks do not replace a live
@@ -167,9 +170,10 @@ split into separate transactions.
 
 ## Required production integration
 
-1. Complete the independent review of CA key custody, encrypted backup,
-   rotation and revocation. The current online local CA primitive is not
-   production-approved.
+1. Complete the independent signer integration and acceptance: provision the
+   offline root on a disconnected workstation, install the isolated signer
+   under its dedicated identity, verify peer-UID/socket permissions, and
+   rehearse encrypted backup, staged restore and intermediate rotation.
 2. Verify the Caddy → Nginx → Orinoco trust boundary end to end on a disposable
    Ubuntu 24.04 host, including spoofed headers on browser sites, untrusted
    peers, revoked/expired certificates and direct-allocation bypass attempts.
