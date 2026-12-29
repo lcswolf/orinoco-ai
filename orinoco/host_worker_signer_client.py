@@ -12,7 +12,7 @@ from pathlib import Path
 
 from cryptography import x509
 from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from typing import Any
@@ -186,7 +186,7 @@ class HostWorkerSignerClient:
                 raise HostWorkerSignerClientError("signer root does not match the pinned root fingerprint")
             if leaf.issuer != intermediate.subject or intermediate.issuer != root.subject or root.subject != root.issuer:
                 raise HostWorkerSignerClientError("signer certificate chain has unexpected issuer names")
-            if leaf.public_key().public_bytes(__import__("cryptography").hazmat.primitives.serialization.Encoding.DER, __import__("cryptography").hazmat.primitives.serialization.PublicFormat.SubjectPublicKeyInfo) != expected_worker_public_key.public_bytes(__import__("cryptography").hazmat.primitives.serialization.Encoding.DER, __import__("cryptography").hazmat.primitives.serialization.PublicFormat.SubjectPublicKeyInfo):
+            if leaf.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo) != expected_worker_public_key.public_bytes(__import__("cryptography").hazmat.primitives.serialization.Encoding.DER, __import__("cryptography").hazmat.primitives.serialization.PublicFormat.SubjectPublicKeyInfo):
                 raise HostWorkerSignerClientError("issued certificate public key does not match the worker CSR")
             for cert, issuer in ((leaf, intermediate), (intermediate, root), (root, root)):
                 issuer_key = issuer.public_key()
