@@ -256,30 +256,16 @@ async def read_host_worker_ca_status(request: Request) -> dict[str, object]:
 
 @router.post("/host-worker/ca/initialize")
 async def initialize_host_worker_ca(request: Request, response: Response) -> dict[str, object]:
-    """Create the Host Worker CA only after an explicit administrator action."""
+    """Reject legacy in-process CA setup; provisioning is an operator host task."""
     _require_csrf(request)
     _require_admin(request)
-    from cryptography import x509
-    from cryptography.hazmat.primitives import hashes
-    from orinoco.host_worker.ca import HostWorkerCAError, HostWorkerCertificateAuthority
-
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["Pragma"] = "no-cache"
     response.headers["Referrer-Policy"] = "no-referrer"
-    try:
-        authority = HostWorkerCertificateAuthority(get_database_path().parent / "host-worker-ca")
-        certificate_pem = authority.initialize()
-        certificate = x509.load_pem_x509_certificate(certificate_pem)
-    except HostWorkerCAError as exc:
-        raise HTTPException(status_code=503, detail="Host Worker CA could not be initialized safely.") from exc
-    return {
-        "initialized": True,
-        "fingerprint_sha256": certificate.fingerprint(hashes.SHA256()).hex(),
-        "subject": certificate.subject.rfc4514_string(),
-        "ca_certificate_pem": certificate_pem.decode("ascii"),
-        "storage_boundary": "private-orinoco-data-directory",
-    }
-
+    raise HTTPException(
+        status_code=410,
+        detail="Local CA initialisation is disabled. Provision the separately versioned Host Worker signer using the offline-root operator procedure.",
+    )
 
 @router.get("/host-worker/ca/certificate")
 async def read_host_worker_ca_certificate(request: Request) -> Response:
