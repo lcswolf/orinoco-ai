@@ -12,12 +12,10 @@ import re
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
-from cryptography import x509
 
 from orinoco.db import get_database_path
 from .ca import HostWorkerCAError, HostWorkerCertificateAuthority
 from .csr import WorkerCSRValidationError, validate_worker_csr
-from orinoco.host_worker_signer_client import HostWorkerSignerClient, HostWorkerSignerClientError
 from .store import (
     HostWorkerStoreError,
     complete_host_worker_enrolment,
@@ -291,7 +289,7 @@ async def receive_host_worker_heartbeat(
         )
         if binding is None:
             raise HTTPException(status_code=401, detail="Host Worker client certificate is not active.")
-        signer_status = HostWorkerSignerClient().status()
+        signer_status = HostWorkerCertificateAuthority().status()
         if signer_status["root_fingerprint_sha256"] != binding["ca_fingerprint_sha256"]:
             raise HTTPException(status_code=401, detail="Host Worker certificate is not issued by the active signer root.")
         current_crl = x509.load_pem_x509_crl(signer_status["crl_pem"].encode("ascii"))
@@ -312,8 +310,6 @@ async def receive_host_worker_heartbeat(
             self_check=payload.self_check,
             database_path=get_database_path(),
         )
-    except HostWorkerSignerClientError as exc:
-        raise HTTPException(status_code=503, detail="Host Worker signer revocation status is unavailable; heartbeat denied.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="Host Worker heartbeat is invalid.") from exc
     except HostWorkerStoreError as exc:
