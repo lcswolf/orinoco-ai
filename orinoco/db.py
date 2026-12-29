@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 37
+CURRENT_SCHEMA_VERSION = 38
 
 
 class MemoryLimitExceeded(ValueError):
@@ -1430,6 +1430,22 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_hosting_diagnostic_approvals_approver "
             "ON hosting_diagnostic_approvals(approver_user_id, created_at DESC)"
+        )
+        # v38 stores idempotent mTLS certificate renewal requests separately
+        # from initial enrolment CSRs. A worker may retry a renewal after losing
+        # the response; the current certificate fingerprint scopes that retry.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_certificate_renewals (
+                current_certificate_fingerprint_sha256 TEXT NOT NULL,
+                csr_sha256 TEXT NOT NULL,
+                new_certificate_serial_number TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY (current_certificate_fingerprint_sha256, csr_sha256),
+                FOREIGN KEY (new_certificate_serial_number)
+                    REFERENCES host_worker_certificates(serial_number) ON DELETE RESTRICT
+            )
+            """
         )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
