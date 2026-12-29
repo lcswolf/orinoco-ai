@@ -189,6 +189,29 @@ def _load_and_validate_certificates(
     return certificate, ca_fingerprint
 
 
+
+def _write_staging_file(directory: Path, name: str, content: bytes, mode: int) -> None:
+    """Create one private staging file without following links or replacing data."""
+    if (
+        not isinstance(name, str)
+        or not name
+        or Path(name).name != name
+        or name in {".", ".."}
+        or not isinstance(content, bytes)
+        or mode not in {0o600, 0o644}
+    ):
+        raise WorkerPairingError("Worker pairing staging file parameters are invalid.")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        descriptor = os.open(directory / name, flags, mode)
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except OSError as exc:
+        raise WorkerPairingError("Worker pairing staging file could not be written safely.") from exc
+
+
 def _persist_pairing_bundle(directory: Path, metadata: dict[str, object], certificate_pem: bytes, ca_certificate_pem: bytes) -> None:
     target = directory / "pairing"
     if target.exists() or target.is_symlink():
