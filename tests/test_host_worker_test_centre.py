@@ -48,7 +48,6 @@ def _paired_host(tmp_path, monkeypatch, *, service_state="active", timer_state="
     identity = prepare_worker_identity(state_dir)
     _install_fake_signer(monkeypatch)
     authority = HostWorkerCertificateAuthority(tmp_path / "host-worker-ca")
-    authority.initialize()
     issued = authority.issue_client_certificate(identity.csr_pem, expected_worker_id=identity.worker_id)
     certificate = x509.load_pem_x509_certificate(issued.certificate_pem)
     ca_certificate = x509.load_pem_x509_certificate(issued.ca_certificate_pem)
