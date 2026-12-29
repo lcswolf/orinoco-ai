@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import socket
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from cryptography import x509
@@ -157,7 +157,7 @@ class HostWorkerSignerClient:
             for cert in (leaf, intermediate, root):
                 if cert.not_valid_before_utc > now or cert.not_valid_after_utc <= now:
                     raise HostWorkerSignerClientError("signer returned an expired or not-yet-valid certificate")
-            if leaf.not_valid_after_utc - leaf.not_valid_before_utc > __import__("datetime").timedelta(hours=24, minutes=3):
+            if leaf.not_valid_after_utc - leaf.not_valid_before_utc > timedelta(hours=24, minutes=3):
                 raise HostWorkerSignerClientError("issued leaf certificate exceeds the fixed lifetime")
             actual_leaf_fingerprint = leaf.fingerprint(hashes.SHA256()).hex()
             if actual_leaf_fingerprint != result["fingerprint_sha256"] or str(leaf.serial_number) != result["serial_number"]:
