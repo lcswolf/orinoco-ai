@@ -725,13 +725,14 @@ def complete_host_worker_certificate_renewal(
             raise HostWorkerStoreError("Current worker certificate is not active for renewal.")
         existing = connection.execute(
             """
-            SELECT serial_number, fingerprint_sha256, ca_fingerprint_sha256, issued_at,
-                   expires_at, revoked_at, csr_sha256, certificate_pem, ca_certificate_pem
-            FROM host_worker_certificates
-            WHERE host_id=? AND worker_id=? AND csr_sha256=? AND issued_at>?
-            ORDER BY issued_at DESC LIMIT 1
+            SELECT c.serial_number, c.fingerprint_sha256, c.ca_fingerprint_sha256, c.issued_at,
+                   c.expires_at, c.revoked_at, c.csr_sha256, c.certificate_pem, c.ca_certificate_pem
+            FROM host_worker_certificate_renewals AS r
+            JOIN host_worker_certificates AS c ON c.serial_number=r.new_certificate_serial_number
+            WHERE r.current_certificate_fingerprint_sha256=? AND r.csr_sha256=?
+            LIMIT 1
             """,
-            (current["host_id"], worker_id, csr_sha256, int(current["issued_at"])),
+            (current_certificate_fingerprint_sha256, csr_sha256),
         ).fetchone()
         if existing is not None and existing["revoked_at"] is None and int(existing["expires_at"]) > now_epoch:
             return {
@@ -744,6 +745,11 @@ def complete_host_worker_certificate_renewal(
                 "certificate_pem": str(existing["certificate_pem"]),
                 "ca_certificate_pem": str(existing["ca_certificate_pem"]), "status": str(current["status"]),
             }
+        if existing is not None:
+            connection.execute(
+                "DELETE FROM host_worker_certificate_renewals WHERE current_certificate_fingerprint_sha256=? AND csr_sha256=?",
+                (current_certificate_fingerprint_sha256, csr_sha256),
+            )
         connection.execute(
             """
             INSERT INTO host_worker_certificates
@@ -757,6 +763,14 @@ def complete_host_worker_certificate_renewal(
                 ca_fingerprint_sha256, issued_at, expires_at, current["owner_user_id"],
                 csr_sha256, certificate_pem, ca_certificate_pem,
             ),
+        )
+        connection.execute(
+            """
+            INSERT INTO host_worker_certificate_renewals
+                (current_certificate_fingerprint_sha256, csr_sha256, new_certificate_serial_number, created_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            (current_certificate_fingerprint_sha256, csr_sha256, serial_number, now_epoch),
         )
         return {
             "host_id": str(current["host_id"]), "installation_id": installation_id,
