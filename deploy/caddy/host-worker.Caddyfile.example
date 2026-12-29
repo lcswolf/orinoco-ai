@@ -1,7 +1,7 @@
 # Optional dedicated Host Worker site.
 # Add this site block to the active Caddyfile only after:
-# 1. Orinoco has explicitly initialized the Host Worker CA.
-# 2. The public CA certificate has been exported and copied to the host.
+# 1. The separately versioned signer is provisioned and its status is healthy.
+# 2. The offline root public certificate has been exported and copied to the host.
 # 3. ORINOCO_HOST_WORKER_DOMAIN and ORINOCO_HOST_WORKER_CA_CERT are set.
 # Never copy the CA private key to Caddy or to any worker host.
 #
