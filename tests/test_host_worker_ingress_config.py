@@ -26,13 +26,14 @@ def test_worker_mtls_caddy_site_uses_separate_loopback_listener():
         assert f"header_up -{header}" in browser
 
 
-def test_worker_heartbeat_is_denied_on_browser_listener_and_only_allowed_on_loopback_worker_listener():
+def test_worker_heartbeat_is_denied_on_browser_listener_and_only_allowed_on_authenticated_optional_listener():
     nginx = (ROOT / "deploy/nginx/orinoco.conf.example").read_text(encoding="utf-8")
-    browser = nginx.split("server {", 1)[1].split("# Dedicated loopback-only listener", 1)[0]
+    browser = nginx.split("server {", 1)[1]
     assert "listen 127.0.0.1:8081;" in browser
-    assert "location = /api/host-worker/v1/heartbeat {\n        return 404;" in browser
+    assert "8082" not in browser
+    assert "location = /api/host-worker/v1/heartbeat" not in browser
 
-    worker = nginx.split("# Dedicated loopback-only listener", 1)[1]
+    worker = (ROOT / "deploy/nginx/host-worker.conf.example").read_text(encoding="utf-8")
     assert "listen 127.0.0.1:8082 ssl;" in worker
     assert "ssl_verify_client on;" in worker
     assert 'if ($ssl_client_s_dn != "CN=orinoco-caddy-proxy")' in worker
