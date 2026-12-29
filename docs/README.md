@@ -15,7 +15,8 @@ This page is the documentation starting point. If you are new to Orinoco, begin 
 | Install with standalone Docker Compose | [Docker Compose installation](DOCKER_COMPOSE.md) |
 | Import and configure the Pterodactyl Egg | [Pterodactyl Egg](PTERODACTYL_EGG.md) |
 | Understand Discord support and channel behaviour | [Discord Integration](DISCORD_INTEGRATION.md) |
-| Review the planned Discord community-staff access model (not yet implemented) | [Discord Community Staff Access](DISCORD_COMMUNITY_ACCESS.md) |
+| Review the Discord community-staff access model and current implementation status | [Discord Community Staff Access](DISCORD_COMMUNITY_ACCESS.md) |
+| Manage Discord community staff grants and review remaining security gates | [Discord Staff Access](DISCORD_STAFF_ACCESS_IMPLEMENTATION.md) |
 | Link a customer's Cymru Hosting Game Panel account privately in Discord | [Discord Pterodactyl Linking](DISCORD_PTERODACTYL_LINKING.md) |
 | Run the current disposable Discord/Pterodactyl staging test | [Discord Staging Runbook](DISCORD_STAGING.md) |
 | Read the superseded shared-VPS test proposal | [Legacy Test VPS Runbook](TEST_VPS_RUNBOOK.md) |
@@ -30,6 +31,7 @@ This page is the documentation starting point. If you are new to Orinoco, begin 
 | Configure and test the optional Discord text worker | [Discord Integration](DISCORD_INTEGRATION.md) and [Discord Staging Runbook](DISCORD_STAGING.md) |
 | Review the planned admin Host Worker test centre and its security/acceptance contract | [Host Worker Test Centre](HOST_WORKER_TEST_CENTRE.md) |
 | Review Host Worker pairing, mTLS heartbeat and disposable-VM acceptance boundaries | [Host Worker Pairing Implementation](HOST_WORKER_PAIRING_IMPLEMENTATION.md) |
+| Review Host Worker CA key custody, rotation, revocation and recovery gates | [Host Worker CA key custody](HOST_WORKER_CA_KEY_CUSTODY.md) |
 | Develop and test locally | [Development](DEVELOPMENT.md) |
 | Update an image or recover/roll back | [Updating and Rollback](UPDATING.md) |
 | Review detailed security and deployment release gates | [Pre-release Audit](PRE_RELEASE_AUDIT.md) |
