@@ -250,7 +250,7 @@ async def renew_host_worker_certificate(
             serial_number=issued.serial_number,
             fingerprint_sha256=issued.fingerprint_sha256,
             ca_fingerprint_sha256=root.fingerprint(hashes.SHA256()).hex(),
-            issued_at=int(leaf.not_valid_before_utc.timestamp()),
+            issued_at=int(datetime.now(UTC).timestamp()),
             expires_at=int(leaf.not_valid_after_utc.timestamp()),
             certificate_pem=issued.certificate_pem.decode("ascii"),
             ca_certificate_pem=issued.ca_certificate_pem.decode("ascii"),
