@@ -48,7 +48,9 @@ jobs:
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
           test -f orinoco_host_worker_signer/service.py
           test -f orinoco_host_worker_signer/backup.py
+          test -f orinoco_host_worker_signer/requirements.lock
           test -f orinoco/host_worker_signer_client.py
+          bash -n scripts/install-host-worker-signer.sh
           python -m pip wheel --no-deps --wheel-dir dist/wheel ./orinoco_host_worker_signer
           python -m pip install --no-deps --target dist/install dist/wheel/*.whl
           PYTHONPATH=dist/install python -c 'from orinoco_host_worker_signer.service import IntermediateSigner; from orinoco_host_worker_signer.backup import create_backup; print("isolated signer package import passed")'
@@ -63,7 +65,8 @@ jobs:
           cp dist/wheel/*.whl "dist/orinoco-host-worker-signer-v${version}/"
           cp deploy/host-worker/orinoco-host-worker-signer.service dist/orinoco-host-worker-signer-v${version}/
           cp deploy/host-worker/orinoco-host-worker-signer.conf.example dist/orinoco-host-worker-signer-v${version}/
-          cp scripts/host-worker-create-offline-root.py scripts/host-worker-prepare-intermediate.py scripts/host-worker-sign-intermediate.py dist/orinoco-host-worker-signer-v${version}/
+          cp orinoco_host_worker_signer/requirements.lock dist/orinoco-host-worker-signer-v${version}/
+          cp scripts/install-host-worker-signer.sh scripts/host-worker-create-offline-root.py scripts/host-worker-prepare-intermediate.py scripts/host-worker-sign-intermediate.py dist/orinoco-host-worker-signer-v${version}/
           cp docs/HOST_WORKER_SIGNER_IMPLEMENTATION.md dist/orinoco-host-worker-signer-v${version}/
           tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='UTC 2026-01-01' \
             -czf "dist/orinoco-host-worker-signer-v${version}.tar.gz" -C dist "orinoco-host-worker-signer-v${version}"
