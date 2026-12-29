@@ -111,7 +111,7 @@ def test_rejects_worker_identity_mismatch(tmp_path):
 def test_rejects_unprovisioned_or_incomplete_signer_state(tmp_path):
     signer = IntermediateSigner(tmp_path / "missing", allowed_app_uid=os.geteuid(),
         audit_path=tmp_path / "audit.jsonl")
-    with pytest.raises(SignerError, match="not provisioned"):
+    with pytest.raises(SignerError, match="state directory is unavailable"):
         signer.status()
 
 
