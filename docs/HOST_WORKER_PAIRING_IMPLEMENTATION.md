@@ -133,6 +133,88 @@ the timer does not attempt network delivery. The periodic service runs as
 sends only the bounded health fields. It does not upload the local host
 inventory snapshot.
 
+
+## Authenticate the local Caddy → Nginx hop
+
+The worker-facing Nginx listener is loopback-only, but loopback is not an
+authentication boundary: another local process could otherwise connect to
+port 8082 and forge the headers that assert Caddy verified the worker
+certificate. The listener therefore requires a separate Caddy client
+certificate. This local proxy identity is independent of the Host Worker CA
+and must never be reused as a worker certificate.
+
+Provision the local proxy CA and its two leaf certificates once on the proxy
+host. This is an explicit host-administrator operation; do not run it from the
+Orinoco container or web UI. The example below requires the Caddy service
+account/group to exist and stores only the Caddy client key as group-readable
+by Caddy. Nginx's master process reads its server key as root.
+
+```sh
+sudo bash <<'EOF'
+set -Eeuo pipefail
+command -v openssl >/dev/null
+getent group caddy >/dev/null || { echo "Caddy service group is missing" >&2; exit 1; }
+id caddy >/dev/null 2>&1 || { echo "Caddy service account is missing" >&2; exit 1; }
+
+d=/etc/orinoco-host-worker-proxy
+install -d -o root -g caddy -m 0750 "$d"
+umask 077
+
+openssl genpkey -algorithm ED25519 -out "$d/ca.key"
+openssl req -x509 -new -key "$d/ca.key" -out "$d/ca.crt" -days 3650 \
+  -subj "/CN=Orinoco Host Worker Proxy CA" \
+  -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign"
+
+openssl genpkey -algorithm ED25519 -out "$d/server.key"
+openssl req -new -key "$d/server.key" -out "$d/server.csr" \
+  -subj "/CN=orinoco-host-worker-proxy.internal"
+cat > "$d/server.ext" <<'EXT'
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature
+extendedKeyUsage=serverAuth
+subjectAltName=DNS:orinoco-host-worker-proxy.internal
+EXT
+openssl x509 -req -in "$d/server.csr" -CA "$d/ca.crt" -CAkey "$d/ca.key" \
+  -CAcreateserial -out "$d/server.crt" -days 825 -extfile "$d/server.ext"
+
+openssl genpkey -algorithm ED25519 -out "$d/client.key"
+openssl req -new -key "$d/client.key" -out "$d/client.csr" \
+  -subj "/CN=orinoco-caddy-proxy"
+cat > "$d/client.ext" <<'EXT'
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature
+extendedKeyUsage=clientAuth
+subjectAltName=URI:urn:orinoco:proxy:caddy
+EXT
+openssl x509 -req -in "$d/client.csr" -CA "$d/ca.crt" -CAkey "$d/ca.key" \
+  -CAserial "$d/ca.srl" -out "$d/client.crt" -days 825 -extfile "$d/client.ext"
+
+rm -f "$d/server.csr" "$d/client.csr" "$d/server.ext" "$d/client.ext" "$d/ca.srl"
+chown root:root "$d/ca.key" "$d/server.key"
+chmod 0600 "$d/ca.key" "$d/server.key"
+chown root:caddy "$d/client.key"
+chmod 0640 "$d/client.key"
+chown root:root "$d/ca.crt" "$d/server.crt" "$d/client.crt"
+chmod 0644 "$d/ca.crt" "$d/server.crt" "$d/client.crt"
+EOF
+```
+
+The Caddy example uses the resulting fixed paths under
+`/etc/orinoco-host-worker-proxy`. Confirm that the Caddy service account can
+read `client.key` and traverse the directory, while unprivileged users cannot
+read the CA or server private keys. Keep the CA private key root-only and
+back it up securely. Configure the Nginx listener with
+`ssl_verify_client on` and the exact Caddy subject shown above. Reload only
+after `caddy validate` and `nginx -t` both succeed.
+
+The Caddy → Nginx TLS connection must fail if the client certificate is
+missing, untrusted, expired or has the wrong identity. A direct request to
+127.0.0.1:8082 without the Caddy client certificate must fail during TLS
+handshake; it must not reach Orinoco or be able to set the worker verification
+headers. Test both the negative direct request and the successful Caddy path
+on the disposable acceptance host before enabling pairing.
+
 ## Production acceptance and hardening still outstanding
 
 The following protocol and application capabilities are implemented, but have
