@@ -350,13 +350,15 @@ def renew_worker_certificate_if_due(
 
     from .identity import WorkerIdentityError, prepare_worker_identity
     try:
-        identity = prepare_worker_identity(Path(state_dir))
-        if identity.worker_id != metadata["worker_id"]:
-            raise WorkerHeartbeatError("Worker identity changed; certificate renewal is not permitted.")
+        # Read and validate the existing key before asking the identity helper
+        # for a CSR. It must never generate a replacement key during renewal.
         key_pem = _read_owned_file(key_path, max_bytes=4096, private=True)
         private_key = serialization.load_pem_private_key(key_pem, password=None)
         if not isinstance(private_key, Ed25519PrivateKey):
             raise WorkerHeartbeatError("Worker identity key is invalid.")
+        identity = prepare_worker_identity(Path(state_dir))
+        if identity.worker_id != metadata["worker_id"]:
+            raise WorkerHeartbeatError("Worker identity changed; certificate renewal is not permitted.")
     except (WorkerIdentityError, ValueError, TypeError, UnsupportedAlgorithm) as exc:
         raise WorkerHeartbeatError("Worker identity could not prepare a renewal request safely.") from exc
 
