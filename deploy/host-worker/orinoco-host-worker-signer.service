@@ -8,7 +8,10 @@ Type=simple
 User=orinoco-worker-signer
 Group=orinoco-host-worker
 UMask=0007
-ExecStart=/opt/orinoco-host-worker-signer/venv/bin/python -m orinoco_host_worker_signer --allowed-app-uid=10001
+EnvironmentFile=/etc/orinoco-host-worker-signer.conf
+RuntimeDirectory=orinoco-host-worker-signer
+RuntimeDirectoryMode=0750
+ExecStart=/opt/orinoco-host-worker-signer/venv/bin/python -m orinoco_host_worker_signer --allowed-app-uid=${ORINOCO_APP_UID}
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=true
