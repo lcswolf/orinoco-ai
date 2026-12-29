@@ -28,6 +28,7 @@ on:
       - "requirements.lock"
       - ".dockerignore"
       - "compose.yaml"
+      - "compose.host-worker-signer.yaml"
       - ".env.example"
       - "egg/**"
       - ".github/workflows/container.yml"
