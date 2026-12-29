@@ -143,6 +143,58 @@ jobs:
             exit 1
           fi
 
+          # Exercise the local proxy authentication boundary, not just syntax:
+          # no certificate and the wrong certificate must be rejected; the
+          # dedicated Caddy client identity must reach the Nginx 404 catch-all.
+          nginx_test_container="orinoco-host-worker-proxy-mtls-test"
+          docker run --detach --name "$nginx_test_container" \
+            --volume "$PWD/deploy/nginx/orinoco.conf.example:/etc/nginx/conf.d/orinoco.conf:ro" \
+            --volume "$proxy_pki:/etc/orinoco-host-worker-proxy:ro" \
+            nginx:1.28-alpine >/dev/null
+          trap 'docker rm -f "$nginx_test_container" >/dev/null 2>&1 || true' EXIT
+
+          docker run --rm --network "container:$nginx_test_container" \
+            --volume "$proxy_pki:/pki:ro" python:3.12-alpine python - <<'PY'
+          import socket
+          import ssl
+
+          HOST = "127.0.0.1"
+          PORT = 8082
+          SERVER_NAME = "orinoco-host-worker-proxy.internal"
+
+          def connect(cert=None, key=None):
+              context = ssl.create_default_context(cafile="/pki/ca.crt")
+              if cert and key:
+                  context.load_cert_chain(cert, key)
+              raw = socket.create_connection((HOST, PORT), timeout=4)
+              return context.wrap_socket(raw, server_hostname=SERVER_NAME)
+
+          try:
+              connect()
+          except (ssl.SSLError, OSError):
+              pass
+          else:
+              raise SystemExit("Nginx accepted a local connection without Caddy's client certificate")
+
+          try:
+              wrong = connect("/pki/server.crt", "/pki/server.key")
+              wrong.sendall(b"GET / HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n")
+              wrong_response = wrong.recv(4096)
+              wrong.close()
+              if not wrong_response.startswith(b"HTTP/1.1 403"):
+                  raise SystemExit("Nginx accepted a non-Caddy client identity")
+          except (ssl.SSLError, OSError):
+              pass
+
+          accepted = connect("/pki/client.crt", "/pki/client.key")
+          accepted.sendall(b"GET / HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n")
+          response = accepted.recv(4096)
+          accepted.close()
+          if not response.startswith(b"HTTP/1.1 404"):
+              raise SystemExit(f"Expected authenticated Caddy identity to reach the 404 catch-all, got {response[:80]!r}")
+          print("Local proxy mTLS acceptance passed: unauthenticated and wrong identities rejected; Caddy identity accepted.")
+          PY
+
       - name: Upload proxy validation logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
