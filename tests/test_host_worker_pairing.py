@@ -106,8 +106,8 @@ def _signed_response(tmp_path: Path, state_dir: Path):
         "worker_id": identity.worker_id,
         "protocol_version": 1,
         **{**issued,
-            "certificate_pem": issued["certificate_pem"].decode("ascii"),
-            "ca_certificate_pem": issued["ca_certificate_pem"].decode("ascii")},
+            "certificate_pem": issued["certificate_pem"],
+            "ca_certificate_pem": issued["ca_certificate_pem"]},
     }
 
 
