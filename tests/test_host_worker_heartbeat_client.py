@@ -10,6 +10,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 
 from orinoco.host_worker.ca import HostWorkerCertificateAuthority
+from test_host_worker_enrolment_api import _install_fake_signer
 from orinoco_host_worker.identity import prepare_worker_identity
 import orinoco_host_worker.heartbeat as heartbeat
 
@@ -56,9 +57,10 @@ class _Opener:
         return _Response(json.dumps(response).encode("utf-8"))
 
 
-def _paired_state(tmp_path: Path, *, heartbeat_url: str | None = "https://worker.example.test"):
+def _paired_state(tmp_path: Path, monkeypatch, *, heartbeat_url: str | None = "https://worker.example.test"):
     state_dir = tmp_path / "worker-state"
     identity = prepare_worker_identity(state_dir)
+    _install_fake_signer(monkeypatch)
     ca = HostWorkerCertificateAuthority(tmp_path / "test-ca")
     ca.initialize()
     issued = ca.issue_client_certificate(identity.csr_pem, expected_worker_id=identity.worker_id)
@@ -110,8 +112,8 @@ def _snapshot():
     }
 
 
-def test_mtls_heartbeat_sends_only_bounded_health_fields(tmp_path, monkeypatch):
-    state_dir, metadata, _ = _paired_state(tmp_path)
+def test_mtls_heartbeat_sends_only_bounded_health_fields(tmp_path, monkeypatch, monkeypatch):
+    state_dir, metadata, _ = _paired_state(tmp_path, monkeypatch)
     monkeypatch.setattr(heartbeat, "_read_timer_state", lambda: "active")
     opener = _Opener()
     result = heartbeat.send_authenticated_heartbeat(state_dir=state_dir, snapshot=_snapshot(), opener=opener)
@@ -138,8 +140,8 @@ def test_mtls_heartbeat_sends_only_bounded_health_fields(tmp_path, monkeypatch):
     assert "private-hostname" not in opener.request.data.decode("utf-8")
 
 
-def test_failed_delivery_consumes_sequence_and_next_send_increments(tmp_path, monkeypatch):
-    state_dir, _, _ = _paired_state(tmp_path)
+def test_failed_delivery_consumes_sequence_and_next_send_increments(tmp_path, monkeypatch, monkeypatch):
+    state_dir, _, _ = _paired_state(tmp_path, monkeypatch)
     monkeypatch.setattr(heartbeat, "_read_timer_state", lambda: "unknown")
     failed = _Opener(fail=True)
     with pytest.raises(heartbeat.WorkerHeartbeatError):
@@ -151,16 +153,16 @@ def test_failed_delivery_consumes_sequence_and_next_send_increments(tmp_path, mo
     assert success.body["sequence"] == 2
 
 
-def test_sequence_reservations_are_atomic_across_workers(tmp_path):
-    state_dir, _, _ = _paired_state(tmp_path)
+def test_sequence_reservations_are_atomic_across_workers(tmp_path, monkeypatch):
+    state_dir, _, _ = _paired_state(tmp_path, monkeypatch)
     pairing_dir = state_dir / "pairing"
     with ThreadPoolExecutor(max_workers=8) as pool:
         values = list(pool.map(lambda _: heartbeat._next_sequence(pairing_dir), range(24)))
     assert sorted(values) == list(range(1, 25))
 
 
-def test_corrupt_sequence_state_fails_closed_instead_of_resetting(tmp_path):
-    state_dir, _, _ = _paired_state(tmp_path)
+def test_corrupt_sequence_state_fails_closed_instead_of_resetting(tmp_path, monkeypatch):
+    state_dir, _, _ = _paired_state(tmp_path, monkeypatch)
     sequence = state_dir / "pairing" / "heartbeat-sequence"
     sequence.write_text("not-a-sequence", encoding="ascii")
     sequence.chmod(0o600)
@@ -168,14 +170,14 @@ def test_corrupt_sequence_state_fails_closed_instead_of_resetting(tmp_path):
         heartbeat._next_sequence(sequence.parent)
 
 
-def test_paired_worker_without_heartbeat_url_remains_local_only(tmp_path):
-    state_dir, _, _ = _paired_state(tmp_path, heartbeat_url=None)
+def test_paired_worker_without_heartbeat_url_remains_local_only(tmp_path, monkeypatch):
+    state_dir, _, _ = _paired_state(tmp_path, monkeypatch, heartbeat_url=None)
     assert heartbeat.send_authenticated_heartbeat(state_dir=state_dir, snapshot=_snapshot()) is None
     assert not (state_dir / "pairing" / "heartbeat-sequence").exists()
 
 
-def test_heartbeat_rejects_certificate_metadata_tampering(tmp_path):
-    state_dir, metadata, _ = _paired_state(tmp_path)
+def test_heartbeat_rejects_certificate_metadata_tampering(tmp_path, monkeypatch):
+    state_dir, metadata, _ = _paired_state(tmp_path, monkeypatch)
     metadata["certificate_fingerprint_sha256"] = "0" * 64
     path = state_dir / "pairing" / "worker-pairing.json"
     path.write_text(json.dumps(metadata), encoding="utf-8")
@@ -184,8 +186,8 @@ def test_heartbeat_rejects_certificate_metadata_tampering(tmp_path):
         heartbeat.send_authenticated_heartbeat(state_dir=state_dir, snapshot=_snapshot(), opener=_Opener())
 
 
-def test_heartbeat_requires_separate_worker_hostname(tmp_path):
-    state_dir, metadata, _ = _paired_state(tmp_path, heartbeat_url="https://orinoco.example.test")
+def test_heartbeat_requires_separate_worker_hostname(tmp_path, monkeypatch):
+    state_dir, metadata, _ = _paired_state(tmp_path, monkeypatch, heartbeat_url="https://orinoco.example.test")
     with pytest.raises(heartbeat.WorkerHeartbeatError, match="separate worker-only hostname"):
         heartbeat.send_authenticated_heartbeat(state_dir=state_dir, snapshot=_snapshot(), opener=_Opener())
 
@@ -200,8 +202,8 @@ def test_heartbeat_service_unit_allows_only_unprivileged_outbound_network_famili
 
 
 
-def test_default_mtls_opener_disables_ambient_proxy_configuration(tmp_path, monkeypatch):
-    state_dir, _, _ = _paired_state(tmp_path)
+def test_default_mtls_opener_disables_ambient_proxy_configuration(tmp_path, monkeypatch, monkeypatch):
+    state_dir, _, _ = _paired_state(tmp_path, monkeypatch)
     monkeypatch.setattr(heartbeat, "_read_timer_state", lambda: "active")
     captured = []
     opener = _Opener()
@@ -222,8 +224,8 @@ def test_default_mtls_opener_disables_ambient_proxy_configuration(tmp_path, monk
 
 
 
-def test_mtls_heartbeat_sender_accepts_verified_host_acknowledgement(tmp_path, monkeypatch):
-    state_dir, _, _ = _paired_state(tmp_path)
+def test_mtls_heartbeat_sender_accepts_verified_host_acknowledgement(tmp_path, monkeypatch, monkeypatch):
+    state_dir, _, _ = _paired_state(tmp_path, monkeypatch)
     monkeypatch.setattr(heartbeat, "_read_timer_state", lambda: "active")
     opener = _Opener(status="verified")
     result = heartbeat.send_authenticated_heartbeat(
