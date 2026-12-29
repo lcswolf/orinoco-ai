@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import runpy
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -85,3 +86,14 @@ def test_updater_verifies_pinned_asset_before_stopping_or_replacing_wings():
     assert script.index("verify-wings-release.py") < script.index("Type MAINTENANCE to continue")
     assert script.index("Type MAINTENANCE to continue") < script.index('systemctl stop "$WINGS_SERVICE"')
     assert script.index("verify-wings-release.py") < script.index('install -m 755 "$tmp" "$WINGS_BIN.new"')
+
+
+def test_updater_shell_script_has_valid_syntax():
+    script = ROOT / "scripts" / "pterodactyl-updater.sh"
+    result = subprocess.run(
+        ["bash", "-n", str(script)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
