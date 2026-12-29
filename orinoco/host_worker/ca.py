@@ -37,9 +37,12 @@ class HostWorkerCertificateAuthority:
         # never inspected or used; the web process must not own CA key material.
         self.client = HostWorkerSignerClient()
 
+    def status(self) -> dict[str, object]:
+        return self.client.status()
+
     def is_initialized(self) -> bool:
         try:
-            return self.client.status().get("ready") is True
+            return self.status().get("ready") is True
         except HostWorkerSignerClientError:
             return False
 
