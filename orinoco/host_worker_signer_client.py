@@ -104,13 +104,16 @@ class HostWorkerSignerClient:
             intermediate = x509.load_pem_x509_certificate(intermediate_pem.encode("ascii"))
             crl = x509.load_pem_x509_crl(crl_pem.encode("ascii"))
             intermediate_key = intermediate.public_key()
-            if not isinstance(intermediate_key, Ed25519PublicKey):
-                raise HostWorkerSignerClientError("signer intermediate uses an unsupported key type")
-            intermediate_key.verify(intermediate.signature, intermediate.tbs_certificate_bytes) if intermediate.subject == intermediate.issuer else parsed_root.public_key().verify(intermediate.signature, intermediate.tbs_certificate_bytes)
+            root_key = parsed_root.public_key()
+            if not isinstance(intermediate_key, Ed25519PublicKey) or not isinstance(root_key, Ed25519PublicKey):
+                raise HostWorkerSignerClientError("signer CA chain uses an unsupported key type")
+            root_key.verify(intermediate.signature, intermediate.tbs_certificate_bytes)
             intermediate_constraints = intermediate.extensions.get_extension_for_class(x509.BasicConstraints).value
-            if intermediate.issuer != parsed_root.subject or not intermediate_constraints.ca or intermediate_constraints.path_length != 0:
+            intermediate_usage = intermediate.extensions.get_extension_for_class(x509.KeyUsage).value
+            if intermediate.issuer != parsed_root.subject or not intermediate_constraints.ca or intermediate_constraints.path_length != 0 or not intermediate_usage.key_cert_sign or not intermediate_usage.crl_sign:
                 raise HostWorkerSignerClientError("signer intermediate constraints or issuer are invalid")
-            intermediate.not_valid_before_utc <= now < intermediate.not_valid_after_utc or (_ for _ in ()).throw(HostWorkerSignerClientError("signer intermediate is not currently valid"))
+            if intermediate.not_valid_before_utc > now or intermediate.not_valid_after_utc <= now:
+                raise HostWorkerSignerClientError("signer intermediate is not currently valid")
             if crl.issuer != intermediate.subject:
                 raise HostWorkerSignerClientError("signer CRL issuer is invalid")
             intermediate_key.verify(crl.signature, crl.tbs_certlist_bytes)
