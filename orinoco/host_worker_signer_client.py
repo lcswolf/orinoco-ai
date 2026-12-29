@@ -38,7 +38,7 @@ class HostWorkerSignerClient:
 
     def _request(self, payload: dict[str, object]) -> dict[str, Any]:
         try:
-            encoded = (json.dumps(payload, separators=(",", ":"), ensure_ascii=True) + "\\n").encode("ascii")
+            encoded = (json.dumps(payload, separators=(",", ":"), ensure_ascii=True) + "\n").encode("ascii")
         except (TypeError, ValueError) as exc:
             raise HostWorkerSignerClientError("signer request could not be encoded") from exc
         if len(encoded) > MAX_REQUEST_BYTES:
@@ -52,7 +52,7 @@ class HostWorkerSignerClient:
                     response_line = stream.readline(MAX_RESPONSE_BYTES + 1)
         except (OSError, TimeoutError) as exc:
             raise HostWorkerSignerClientError("isolated Host Worker signer is unavailable") from exc
-        if not response_line or len(response_line) > MAX_RESPONSE_BYTES or not response_line.endswith(b"\\n"):
+        if not response_line or len(response_line) > MAX_RESPONSE_BYTES or not response_line.endswith(b"\n"):
             raise HostWorkerSignerClientError("signer returned an invalid response frame")
         try:
             response = json.loads(response_line.decode("utf-8"))
