@@ -312,7 +312,7 @@ class IntermediateSigner:
     def handle(self, peer_uid: int, request: dict[str, Any]) -> dict[str, Any]:
         if peer_uid != self.allowed_app_uid:
             raise SignerError("caller is not authorised")
-        if not isinstance(request, dict) or set(request) - {"operation", "csr_pem", "worker_id"}:
+        if not isinstance(request, dict) or set(request) - {"operation", "csr_pem", "worker_id", "serial_number"}:
             raise SignerError("request fields are not permitted")
         operation = request.get("operation")
         if operation == "status" and set(request) == {"operation"}:
