@@ -101,7 +101,6 @@ async def enrol_host_worker(
         issued = authority.issue_client_certificate(
             csr_pem,
             expected_worker_id=identity.worker_id,
-            lifetime_days=30,
         )
     except HostWorkerCAError as exc:
         raise HTTPException(status_code=503, detail="Host Worker certificate authority is unavailable.") from exc
