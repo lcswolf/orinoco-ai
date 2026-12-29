@@ -132,6 +132,7 @@ def test_pair_worker_submits_token_and_csr_over_https_and_stores_certificates(tm
     assert result.host_id == "host-test-123"
     assert result.worker_id == identity.worker_id
     assert result.serial_number == payload["serial_number"]
+    assert len(x509.load_pem_x509_certificates((state_dir / "pairing" / "worker-client-cert.pem").read_bytes())) == 2
 
     pairing_dir = state_dir / "pairing"
     client_cert = pairing_dir / "worker-client-cert.pem"
