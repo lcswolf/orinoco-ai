@@ -62,10 +62,35 @@ class _FakeIsolatedSigner:
             .sign(self.root_key, algorithm=None))
         self.root_pem = self.root.public_bytes(serialization.Encoding.PEM)
         self.root_fingerprint = self.root.fingerprint(hashes.SHA256()).hex()
+        self.revoked_serials: set[int] = set()
+        self.crl_number = 1
+        self.crl_pem = self._build_crl(now)
+
+    def _build_crl(self, now):
+        builder = (x509.CertificateRevocationListBuilder().issuer_name(self.intermediate_name)
+            .last_update(now).next_update(now + timedelta(hours=24))
+            .add_extension(x509.CRLNumber(self.crl_number), critical=False))
+        for serial in sorted(self.revoked_serials):
+            builder = builder.add_revoked_certificate(
+                x509.RevokedCertificateBuilder().serial_number(serial)
+                .revocation_date(now)
+                .add_extension(x509.CRLReason(x509.ReasonFlags.unspecified), critical=False)
+                .build()
+            )
+        crl = builder.sign(self.intermediate_key, algorithm=None)
+        return crl.public_bytes(serialization.Encoding.PEM)
 
     def status(self):
         return {"ready": True, "root_certificate_pem": self.root_pem.decode("ascii"),
-                "root_fingerprint_sha256": self.root_fingerprint}
+                "root_fingerprint_sha256": self.root_fingerprint,
+                "intermediate_certificate_pem": self.intermediate.public_bytes(serialization.Encoding.PEM).decode("ascii"),
+                "crl_pem": self.crl_pem.decode("ascii"), "crl_number": self.crl_number}
+
+    def revoke_worker_certificate(self, serial_number):
+        self.revoked_serials.add(int(serial_number))
+        self.crl_number += 1
+        self.crl_pem = self._build_crl(datetime.now(timezone.utc))
+        return {"revoked": True, "serial_number": serial_number, "crl_number": self.crl_number}
 
     def issue_worker_certificate(self, *, worker_id, csr_pem, expected_root_fingerprint_sha256):
         assert expected_root_fingerprint_sha256 == self.root_fingerprint
