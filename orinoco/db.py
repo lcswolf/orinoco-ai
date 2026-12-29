@@ -852,6 +852,37 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             "CREATE INDEX IF NOT EXISTS idx_discord_staff_access_tenant "
             "ON discord_staff_access_events(tenant_id, occurred_at DESC)"
         )
+        # v34 also carries incident-bound enhanced-diagnostics request state.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS hosting_diagnostic_requests (
+                request_id TEXT PRIMARY KEY CHECK (length(request_id) BETWEEN 16 AND 128),
+                incident_key TEXT NOT NULL CHECK (length(incident_key) BETWEEN 1 AND 128),
+                tenant_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                server_identifier TEXT NOT NULL CHECK (length(server_identifier) BETWEEN 1 AND 64),
+                reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 500),
+                categories_json TEXT NOT NULL,
+                state TEXT NOT NULL CHECK (state IN (
+                    'pending_delivery', 'delivered', 'approved', 'declined',
+                    'staff_help_requested', 'delivery_failed', 'expired'
+                )),
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                delivered_at TEXT,
+                responded_at TEXT,
+                UNIQUE (tenant_user_id, server_identifier, incident_key),
+                CHECK (expires_at > created_at)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_hosting_diagnostic_requests_cooldown "
+            "ON hosting_diagnostic_requests(tenant_user_id, server_identifier, created_at DESC)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_hosting_diagnostic_requests_state "
+            "ON hosting_diagnostic_requests(state, expires_at)"
+        )
         # v32 introduces Orinoco-side Host Worker inventory and one-time enrolment state.
         # These records belong in the application database, not the separately installed
         # worker package. Only token hashes are stored; raw enrolment secrets are returned
