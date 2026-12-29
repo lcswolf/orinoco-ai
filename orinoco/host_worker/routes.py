@@ -229,9 +229,9 @@ async def renew_host_worker_certificate(
     forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
     if forwarded_proto != "https":
         raise HTTPException(status_code=400, detail="Host Worker certificate renewal requires HTTPS.")
-    if request.headers.get("x-orinoco-host-worker-mtls-verified") != "1":
+    if request.headers.get("x-orinoco-worker-client-verify") != "SUCCESS":
         raise HTTPException(status_code=401, detail="An existing verified Host Worker client certificate is required.")
-    current_fingerprint = request.headers.get("x-orinoco-host-worker-client-fingerprint", "").strip().lower()
+    current_fingerprint = request.headers.get("x-orinoco-worker-cert-fingerprint", "").strip().lower()
     try:
         binding = get_active_host_worker_certificate_binding(
             certificate_fingerprint_sha256=current_fingerprint,
@@ -241,6 +241,9 @@ async def renew_host_worker_certificate(
         raise HTTPException(status_code=401, detail="Current Host Worker certificate is not authorised for renewal.") from exc
     if binding is None:
         raise HTTPException(status_code=401, detail="Current Host Worker certificate is not active for renewal.")
+    worker_uri = request.headers.get("x-orinoco-worker-cert-uri", "")
+    if worker_uri != f"urn:orinoco:worker:{binding['worker_id']}":
+        raise HTTPException(status_code=401, detail="Host Worker certificate identity does not match the renewal.")
     _require_current_signer_crl(binding)
     try:
         csr_pem = payload.csr_pem.encode("ascii")
