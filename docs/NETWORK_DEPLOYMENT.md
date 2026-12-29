@@ -283,7 +283,7 @@ the heartbeat endpoint. Do not expose Nginx or the Orinoco allocation directly.
 
 For the mTLS worker site, Caddy proxies over authenticated HTTPS to Nginx
 loopback port 8082, not the ordinary browser/admin listener on 8081. The 8081
-listener returns 404 for the heartbeat path. Nginx 8082 requires Caddy's local
+listener returns 404 for both heartbeat and certificate-renewal paths. Nginx 8082 requires Caddy's local
 client certificate before it can forward the worker-verification headers; a
 local process without that credential is rejected during TLS negotiation.
 The worker listener accepts only heartbeat and renewal paths, resolves the
