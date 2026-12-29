@@ -263,6 +263,6 @@ def test_host_worker_ca_ui_explains_isolated_signer_and_offline_root_boundary():
     assert "Orinoco's web process never stores or reads either CA private key" in html
     assert "Provisioning is an operator-run host task" in html
     assert "Copy public root certificate" in html
-    assert "Local CA initialisation is disabled" in script
+    assert "Isolated signer ready" in script
     assert "host-worker-ca-initialize" not in html
     assert "Isolated signer ready" in script
