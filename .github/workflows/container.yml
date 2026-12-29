@@ -132,6 +132,7 @@ jobs:
 
           docker run --rm \
             --volume "$PWD/deploy/nginx/orinoco.conf.example:/etc/nginx/conf.d/orinoco.conf:ro" \
+            --volume "$PWD/deploy/nginx/host-worker.conf.example:/etc/nginx/conf.d/zz-host-worker.conf:ro" \
             --volume "$proxy_pki:/etc/orinoco-host-worker-proxy:ro" \
             nginx:1.28-alpine nginx -t >"$nginx_log" 2>&1
           nginx_status=$?
@@ -149,6 +150,7 @@ jobs:
           nginx_test_container="orinoco-host-worker-proxy-mtls-test"
           docker run --detach --name "$nginx_test_container" \
             --volume "$PWD/deploy/nginx/orinoco.conf.example:/etc/nginx/conf.d/orinoco.conf:ro" \
+            --volume "$PWD/deploy/nginx/host-worker.conf.example:/etc/nginx/conf.d/zz-host-worker.conf:ro" \
             --volume "$proxy_pki:/etc/orinoco-host-worker-proxy:ro" \
             nginx:1.28-alpine >/dev/null
           trap 'docker rm -f "$nginx_test_container" >/dev/null 2>&1 || true' EXIT
