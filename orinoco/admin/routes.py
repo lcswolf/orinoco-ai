@@ -469,21 +469,15 @@ async def revoke_host_worker(
     host_id: str,
     request: Request,
 ) -> dict[str, bool]:
-    """Revoke a host record and all outstanding pairing tokens."""
+    """Revoke database access first, then synchronise every issued serial to the signer CRL."""
     _require_csrf(request)
     admin = _require_admin(request)
     try:
         serials = list_host_worker_certificate_serials(
             host_id=host_id, database_path=get_database_path()
         )
-        signer_sync_failed = False
-        if serials:
-            try:
-                signer = HostWorkerSignerClient()
-                for serial_number in serials:
-                    signer.revoke_worker_certificate(serial_number)
-            except HostWorkerSignerClientError:
-                signer_sync_failed = True
+        # The control-plane database is the immediate authorization gate for
+        # heartbeat ingress. Revoke it before attempting the external CRL sync.
         revoked = revoke_host_worker_record(
             host_id=host_id,
             revoked_by_user_id=admin.id,
@@ -495,10 +489,16 @@ async def revoke_host_worker(
         raise HTTPException(status_code=404, detail="Host record not found.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    signer_sync_failed = False
+    if serials:
+        try:
+            signer = HostWorkerSignerClient()
+            for serial_number in serials:
+                signer.revoke_worker_certificate(serial_number)
+        except HostWorkerSignerClientError:
+            signer_sync_failed = True
     if signer_sync_failed:
-        # The application DB revocation above is already effective for every
-        # heartbeat. Return a retryable warning because the signer CRL still
-        # needs to be synchronised before the next renewal or TLS policy check.
         raise HTTPException(
             status_code=503,
             detail="Host is revoked in Orinoco, but signer CRL synchronisation failed. Retry this revocation after the signer is available.",
