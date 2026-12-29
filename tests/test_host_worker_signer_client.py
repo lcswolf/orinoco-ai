@@ -53,6 +53,10 @@ def _certificate_bundle(worker_id: str = "b" * 32) -> tuple[str, dict[str, objec
         .sign(intermediate_key, algorithm=None))
     pem = lambda cert: cert.public_bytes(serialization.Encoding.PEM).decode("ascii")
     fingerprint = root.fingerprint(hashes.SHA256()).hex()
+    crl = (x509.CertificateRevocationListBuilder().issuer_name(intermediate_name)
+        .last_update(now).next_update(now + timedelta(hours=24))
+        .add_extension(x509.CRLNumber(1), critical=False)
+        .sign(intermediate_key, algorithm=None))
     result = {
         "worker_id": worker_id,
         "serial_number": str(leaf.serial_number),
@@ -62,8 +66,16 @@ def _certificate_bundle(worker_id: str = "b" * 32) -> tuple[str, dict[str, objec
         "certificate_pem": pem(leaf) + pem(intermediate),
         "ca_certificate_pem": pem(root),
     }
+    status = {
+        "ready": True,
+        "root_certificate_pem": pem(root),
+        "root_fingerprint_sha256": fingerprint,
+        "intermediate_certificate_pem": pem(intermediate),
+        "crl_pem": crl.public_bytes(serialization.Encoding.PEM).decode("ascii"),
+        "crl_number": 1,
+    }
     return csr.public_bytes(serialization.Encoding.PEM).decode("ascii"), {
-        "result": result, "root_fingerprint": fingerprint, "root_pem": pem(root)
+        "result": result, "status": status, "root_fingerprint": fingerprint, "root_pem": pem(root)
     }
 
 
@@ -93,10 +105,7 @@ def test_status_checks_root_fingerprint_and_constraints(tmp_path: Path):
     path = tmp_path / "signer.sock"
     _, bundle = _certificate_bundle()
     captured: list[dict[str, object]] = []
-    _one_shot_signer(path, {"ok": True, "result": {
-        "ready": True, "root_certificate_pem": bundle["root_pem"],
-        "root_fingerprint_sha256": bundle["root_fingerprint"]
-    }}, captured)
+    _one_shot_signer(path, {"ok": True, "result": bundle["status"]}, captured)
     result = HostWorkerSignerClient(path).status()
     assert result["root_fingerprint_sha256"] == bundle["root_fingerprint"]
     assert captured == [{"operation": "status"}]
