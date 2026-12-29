@@ -1,0 +1,115 @@
+name: Host Worker signer independent release
+
+on:
+  pull_request:
+    paths:
+      - "orinoco_host_worker_signer/**"
+      - "orinoco/host_worker_signer_client.py"
+      - "scripts/host-worker-*.py"
+      - "deploy/host-worker/orinoco-host-worker-signer*"
+      - "docs/HOST_WORKER_SIGNER_IMPLEMENTATION.md"
+      - ".github/workflows/host-worker-signer-release.yml"
+  push:
+    tags:
+      - "host-worker-signer-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: host-worker-signer-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Build and verify independent signer package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify signer component and version
+        id: metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python -c 'from orinoco_host_worker_signer import __version__; print(__version__)')"
+          setup_version="$(python orinoco_host_worker_signer/setup.py --version)"
+          test "$version" = "$setup_version"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            test "$GITHUB_REF_NAME" = "host-worker-signer-v$version"
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          test -f orinoco_host_worker_signer/service.py
+          test -f orinoco_host_worker_signer/backup.py
+          test -f orinoco/host_worker_signer_client.py
+          python -m pip wheel --no-deps --wheel-dir dist/wheel ./orinoco_host_worker_signer
+          python -m pip install --no-deps --target dist/install dist/wheel/*.whl
+          PYTHONPATH=dist/install python -c 'from orinoco_host_worker_signer.service import IntermediateSigner; from orinoco_host_worker_signer.backup import create_backup; print("isolated signer package import passed")'
+          python -m compileall -q orinoco_host_worker_signer orinoco/host_worker_signer_client.py scripts/host-worker-*.py
+
+      - name: Assemble verified signer release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ steps.metadata.outputs.version }}"
+          mkdir -p "dist/orinoco-host-worker-signer-v${version}"
+          cp dist/wheel/*.whl "dist/orinoco-host-worker-signer-v${version}/"
+          cp deploy/host-worker/orinoco-host-worker-signer.service dist/orinoco-host-worker-signer-v${version}/
+          cp deploy/host-worker/orinoco-host-worker-signer.conf.example dist/orinoco-host-worker-signer-v${version}/
+          cp scripts/host-worker-create-offline-root.py scripts/host-worker-prepare-intermediate.py scripts/host-worker-sign-intermediate.py dist/orinoco-host-worker-signer-v${version}/
+          cp docs/HOST_WORKER_SIGNER_IMPLEMENTATION.md dist/orinoco-host-worker-signer-v${version}/
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='UTC 2026-01-01' \
+            -czf "dist/orinoco-host-worker-signer-v${version}.tar.gz" -C dist "orinoco-host-worker-signer-v${version}"
+          cd dist
+          sha256sum "orinoco-host-worker-signer-v${version}.tar.gz" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+      - name: Upload verified signer package artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: orinoco-host-worker-signer-${{ steps.metadata.outputs.version }}
+          path: |
+            dist/orinoco-host-worker-signer-v${{ steps.metadata.outputs.version }}.tar.gz
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish verified independent signer release
+    needs: package
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/host-worker-signer-v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified signer artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: orinoco-host-worker-signer-${{ needs.package.outputs.version }}
+          path: dist
+
+      - name: Re-verify signer package checksum
+        working-directory: dist
+        run: sha256sum --check SHA256SUMS
+
+      - name: Publish independent signer release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ needs.package.outputs.version }}"
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/orinoco-host-worker-signer-v${version}.tar.gz" \
+            dist/SHA256SUMS \
+            --verify-tag \
+            --title "Orinoco Host Worker signer v${version}" \
+            --notes "Separately versioned isolated intermediate signer. Keep the offline root private key on a disconnected operator workstation. Do not enable production Host Worker enrolment until the complete worker mTLS, revocation, rotation, backup/restore and Ubuntu 24.04 acceptance gates have passed."
