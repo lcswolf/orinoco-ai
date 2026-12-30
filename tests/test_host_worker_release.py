@@ -3,13 +3,14 @@
 import subprocess
 
 from orinoco import host_worker_release
+from orinoco_host_worker import __version__ as worker_version
 
 
 def test_release_manifest_fails_closed_until_a_verified_digest_is_configured():
     manifest = host_worker_release.host_worker_release_manifest()
 
     assert manifest["component_id"] == "host-worker"
-    assert manifest["version"] == "0.3.0"
+    assert manifest["version"] == worker_version == "0.3.0"
     assert manifest["available"] is False
     assert manifest["sha256"] is None
     assert manifest["supported_platforms"] == ["ubuntu-24.04-x86_64"]
