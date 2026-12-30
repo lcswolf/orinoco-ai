@@ -133,3 +133,5 @@ def test_bundle_rejects_list_instead_of_immutable_evidence_tuple():
 def test_bundle_rejects_unknown_schema_version():
     with pytest.raises(ValueError):
         _bundle(schema_version=2)
+    with pytest.raises(ValueError):
+        _bundle(schema_version=True)
