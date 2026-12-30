@@ -6,15 +6,23 @@ from pathlib import Path
 
 import pytest
 
+from orinoco_host_worker import __version__
 from orinoco_host_worker.worker import (
     MAX_RECORD_BYTES,
     _boot_id,
     _memory_bytes,
     _read_os_release,
+    collect_snapshot,
     write_snapshot,
 )
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
+
+
+
+def test_snapshot_worker_version_matches_independent_package_version():
+    assert __version__ == "0.3.0"
+    assert collect_snapshot()["worker_version"] == __version__
 
 
 def test_os_release_parser_reads_only_identity_fields(tmp_path: Path):
