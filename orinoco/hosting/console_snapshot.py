@@ -42,10 +42,18 @@ def consume_console_event(
 ) -> str:
     """Consume one documented inbound event; never accepts outbound actions.
 
-    Returns a small event classification for the transport loop. Console output
-    is redacted and appended within strict line/character budgets. Stats and
-    status payloads are intentionally ignored.
+    Caller-supplied budgets may tighten, but never enlarge, the module's hard
+    limits. Returns a small event classification for the transport loop.
     """
+    if (
+        isinstance(max_lines, bool)
+        or not isinstance(max_lines, int)
+        or not 1 <= max_lines <= MAX_CONSOLE_LINES
+        or isinstance(max_chars, bool)
+        or not isinstance(max_chars, int)
+        or not 1 <= max_chars <= MAX_CONSOLE_CHARS
+    ):
+        raise ValueError("Console snapshot limits are outside the supported bounds.")
     if not isinstance(payload, dict):
         raise ValueError("Malformed console event.")
     event = payload.get("event")
@@ -66,7 +74,8 @@ def consume_console_event(
     if not args or not isinstance(args[0], str):
         raise ValueError("Malformed console output.")
 
-    text = redact_console_text(args[0][:MAX_CONSOLE_EVENT_CHARS])
+    raw_text = args[0][:MAX_CONSOLE_EVENT_CHARS]
+    text = redact_console_text(raw_text)
     if not text:
         return "output"
     current_chars = sum(len(line) for line in lines)
@@ -75,4 +84,4 @@ def consume_console_event(
         return "truncated"
     text = text[:remaining]
     lines.append(text)
-    return "truncated" if len(text) < len(args[0]) else "output"
+    return "truncated" if len(raw_text) > len(text) or len(args[0]) > len(raw_text) else "output"
