@@ -259,7 +259,7 @@ def test_adaptive_cadence_slows_under_pressure_and_recovers_with_hysteresis():
 
 @pytest.mark.parametrize(
     "load_ratio",
-    [True, -0.1, 8.1, float("nan"), float("inf"), float("-inf"), "1.0"],
+    [True, -0.1, 8.1, 10**1000, float("nan"), float("inf"), float("-inf"), "1.0"],
 )
 def test_adaptive_interval_rejects_invalid_load_ratios(load_ratio):
     from orinoco.hosting_monitoring_worker import compute_adaptive_interval
