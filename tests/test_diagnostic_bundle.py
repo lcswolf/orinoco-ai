@@ -64,7 +64,7 @@ def test_evidence_rejects_unregistered_outcomes(outcome):
         _evidence(outcome=outcome)
 
 
-@pytest.mark.parametrize("value", [True, -0.1, 1.1, float("nan"), float("inf"), "0.5"])
+@pytest.mark.parametrize("value", [True, -0.1, 1.1, 10**1000, float("nan"), float("inf"), "0.5"])
 def test_evidence_rejects_invalid_confidence(value):
     with pytest.raises(ValueError):
         _evidence(confidence=value)
