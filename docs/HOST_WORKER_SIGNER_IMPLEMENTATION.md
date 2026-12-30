@@ -6,6 +6,7 @@ Status: isolated signer implementation and independent package build are impleme
 
 The signer is a separately versioned Python component. It runs under a
 non-login, non-root identity and owns the online intermediate private key.
+Its application release manifest derives the installer version from the signer package metadata; the independent release workflow also checks that the package and setup.py versions match before assembling an artifact.
 The Orinoco web process is an explicitly allow-listed Unix-socket client and
 never receives the private key or a signing primitive.
 
