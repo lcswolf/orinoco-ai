@@ -95,3 +95,17 @@ def test_custom_limits_can_only_tighten_hard_caps():
         max_chars=20,
     ) == "truncated"
     assert lines == ["x" * 20]
+
+
+def test_multiline_event_cannot_bypass_actual_line_limit():
+    lines = []
+    payload = {"event": "console output", "args": ["one\ntwo\nthree\nfour"]}
+    assert consume_console_event(payload, lines, max_lines=3, max_chars=100) == "truncated"
+    assert lines == ["one", "two", "three"]
+
+
+def test_multiline_event_obeys_total_character_budget():
+    lines = []
+    payload = {"event": "console output", "args": ["abc\ndefgh\nlast"]}
+    assert consume_console_event(payload, lines, max_lines=10, max_chars=6) == "truncated"
+    assert lines == ["abc", "def"]
