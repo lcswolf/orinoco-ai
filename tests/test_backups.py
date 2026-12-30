@@ -51,6 +51,32 @@ def test_backup_is_encrypted_and_verifiable(tmp_path, monkeypatch) -> None:
     assert manifest["session_secret_included"] is True
 
 
+def test_application_backup_excludes_isolated_host_worker_signer_state(tmp_path, monkeypatch) -> None:
+    """The app backup must never absorb signer or offline-root private material."""
+    import tarfile
+
+    configure_backup_paths(monkeypatch, tmp_path)
+    backup = backups.create_backup()
+    archive = tmp_path / "verified-application-backup.tar.gz"
+    backups._decrypt_file(backup, archive, backups._backup_key())
+
+    with tarfile.open(archive, "r:gz") as tar:
+        names = {member.name for member in tar.getmembers()}
+
+    assert "database.sqlite3" in names
+    assert "manifest.json" in names
+    assert any(name.startswith("documents/") for name in names)
+    forbidden = {
+        "intermediate-key.pem",
+        "root-key.pem",
+        "offline-root-key.pem",
+        "revocations.json",
+        "worker-intermediate.crl.pem",
+        "signer.sock",
+    }
+    assert not any(Path(name).name in forbidden for name in names)
+
+
 def test_backup_rejects_wrong_encryption_key(tmp_path, monkeypatch) -> None:
     configure_backup_paths(monkeypatch, tmp_path)
     backup = backups.create_backup()
