@@ -2,11 +2,11 @@
 
 ## Status
 
-**Selected architecture — implementation and disposable-host acceptance remain outstanding.**
+**Two-tier architecture implemented; production acceptance remains outstanding.**
 
-The project will use the two-tier offline-root/isolated-online-intermediate model below. The current implementation still has an online CA key readable by the Orinoco application service account; that implementation is not approved for production. Encrypted backup is recovery protection, not a substitute for key isolation.
+The current branch implements an offline root, separately versioned isolated online intermediate signer, Unix-socket signer client, worker-side root pinning and intermediate-chain validation, durable serial revocation ledger, signed CRL and encrypted signer backup/restore staging. The Orinoco web process does not create, load or read the online CA private key. This is materially different from the earlier app-readable CA implementation, which is no longer the supported path. Encrypted backup is recovery protection, not a substitute for key isolation.
 
-## Recommended production model
+## Implemented trust model
 
 Use a two-tier CA with a narrowly isolated online intermediate signer:
 
@@ -41,7 +41,7 @@ A hardware-backed key store/HSM may be evaluated later, but it is not a prerequi
 
 ## Backup and recovery
 
-PR #509 adds encrypted backup/restore of the current CA certificate and private key. That is a recovery mechanism, not a custody boundary.
+The separately versioned signer includes authenticated encrypted backup and staged restore. The archive contains the online intermediate private key, public chain, revocation ledger and signed CRL; it never contains the offline root private key. Restore verifies the encrypted payload and certificate/CRL relationships into a new staging directory and does not automatically activate it. This is a recovery mechanism, not a custody boundary.
 
 For the recommended model:
 - Back up the offline root separately using the operator's offline key-management procedure.
@@ -64,14 +64,16 @@ For the recommended model:
 9. Encrypted backup restore preserves the exact expected chain and fingerprints; rollback restores the previous valid state.
 10. A disposable VM can recover the signer and worker after reboot and loss of network, without granting the web process root access.
 
-## Implementation and release gates
+## Remaining implementation and release gates
 
-The two-tier model is selected. The remaining work is implementation, not another owner decision:
-- replace in-process signing with a fixed-protocol Unix-domain-socket client;
-- add the separately versioned signer service, strict peer-credential checks and fixed 24-hour leaf issuance;
-- add offline-root and intermediate provisioning/rotation procedures;
-- update the worker chain validator and mTLS deployment examples to validate the intermediate chain against the pinned root;
-- remove the old app-readable CA key and ensure migrations fail closed rather than silently creating or importing a new root;
-- complete signer isolation, rotation, revocation, encrypted recovery and disposable Ubuntu 24.04 acceptance.
+The core two-tier signer implementation is in place. The remaining work is deployment acceptance and hardening:
+- publish the independent worker and signer release archives, verify their exact SHA-256 digests and pin those digests in the application manifests before enabling installer preparation;
+- verify signer socket owner/group/mode and actual host-visible Orinoco UID through SO_PEERCRED on a disposable Ubuntu 24.04 host;
+- complete live Caddy → Nginx → Orinoco worker mTLS acceptance, including renewal and direct-allocation bypass checks;
+- enforce the latest signed CRL at the TLS verifier, with stale/unavailable CRL fail-closed behaviour; application-side CRL checks alone do not reject a revoked certificate at the TLS handshake;
+- implement and accept intermediate rotation overlap and retired-chain rejection;
+- activate a staged signer backup restore only through an explicit operator procedure and rehearse rollback;
+- complete a real disposable Ubuntu 24.04 reboot, recovery, rollback and permission-boundary acceptance;
+- measure Pterodactyl/Wings socket mount and UID/GID behaviour independently from Docker Compose.
 
-Until those gates pass, keep production enrolment disabled and do not publish a production Host Worker release. Beta application testing may continue with Host Worker pairing and production enrolment disabled.
+Until those gates pass, keep production enrolment and fleet enablement disabled. Beta application testing may continue with the Host Worker release bootstrap disabled and only controlled disposable-host testing.
