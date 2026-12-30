@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import os
 import time
 from datetime import UTC, datetime, timedelta
@@ -75,10 +76,27 @@ def compute_adaptive_interval(
         or not 600 <= current_interval_seconds <= 3600
     ):
         raise ValueError("Unsupported current monitoring interval.")
-    if not isinstance(load_ratio, (int, float)) or load_ratio < 0:
-        raise ValueError("Invalid system load ratio.")
-    if min(queue_lag_seconds, api_latency_ms, provider_failures, stable_successes) < 0:
-        raise ValueError("Adaptive scheduler metrics cannot be negative.")
+    if (
+        isinstance(load_ratio, bool)
+        or not isinstance(load_ratio, (int, float))
+        or not math.isfinite(load_ratio)
+        or not 0 <= load_ratio <= 8
+    ):
+        raise ValueError("System load ratio must be finite and between 0 and 8.")
+
+    metric_limits = {
+        "queue_lag_seconds": (queue_lag_seconds, 0, 604800),
+        "api_latency_ms": (api_latency_ms, 0, 3600000),
+        "provider_failures": (provider_failures, 0, 1000),
+        "stable_successes": (stable_successes, 0, 1000),
+    }
+    for name, (value, minimum, maximum) in metric_limits.items():
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int)
+            or not minimum <= value <= maximum
+        ):
+            raise ValueError(f"{name} is outside its supported bounds.")
 
     current = current_interval_seconds or base_interval_seconds
     if (
