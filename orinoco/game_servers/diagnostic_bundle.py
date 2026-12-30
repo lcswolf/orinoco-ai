@@ -6,7 +6,6 @@ message content. Collection and tenant authorisation remain the caller's job.
 """
 from __future__ import annotations
 
-import math
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -52,7 +51,6 @@ def _ratio(value: object, name: str) -> float:
     if (
         isinstance(value, bool)
         or not isinstance(value, (int, float))
-        or not math.isfinite(value)
         or not 0.0 <= value <= 1.0
     ):
         raise ValueError(f"{name} must be finite and between 0 and 1.")
@@ -118,7 +116,7 @@ class DiagnosticBundle:
     schema_version: int = SCHEMA_VERSION
 
     def __post_init__(self) -> None:
-        if self.schema_version != SCHEMA_VERSION:
+        if isinstance(self.schema_version, bool) or not isinstance(self.schema_version, int) or self.schema_version != SCHEMA_VERSION:
             raise ValueError("Unsupported diagnostic bundle schema version.")
         if not isinstance(self.correlation_id, str) or not _CORRELATION_RE.fullmatch(self.correlation_id):
             raise ValueError("Diagnostic correlation ID must be 32 lowercase hex characters.")
