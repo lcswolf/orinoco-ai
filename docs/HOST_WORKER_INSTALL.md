@@ -1,120 +1,114 @@
-# Host Worker Ubuntu 24.04 Install and Acceptance Runbook
+# Host Worker Ubuntu 24.04 install and acceptance runbook
 
-**Status:** Independent Host Worker release and staged acceptance procedure. The worker is a separately versioned component; it is not included in the Orinoco application image. Until secure pairing and fleet monitoring are implemented and accepted, use only a disposable Ubuntu 24.04 host. Never install or run recovery tests on a production Game Panel/Wings node. The planned end-to-end installation and reboot acceptance is deliberately deferred until the Orinoco admin integration can guide the operator and capture structured test evidence.
+## Current status
 
-The current worker is a local-only, read-only heartbeat and capacity snapshot. It does not pair with Orinoco, send remote heartbeats, retrieve customer logs, restart Wings, change Panel allocations or run arbitrary commands.
+Host Worker 0.3.0 now includes local identity preparation, one-time secure pairing, certificate renewal, bounded authenticated heartbeat delivery and boot-UUID reporting. The Orinoco admin UI includes host inventory, pairing-token preparation, evidence-based Test Centre verification and disposable-VM reboot acceptance.
+
+The worker remains a separately versioned host component. Its privileged installer is never bundled into the Orinoco application image and is never executed by the Orinoco web process. The isolated intermediate signer is a second separately versioned host component; its private key and offline root private key must never be exposed to the application container.
+
+The installer bootstrap remains deliberately unavailable until the exact worker and signer release archives have been published, independently verified and their SHA-256 digests pinned in the application manifests. CI artifacts are useful for controlled staging tests, but they are not public releases and must not be treated as production install sources.
+
+**Use only a disposable Ubuntu 24.04 VM for first installation, pairing, reboot, recovery and rollback acceptance. Never use a production Game Panel/Wings node.**
 
 ## Prerequisites
 
-- Disposable Ubuntu Server 24.04 VM with systemd.
-- Root/sudo access and outbound package access if `python3-venv` needs installing.
-- A VM snapshot or other way to discard the test environment.
-- The independently built Host Worker package from the exact PR #472 head under test, plus its checksum evidence.
-- Do not use a production Game Panel/Wings node. The standalone commands below are low-level maintainer diagnostics only; they are not the requested operator acceptance workflow. Do not ask the user to perform this manual procedure as a substitute for the integrated admin experience.
+- A disposable Ubuntu Server 24.04 x86_64 VM with systemd and a snapshot/rebuild path.
+- A current Orinoco build containing the Host Worker admin integration.
+- A dedicated worker-only HTTPS hostname, separate from the browser/admin hostname.
+- A Caddy/Nginx deployment configured with both worker-client mTLS and the separate local Caddy-to-Nginx proxy mTLS identity.
+- The offline root CA public certificate and its independently verified SHA-256 fingerprint. Keep the offline root private key on the disconnected operator workstation.
+- The separately built worker and signer CI artifacts from the exact PR head, with their GitHub artifact digests and internal SHA256SUMS entries verified.
+- An administrator who can run the host installers explicitly with sudo.
 
-## Obtain and verify the test package
+Do not proceed if the artifact SHA does not match, the signer socket owner/group/mode is uncertain, the host-visible Orinoco UID cannot be measured, or the worker-only proxy boundary has not been validated. Leave pairing disabled until those facts are established.
 
-For the current PR head `554aaaa2848af47dd380c2a25af8da52887d0dad`, the independent packaging workflow completed successfully as run [51858875607](https://github.com/lcswolf/orinoco-ai/actions/runs/51858875607). Its artifact is named `orinoco-host-worker-0.1.0`, artifact ID `17876882777`, and GitHub reports archive digest `sha256:55067b3e3d469578a3218693eaeb312fdeae5ba1596073f30ada9ac7322107d8`. This temporary Actions artifact expires on 8 January 2027; use a fresh successful package run if it has expired or the PR head has changed.
+## Obtain and verify the exact-head packages
 
-Download the artifact ZIP from the run's Artifacts section. Verify the ZIP against the digest shown by GitHub before extracting it. The ZIP contains the separately built worker release bundle and its checksum file; verify the bundle against its matching `SHA256SUMS` entry before extracting the bundle. Do not use an unverified artifact or a package built from a different commit.
+Open the successful **Host Worker independent release** and **Host Worker signer independent release** workflow runs for the exact PR head being tested. Download the corresponding artifacts from the Actions run. Do not use artifacts from an older commit or an artifact with an expired/unknown digest.
 
-The admin UI already contains a version-pinned, checksum-verifying bootstrap generator, but it intentionally remains unavailable until the exact published release archive SHA-256 is pinned in the Orinoco application. Do not treat the disabled UI state as an installation failure. Transfer the verified release bundle to the disposable Ubuntu 24.04 VM, then extract it:
+For each downloaded Actions ZIP:
+1. Verify the ZIP against the digest shown by GitHub.
+2. Extract the ZIP in a private staging directory.
+3. Verify the release archive against the matching SHA256SUMS entry.
+4. Inspect the included RELEASE/package metadata and confirm the component version matches the Orinoco release manifest.
+5. Keep the artifact and commit SHA in the acceptance evidence.
 
-```bash
-mkdir -p "$HOME/orinoco-host-worker-test"
-tar -xzf orinoco-host-worker-bundle.tar.gz -C "$HOME/orinoco-host-worker-test"
-cd "$HOME/orinoco-host-worker-test/host-worker"
-```
+The worker package should identify itself as version 0.3.0. The isolated signer package is independently versioned as 0.1.0. Do not rename an archive or edit its metadata to make a version mismatch appear valid.
 
-The archive is built independently by `.github/workflows/host-worker-release.yml`. It contains the worker source, systemd units and guarded install/recovery/uninstall scripts. The Orinoco application image does not contain the worker or its privileged installer. The installer runs only when an administrator explicitly executes it on the target host.
+## Install the isolated signer first
 
-## Install and verify
+The signer runs on the Orinoco host, outside the Orinoco application container, under its own non-login service identity. It owns the online intermediate private key. The Orinoco application must never be able to read the signer state directory or key.
 
-The installer requires explicit administrator privilege on the target host. Orinoco never receives root credentials and never runs this script from its web process.
+Follow the operator procedure in [Host Worker signer implementation](HOST_WORKER_SIGNER_IMPLEMENTATION.md):
+- create the encrypted offline root on a disconnected workstation;
+- prepare the intermediate key and CSR on the signer host;
+- have the offline root sign the constrained intermediate CSR;
+- transfer only the public root and signed intermediate certificate back to the signer host;
+- install the signer using the separately verified signer package;
+- configure the exact measured Orinoco application UID and dedicated signer socket group;
+- verify signer status and root fingerprint.
 
-```bash
-sudo bash scripts/install-host-worker.sh
-sudo systemctl status --no-pager orinoco-host-worker.timer
-sudo systemctl start orinoco-host-worker.service
-sudo systemctl show orinoco-host-worker.service --property=Result --value
-sudo stat -c '%a %U:%G %n' /var/lib/orinoco-host-worker/heartbeat.json
-sudo python3 -m json.tool /var/lib/orinoco-host-worker/heartbeat.json
-```
+Do not copy the offline root private key to the server. Do not mount the signer state directory into the Orinoco container. The optional Compose overlay mounts only the socket directory and requires a measured numeric socket GID. Pterodactyl/Wings needs a separate verified mount and peer-credential acceptance.
 
-Expected behaviour:
-- Timer is enabled and active.
-- Service runs as the dedicated unprivileged `orinoco-worker` account and exits after writing one heartbeat.
-- Heartbeat file is mode `600`, owned by `orinoco-worker:orinoco-worker`.
-- Timer schedules an initial run 30 seconds after boot and then approximately every 90 seconds with up to 15 seconds of jitter. It uses monotonic boot/activation timers; no missed-calendar-run persistence is claimed.
-- The snapshot contains bounded host facts only. RAM is host `MemAvailable`, disk is the root filesystem, and CPU capacity is advisory; none of these values verifies Panel allocations or game-storage capacity.
+## Install the Host Worker
 
-Inspect the unit and recent logs if the expected state differs:
+Run the verified worker package installer explicitly on the disposable host as an administrator. The installer creates the dedicated unprivileged worker account and systemd service/timer. Orinoco does not receive sudo credentials and does not execute the installer.
 
-```bash
-sudo systemctl cat orinoco-host-worker.service
-sudo systemctl cat orinoco-host-worker.timer
-sudo journalctl -u orinoco-host-worker.service -n 50 --no-pager
-```
+After installation, confirm:
+- the systemd timer is enabled and active;
+- the worker service is a bounded oneshot under the dedicated unprivileged account;
+- heartbeat state is private and owned by the worker account;
+- the package version is 0.3.0;
+- the service runs successfully and reports a valid boot UUID.
 
-## Reboot and boot-triggered timer acceptance (deferred until admin integration)
+Do not mark the host Installed or Verified based only on a copied command or successful installer exit. Pairing and fresh authenticated heartbeat evidence are separate lifecycle states.
 
-**Not a pre-merge gate for the local-only worker foundation.** The real disposable-VM reboot and boot-triggered heartbeat test is intentionally deferred until the Orinoco admin Host Worker integration provides the guided installation flow, secure pairing, a Test Centre action, and structured timestamped logs.
+## Pair through the administrator UI
 
-At that integration stage, the acceptance must be run end-to-end from the admin UI against a disposable Ubuntu 24.04 VM:
+In Orinoco, open **Admin dashboard → System diagnostics → Host Worker installation & fleet**.
 
-1. Prepare the pinned, checksum-verified worker release in the admin UI.
-2. Follow the generated, display/copy-only installation instructions; the administrator runs the privileged installer explicitly on the host.
-3. Pair the worker using the one-time, host-bound enrolment flow. The worker's private key must remain on the host.
-4. Use the Test Centre to verify authenticated heartbeat freshness and record the initial heartbeat timestamp.
-5. Reboot the disposable VM through the normal host/provider workflow, then use the Test Centre to verify a newer heartbeat arrives after boot.
-6. Confirm the UI records each lifecycle state, test result, UTC timestamp, correlation/request identifier and bounded, redacted failure detail. A missing or stale heartbeat must fail the test visibly.
+1. Register the disposable VM and explicitly select **Disposable test VM**.
+2. Confirm the signer status and public root fingerprint.
+3. Confirm the dedicated worker hostname is valid and differs from the browser/admin hostname.
+4. Generate a short-lived, single-use pairing token.
+5. Copy the displayed pairing command. The command must not contain the token; the worker prompts for it interactively.
+6. On the disposable host, run the command as the dedicated unprivileged worker account, not as root. Keep the worker private key on that host.
+7. Refresh the Orinoco host inventory and wait for an authenticated heartbeat.
 
-The UI must not claim Installed, Paired or Verified merely because an installer script was generated or copied. Do not enable fleet monitoring or publish a beta that depends on Host Worker until this integrated acceptance passes. The standalone commands below may be used by maintainers for diagnosis, but do not replace the integrated acceptance or require the user to run a separate manual reboot test.
+The host should remain Paired until Test Centre verification passes. Do not copy tokens into chat, shell history, support tickets or logs. If a token expires or is consumed unsuccessfully, revoke/replace it through the admin UI rather than reusing it.
 
-## Controlled failure and recovery
+## Test Centre verification
 
-The recovery test now manages its own temporary backup and cleanup. It injects the expected exit code 23, verifies systemd detects the failure, restores the original worker, checks a successful run and newer heartbeat, then restores the timer's prior enabled/active state. The original worker is restored automatically even if an assertion fails.
+Select **Run Test Centre verification** for the paired host. The check evaluates stored authenticated evidence: certificate and installation binding, revocation/expiry, heartbeat freshness and sequence, expected worker version, service/timer state, self-check result and clock skew.
 
-Run this single command only on the disposable VM:
+The result must show a stable run ID, correlation ID, timestamps and bounded pass/fail checks. A failed run leaves the host Paired. Do not treat a heartbeat or a previous successful run as current verification.
 
-```bash
-sudo bash scripts/test-host-worker-recovery.sh
-```
+## Disposable VM reboot acceptance
 
-Expected output includes:
-- `PASS: systemd detected the deliberate worker failure.`
-- `PASS: original worker recovered and heartbeat advanced (... -> ...).`
+The reboot test is available only for a host explicitly registered as a disposable test VM.
 
-If the script reports a failure, inspect the service and timer without manually editing the installed worker:
+1. Select **Start reboot acceptance**. Orinoco records the current boot UUID and heartbeat sequence.
+2. Reboot the VM manually through the cloud provider or host console. Orinoco does not issue a reboot.
+3. Wait for the worker timer to run after boot and send a fresh authenticated heartbeat.
+4. Select **Check post-reboot heartbeat**.
+5. Confirm the new boot UUID differs from the baseline, the heartbeat sequence advanced, and the worker version, service, timer and self-check remain healthy.
+6. Export the structured JSON evidence report and record the VM/provider, exact PR SHA and package digests.
 
-```bash
-sudo systemctl status --no-pager -l orinoco-host-worker.service
-sudo journalctl -u orinoco-host-worker.service -n 50 --no-pager
-sudo systemctl is-active orinoco-host-worker.timer
-```
+A failed or expired run must remain failed/expired; it must not be silently marked passed. Reboot acceptance is separate from ordinary Test Centre verification and does not itself mark the host Verified.
 
-The script restores the original worker and the timer's previous state on exit. If cleanup itself reports a problem, do not proceed to rollback; inspect the journal and restore from the repository checkout before continuing. This is not a test of remote recovery or service restarts.
+## Controlled recovery and rollback
 
-## Rollback
+Run recovery and rollback only on the disposable VM. Use the scripts in the exact verified worker release package and follow their documented confirmation prompts. Record the result and verify that the worker state is preserved or purged only when explicitly requested.
 
-The default uninstall removes the service, timer, installed code and dedicated account but preserves the private heartbeat state:
+The GitHub-hosted Ubuntu 24.04 workflow verifies installation, systemd timer/service state, failed-run recovery, rollback and reinstall. That CI result is not a substitute for the real disposable-VM acceptance described above.
 
-```bash
-sudo bash scripts/uninstall-host-worker.sh
-test ! -e /opt/orinoco-host-worker
-test ! -e /etc/systemd/system/orinoco-host-worker.service
-test ! -e /etc/systemd/system/orinoco-host-worker.timer
-sudo test -f /var/lib/orinoco-host-worker/heartbeat.json
-```
+## Security limitations and release gates
 
-Only when the test data is no longer needed, explicitly purge the state:
+- Stock Caddy validates the worker certificate chain but does not enforce CRL revocation at the TLS handshake. Application-side signer CRL checks are present; TLS-level revocation enforcement remains a production gate.
+- Intermediate certificate rotation and overlap acceptance remain outstanding.
+- Signer socket peer UID/GID must be measured on the real host. Docker Compose and Pterodactyl/Wings must be accepted separately.
+- Signer backup restore is staged and does not automatically activate. Real restore/rollback rehearsal remains outstanding.
+- The admin install bootstrap stays disabled until exact worker and signer release archives are published and their digests are pinned in the application.
+- Production enrolment and fleet enablement remain disabled until all live host acceptance gates pass.
 
-```bash
-sudo bash scripts/uninstall-host-worker.sh --purge-state
-```
-
-## Acceptance record
-
-Record the VM's Ubuntu version, PR head SHA, package artifact ID/digest, install result, timer state before/after reboot, heartbeat freshness, controlled-failure/recovery result, rollback result and any errors. Do not include tokens, customer information or unrelated host logs.
-
-The GitHub-hosted Ubuntu 24.04 install/recovery/rollback job passed on the earlier validated PR head `554aaaa2848af47dd380c2a25af8da52887d0dad`. The latest documentation head's automated Tests, Container build and independent package workflows also passed. Real disposable-VM reboot/heartbeat acceptance is intentionally deferred until the integrated admin/Test Centre workflow is available, and remains a required gate before Host Worker beta enablement—not a prerequisite for merging the local-only foundation. Passing automated or standalone tests alone does not make the worker production-ready; secure pairing, remote authorisation, integrated reboot acceptance, operational security review and the remaining release gates must also pass.
+Do not run recovery, rollback, certificate-rotation or reboot tests against a customer production host. Do not enable enhanced diagnostics through heartbeat. Any future log collection remains a separate owner-consent workflow.
