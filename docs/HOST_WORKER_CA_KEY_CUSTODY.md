@@ -1,77 +1,84 @@
-# Host Worker CA key custody and lifecycle
+# Host Worker CA custody, backup and recovery
 
-## Status
+## Architecture and release status
 
-**Selected architecture — implementation and disposable-host acceptance remain outstanding.**
+Orinoco and the Host Worker signer are separate trust and release components.
 
-The project will use the two-tier offline-root/isolated-online-intermediate model below. The current implementation still has an online CA key readable by the Orinoco application service account; that implementation is not approved for production. Encrypted backup is recovery protection, not a substitute for key isolation.
+- The **offline root private key** is held by the operator on an offline workstation. It is never copied to the Orinoco host, application container, signer host or Orinoco application backup.
+- The **online intermediate private key** is owned by the separately versioned signer service. Only the dedicated signer identity may read it. Orinoco communicates with the signer through its fixed local Unix-socket protocol and never receives a signing primitive or private key.
+- The signer state includes the intermediate key and certificate, public root certificate, revocation ledger and signed CRL. It is not application data and must not be included in an Orinoco application backup.
+- The Orinoco database contains Host Worker installation, host, enrolment and event records. It does not contain the signer private key. Pairing tokens are stored as hashes.
+- Workers pin the offline root fingerprint during explicit pairing and validate their certificate chain against that pin.
 
-## Recommended production model
+The isolated signer and encrypted signer backup/restore implementation now exist as a separately versioned component. This does **not** mean production Host Worker enrolment is approved: end-to-end mTLS/revocation enforcement, rotation overlap, socket identity mapping and disposable Ubuntu 24.04 recovery/rollback acceptance remain separate release gates. Keep production enrolment disabled until those gates pass.
 
-Use a two-tier CA with a narrowly isolated online intermediate signer:
+## Application backup boundary
 
-1. **Offline root CA:** generated and held offline by the operator. It signs the online intermediate CA certificate and is not mounted into Orinoco, the Host Worker, the container, or the normal backup service.
-2. **Online intermediate signer:** a separately versioned, least-privilege host service, not part of the Orinoco web process. Its private key is readable only by the signer identity. The Orinoco application has no filesystem permission to read it.
-3. **Orinoco issuer client:** submits a bounded CSR and an authenticated, server-side enrolment context over a local Unix-domain socket. The signer independently validates the request profile and issues only short-lived Host Worker client certificates. It does not accept arbitrary subject names, SANs, validity periods, extensions or CA requests from the caller.
-4. **Worker identity:** the leaf certificate contains only the worker public-key-derived identity. The control plane separately binds that certificate to the immutable installation, tenant and host record in its database. The worker pins the offline root fingerprint during explicit pairing and validates the intermediate-to-root chain; it does not trust a caller-supplied chain without that pin.
-5. **Short-lived leaf certificates:** target a 24-hour lifetime with renewal well before expiry, subject to the final availability/recovery design. Certificate renewal must not silently create a new host identity or bypass revocation.
+Orinoco application backups are encrypted, authenticated `.oribak` archives. They contain the transaction-consistent application database, uploaded documents, session secret where locally stored, credential-encryption key where locally stored, and a manifest. They intentionally do not include:
 
-The signer must expose only a fixed issuance operation. No generic signing API, arbitrary file path, shell, root credential, remote TCP listener or web-accessible private-key endpoint is permitted.
+- signer state directories or the online intermediate private key;
+- the offline root private key;
+- signer audit files, revocation ledger or CRL;
+- Host Worker service units, socket files or host installation files.
 
-## Signer boundary
+Do not add signer paths or private trust material to the application backup allowlist. Application backup encryption is not a substitute for the separate signer backup.
 
-- Run as a dedicated non-login system user with a private key directory readable only by that user.
-- Use a root-owned service unit and socket with restrictive owner/group/mode; authenticate the connecting Orinoco service using Unix peer credentials.
-- Keep the signer implementation and protocol separately versioned from the main application.
-- Validate CSR signature, key type/size, requested SAN set, installation/tenant/host binding, enrolment token state, expiry and one-time consumption before signing.
-- Enforce server-side limits for certificate lifetime, renewal window, request size, issuance rate and concurrent operations.
-- Write an append-only issuance/revocation audit record without private key material, enrolment secrets or raw tokens.
-- Fail closed if identity, time, storage, trust chain or policy state cannot be verified.
-- The signer never performs host installation, worker commands, Wings operations or customer-server actions.
+The application database snapshot preserves Host Worker records and audit history. It does not itself prove that the external signer is available or that its CA/CRL state matches the restored records. After restoring an application backup, treat Host Worker service as unavailable until the signer is reachable and its public trust status, chain and revocation state have been checked. Never infer a healthy or usable pairing solely from a restored database status field.
 
-A hardware-backed key store/HSM may be evaluated later, but it is not a prerequisite for the first isolated signer if the service and key permissions are independently reviewed and tested.
+Older application backups remain valid for ordinary Orinoco restore. They do not recreate a signer or trust root. Host Worker must remain unavailable/unpaired until its external trust state has been explicitly reconciled.
 
-## Rotation and revocation
+## Separate signer backup
 
-- **Intermediate rotation:** provision a new intermediate certificate signed by the offline root, publish an explicit trust bundle, and support a bounded overlap period. New issuance uses only the active intermediate; old certificates remain accepted only during the declared overlap and only if not revoked.
-- **Root rotation:** requires an explicit operator-led trust-bundle update and a staged overlap. Never replace the root silently during application update or backup restore.
-- **Worker certificate revocation:** persist a certificate fingerprint/serial denylist and check it on every authenticated heartbeat and operation. Revocation must take effect without waiting for certificate expiry.
-- **Lost signer or suspected compromise:** stop issuance, revoke the affected intermediate, publish a replacement trust bundle through an authenticated admin procedure, and re-pair affected workers. Do not automatically regenerate a CA and continue.
-- **Expiry:** short-lived leaf certificates limit exposure during temporary disconnection; renewal failure makes the worker stale/unavailable, never implicitly trusted.
+Run the signer backup command on the signer host, as an operator authorised to access the signer state directory. Do not run it from the Orinoco web process or mount the signer state directory into the Orinoco container.
 
-## Backup and recovery
+Create an encrypted backup:
 
-PR #509 adds encrypted backup/restore of the current CA certificate and private key. That is a recovery mechanism, not a custody boundary.
+```sh
+orinoco-host-worker-signer-backup create \
+  --state-dir /var/lib/orinoco-host-worker-signer \
+  --output /absolute/secure/path/signer-backup.enc
+```
 
-For the recommended model:
-- Back up the offline root separately using the operator's offline key-management procedure.
-- Back up the intermediate signer key only in an encrypted archive; the backup encryption key must be held separately from the Orinoco host and backup destination.
-- Record certificate fingerprints, serial ranges, validity windows, active/retired status and the trust-bundle version in the manifest. Never put private key bytes or passphrases in the manifest.
-- Restore into a private staging directory, verify the full chain and key match, then require an explicit operator activation step.
-- Preserve the previous signer and trust bundle for rollback, but do not reactivate a revoked or compromised CA.
-- Rehearse recovery on a disposable Ubuntu 24.04 VM with Orinoco, signer and worker in separate service identities.
+The command prompts twice for a passphrase of at least 20 characters. The signer package uses Scrypt key derivation and AES-256-GCM authenticated encryption. The encrypted payload includes the intermediate private key, intermediate certificate, public root certificate, revocation ledger and signed CRL. It does not include the offline root private key.
 
-## Required acceptance tests
+Store the encrypted archive and its passphrase separately, with access restricted to authorised operators. Do not put the passphrase in the Orinoco host, application backup, source repository, command-line arguments or service environment.
 
-1. Orinoco's service identity cannot read the signer private key.
-2. Unauthorised local users cannot connect to the signer socket.
-3. Malformed, oversized, expired, replayed, wrong-tenant, wrong-host and wrong-installation CSRs are rejected.
-4. The signer refuses caller-selected SANs, CA constraints, extended key usages and validity periods outside the fixed profile.
-5. Concurrent/replayed enrolment requests issue at most one certificate.
-6. Revocation immediately blocks a previously valid worker certificate.
-7. Rotation overlap accepts only the explicitly configured old/new chains and rejects retired or revoked chains.
-8. Signer outage or unavailable trust state fails closed without silently generating a new CA.
-9. Encrypted backup restore preserves the exact expected chain and fingerprints; rollback restores the previous valid state.
-10. A disposable VM can recover the signer and worker after reboot and loss of network, without granting the web process root access.
+Restore only into a new staging directory:
 
-## Implementation and release gates
+```sh
+orinoco-host-worker-signer-backup restore \
+  --backup /absolute/secure/path/signer-backup.enc \
+  --staging-dir /absolute/path/signer-restore-staging
+```
 
-The two-tier model is selected. The remaining work is implementation, not another owner decision:
-- replace in-process signing with a fixed-protocol Unix-domain-socket client;
-- add the separately versioned signer service, strict peer-credential checks and fixed 24-hour leaf issuance;
-- add offline-root and intermediate provisioning/rotation procedures;
-- update the worker chain validator and mTLS deployment examples to validate the intermediate chain against the pinned root;
-- remove the old app-readable CA key and ensure migrations fail closed rather than silently creating or importing a new root;
-- complete signer isolation, rotation, revocation, encrypted recovery and disposable Ubuntu 24.04 acceptance.
+Restore authenticates and decrypts the archive, verifies file digests, key/certificate correspondence, root and intermediate constraints, signatures, CRL signature/freshness and agreement between the CRL and revocation ledger. It creates a private staging directory; it does not overwrite or activate the running signer state.
 
-Until those gates pass, keep production enrolment disabled and do not publish a production Host Worker release. Beta application testing may continue with Host Worker pairing and production enrolment disabled.
+A successful staging restore is **not** activation approval. Review the restored identity and evidence, preserve the previous signer state for rollback, and activate only through a separately reviewed maintenance procedure. Never reactivate a revoked or suspected-compromised CA.
+
+## Offline root custody
+
+The offline root private key remains under the operator's offline key-management procedure. Its encrypted backup, passphrase and recovery material must remain outside the Orinoco and signer hosts. The signer needs only the public root certificate.
+
+Root replacement or rotation is an explicit operator-led trust-bundle operation with a staged overlap. Do not generate a replacement root automatically during application restore, signer restore or application startup.
+
+## Recovery and reconciliation checklist
+
+1. Stop and isolate the affected service before recovery; preserve the current application database and signer state for investigation.
+2. Restore the Orinoco application backup using the normal documented application restore procedure. Verify the application database and manifest.
+3. Restore the signer archive to a new private staging directory on the signer host. Do not overwrite the active state.
+4. Verify that the restored root fingerprint is the expected pinned identity, the intermediate chain is valid, and the CRL number, revocation ledger and certificate serial state agree.
+5. Confirm the Orinoco service can reach only the authorised signer socket. Verify the actual host-visible UID/GID and peer-credential mapping; do not guess container user-namespace mappings.
+6. Compare restored Orinoco host/worker records with the signer trust identity and revocation state. If records cannot be reconciled, leave Host Worker unavailable and require an explicit re-pair/recovery decision. Never silently mint a new trust root or claim a host is verified.
+7. Activate signer state only after review, then run the documented health and disposable-worker acceptance checks. Keep the prior valid state available for rollback.
+8. Record the operator, timestamps, fingerprints, CRL number, backup identifiers, checks performed and final outcome. Do not record private keys or passphrases.
+
+## Outstanding acceptance gates
+
+- Prove Orinoco's service identity cannot read the signer private key and unauthorised local users cannot connect to the signer socket.
+- Verify worker-side enforcement of the latest signed CRL and immediate revocation behaviour.
+- Test intermediate rotation overlap and reject retired/revoked chains.
+- Measure and verify socket UID/GID and peer credentials on each supported deployment mode.
+- Rehearse application restore plus independent signer recovery, reconciliation, activation and rollback on a disposable Ubuntu 24.04 environment.
+- Prove a missing, stale or mismatched signer/CRL state leaves Host Worker unavailable and never causes silent key generation or false healthy status.
+
+These gates are independent of ordinary beta application testing. A successful application backup or signer staging restore alone is not evidence that Host Worker is production-ready.
