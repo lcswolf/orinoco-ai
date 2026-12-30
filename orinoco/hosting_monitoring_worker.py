@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import math
 import os
 import time
 from datetime import UTC, datetime, timedelta
@@ -79,7 +78,6 @@ def compute_adaptive_interval(
     if (
         isinstance(load_ratio, bool)
         or not isinstance(load_ratio, (int, float))
-        or not math.isfinite(load_ratio)
         or not 0 <= load_ratio <= 8
     ):
         raise ValueError("System load ratio must be finite and between 0 and 8.")
