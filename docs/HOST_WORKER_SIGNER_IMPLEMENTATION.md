@@ -1,6 +1,6 @@
 # Host Worker isolated CA signer
 
-Status: first implementation slice; not production-enabled.
+Status: isolated signer implementation and independent package build are implemented. Production enrolment remains disabled pending published digest pinning, live host permission acceptance, TLS-level revocation enforcement, rotation and recovery rehearsal.
 
 ## Security boundary
 
@@ -21,6 +21,7 @@ Only two exact operations are accepted:
 
 - `status`: returns the public root certificate and SHA-256 fingerprint.
 - `issue_worker_certificate`: accepts a worker ID and public CSR.
+- `revoke_worker_certificate`: accepts only a decimal certificate serial and updates the durable revocation ledger and signed CRL.
 
 The signer independently checks CSR signature, Ed25519 key type, exact CN,
 exact single URI SAN and absence of additional extensions. It chooses the
@@ -34,18 +35,26 @@ identifiers, serial, fingerprint and expiry only.
 
 ## Provisioning and acceptance still required
 
-This slice intentionally does not create a root CA or silently provision a
-signing key. A separately reviewed operator provisioning command must generate
-an offline root on an offline workstation, generate the intermediate key and
-CSR under the signer identity, have the offline root sign that CSR, and install
-only the intermediate key/certificate and public root certificate.
+The operator provisioning tools now exist and deliberately separate the
+offline-root workstation from the signer host. The offline root is not
+created by the service or Orinoco web process. The separately versioned
+signer package contains the constrained provisioning scripts, systemd unit,
+configuration example and encrypted backup utility.
 
-Before production enrolment is enabled, add and test: the application-side
-socket client, root/intermediate chain validation in the worker, certificate
-revocation and rotation, encrypted intermediate-key backup and staged restore,
-systemd socket ownership/peer UID deployment, and disposable Ubuntu 24.04
-end-to-end acceptance. Until those gates pass, the existing local-CA issuer
-must remain disabled and this signer must not be considered production-ready.
+The Orinoco signer client and worker root/intermediate chain validation are
+implemented. The signer maintains a durable revocation ledger and signed CRL;
+Orinoco validates current signer status during enrolment, renewal and
+heartbeat handling. These application checks do not replace certificate
+revocation enforcement at the external TLS handshake.
+
+Before production enrolment is enabled, complete: published immutable worker
+and signer releases with verified digests pinned in the application;
+actual host socket ownership and SO_PEERCRED UID/GID acceptance; worker
+certificate revocation at the Caddy TLS verifier with stale/unavailable CRL
+fail-closed behaviour; intermediate rotation overlap; encrypted backup
+restore activation and rollback rehearsal; and disposable Ubuntu 24.04
+end-to-end acceptance. Until those gates pass, keep production enrolment and
+fleet enablement disabled.
 
 
 ## Operator provisioning sequence
@@ -93,4 +102,4 @@ The Orinoco client validates the CRL signature, issuer, freshness and CRL number
 
 The signer is a host-side service and the Orinoco app may run inside a container. In that deployment, the app must receive **only the signer socket**, never the signer state directory or key files. Bind-mount the host socket directory `/run/orinoco-host-worker-signer` into the app container at the same path, read-only, and make the container's Orinoco process a member of the matching `orinoco-host-worker` group. Configure `ORINOCO_APP_UID` with the UID that Linux `SO_PEERCRED` actually reports for the app process on the host.
 
-Container user-namespace remapping can change the host-visible UID/GID. Do not guess the mapping: verify it on the disposable acceptance host before allowing the signer socket. If the mapping cannot be established safely, fail closed and do not enable signer access. Never mount `/var/lib/orinoco-host-worker-signer`, the intermediate key, or the audit directory into the Orinoco container. The app's read-only socket mount must not permit it to replace or unlink the socket.
+Container user-namespace remapping can change the host-visible UID/GID. Do not guess the mapping: verify it on the disposable acceptance host before allowing the signer socket. If the mapping cannot be established safely, fail closed and do not enable signer access. Never mount `/var/lib/orinoco-host-worker-signer`, the intermediate key, or the audit directory into the Orinoco container. The default Compose deployment does not mount this socket. An opt-in Compose overlay mounts only the runtime socket directory read-only and adds a caller-supplied numeric group; it must use the measured host socket GID and verified host-visible application UID. The app's read-only socket mount must not permit it to replace or unlink the socket. Pterodactyl/Wings requires a separate verified mount and peer-credential acceptance.
