@@ -17,7 +17,7 @@ certificate, intermediate certificate and intermediate private key.
 
 The local socket accepts one newline-delimited JSON request, capped at 16 KiB.
 Linux SO_PEERCRED is checked against the configured Orinoco application UID.
-Only two exact operations are accepted:
+Only three exact operations are accepted:
 
 - `status`: returns the public root certificate and SHA-256 fingerprint.
 - `issue_worker_certificate`: accepts a worker ID and public CSR.
