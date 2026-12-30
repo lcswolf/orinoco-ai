@@ -1,5 +1,16 @@
 """Tests for deterministic, source-backed game FAQ answers."""
-from orinoco.game_knowledge.faq import lookup_game_answer
+from orinoco.game_knowledge.faq import lookup_game_answer, _normalise
+
+
+def test_faq_normalisation_preserves_welsh_diacritics():
+    assert _normalise("tân") == "tân"
+    assert _normalise("ŷ") == "ŷ"
+    assert _normalise("tân") != _normalise("tan")
+
+
+def test_faq_normalisation_handles_unicode_case_and_punctuation():
+    assert _normalise("  TÂN—ŷ!  ") == "tân ŷ"
+
 
 
 def test_bedrock_fire_spread_question_gets_correct_local_command():
