@@ -77,7 +77,7 @@ def _read_regular_file(path: Path, *, private: bool, max_bytes: int = 64 * 1024)
             os.close(descriptor)
 
 class IntermediateSigner:
-    def __init__(self, state_dir: Path, *, allowed_app_uid: int, audit_path: Path):
+    def __init__(self, state_dir: Path, *, allowed_app_uid: int, audit_path: Path, public_crl_path: Path | None = None):
         self.state_dir = Path(state_dir)
         if isinstance(allowed_app_uid, bool) or not isinstance(allowed_app_uid, int) or allowed_app_uid < 1:
             raise ValueError("allowed application UID must be a positive integer")
@@ -90,6 +90,9 @@ class IntermediateSigner:
         self.root_path = self.state_dir / "root-cert.pem"
         self.revocations_path = self.state_dir / "revocations.json"
         self.crl_path = self.state_dir / "worker-intermediate.crl.pem"
+        self.public_crl_path = Path(public_crl_path) if public_crl_path is not None else None
+        if self.public_crl_path is not None and not self.public_crl_path.is_absolute():
+            raise ValueError("public CRL path must be absolute")
 
     def _ensure_state_directory(self) -> None:
         try:
@@ -194,6 +197,37 @@ class IntermediateSigner:
             builder = builder.add_revoked_certificate(revoked)
         return builder.sign(private_key=key, algorithm=None).public_bytes(serialization.Encoding.PEM)
 
+    def _publish_public_crl(self, pem: bytes) -> None:
+        """Atomically publish only the signed public CRL outside private signer state."""
+        if self.public_crl_path is None:
+            return
+        parent = self.public_crl_path.parent
+        try:
+            info = parent.lstat()
+        except OSError as exc:
+            raise SignerError("public CRL directory is unavailable") from exc
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o007:
+            raise SignerError("public CRL directory must be signer-owned and not accessible by other")
+        temporary = parent / f".{self.public_crl_path.name}.{os.getpid()}.{time.monotonic_ns()}.tmp"
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o640)
+        try:
+            with os.fdopen(descriptor, "wb") as handle:
+                handle.write(pem)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, self.public_crl_path)
+            directory_fd = os.open(parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        except OSError as exc:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise SignerError("public CRL could not be published safely") from exc
+
     def _current_crl(self, key: Ed25519PrivateKey, intermediate: x509.Certificate) -> tuple[int, bytes]:
         number, serials = self._load_revocations()
         try:
@@ -205,6 +239,7 @@ class IntermediateSigner:
             if crl_number == number and crl.issuer == intermediate.subject:
                 intermediate.public_key().verify(crl.signature, crl.tbs_certlist_bytes)
                 if crl.next_update_utc > datetime.now(timezone.utc):
+                    self._publish_public_crl(raw)
                     return number, raw
         except (SignerError, ValueError, x509.ExtensionNotFound, InvalidSignature, AttributeError):
             pass
@@ -214,6 +249,7 @@ class IntermediateSigner:
             {"crl_number": number, "serials": serials}, sort_keys=True, separators=(",", ":")
         ).encode("ascii"))
         self._write_private_state(self.crl_path, pem)
+        self._publish_public_crl(pem)
         return number, pem
 
     def revoke(self, serial_number: str) -> dict[str, Any]:
@@ -233,6 +269,7 @@ class IntermediateSigner:
             ).encode("ascii"))
             crl_pem = self._build_crl(key, intermediate, number=number, serials=serials)
             self._write_private_state(self.crl_path, crl_pem)
+            self._publish_public_crl(crl_pem)
             self._audit({"event":"certificate_revoked","serial":serial_number,
                 "timestamp":int(time.time()),"crl_number":number})
         return {"revoked": True, "serial_number":serial_number, "crl_number":number}
