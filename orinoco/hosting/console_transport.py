@@ -26,6 +26,7 @@ from orinoco.hosting.pterodactyl import (
 CAPTURE_SECONDS = 4.0
 QUIET_SECONDS = 0.75
 MAX_MESSAGE_BYTES = 8192
+MAX_CONSOLE_BYTES = 24_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,6 +134,23 @@ async def capture_console_snapshot(
                     if len(lines) > before:
                         output_seen = True
                         quiet_deadline = asyncio.get_running_loop().time() + QUIET_SECONDS
+                    current_bytes = sum(len(line.encode("utf-8")) for line in lines)
+                    if current_bytes > MAX_CONSOLE_BYTES:
+                        remaining = MAX_CONSOLE_BYTES
+                        bounded_lines: list[str] = []
+                        for line in lines:
+                            encoded = line.encode("utf-8")
+                            if len(encoded) <= remaining:
+                                bounded_lines.append(line)
+                                remaining -= len(encoded)
+                            else:
+                                if remaining:
+                                    bounded_lines.append(encoded[:remaining].decode("utf-8", errors="ignore"))
+                                truncated = True
+                                break
+                        lines[:] = bounded_lines
+                        truncated = True
+                        break
                     if len(lines) >= max_lines or sum(len(line) for line in lines) >= max_chars:
                         truncated = True
                         break
