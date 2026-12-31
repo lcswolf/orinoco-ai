@@ -1,3 +1,23 @@
+## PR #532 validation handoff — 31 December 2026
+
+- Initial Python CI on head `e4dc320fe077b72770846df740ab5b01f00b7f85`: 2,239 passed, 1 failed.
+- Failure was limited to the storage-unavailable test's expected default metrics dictionary, which did not include the three new zero-valued timing fields. Corrected in `e2a6d6f67aebf9bef0d4715c47089f9457158307`.
+- Project Status record: `84442add8bf15d0eda99473e8983feb0e3c97292`.
+- Fresh exact-head Python/container/CodeQL checks are still pending. Do not mark the PR ready or merge until confirmed.
+- Continue parallel issue work while CI runs; do not ask the owner to rerun or repeat tests already recorded.
+
+---
+
+## Current handoff — 31 December 2026
+
+- Active independent issue slice: PR [#532](https://github.com/lcswolf/orinoco-ai/pull/532), current code head before this handoff update `7f58b0642a4963d2f94f2490d44916ad5b602051`; continuity log update is commit `90642560576bc4ce431ba2dd57cb883d1e11bfe2`.
+- PR #532 records aggregate exact/lexical direct knowledge lookup duration and exposes its average in Admin. This is local lookup timing only; do not claim end-to-end latency savings.
+- Exact-head CI has not yet been observed. Keep PR draft until Python tests, CodeQL and container build/service smoke pass.
+- PR #433 and PR #520 remain separate parallel workstreams. Do not restart or duplicate their implementation while working on other issues.
+- Next action: inspect exact-head checks for #532, fix any confirmed failures, then continue the next independent issue from the 43-open-issue audit. Keep this file and `PROJECT_STATUS.md` aligned at each handoff.
+
+---
+
 # Working Method and Handoff
 
 _Last updated: 28 December 2026 — main code baseline `4626b0bb140d59f1a31de679fdc9726251a0a432`._

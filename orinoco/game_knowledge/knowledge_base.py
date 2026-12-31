@@ -46,6 +46,13 @@ CREATE TABLE IF NOT EXISTS support_knowledge_verifications (
     entry_id TEXT PRIMARY KEY REFERENCES support_knowledge_entries(entry_id) ON DELETE CASCADE,
     verified_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS support_knowledge_fast_path_timing (
+    metric_key TEXT PRIMARY KEY CHECK (metric_key = 'direct_lookup'),
+    sample_count INTEGER NOT NULL DEFAULT 0 CHECK (sample_count >= 0),
+    total_duration_ms REAL NOT NULL DEFAULT 0 CHECK (total_duration_ms >= 0),
+    max_duration_ms REAL NOT NULL DEFAULT 0 CHECK (max_duration_ms >= 0),
+    updated_at REAL NOT NULL
+);
 """
 
 
@@ -351,12 +358,46 @@ def _record_lookup_metric(database_path: Path, metric: str, timestamp: float) ->
             connection.close()
 
 
+
+def _record_direct_lookup_duration(
+    database_path: Path, duration_ms: float, timestamp: float
+) -> None:
+    """Store aggregate direct-answer lookup timing without retaining question or user data."""
+    if not isinstance(duration_ms, (int, float)) or isinstance(duration_ms, bool):
+        return
+    duration = max(0.0, min(float(duration_ms), 60_000.0))
+    connection: sqlite3.Connection | None = None
+    try:
+        connection = sqlite3.connect(database_path, timeout=0.05)
+        connection.execute("PRAGMA busy_timeout = 50")
+        connection.execute(
+            """INSERT INTO support_knowledge_fast_path_timing
+            (metric_key, sample_count, total_duration_ms, max_duration_ms, updated_at)
+            VALUES ('direct_lookup', 1, ?, ?, ?)
+            ON CONFLICT(metric_key) DO UPDATE SET
+                sample_count = sample_count + 1,
+                total_duration_ms = total_duration_ms + excluded.total_duration_ms,
+                max_duration_ms = MAX(max_duration_ms, excluded.max_duration_ms),
+                updated_at = excluded.updated_at""",
+            (duration, duration, timestamp),
+        )
+        connection.commit()
+    except sqlite3.Error:
+        # Timing is observational and must never delay or block a customer answer.
+        return
+    finally:
+        if connection is not None:
+            connection.close()
+
+
 def get_lookup_metrics(*, database_path: Path) -> dict[str, int | float]:
     """Return privacy-safe aggregate lookup counters for administrator reporting."""
     defaults: dict[str, int | float] = {
         "exact_hits": 0, "lexical_hits": 0, "context_hits": 0, "misses": 0,
         "approved_answers_served": 0, "model_calls_avoided": 0,
         "total_lookups": 0, "updated_at": 0,
+        "direct_lookup_timing_samples": 0, "direct_lookup_avg_ms": 0.0,
+        "direct_lookup_max_ms": 0.0,
     }
     try:
         with closing(_database(database_path)) as connection:
@@ -380,6 +421,21 @@ def get_lookup_metrics(*, database_path: Path) -> dict[str, int | float]:
         "total_lookups": exact + lexical + context + misses,
         "updated_at": max((item[1] for item in values.values()), default=0),
     })
+    try:
+        with closing(_database(database_path)) as connection:
+            timing = connection.execute(
+                "SELECT sample_count, total_duration_ms, max_duration_ms FROM support_knowledge_fast_path_timing WHERE metric_key = 'direct_lookup'"
+            ).fetchone()
+        if timing is not None:
+            samples = int(timing[0])
+            defaults.update({
+                "direct_lookup_timing_samples": samples,
+                "direct_lookup_avg_ms": round(float(timing[1]) / samples, 3) if samples else 0.0,
+                "direct_lookup_max_ms": round(float(timing[2]), 3),
+            })
+    except sqlite3.Error:
+        # Older or temporarily unavailable metrics must not affect chat.
+        pass
     return defaults
 
 
@@ -406,6 +462,7 @@ def resolve_approved_knowledge(
     ):
         raise ValueError("Knowledge context threshold must be between 0.1 and 1.0.")
     timestamp = time.time() if now is None else float(now)
+    lookup_started = time.perf_counter()
     try:
         with _database(database_path) as connection:
             row = connection.execute(
@@ -441,6 +498,7 @@ def resolve_approved_knowledge(
         }
         if allow_direct:
             _record_lookup_metric(database_path, "exact_hit", timestamp)
+            _record_direct_lookup_duration(database_path, (time.perf_counter() - lookup_started) * 1000, timestamp)
             answer = str(row[1])
             source_url = str(row[2])
             source_line = f"\n\nSource: {source_url}"
@@ -460,6 +518,7 @@ def resolve_approved_knowledge(
     )
     if direct_match and allow_direct:
         _record_lookup_metric(database_path, "lexical_hit", timestamp)
+        _record_direct_lookup_duration(database_path, (time.perf_counter() - lookup_started) * 1000, timestamp)
         answer = str(ranked[0]["answer"])
         source_url = str(ranked[0]["source_url"])
         source_line = f"\n\nSource: {source_url}"

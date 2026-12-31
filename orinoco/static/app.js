@@ -1848,7 +1848,11 @@ async function loadSupportKnowledgeMetrics() {
     document.getElementById("support-knowledge-exact").textContent = String(metrics.exact_hits ?? 0);
     document.getElementById("support-knowledge-lexical").textContent = String(metrics.lexical_hits ?? 0);
     document.getElementById("support-knowledge-misses").textContent = String(metrics.misses ?? 0);
-    panel.setAttribute("aria-label", "Aggregate support knowledge lookup metrics");
+    const timingSamples = Number(metrics.direct_lookup_timing_samples ?? 0);
+    const timingAverage = Number(metrics.direct_lookup_avg_ms ?? 0);
+    document.getElementById("support-knowledge-fast-path-time").textContent = timingSamples > 0 && Number.isFinite(timingAverage)
+      ? timingAverage.toFixed(2) + " ms" : "—";
+    panel.setAttribute("aria-label", "Aggregate support knowledge lookup metrics, including measured direct-answer lookup time");
   } catch {
     panel.querySelectorAll("strong").forEach(value => { value.textContent = "—"; });
   }
