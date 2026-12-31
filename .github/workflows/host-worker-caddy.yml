@@ -24,6 +24,12 @@ jobs:
         run: docker build --pull -f deploy/caddy/Dockerfile.host-worker -t orinoco-caddy-host-worker:2.11.9 .
       - name: Verify revocation module is present
         run: docker run --rm orinoco-caddy-host-worker:2.11.9 caddy list-modules | grep -Fx 'tls.client_auth.verifier.revocation'
+      - name: Create public certificate fixtures
+        run: |
+          mkdir -p "$RUNNER_TEMP/host-worker-fixtures"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$RUNNER_TEMP/host-worker-fixtures/root.key" -out "$RUNNER_TEMP/host-worker-fixtures/root.crt" -days 1 -subj '/CN=Orinoco CI Root' >/dev/null 2>&1
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$RUNNER_TEMP/host-worker-fixtures/intermediate.key" -out "$RUNNER_TEMP/host-worker-fixtures/intermediate.crt" -days 1 -subj '/CN=Orinoco CI Intermediate' >/dev/null 2>&1
+          printf 'CI-only CRL fixture; Caddy adapt validates configuration syntax, not CRL contents.\n' > "$RUNNER_TEMP/host-worker-fixtures/worker.crl"
       - name: Parse Host Worker Caddyfile
         env:
           ORINOCO_HOST_WORKER_DOMAIN: worker.example.invalid
@@ -34,4 +40,5 @@ jobs:
           docker run --rm --env ORINOCO_HOST_WORKER_DOMAIN --env ORINOCO_HOST_WORKER_CA_CERT \
             --env ORINOCO_HOST_WORKER_INTERMEDIATE_CERT --env ORINOCO_HOST_WORKER_PUBLIC_CRL \
             --volume "$PWD/deploy/caddy/host-worker.Caddyfile.example:/etc/caddy/Caddyfile:ro" \
+            --volume "$RUNNER_TEMP/host-worker-fixtures:/run/fixtures:ro" \
             orinoco-caddy-host-worker:2.11.9 caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile --pretty >/dev/null
