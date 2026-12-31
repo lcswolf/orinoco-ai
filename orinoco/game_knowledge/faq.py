@@ -11,7 +11,7 @@ import unicodedata
 
 def _normalise(value: str) -> str:
     value = unicodedata.normalize("NFKC", value).casefold()
-    return " ".join(re.findall(r"[a-z0-9]+", value))
+    return " ".join(re.findall(r"[^\W_]+", value, flags=re.UNICODE))
 
 
 _BEDROCK_RULES = (
