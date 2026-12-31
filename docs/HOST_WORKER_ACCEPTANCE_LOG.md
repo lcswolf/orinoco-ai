@@ -95,3 +95,9 @@ References:
 - Candidate tagged module metadata: https://pkg.go.dev/github.com/gr33nbl00d/caddy-revocation-validator
 
 This investigation narrows the implementation choice but does not close the revocation gate.
+
+The v1.1.0 source review confirms that predefined CRL URLs can be configured with `predefined_crl_strict`; the module denies client handshakes while the configured CRL is not loaded or has expired. Keep this explicitly set to `true`, rather than relying on an implicit default. The module retries unavailable CRL sources and can retain a previously loaded CRL while it remains within its validity window.
+
+The signer currently issues CRLs with a 24-hour `nextUpdate`. That validity window is too long for the intended short revocation-detection window if the ingress loses contact with the signer after caching a CRL. The implementation therefore also needs a deliberately short CRL validity period and a shorter ingress refresh interval, with tests proving the exact maximum revocation propagation delay and fail-closed behaviour after expiry. A revocation should produce a new CRL number immediately; Caddy must observe it promptly. The signer state directory is private (mode 0700), so Caddy must receive only the public signed CRL through a separately designed read-only publication path; it must never mount or read signer state or keys.
+
+The candidate v1.1.0 module declares Caddy v2.11.9 and Go 1.26.0 in its module requirements. Pin and build against those exact compatible versions (or a separately tested later pair), rather than building against floating `latest` tags.
