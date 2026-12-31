@@ -12,6 +12,8 @@ def _health_alert_identity(name: object) -> str | None:
         "database": "database",
         "model_readiness": "llm",
         "disk_space": "storage",
+        "resources": "performance",
+        "backup_cycle": "backup",
         "worker.discord": "discord",
         "worker.discord_queue": "discord",
         "worker.backup_scheduler": "scheduler",

@@ -87,3 +87,35 @@ def test_malformed_status_values_are_ignored_without_writing_alerts(tmp_path: Pa
     malformed["status"] = ["fail"]
     sync_health_alerts([malformed], database_path=database)
     assert list_operational_alerts(database_path=database) == []
+
+
+def test_resource_and_backup_observations_open_independent_alerts(tmp_path: Path):
+    database = tmp_path / "orinoco.sqlite3"
+    initialise_database(database)
+
+    sync_health_alerts([
+        _observation("resources", "warning"),
+        _observation("backup_cycle", "warning"),
+    ], database_path=database)
+
+    active = list_operational_alerts(active_only=True, database_path=database)
+    assert {item["alert_key"] for item in active} == {
+        "performance.degraded",
+        "backup.degraded",
+    }
+
+
+def test_resource_and_backup_recovery_do_not_clear_each_others_alerts(tmp_path: Path):
+    database = tmp_path / "orinoco.sqlite3"
+    initialise_database(database)
+
+    sync_health_alerts([
+        _observation("resources", "warning"),
+        _observation("backup_cycle", "warning"),
+    ], database_path=database)
+    sync_health_alerts([
+        _observation("resources", "pass"),
+    ], database_path=database)
+
+    active = list_operational_alerts(active_only=True, database_path=database)
+    assert [item["alert_key"] for item in active] == ["backup.degraded"]
