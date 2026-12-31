@@ -5517,7 +5517,7 @@ _MAX_OPERATIONAL_ALERTS = 500
 _ALERT_KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,119}$")
 _ALERT_CODE_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,79}$")
 _ALERT_COMPONENT_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,39}$")
-_ALERT_COMPONENTS = {"app", "database", "discord", "llm", "model", "performance", "scheduler", "service", "storage", "web"}
+_ALERT_COMPONENTS = {"app", "backup", "database", "discord", "llm", "model", "performance", "scheduler", "service", "storage", "web"}
 _ALERT_CODES = {"degraded", "high_cpu", "model_unavailable", "queue_stuck", "request_failed", "startup_failed", "timeout", "unavailable"}
 
 
