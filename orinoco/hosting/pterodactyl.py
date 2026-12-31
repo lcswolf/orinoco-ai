@@ -399,6 +399,10 @@ async def get_server_websocket_credentials(
     if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
         raise PterodactylError("That server identifier is invalid.")
     parsed_origin = urlsplit(origin) if isinstance(origin, str) else None
+    try:
+        origin_port = parsed_origin.port if parsed_origin is not None else None
+    except ValueError:
+        raise PterodactylError("The configured Game Panel connection is invalid.") from None
     if (
         parsed_origin is None
         or parsed_origin.scheme != "https"
@@ -407,7 +411,7 @@ async def get_server_websocket_credentials(
         or parsed_origin.password is not None
         or parsed_origin.query
         or parsed_origin.fragment
-        or parsed_origin.port not in (None, 443)
+        or origin_port not in (None, 443)
         or not isinstance(token, str)
         or not token.startswith("ptlc_")
         or len(token) > 512
