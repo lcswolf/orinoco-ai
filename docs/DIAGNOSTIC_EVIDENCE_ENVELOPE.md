@@ -84,3 +84,31 @@ denied, stale and incomplete evidence must remain explicit.
 
 No server power action, file mutation, container control or command execution is
 part of this schema or its initial consumers.
+
+
+## Persisted compact snapshots
+
+The schema-v1 envelope now has a separate SQLite persistence layer in
+`orinoco/game_servers/diagnostic_bundle_store.py` (database schema v35).
+It stores the serialised allowlisted envelope only; it does not store raw logs,
+console output, provider payloads or customer messages, and it never follows an
+opaque evidence reference.
+
+- Every row is bound to one active tenant account and exact server identifier.
+- Reads and lists require the exact tenant ID; cross-tenant lookup returns no
+  record. The store does not authenticate an HTTP caller or replace route-level
+  ownership and consent checks.
+- A correlation ID is unique within a tenant/server scope, preventing duplicate
+  snapshots for the same incident scope.
+- Records expire seven days after persistence. The prune operation removes only
+  expired rows and is safe to call repeatedly.
+- The encoded payload is capped at 64 KiB, the envelope itself remains capped
+  at 64 evidence records, and list operations are bounded to 100 rows.
+- Deactivating or deleting a tenant prevents reads; deleting the tenant cascades
+  its stored snapshots.
+
+This is a persistence primitive, not a collector, scheduler, API endpoint or
+customer-consent grant. Callers must verify ownership and any required approval
+before saving evidence, and authenticate the exact tenant before retrieval.
+The opaque references remain inert identifiers until a separately authorised,
+tenant-scoped evidence resolver is implemented.

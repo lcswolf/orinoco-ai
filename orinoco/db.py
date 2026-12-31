@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 34
+CURRENT_SCHEMA_VERSION = 35
 
 
 class MemoryLimitExceeded(ValueError):
@@ -1086,6 +1086,31 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_hosting_diagnostic_approvals_approver "
             "ON hosting_diagnostic_approvals(approver_user_id, created_at DESC)"
+        )
+        # v35 stores only bounded, tenant-scoped diagnostic evidence envelopes.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS diagnostic_evidence_bundles (
+                bundle_id TEXT PRIMARY KEY CHECK (length(bundle_id) BETWEEN 16 AND 64),
+                tenant_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                server_identifier TEXT NOT NULL CHECK (length(server_identifier) BETWEEN 1 AND 64),
+                correlation_id TEXT NOT NULL CHECK (length(correlation_id) = 32),
+                schema_version INTEGER NOT NULL CHECK (schema_version = 1),
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                payload_json TEXT NOT NULL CHECK (length(payload_json) <= 65536),
+                UNIQUE (tenant_user_id, server_identifier, correlation_id),
+                CHECK (expires_at > created_at)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_diagnostic_evidence_scope "
+            "ON diagnostic_evidence_bundles(tenant_user_id, server_identifier, created_at DESC)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_diagnostic_evidence_expiry "
+            "ON diagnostic_evidence_bundles(expires_at)"
         )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
