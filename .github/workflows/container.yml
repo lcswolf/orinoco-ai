@@ -119,26 +119,10 @@ jobs:
           caddy_status=$?
           cat "$caddy_log"
 
-          # Validate the optional mTLS site separately with a real hostname and
-          # a public CA bundle. It is intentionally not active in the default
-          # browser/admin Caddyfile until an administrator configures the CA.
-          worker_caddyfile="$RUNNER_TEMP/Caddyfile-host-worker"
-          cat deploy/caddy/Caddyfile.example deploy/caddy/host-worker.Caddyfile.example > "$worker_caddyfile"
-          worker_caddy_log="$RUNNER_TEMP/caddy-host-worker-validation.log"
-          set +e
-          docker run --rm \
-            --env ACME_EMAIL=ops@example.net \
-            --env ORINOCO_DOMAIN=orinoco.example.net \
-            --env ORINOCO_PUBLIC_IPV4=203.0.113.10 \
-            --env ORINOCO_HOST_WORKER_DOMAIN=worker.example.net \
-            --env ORINOCO_HOST_WORKER_CA_CERT=/etc/ssl/cert.pem \
-            --volume "$worker_caddyfile:/etc/caddy/Caddyfile:ro" \
-            --volume "$proxy_pki:/etc/orinoco-host-worker-proxy:ro" \
-            caddy:2.11.9-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile \
-            >"$worker_caddy_log" 2>&1
-          worker_caddy_status=$?
-          cat "$worker_caddy_log"
-
+          # The dedicated host-worker-caddy.yml workflow builds the pinned custom
+          # Caddy module and validates the optional Host Worker site. Do not parse
+          # that site with stock Caddy here; it intentionally rejects the custom
+          # revocation verifier directive.
           docker run --rm \
             --volume "$PWD/deploy/nginx/orinoco.conf.example:/etc/nginx/conf.d/orinoco.conf:ro" \
             --volume "$PWD/deploy/nginx/host-worker.conf.example:/etc/nginx/conf.d/zz-host-worker.conf:ro" \
@@ -148,7 +132,7 @@ jobs:
           cat "$nginx_log"
           set -e
 
-          if [ "$caddy_status" -ne 0 ] || [ "$worker_caddy_status" -ne 0 ] || [ "$nginx_status" -ne 0 ]; then
+          if [ "$caddy_status" -ne 0 ] || [ "$nginx_status" -ne 0 ]; then
             echo "One or more reverse-proxy templates failed validation."
             exit 1
           fi
