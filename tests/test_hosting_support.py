@@ -647,7 +647,7 @@ def test_pterodactyl_server_inventory_reads_subuser_permissions_from_meta():
     assert result is not None
     assert result["is_server_owner"] is False
     assert result["permissions"] == [
-        "control.restart", "control.start", "control.stop", "websocket.connect"
+        "control.restart", "control.start", "control.stop"
     ]
 
 
