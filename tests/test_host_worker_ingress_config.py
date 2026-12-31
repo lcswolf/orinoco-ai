@@ -11,7 +11,15 @@ def test_worker_mtls_caddy_site_uses_separate_loopback_listener():
     worker = (ROOT / "deploy/caddy/host-worker.Caddyfile.example").read_text(encoding="utf-8")
     assert "{$ORINOCO_HOST_WORKER_DOMAIN}" not in browser
     assert "mode require_and_verify" in worker
-    assert "trust_pool file" in worker
+    assert "trusted_ca_cert_file" in worker
+    assert "verifier revocation" in worker
+    assert "mode crl_only" in worker
+    assert "signature_validation_mode verify" in worker
+    assert "predefined_crl_strict true" in worker
+    assert "update_interval 1m" in worker
+    assert "crl_file {$ORINOCO_HOST_WORKER_PUBLIC_CRL}" in worker
+    assert "trusted_signature_cert_file {$ORINOCO_HOST_WORKER_INTERMEDIATE_CERT}" in worker
+    assert "caddy-revocation-validator v1.1.0" in worker
     assert "https://127.0.0.1:8082" in worker
     assert "tls_client_auth" in worker
     assert "tls_trust_pool file" in worker
