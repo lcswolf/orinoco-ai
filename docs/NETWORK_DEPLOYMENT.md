@@ -189,6 +189,73 @@ The subdomain uses Caddy's normal automatic HTTPS. The IP listener uses a Let's 
 
 Do not assume IP certificate issuance has succeeded just because Caddy starts. Check Caddy's logs and verify the certificate from an external device with a normal browser or `curl`. If the certificate cannot be issued, do not silently fall back to HTTP or disable Secure cookies; use the subdomain or Tailscale path until the IP certificate issue is resolved.
 
+
+## 2.1 Optional Host Worker mTLS ingress and revocation
+
+The Host Worker endpoint uses a separate hostname and a custom Caddy binary.
+The optional site at `deploy/caddy/host-worker.Caddyfile.example` now
+requires the pinned `caddy-revocation-validator v1.1.0` module. **Do not
+activate this site with stock Caddy**: stock Caddy does not contain the
+`tls.client_auth.verifier.revocation` module and will reject the verifier
+configuration.
+
+Build the pinned image from the repository root:
+
+```bash
+docker build --pull -f deploy/caddy/Dockerfile.host-worker \
+  -t orinoco-caddy-host-worker:2.11.9 .
+docker run --rm orinoco-caddy-host-worker:2.11.9 caddy list-modules \
+  | grep -Fx 'tls.client_auth.verifier.revocation'
+```
+
+The build definition pins Caddy 2.11.9 and verifier v1.1.0. It produces a
+custom Caddy image; it does not replace or restart the host's Caddy service.
+The workflow `.github/workflows/host-worker-caddy.yml` builds this image and
+checks that the module is present and the dedicated Caddyfile parses. A host
+deployment still needs an operator-reviewed binary/image rollout and a
+rollback copy of the previous Caddy binary.
+
+The isolated signer installer creates
+`/var/lib/orinoco-host-worker-signer-public` as a separate public-material
+directory (mode 0750, owned by the signer and the `orinoco-host-worker`
+group). Only the signed CRL is published there, as a mode-0640 file. The
+private CA key, signer ledger and signer state directory remain elsewhere and
+must never be mounted into Caddy. Give the Caddy process read access to the
+`orinoco-host-worker` group using the service's explicit supplementary-group
+configuration (or the equivalent numeric group mapping if Caddy is
+containerised). Mount/copy only the public root certificate, intermediate
+certificate and CRL file. Do not make the signer state directory group-readable.
+
+Set these variables in the Caddy service environment and point them at those
+public files:
+
+- `ORINOCO_HOST_WORKER_DOMAIN`: dedicated worker-only DNS name.
+- `ORINOCO_HOST_WORKER_CA_CERT`: offline root public certificate.
+- `ORINOCO_HOST_WORKER_INTERMEDIATE_CERT`: public intermediate certificate
+  used to verify the CRL signature.
+- `ORINOCO_HOST_WORKER_PUBLIC_CRL`:
+  `/var/lib/orinoco-host-worker-signer-public/worker-intermediate.crl.pem`.
+
+The verifier uses CRL-only checking, validates the CRL signature against the
+public intermediate certificate, refreshes the local file every minute, and
+sets `predefined_crl_strict true`. A missing, unreadable, invalid or expired
+predefined CRL therefore denies new client TLS handshakes rather than silently
+allowing them. The signer publishes a new CRL immediately on revocation and
+refreshes its 30-minute CRL before the final 10 minutes of validity when its
+status is queried. If the signer stops refreshing, the cached CRL expires and
+the ingress fails closed. This bounds stale-CRL acceptance by the CRL
+`nextUpdate` period; it does not prove instantaneous revocation across an
+already-established TLS connection. Existing connections and the application
+heartbeat/renewal checks remain separate controls.
+
+Before production use, test at the actual TLS listener that (1) an active
+certificate is accepted, (2) a revoked certificate is rejected on a new TLS
+handshake after the CRL refresh, (3) a missing/invalid/expired CRL rejects new
+handshakes, (4) the Caddy process can read the public CRL but cannot read
+signer state, and (5) a signer outage results in fail-closed behaviour when
+the CRL expires. The automated Caddy build/config workflow is not a substitute
+for these live host tests.
+
 ## 3. Private Tailscale access
 
 Install and authenticate Tailscale on the VPS, enable HTTPS certificates for the tailnet, and apply tailnet access-control rules so only approved devices/users can reach Orinoco.
