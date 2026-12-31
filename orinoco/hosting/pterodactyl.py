@@ -398,6 +398,21 @@ async def get_server_websocket_credentials(
     """Return short-lived socket credentials only after fresh exact-server permission validation."""
     if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
         raise PterodactylError("That server identifier is invalid.")
+    parsed_origin = urlsplit(origin) if isinstance(origin, str) else None
+    if (
+        parsed_origin is None
+        or parsed_origin.scheme != "https"
+        or not parsed_origin.hostname
+        or parsed_origin.username is not None
+        or parsed_origin.password is not None
+        or parsed_origin.query
+        or parsed_origin.fragment
+        or parsed_origin.port not in (None, 443)
+        or not isinstance(token, str)
+        or not token.startswith("ptlc_")
+        or len(token) > 512
+    ):
+        raise PterodactylError("The configured Game Panel connection is invalid.")
     servers = await list_accessible_servers(origin, token)
     matching = [
         item for item in servers
