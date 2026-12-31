@@ -1129,3 +1129,78 @@ def test_staff_can_list_and_revoke_diagnostic_approvals(
         )
         assert revoked.status_code == 200
         assert revoked.json() == {"revoked": True}
+
+
+def test_pterodactyl_console_credentials_require_exact_server_permission(monkeypatch):
+    import asyncio
+    import orinoco.hosting.pterodactyl as adapter
+
+    calls = []
+
+    async def servers(_origin, _token):
+        return [
+            {"identifier": "other123", "permissions": ["websocket.connect"]},
+            {"identifier": "owned123", "permissions": ["control.start"]},
+        ]
+
+    async def request(_origin, _token, endpoint):
+        calls.append(endpoint)
+        return {"data": {"socket": "wss://node.example.test/api/servers/uuid/ws", "token": "a" * 32}}
+
+    monkeypatch.setattr(adapter, "list_accessible_servers", servers)
+    monkeypatch.setattr(adapter, "_request_json", request)
+    with pytest.raises(adapter.PterodactylAuthenticationError, match="websocket permission"):
+        asyncio.run(adapter.get_server_websocket_credentials(
+            "https://panel.example.test", "ptlc_customer", "owned123"
+        ))
+    assert calls == []
+
+
+def test_pterodactyl_console_credentials_are_fresh_and_bound_to_exact_server(monkeypatch):
+    import asyncio
+    import orinoco.hosting.pterodactyl as adapter
+
+    calls = []
+
+    async def servers(_origin, _token):
+        return [{"identifier": "owned123", "permissions": ["websocket.connect"]}]
+
+    async def request(_origin, _token, endpoint):
+        calls.append(endpoint)
+        return {"data": {"socket": "wss://node.example.test/api/servers/uuid/ws", "token": "a" * 32}}
+
+    monkeypatch.setattr(adapter, "list_accessible_servers", servers)
+    monkeypatch.setattr(adapter, "_request_json", request)
+    result = asyncio.run(adapter.get_server_websocket_credentials(
+        "https://panel.example.test", "ptlc_customer", "owned123"
+    ))
+    assert result == {
+        "socket": "wss://node.example.test/api/servers/uuid/ws",
+        "token": "a" * 32,
+    }
+    assert calls == ["/api/client/servers/owned123/websocket"]
+
+
+@pytest.mark.parametrize("socket_url", [
+    "http://node.example.test/api/servers/uuid/ws",
+    "wss://user:pass@node.example.test/api/servers/uuid/ws",
+    "wss://node.example.test/api/servers/uuid/ws?token=leak",
+    "wss://node.example.test/other",
+    "wss://node.example.test:444/api/servers/uuid/ws",
+])
+def test_pterodactyl_console_credentials_reject_unsafe_socket_urls(monkeypatch, socket_url):
+    import asyncio
+    import orinoco.hosting.pterodactyl as adapter
+
+    async def servers(_origin, _token):
+        return [{"identifier": "owned123", "permissions": ["websocket.connect"]}]
+
+    async def request(_origin, _token, _endpoint):
+        return {"data": {"socket": socket_url, "token": "a" * 32}}
+
+    monkeypatch.setattr(adapter, "list_accessible_servers", servers)
+    monkeypatch.setattr(adapter, "_request_json", request)
+    with pytest.raises(adapter.PterodactylError, match="invalid console connection"):
+        asyncio.run(adapter.get_server_websocket_credentials(
+            "https://panel.example.test", "ptlc_customer", "owned123"
+        ))
