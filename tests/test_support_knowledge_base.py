@@ -259,7 +259,12 @@ def test_lookup_metrics_count_exact_lexical_and_miss_without_storing_questions(t
         "model_calls_avoided": 2,
         "total_lookups": 3,
         "updated_at": 103.0,
+        "direct_lookup_timing_samples": 2,
+        "direct_lookup_avg_ms": metrics["direct_lookup_avg_ms"],
+        "direct_lookup_max_ms": metrics["direct_lookup_max_ms"],
     }
+    assert metrics["direct_lookup_avg_ms"] >= 0
+    assert metrics["direct_lookup_max_ms"] >= metrics["direct_lookup_avg_ms"]
 
 
 def test_support_knowledge_metrics_schema_contains_only_aggregate_fields(tmp_path):
@@ -287,9 +292,15 @@ def test_support_knowledge_metrics_schema_contains_only_aggregate_fields(tmp_pat
         rows = connection.execute(
             "SELECT metric_key, count FROM support_knowledge_metrics"
         ).fetchall()
+        timing_columns = [row[1] for row in connection.execute(
+            "PRAGMA table_info(support_knowledge_fast_path_timing)"
+        )]
 
     assert columns == ["metric_key", "count", "updated_at"]
     assert rows == [("exact_hit", 1)]
+    assert timing_columns == [
+        "metric_key", "sample_count", "total_duration_ms", "max_duration_ms", "updated_at"
+    ]
 
 
 def test_source_verification_is_cleared_when_entry_content_is_edited(tmp_path):
