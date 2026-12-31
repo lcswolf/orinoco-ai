@@ -1204,3 +1204,38 @@ def test_pterodactyl_console_credentials_reject_unsafe_socket_urls(monkeypatch, 
         asyncio.run(adapter.get_server_websocket_credentials(
             "https://panel.example.test", "ptlc_customer", "owned123"
         ))
+
+
+@pytest.mark.parametrize("origin", [
+    "http://panel.example.test",
+    "https://user:pass@panel.example.test",
+    "https://panel.example.test:bad",
+    "https://panel.example.test:444",
+    "https://panel.example.test/path?query=1",
+])
+def test_pterodactyl_console_credentials_reject_invalid_panel_origin(monkeypatch, origin):
+    import asyncio
+    import orinoco.hosting.pterodactyl as adapter
+
+    async def unexpected(*_args):
+        raise AssertionError("invalid origin must be rejected before API access")
+
+    monkeypatch.setattr(adapter, "list_accessible_servers", unexpected)
+    with pytest.raises(adapter.PterodactylError, match="connection is invalid"):
+        asyncio.run(adapter.get_server_websocket_credentials(
+            origin, "ptlc_customer", "owned123"
+        ))
+
+
+def test_pterodactyl_console_credentials_reject_non_client_token(monkeypatch):
+    import asyncio
+    import orinoco.hosting.pterodactyl as adapter
+
+    async def unexpected(*_args):
+        raise AssertionError("invalid token must be rejected before API access")
+
+    monkeypatch.setattr(adapter, "list_accessible_servers", unexpected)
+    with pytest.raises(adapter.PterodactylError, match="connection is invalid"):
+        asyncio.run(adapter.get_server_websocket_credentials(
+            "https://panel.example.test", "application-token", "owned123"
+        ))
