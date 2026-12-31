@@ -647,7 +647,7 @@ def test_pterodactyl_server_inventory_reads_subuser_permissions_from_meta():
     assert result is not None
     assert result["is_server_owner"] is False
     assert result["permissions"] == [
-        "control.restart", "control.start", "control.stop"
+        "control.restart", "control.start", "control.stop", "websocket.connect"
     ]
 
 
@@ -669,7 +669,7 @@ def test_pterodactyl_server_inventory_expands_owner_wildcard_safely():
     assert result is not None
     assert result["is_server_owner"] is True
     assert result["permissions"] == [
-        "control.restart", "control.start", "control.stop"
+        "control.restart", "control.start", "control.stop", "websocket.connect"
     ]
 
 
@@ -817,7 +817,7 @@ def test_pterodactyl_server_inventory_grants_owner_controls_when_permission_list
     assert result is not None
     assert result["is_server_owner"] is True
     assert result["permissions"] == [
-        "control.restart", "control.start", "control.stop"
+        "control.restart", "control.start", "control.stop", "websocket.connect"
     ]
     assert result["permission_diagnostics"] == {
         "meta_present": True,
@@ -1149,7 +1149,7 @@ def test_pterodactyl_console_credentials_require_exact_server_permission(monkeyp
 
     monkeypatch.setattr(adapter, "list_accessible_servers", servers)
     monkeypatch.setattr(adapter, "_request_json", request)
-    with pytest.raises(adapter.PterodactylAuthenticationError, match="websocket permission"):
+    with pytest.raises(adapter.PterodactylAuthenticationError, match="console WebSocket permission"):
         asyncio.run(adapter.get_server_websocket_credentials(
             "https://panel.example.test", "ptlc_customer", "owned123"
         ))
