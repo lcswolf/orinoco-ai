@@ -1,3 +1,12 @@
+## Current handoff correction — 31 December 2026
+
+- PR #433 current code/test correction head before this handoff edit: `d5b7f87a654c6582efeb291220c3e14056ce35f3`; project-status correction recorded in commit `815a823b5ce5127ac05a2898dd908bc07c4007fa`.
+- The previous exact-head Python run had 2,259 passing tests and 4 failures caused by stale test expectations for the newly required owner `websocket.connect` permission and the updated console WebSocket permission error text.
+- Those test expectations are corrected in commits `9fedc77cfbfec2c56f83e65ed5516e24252e096a` and `d5b7f87a654c6582efeb291220c3e14056ce35f3`. Fresh CI for the corrected head remains unverified.
+- Next: check fresh CI on #433; fix only confirmed failures. Then continue the explicit-consent, current-owner approval, private Discord delivery and disposable Panel/Wings acceptance. Do not restart completed transport work or mix it with Host Worker PR #520.
+
+---
+
 # Working Method and Handoff
 
 _Last updated: 31 December 2026 — active candidate PR #433, head `e87fe0e09c05fa497bc7e2d7180b42367a229b00`; latest exact-head Tests and Container build runs 53051765723 / 53051765733 were in progress. Last recorded main baseline in this document's Project Status banner: `f3900c179ac8ebdb2acac18c921b40ad3fef039f` (29 December 2026)._
