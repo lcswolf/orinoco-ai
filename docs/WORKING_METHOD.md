@@ -1,3 +1,12 @@
+## PR #433 permission-test correction — 31 December 2026
+
+- The prior test update correctly changed owner wildcard permission expectations but also changed one non-owner subuser expectation. That was too broad: subusers must receive `websocket.connect` only when explicitly listed in their own permissions.
+- Exact-head result: 2,262 passed, 1 failed at the non-owner subuser permission assertion.
+- Reverted only that subuser expectation in commit `9726f6439bfc9e712b2ee7155c07c436edf90551`; owner wildcard cases still include WebSocket permission. Project Status note: `97a18b34c024a81ea3b2a57fdc9b893df29c4fde`.
+- Next: inspect fresh #433 Python tests on the corrected head. Keep the principle: owner wildcard can include supported WebSocket access; subusers require the exact explicit permission. Do not broaden permissions for convenience.
+
+---
+
 ## Current handoff correction — 31 December 2026
 
 - PR #433 current code/test correction head before this handoff edit: `d5b7f87a654c6582efeb291220c3e14056ce35f3`; project-status correction recorded in commit `815a823b5ce5127ac05a2898dd908bc07c4007fa`.
