@@ -1,3 +1,6 @@
 # Installed by the host operator with root:root ownership and mode 0640.
 # Set this to the numeric UID of the Orinoco application service account.
 ORINOCO_APP_UID=10001
+
+# Public signed CRL only. This directory contains no CA private keys or signer ledger.
+ORINOCO_HOST_WORKER_PUBLIC_CRL=/var/lib/orinoco-host-worker-signer-public/worker-intermediate.crl.pem
