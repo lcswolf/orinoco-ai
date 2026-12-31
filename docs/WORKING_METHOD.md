@@ -1,3 +1,13 @@
+## Host Worker CI correction — 31 December 2026
+
+- PR #520's previous exact-head container build failed because the main workflow parsed the optional Host Worker Caddy site with stock Caddy, which does not include the required CRL revocation verifier.
+- The dedicated `host-worker-caddy.yml` workflow builds the pinned custom Caddy binary and validates the Host Worker site. The main container workflow now leaves that site to the dedicated workflow and continues validating the default Caddy and Nginx/local mTLS configuration.
+- Correction commit: `134b584198bdf1d0277b91e0831f59b6fa348849`; Project Status log update: `462b50669abc62ee21a34b60ff0eeca0509d2783`.
+- Fresh exact-head CI is pending/unverified. No merge, release, or beta inclusion is authorised by this correction.
+- Next: verify the corrected PR #520 head across container, Python, CodeQL, custom Caddy and disposable Ubuntu host tests; preserve all security/recovery gates.
+
+---
+
 # Working Method and Handoff
 
 _Last updated: 28 December 2026 — main code baseline `4626b0bb140d59f1a31de679fdc9726251a0a432`._
