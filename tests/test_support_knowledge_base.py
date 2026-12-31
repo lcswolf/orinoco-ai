@@ -586,6 +586,9 @@ def test_unavailable_knowledge_storage_falls_through_without_blocking_chat(tmp_p
         "model_calls_avoided": 0,
         "total_lookups": 0,
         "updated_at": 0,
+        "direct_lookup_timing_samples": 0,
+        "direct_lookup_avg_ms": 0.0,
+        "direct_lookup_max_ms": 0.0,
     }
 
 
