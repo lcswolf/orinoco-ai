@@ -91,6 +91,8 @@ def test_partial_start_failure_cleans_up_and_does_not_block_unrelated_modules() 
     assert states["dependent"] == ModuleState.ERROR
     assert states["independent"] == ModuleState.RUNNING
     assert states["core"] == ModuleState.RUNNING
+    with pytest.raises(RuntimeError, match="failed optional modules"):
+        asyncio.run(manager.start_all())
 
 
 def test_shutdown_runs_in_reverse_dependency_order_and_cleans_resources() -> None:
