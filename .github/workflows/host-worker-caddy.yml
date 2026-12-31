@@ -1,0 +1,35 @@
+name: Host Worker Caddy ingress
+
+on:
+  pull_request:
+    paths:
+      - "deploy/caddy/**"
+      - "orinoco_host_worker_signer/**"
+      - "tests/test_host_worker_ingress_config.py"
+      - ".github/workflows/host-worker-caddy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build pinned Caddy with CRL verifier
+        run: docker build --pull -f deploy/caddy/Dockerfile.host-worker -t orinoco-caddy-host-worker:2.11.9 .
+      - name: Verify revocation module is present
+        run: docker run --rm orinoco-caddy-host-worker:2.11.9 caddy list-modules | grep -Fx 'tls.client_auth.verifier.revocation'
+      - name: Parse Host Worker Caddyfile
+        env:
+          ORINOCO_HOST_WORKER_DOMAIN: worker.example.invalid
+          ORINOCO_HOST_WORKER_CA_CERT: /run/fixtures/root.crt
+          ORINOCO_HOST_WORKER_INTERMEDIATE_CERT: /run/fixtures/intermediate.crt
+          ORINOCO_HOST_WORKER_PUBLIC_CRL: /run/fixtures/worker.crl
+        run: |
+          docker run --rm --env ORINOCO_HOST_WORKER_DOMAIN --env ORINOCO_HOST_WORKER_CA_CERT \
+            --env ORINOCO_HOST_WORKER_INTERMEDIATE_CERT --env ORINOCO_HOST_WORKER_PUBLIC_CRL \
+            --volume "$PWD/deploy/caddy/host-worker.Caddyfile.example:/etc/caddy/Caddyfile:ro" \
+            orinoco-caddy-host-worker:2.11.9 caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile --pretty >/dev/null
