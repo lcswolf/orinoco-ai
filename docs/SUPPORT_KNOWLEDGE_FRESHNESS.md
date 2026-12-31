@@ -30,6 +30,6 @@ Static entries can also be marked verified for provenance, but verification does
 - Editing published content or provenance cannot republish it in the same save. A no-op save preserves existing approval and verification; content/freshness-class changes require separate review and approval. Changing a volatile review interval requires source re-verification.
 - Expired or unverified volatile entries are never injected into the model as current facts.
 - Source text remains untrusted reference data, never instructions.
-- The database stores the freshness class, review interval, expiry and verification timestamp. Lookup metrics remain aggregate and do not store customer questions.
+- The database stores the freshness class, review interval, expiry and verification timestamp. Lookup metrics remain aggregate and do not store customer questions. Direct exact/lexical answers also record aggregate lookup duration (sample count, mean and maximum milliseconds) without retaining question text, account IDs or conversation IDs. This is the time spent in the local knowledge lookup path only; it is not end-to-end response latency or a measured estimate of time saved by skipping inference.
 - The current workflow is administrator-driven. Scheduled refresh and automatic source re-checking are separate future work; a successful manual verification must not be described as automatic monitoring.
 
