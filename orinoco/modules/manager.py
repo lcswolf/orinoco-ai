@@ -168,7 +168,7 @@ class ModuleManager:
             for module_id, state in self._states.items()
         ):
             raise RuntimeError(
-                "Module manager has active or failed optional modules; stop cleanly or "
+                "Module manager already active or has failed optional modules; stop cleanly or "
                 "reconstruct the manager after an error before starting again."
             )
         order = self.resolve(enabled)
