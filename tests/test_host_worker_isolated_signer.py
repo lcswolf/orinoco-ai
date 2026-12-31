@@ -168,3 +168,23 @@ def test_unix_socket_server_and_orinoco_client_complete_status_handshake(tmp_pat
         thread.join(timeout=2)
     assert not thread.is_alive()
     assert not socket_path.exists()
+
+def test_public_crl_publication_fails_closed_for_unsafe_directory(tmp_path):
+    public_dir = tmp_path / "public"
+    public_dir.mkdir(mode=0o700)
+    signer = _signer(tmp_path)
+    signer.public_crl_path = public_dir / "worker-intermediate.crl.pem"
+    public_dir.chmod(0o777)
+    with pytest.raises(SignerError, match="public CRL directory"):
+        signer.status()
+
+
+def test_public_crl_publication_refuses_symlink_directory(tmp_path):
+    real_dir = tmp_path / "real-public"
+    real_dir.mkdir(mode=0o700)
+    link_dir = tmp_path / "public-link"
+    link_dir.symlink_to(real_dir, target_is_directory=True)
+    signer = _signer(tmp_path)
+    signer.public_crl_path = link_dir / "worker-intermediate.crl.pem"
+    with pytest.raises(SignerError, match="public CRL directory"):
+        signer.status()
