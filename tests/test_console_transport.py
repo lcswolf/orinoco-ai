@@ -13,7 +13,7 @@ from orinoco.hosting.pterodactyl import PterodactylAuthenticationError, Pterodac
 class _Message:
     def __init__(self, payload):
         self.type = aiohttp.WSMsgType.TEXT
-        self.data = json.dumps(payload)
+        self.data = json.dumps(payload, ensure_ascii=False)
 
 
 class _Socket:
@@ -158,3 +158,69 @@ def test_capture_rejects_invalid_duration(monkeypatch):
             "https://panel.example.test", "ptlc_customer", "owned123",
             capture_seconds=30,
         ))
+
+
+class _RawMessage:
+    type = aiohttp.WSMsgType.TEXT
+
+    def __init__(self, data):
+        self.data = data
+
+
+def test_malformed_json_fails_closed_and_closes_socket(monkeypatch):
+    _patch_credentials(monkeypatch)
+    socket = _Socket([
+        _Message({"event": "auth success"}),
+        _RawMessage("{not-json"),
+    ])
+    monkeypatch.setattr(
+        console_transport.aiohttp,
+        "ClientSession",
+        lambda **kwargs: _Session(socket, **kwargs),
+    )
+    with pytest.raises(PterodactylError, match="malformed console data"):
+        asyncio.run(console_transport.capture_console_snapshot(
+            "https://panel.example.test", "ptlc_customer", "owned123"
+        ))
+    assert socket.closed is True
+
+
+def test_oversized_websocket_message_is_rejected(monkeypatch):
+    _patch_credentials(monkeypatch)
+    socket = _Socket([
+        _Message({"event": "auth success"}),
+        _RawMessage("x" * (console_transport.MAX_MESSAGE_BYTES + 1)),
+    ])
+    monkeypatch.setattr(
+        console_transport.aiohttp,
+        "ClientSession",
+        lambda **kwargs: _Session(socket, **kwargs),
+    )
+    with pytest.raises(PterodactylError, match="exceeded the safety limit"):
+        asyncio.run(console_transport.capture_console_snapshot(
+            "https://panel.example.test", "ptlc_customer", "owned123"
+        ))
+    assert socket.closed is True
+
+
+def test_multibyte_console_output_obeys_total_byte_budget(monkeypatch):
+    _patch_credentials(monkeypatch)
+    socket = _Socket([
+        _Message({"event": "auth success"}),
+        *[
+            _Message({"event": "console output", "args": ["🙂" * 1000]})
+            for _ in range(7)
+        ],
+    ])
+    monkeypatch.setattr(
+        console_transport.aiohttp,
+        "ClientSession",
+        lambda **kwargs: _Session(socket, **kwargs),
+    )
+    result = asyncio.run(console_transport.capture_console_snapshot(
+        "https://panel.example.test", "ptlc_customer", "owned123"
+    ))
+    assert result.truncated is True
+    assert result.byte_count <= console_transport.MAX_CONSOLE_BYTES
+    assert result.line_count <= console_transport.MAX_CONSOLE_LINES
+    assert socket.closed is True
