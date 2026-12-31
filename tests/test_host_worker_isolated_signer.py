@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.x509.oid import NameOID
 
-from orinoco_host_worker_signer.service import IntermediateSigner, SignerError, serve
+from orinoco_host_worker_signer.service import CRL_LIFETIME, IntermediateSigner, SignerError, serve
 from orinoco.host_worker_signer_client import HostWorkerSignerClient
 
 
@@ -128,6 +128,7 @@ def test_revocation_persists_and_publishes_signed_crl(tmp_path):
     status = signer.status()
     crl = x509.load_pem_x509_crl(status["crl_pem"].encode("ascii"))
     assert status["crl_number"] == revoked["crl_number"]
+    assert crl.next_update_utc - crl.last_update_utc == CRL_LIFETIME
     assert any(item.serial_number == int(issued["serial_number"]) for item in crl)
     intermediate = x509.load_pem_x509_certificate(status["intermediate_certificate_pem"].encode("ascii"))
     intermediate.public_key().verify(crl.signature, crl.tbs_certlist_bytes)
