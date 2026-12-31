@@ -140,3 +140,9 @@ def test_start_all_rejects_repeated_start_without_replacing_cleanup_context() ->
 
     asyncio.run(manager.stop_all())
     assert cleaned == ["released"]
+
+    # Core remains active as the host, but optional modules can be started again.
+    asyncio.run(manager.start_all())
+    assert manager.states["discord"] == ModuleState.RUNNING
+    asyncio.run(manager.stop_all())
+    assert cleaned == ["released", "released"]
