@@ -44,6 +44,7 @@ readonly CONFIG_FILE="/etc/orinoco-host-worker-signer.conf"
 [[ ! -e "$INSTALL_DIR" && ! -L "$INSTALL_DIR" ]] || fail "signer install directory already exists; use a reviewed upgrade procedure."
 [[ ! -e "$STATE_DIR" && ! -L "$STATE_DIR" ]] || fail "signer state already exists; refusing to overwrite or replace it."
 [[ ! -e "$CONFIG_FILE" && ! -L "$CONFIG_FILE" ]] || fail "signer configuration already exists; inspect it before upgrading."
+[[ ! -e "$PUBLIC_CRL_DIR" && ! -L "$PUBLIC_CRL_DIR" ]] || fail "public CRL directory already exists; inspect it before installing."
 
 install -d -o root -g root -m 0755 "$INSTALL_DIR"
 python3.12 -m venv "$INSTALL_DIR/venv"
