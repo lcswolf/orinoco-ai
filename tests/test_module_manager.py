@@ -117,3 +117,26 @@ def test_manifest_rejects_invalid_and_duplicate_dependencies() -> None:
         ModuleManifest("Bad ID", "Bad", "1")
     with pytest.raises(ValueError, match="unique"):
         ModuleManifest("discord", "Discord", "1", requires=("core", "core"))
+
+
+def test_resolve_rejects_non_boolean_desired_states() -> None:
+    manager = _manager(_definition("discord"))
+    for invalid in ("false", 0, 1, None, [], {}):
+        with pytest.raises(ValueError, match="must be boolean"):
+            manager.resolve({"discord": invalid})
+
+
+def test_start_all_rejects_repeated_start_without_replacing_cleanup_context() -> None:
+    cleaned: list[str] = []
+
+    async def start(context) -> None:
+        context.add_cleanup(lambda: cleaned.append("released"))
+
+    manager = _manager(_definition("discord", enabled=True, start=start))
+    asyncio.run(manager.start_all())
+    with pytest.raises(RuntimeError, match="already active"):
+        asyncio.run(manager.start_all())
+    assert cleaned == []
+
+    asyncio.run(manager.stop_all())
+    assert cleaned == ["released"]
