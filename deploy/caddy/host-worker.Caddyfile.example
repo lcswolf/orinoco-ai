@@ -9,15 +9,29 @@
 #
 # This hostname is worker-only. Do not add client_auth to the browser/admin site.
 
-# Dedicated Host Worker endpoint. Publish a separate DNS name and copy only
-# the public CA certificate to the host path configured below. Caddy enforces
-# client-certificate authentication before this site can reach Orinoco.
+# Dedicated Host Worker endpoint. This configuration REQUIRES the custom Caddy
+# binary built with github.com/gr33nbl00d/caddy-revocation-validator v1.1.0.
+# Stock Caddy does not recognise the revocation verifier below. Build and validate
+# the pinned image before activating this site.
+# Mount only the public root/intermediate certificates and the signed CRL file.
+# Never mount the signer state directory or its private key.
 {$ORINOCO_HOST_WORKER_DOMAIN} {
     tls {
         client_auth {
             mode require_and_verify
-            trust_pool file {
-                pem_file {$ORINOCO_HOST_WORKER_CA_CERT}
+            trusted_ca_cert_file {$ORINOCO_HOST_WORKER_CA_CERT}
+            verifier revocation {
+                mode crl_only
+                crl_config {
+                    work_dir /var/lib/caddy/orinoco-host-worker-crl
+                    storage_type memory
+                    update_interval 1m
+                    signature_validation_mode verify
+                    trusted_signature_cert_file {$ORINOCO_HOST_WORKER_INTERMEDIATE_CERT}
+                    crl_file {$ORINOCO_HOST_WORKER_PUBLIC_CRL}
+                    predefined_crl_strict true
+                    predefined_crl_retry_interval 10s
+                }
             }
         }
     }
