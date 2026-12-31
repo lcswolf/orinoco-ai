@@ -66,3 +66,46 @@ def test_handles_token_lifecycle_without_exposing_token_data():
 def test_rejects_malformed_events(payload):
     with pytest.raises(ValueError):
         consume_console_event(payload, [])
+
+
+@pytest.mark.parametrize(
+    ("max_lines", "max_chars"),
+    [
+        (0, 10), (-1, 10), (81, 10), (True, 10),
+        (10, 0), (10, -1), (10, 12_001), (10, False),
+        (1.5, 10), (10, 1.5),
+    ],
+)
+def test_rejects_invalid_or_expanded_snapshot_budgets(max_lines, max_chars):
+    with pytest.raises(ValueError):
+        consume_console_event(
+            {"event": "console output", "args": ["line"]},
+            [],
+            max_lines=max_lines,
+            max_chars=max_chars,
+        )
+
+
+def test_custom_limits_can_only_tighten_hard_caps():
+    lines = []
+    assert consume_console_event(
+        {"event": "console output", "args": ["x" * 5000]},
+        lines,
+        max_lines=1,
+        max_chars=20,
+    ) == "truncated"
+    assert lines == ["x" * 20]
+
+
+def test_multiline_event_cannot_bypass_actual_line_limit():
+    lines = []
+    payload = {"event": "console output", "args": ["one\ntwo\nthree\nfour"]}
+    assert consume_console_event(payload, lines, max_lines=3, max_chars=100) == "truncated"
+    assert lines == ["one", "two", "three"]
+
+
+def test_multiline_event_obeys_total_character_budget():
+    lines = []
+    payload = {"event": "console output", "args": ["abc\ndefgh\nlast"]}
+    assert consume_console_event(payload, lines, max_lines=10, max_chars=6) == "truncated"
+    assert lines == ["abc", "def"]

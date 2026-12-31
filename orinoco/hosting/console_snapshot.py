@@ -42,10 +42,19 @@ def consume_console_event(
 ) -> str:
     """Consume one documented inbound event; never accepts outbound actions.
 
-    Returns a small event classification for the transport loop. Console output
-    is redacted and appended within strict line/character budgets. Stats and
-    status payloads are intentionally ignored.
+    Caller-supplied budgets may tighten, but never enlarge, the module's hard
+    limits. Console output is split into actual lines before line/character
+    accounting so a single multi-line event cannot bypass the line cap.
     """
+    if (
+        isinstance(max_lines, bool)
+        or not isinstance(max_lines, int)
+        or not 1 <= max_lines <= MAX_CONSOLE_LINES
+        or isinstance(max_chars, bool)
+        or not isinstance(max_chars, int)
+        or not 1 <= max_chars <= MAX_CONSOLE_CHARS
+    ):
+        raise ValueError("Console snapshot limits are outside the supported bounds.")
     if not isinstance(payload, dict):
         raise ValueError("Malformed console event.")
     event = payload.get("event")
@@ -66,13 +75,27 @@ def consume_console_event(
     if not args or not isinstance(args[0], str):
         raise ValueError("Malformed console output.")
 
-    text = redact_console_text(args[0][:MAX_CONSOLE_EVENT_CHARS])
+    raw_text = args[0][:MAX_CONSOLE_EVENT_CHARS]
+    text = redact_console_text(raw_text)
     if not text:
         return "output"
-    current_chars = sum(len(line) for line in lines)
-    remaining = max(0, max_chars - current_chars)
-    if remaining <= 0 or len(lines) >= max_lines:
+
+    remaining_chars = max(0, max_chars - sum(len(line) for line in lines))
+    remaining_lines = max(0, max_lines - len(lines))
+    if remaining_chars <= 0 or remaining_lines <= 0:
         return "truncated"
-    text = text[:remaining]
-    lines.append(text)
-    return "truncated" if len(text) < len(args[0]) else "output"
+
+    incoming_lines = text.splitlines()
+    truncated = len(args[0]) > len(raw_text)
+    for line in incoming_lines:
+        if remaining_lines <= 0 or remaining_chars <= 0:
+            truncated = True
+            break
+        if len(line) > remaining_chars:
+            lines.append(line[:remaining_chars])
+            truncated = True
+            break
+        lines.append(line)
+        remaining_chars -= len(line)
+        remaining_lines -= 1
+    return "truncated" if truncated else "output"
