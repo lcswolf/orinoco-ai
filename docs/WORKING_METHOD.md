@@ -1,5 +1,18 @@
 # Working Method and Handoff
 
+_Last updated: 31 December 2026 — active candidate PR #433, head `e87fe0e09c05fa497bc7e2d7180b42367a229b00`; latest exact-head Tests and Container build runs 53051765723 / 53051765733 were in progress. Last recorded main baseline in this document's Project Status banner: `f3900c179ac8ebdb2acac18c921b40ad3fef039f` (29 December 2026)._
+
+## Current handoff — do not restart this work
+
+- **Active:** [PR #433 — bounded receive-only Game Panel console snapshots](https://github.com/lcswolf/orinoco-ai/pull/433), branch `feat/receive-only-console-snapshots`, head `e87fe0e09c05fa497bc7e2d7180b42367a229b00`.
+- **Implemented on this branch:** customer Client API credential retrieval; exact-server `websocket.connect` permission gate; receive-only auth/send-logs transport; bounded time/message/line/byte capture; redaction; socket cleanup; transport and unsafe-URL tests; API capability audit update.
+- **CI evidence:** run 53051765723 (Tests) and 53051765733 (Container build) were in progress when recorded. No pass/fail outcome has yet been verified for this exact head.
+- **Still required before PR #433 is complete:** integrate into private Discord support flow; require explicit customer opt-in for each snapshot; verify active owner approval includes `console_excerpt`; revalidate exact customer/server and current Panel credentials so revoked, expired or stale approvals cannot authorise capture; test DM-only delivery and no-capture failure paths; complete disposable Panel/Wings compatibility acceptance when an environment is available.
+- **Safety boundary:** never collect automatically, never post excerpts to a guild channel, never send console commands or power events, and never claim live provider compatibility from mocked tests.
+- **Immediate next action:** poll the two exact-head CI runs above and resolve any actual failure before making more commits. Then complete the consent-gated private support integration and its tests. Keep this handoff updated rather than opening another planning loop.
+
+---
+
 _Last updated: 28 December 2026 — main code baseline `4626b0bb140d59f1a31de679fdc9726251a0a432`._
 
 ## Latest handoff
