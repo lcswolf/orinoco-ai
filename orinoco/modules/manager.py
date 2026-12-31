@@ -114,11 +114,16 @@ class ModuleManager:
             module_id: definition.manifest.default_enabled
             for module_id, definition in self._definitions.items()
         }
-        if enabled:
+        if enabled is not None:
+            if not isinstance(enabled, Mapping):
+                raise TypeError("Enabled module settings must be a mapping.")
             unknown = set(enabled) - set(self._definitions)
             if unknown:
                 raise ValueError(f"Unknown module ID: {sorted(unknown)[0]}")
-            desired.update({key: bool(value) for key, value in enabled.items()})
+            invalid = [key for key, value in enabled.items() if not isinstance(value, bool)]
+            if invalid:
+                raise ValueError(f"Enabled state for module {sorted(invalid)[0]} must be boolean.")
+            desired.update(enabled)
         if not desired.get(CORE_MODULE_ID, False):
             raise ValueError("Orinoco Core cannot be disabled.")
 
@@ -158,6 +163,14 @@ class ModuleManager:
 
     async def start_all(self, enabled: Mapping[str, bool] | None = None) -> Mapping[str, ModuleState]:
         """Start enabled modules; roll back partial starts and isolate unrelated failures."""
+        if any(
+            module_id != CORE_MODULE_ID and state != ModuleState.DISABLED
+            for module_id, state in self._states.items()
+        ):
+            raise RuntimeError(
+                "Module manager already active or has failed optional modules; stop cleanly or "
+                "reconstruct the manager after an error before starting again."
+            )
         order = self.resolve(enabled)
         failed: set[str] = set()
         for module_id in order:

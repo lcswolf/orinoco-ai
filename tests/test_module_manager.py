@@ -91,6 +91,8 @@ def test_partial_start_failure_cleans_up_and_does_not_block_unrelated_modules() 
     assert states["dependent"] == ModuleState.ERROR
     assert states["independent"] == ModuleState.RUNNING
     assert states["core"] == ModuleState.RUNNING
+    with pytest.raises(RuntimeError, match="failed optional modules"):
+        asyncio.run(manager.start_all())
 
 
 def test_shutdown_runs_in_reverse_dependency_order_and_cleans_resources() -> None:
@@ -117,3 +119,32 @@ def test_manifest_rejects_invalid_and_duplicate_dependencies() -> None:
         ModuleManifest("Bad ID", "Bad", "1")
     with pytest.raises(ValueError, match="unique"):
         ModuleManifest("discord", "Discord", "1", requires=("core", "core"))
+
+
+def test_resolve_rejects_non_boolean_desired_states() -> None:
+    manager = _manager(_definition("discord"))
+    for invalid in ("false", 0, 1, None, [], {}):
+        with pytest.raises(ValueError, match="must be boolean"):
+            manager.resolve({"discord": invalid})
+
+
+def test_start_all_rejects_repeated_start_without_replacing_cleanup_context() -> None:
+    cleaned: list[str] = []
+
+    async def start(context) -> None:
+        context.add_cleanup(lambda: cleaned.append("released"))
+
+    manager = _manager(_definition("discord", enabled=True, start=start))
+    asyncio.run(manager.start_all())
+    with pytest.raises(RuntimeError, match="already active"):
+        asyncio.run(manager.start_all())
+    assert cleaned == []
+
+    asyncio.run(manager.stop_all())
+    assert cleaned == ["released"]
+
+    # Core remains active as the host, but optional modules can be started again.
+    asyncio.run(manager.start_all())
+    assert manager.states["discord"] == ModuleState.RUNNING
+    asyncio.run(manager.stop_all())
+    assert cleaned == ["released", "released"]

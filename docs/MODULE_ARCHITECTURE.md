@@ -1,12 +1,12 @@
 # Modular Feature Architecture
 
-**Status: architecture contract; runtime module manager is the next implementation phase.**
+**Status: architecture contract; trusted built-in lifecycle foundation implemented, application integration pending.**
 
 ## Purpose
 
 Modularity is a core Orinoco design rule. Features must be independently configurable and operable so the installation owner can add, enable, disable and eventually remove capabilities without destabilising the assistant.
 
-This document defines the boundaries and lifecycle expected of every built-in feature module. It is an implementation contract, not a claim that a runtime module manager or module hot-unloading already exists.
+This document defines the boundaries and lifecycle expected of every built-in feature module. A small runtime manager now supports static trusted registration, dependency resolution, start/stop callbacks and cleanup ownership. It is not yet wired into application startup, does not persist desired state or expose an Admin UI, and does not provide hot-unloading.
 
 ## Non-negotiable design rules
 
@@ -202,11 +202,11 @@ The module framework is not ready for production until tests prove:
 ## Delivery plan
 
 1. **Architecture contract:** this document and a linked project issue.
-2. **Core registry:** static trusted catalogue, manifest validation, dependency graph and lifecycle state model.
-3. **Lifecycle manager:** startup, rollback, shutdown, resource/task ownership and deterministic failure handling.
+2. **Core registry:** static trusted catalogue, manifest validation, dependency graph and lifecycle state model (foundation exists; full manifest/config contract remains).
+3. **Lifecycle manager:** isolated startup/rollback/shutdown primitive with resource cleanup and deterministic failure handling (implemented; application wiring remains).
 4. **Persistent settings:** desired enabled state and schema-validated per-module configuration, staged for restart.
 5. **Private Admin UI:** status, enable/disable, dependency explanation and restart notice.
-6. **Pilot migration:** move one low-risk optional feature first; verify disable/re-enable and data preservation.
+6. **Pilot migration:** wire one low-risk optional feature first; verify disable/re-enable and data preservation.
 7. **Incremental migration:** move existing features only when their interfaces and tests are ready.
 8. **Architecture enforcement:** tests and CI checks that prevent optional modules from becoming hidden core dependencies.
 
