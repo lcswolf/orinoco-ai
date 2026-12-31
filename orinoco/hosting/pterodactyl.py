@@ -86,7 +86,10 @@ async def _request_json(origin: str, token: str, endpoint: str) -> dict:
         r"/api/client/servers/[A-Za-z0-9]{1,64}/files/list\?directory=%2[Ff]logs",
         endpoint,
     )
-    if endpoint != "/api/client/account" and not server_list_endpoint and not server_endpoint and not server_logs_listing_endpoint:
+    server_websocket_endpoint = re.fullmatch(
+        r"/api/client/servers/[A-Za-z0-9]{1,64}/websocket", endpoint
+    )
+    if endpoint != "/api/client/account" and not server_list_endpoint and not server_endpoint and not server_logs_listing_endpoint and not server_websocket_endpoint:
         raise PterodactylError("That Game Panel operation is not available.")
     headers = {
         "Authorization": f"Bearer {token}",
@@ -325,7 +328,7 @@ def _sanitise_server(item: object) -> dict[str, object] | None:
     )
     raw_permissions = meta.get("user_permissions")
     allowed_permissions = {
-        "control.start", "control.stop", "control.restart",
+        "control.start", "control.stop", "control.restart", "websocket.connect",
     }
     # Pterodactyl marks the account owner independently from the effective
     # permission list. Some Panel/API responses omit user_permissions for an
@@ -387,6 +390,53 @@ async def list_accessible_servers(origin: str, token: str) -> list[dict[str, obj
             seen.add(identifier)
             servers.append(server)
     return servers
+
+
+async def get_server_websocket_credentials(
+    origin: str, token: str, identifier: str
+) -> dict[str, str]:
+    """Return short-lived socket credentials only after fresh exact-server permission validation."""
+    if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
+        raise PterodactylError("That server identifier is invalid.")
+    servers = await list_accessible_servers(origin, token)
+    matching = [
+        item for item in servers
+        if isinstance(item, dict) and item.get("identifier") == identifier
+    ]
+    if len(matching) != 1 or "websocket.connect" not in matching[0].get("permissions", []):
+        raise PterodactylAuthenticationError(
+            "The linked Game Panel account does not have console WebSocket permission for this server."
+        )
+    payload = await _request_json(
+        origin, token, f"/api/client/servers/{identifier}/websocket"
+    )
+    data = payload.get("data")
+    if isinstance(data, dict) and isinstance(data.get("attributes"), dict):
+        data = data["attributes"]
+    if not isinstance(data, dict):
+        data = payload.get("attributes")
+    if not isinstance(data, dict):
+        raise PterodactylError("The Game Panel returned invalid console connection details.")
+    socket_url = data.get("socket")
+    socket_token = data.get("token")
+    parsed_socket = urlsplit(socket_url) if isinstance(socket_url, str) else None
+    if (
+        parsed_socket is None
+        or parsed_socket.scheme != "wss"
+        or not parsed_socket.hostname
+        or parsed_socket.username is not None
+        or parsed_socket.password is not None
+        or parsed_socket.fragment
+        or parsed_socket.query
+        or not parsed_socket.path.startswith("/api/servers/")
+        or not parsed_socket.path.endswith("/ws")
+        or parsed_socket.port not in (None, 443)
+        or not isinstance(socket_token, str)
+        or not 16 <= len(socket_token) <= 4096
+        or any(ord(char) < 0x20 for char in socket_token)
+    ):
+        raise PterodactylError("The Game Panel returned invalid console connection details.")
+    return {"socket": socket_url, "token": socket_token}
 
 
 
