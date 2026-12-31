@@ -1187,6 +1187,7 @@ def test_pterodactyl_console_credentials_are_fresh_and_bound_to_exact_server(mon
     "wss://node.example.test/api/servers/uuid/ws?token=leak",
     "wss://node.example.test/other",
     "wss://node.example.test:444/api/servers/uuid/ws",
+    "wss://[broken/api/servers/uuid/ws",
 ])
 def test_pterodactyl_console_credentials_reject_unsafe_socket_urls(monkeypatch, socket_url):
     import asyncio
@@ -1210,6 +1211,7 @@ def test_pterodactyl_console_credentials_reject_unsafe_socket_urls(monkeypatch, 
     "http://panel.example.test",
     "https://user:pass@panel.example.test",
     "https://panel.example.test:bad",
+    "https://[broken",
     "https://panel.example.test:444",
     "https://panel.example.test/path?query=1",
 ])
