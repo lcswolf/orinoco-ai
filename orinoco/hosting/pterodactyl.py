@@ -420,6 +420,10 @@ async def get_server_websocket_credentials(
     socket_url = data.get("socket")
     socket_token = data.get("token")
     parsed_socket = urlsplit(socket_url) if isinstance(socket_url, str) else None
+    try:
+        socket_port = parsed_socket.port if parsed_socket is not None else None
+    except ValueError:
+        raise PterodactylError("The Game Panel returned invalid console connection details.") from None
     if (
         parsed_socket is None
         or parsed_socket.scheme != "wss"
@@ -428,9 +432,8 @@ async def get_server_websocket_credentials(
         or parsed_socket.password is not None
         or parsed_socket.fragment
         or parsed_socket.query
-        or not parsed_socket.path.startswith("/api/servers/")
-        or not parsed_socket.path.endswith("/ws")
-        or parsed_socket.port not in (None, 443)
+        or not re.fullmatch(r"/api/servers/[A-Za-z0-9-]{1,64}/ws", parsed_socket.path)
+        or socket_port not in (None, 443)
         or not isinstance(socket_token, str)
         or not 16 <= len(socket_token) <= 4096
         or any(ord(char) < 0x20 for char in socket_token)
