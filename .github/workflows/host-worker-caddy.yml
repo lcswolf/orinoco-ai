@@ -18,6 +18,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check build script syntax
+        run: bash -n scripts/build-host-worker-caddy.sh scripts/install-host-worker-signer.sh
       - name: Build pinned Caddy with CRL verifier
         run: docker build --pull -f deploy/caddy/Dockerfile.host-worker -t orinoco-caddy-host-worker:2.11.9 .
       - name: Verify revocation module is present
