@@ -398,8 +398,8 @@ async def get_server_websocket_credentials(
     """Return short-lived socket credentials only after fresh exact-server permission validation."""
     if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
         raise PterodactylError("That server identifier is invalid.")
-    parsed_origin = urlsplit(origin) if isinstance(origin, str) else None
     try:
+        parsed_origin = urlsplit(origin) if isinstance(origin, str) and len(origin) <= 512 else None
         origin_port = parsed_origin.port if parsed_origin is not None else None
     except ValueError:
         raise PterodactylError("The configured Game Panel connection is invalid.") from None
@@ -438,8 +438,8 @@ async def get_server_websocket_credentials(
         raise PterodactylError("The Game Panel returned invalid console connection details.")
     socket_url = data.get("socket")
     socket_token = data.get("token")
-    parsed_socket = urlsplit(socket_url) if isinstance(socket_url, str) else None
     try:
+        parsed_socket = urlsplit(socket_url) if isinstance(socket_url, str) and len(socket_url) <= 2048 else None
         socket_port = parsed_socket.port if parsed_socket is not None else None
     except ValueError:
         raise PterodactylError("The Game Panel returned invalid console connection details.") from None
