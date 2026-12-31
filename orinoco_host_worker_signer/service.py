@@ -24,6 +24,8 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 MAX_REQUEST_BYTES = 16 * 1024
 LEAF_LIFETIME = timedelta(hours=24)
+CRL_LIFETIME = timedelta(minutes=30)
+CRL_REFRESH_BEFORE = timedelta(minutes=10)
 WORKER_ID_LENGTH = 32
 
 
@@ -187,7 +189,7 @@ class IntermediateSigner:
     def _build_crl(self, key: Ed25519PrivateKey, intermediate: x509.Certificate, *, number: int, serials: list[int]) -> bytes:
         now = datetime.now(timezone.utc)
         builder = (x509.CertificateRevocationListBuilder().issuer_name(intermediate.subject)
-            .last_update(now).next_update(now + timedelta(hours=24))
+            .last_update(now).next_update(now + CRL_LIFETIME)
             .add_extension(x509.CRLNumber(number), critical=False))
         for serial in serials:
             revoked = (x509.RevokedCertificateBuilder().serial_number(serial)
@@ -238,7 +240,7 @@ class IntermediateSigner:
             crl_number = crl.extensions.get_extension_for_class(x509.CRLNumber).value.crl_number
             if crl_number == number and crl.issuer == intermediate.subject:
                 intermediate.public_key().verify(crl.signature, crl.tbs_certlist_bytes)
-                if crl.next_update_utc > datetime.now(timezone.utc):
+                if crl.next_update_utc - datetime.now(timezone.utc) > CRL_REFRESH_BEFORE:
                     self._publish_public_crl(raw)
                     return number, raw
         except (SignerError, ValueError, x509.ExtensionNotFound, InvalidSignature, AttributeError):
