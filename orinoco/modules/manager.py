@@ -164,11 +164,13 @@ class ModuleManager:
     async def start_all(self, enabled: Mapping[str, bool] | None = None) -> Mapping[str, ModuleState]:
         """Start enabled modules; roll back partial starts and isolate unrelated failures."""
         if any(
-            module_id != CORE_MODULE_ID
-            and state in {ModuleState.STARTING, ModuleState.RUNNING, ModuleState.STOPPING}
+            module_id != CORE_MODULE_ID and state != ModuleState.DISABLED
             for module_id, state in self._states.items()
         ):
-            raise RuntimeError("Module manager is already active; stop it before starting again.")
+            raise RuntimeError(
+                "Module manager has active or failed optional modules; stop cleanly or "
+                "reconstruct the manager after an error before starting again."
+            )
         order = self.resolve(enabled)
         failed: set[str] = set()
         for module_id in order:
