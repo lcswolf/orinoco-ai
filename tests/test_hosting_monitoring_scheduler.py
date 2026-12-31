@@ -257,6 +257,56 @@ def test_adaptive_cadence_slows_under_pressure_and_recovers_with_hysteresis():
 
 
 
+@pytest.mark.parametrize(
+    "load_ratio",
+    [True, -0.1, 8.1, 10**1000, float("nan"), float("inf"), float("-inf"), "1.0"],
+)
+def test_adaptive_interval_rejects_invalid_load_ratios(load_ratio):
+    from orinoco.hosting_monitoring_worker import compute_adaptive_interval
+
+    with pytest.raises(ValueError):
+        compute_adaptive_interval(
+            900, 900, load_ratio=load_ratio, queue_lag_seconds=0,
+            api_latency_ms=100, provider_failures=0, stable_successes=0,
+        )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("queue_lag_seconds", True),
+        ("queue_lag_seconds", -1),
+        ("queue_lag_seconds", 604801),
+        ("queue_lag_seconds", 1.5),
+        ("api_latency_ms", False),
+        ("api_latency_ms", -1),
+        ("api_latency_ms", 3600001),
+        ("api_latency_ms", 1.5),
+        ("provider_failures", True),
+        ("provider_failures", -1),
+        ("provider_failures", 1001),
+        ("provider_failures", 1.5),
+        ("stable_successes", False),
+        ("stable_successes", -1),
+        ("stable_successes", 1001),
+        ("stable_successes", 1.5),
+    ],
+)
+def test_adaptive_interval_rejects_invalid_scheduler_metrics(field, value):
+    from orinoco.hosting_monitoring_worker import compute_adaptive_interval
+
+    metrics = {
+        "load_ratio": 0.2,
+        "queue_lag_seconds": 0,
+        "api_latency_ms": 100,
+        "provider_failures": 0,
+        "stable_successes": 0,
+    }
+    metrics[field] = value
+    with pytest.raises(ValueError):
+        compute_adaptive_interval(900, 900, **metrics)
+
+
 def test_worker_revalidates_customer_ownership_before_reading_resources(
     monitoring_database, monkeypatch
 ):
