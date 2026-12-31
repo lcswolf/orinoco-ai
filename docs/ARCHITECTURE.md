@@ -12,7 +12,7 @@ All integrations follow the shared [Progressive Investigation](PROGRESSIVE_INVES
 
 ## High-level components
 
-- **Modular feature architecture:** the long-term contract for independently enabled built-in features, explicit dependencies, lifecycle ownership, safe shutdown and private administration is documented in [Modular Feature Architecture](MODULE_ARCHITECTURE.md). The runtime module manager is not yet implemented; existing features are migrated incrementally rather than rewritten wholesale.
+- **Modular feature architecture:** the contract for independently enabled built-in features, explicit dependencies, lifecycle ownership, safe shutdown and private administration is documented in [Modular Feature Architecture](MODULE_ARCHITECTURE.md). A small trusted built-in lifecycle manager now provides dependency resolution, start/stop callbacks and cleanup ownership, but it is not wired into application startup and has no persisted desired state or Admin UI yet. Existing features remain in place and will be migrated incrementally rather than rewritten wholesale.
 
 - **Custom web interface:** lightweight HTML, CSS and JavaScript served by FastAPI. It now includes sign-in, authenticated chat, conversation history, account settings, memory controls and private/shared document-library screens.
 - **Web application:** Python/FastAPI. It serves the interface, liveness/readiness endpoints and authenticated account, chat, document and research APIs.
