@@ -66,3 +66,32 @@ Append a dated section for each run. Include:
 - operator approval state and remaining gates.
 
 Never include pairing tokens, private keys, passphrases, raw customer logs, full certificates containing private material, or other credentials. Keep detailed diagnostic collection separate and owner-authorised.
+
+## 2026-12-31 — reconciled PR head automated checks
+
+- Tested commit: `ca96275c3a6518e32632b7dfd12f18eeaa19232e`
+- Pull request head: `feat/host-worker-current-main-rebuild`
+- Environment: GitHub Actions, pull-request event
+- Overall result: all four exact-head workflows passed. This is automated CI evidence, not live-host acceptance.
+
+| Workflow | Run | Result |
+| --- | ---: | --- |
+| Tests | [#4315](https://github.com/lcswolf/orinoco-ai/actions/runs/52957661865) | Passed |
+| Container build | [#3350](https://github.com/lcswolf/orinoco-ai/actions/runs/52957661738) | Passed |
+| Host Worker independent release | [#245](https://github.com/lcswolf/orinoco-ai/actions/runs/52957661778) | Passed |
+| Host Worker signer independent release | [#28](https://github.com/lcswolf/orinoco-ai/actions/runs/52957661724) | Passed |
+
+This head also includes the acceptance-log index, reconciled CA custody documentation and preservation of the `backup` alert component in the current database alert allowlist.
+
+### TLS-handshake CRL enforcement investigation
+
+The current Caddyfile uses Caddy's standard `client_auth` CA trust-pool configuration. Caddy's standard distribution documents configurable client-certificate verifier modules, but the standard bundled verifier is the leaf allowlist; CRL revocation is not supplied by the current configuration. Orinoco separately checks the signer's signed CRL in the application heartbeat and renewal handlers. That application-layer check is not TLS-handshake rejection and must not be described as such.
+
+A candidate integration exists: `github.com/gr33nbl00d/caddy-revocation-validator`, which provides a non-standard Caddy verifier with CRL support (latest inspected tagged module: v1.1.0). It is not yet adopted. Before choosing it, the project must pin the exact Caddy and module versions, review its source and licence, build a reproducible Caddy binary, configure strict signed-CRL validation with fail-closed freshness semantics, define how the signer publishes the current CRL to the ingress without exposing signer private state, and test revocation plus stale/missing-CRL behaviour at the actual TLS handshake. Do not add a verifier directive to a stock Caddy image: it will not have the module and configuration validation will fail.
+
+References:
+- Caddy TLS client-auth documentation: https://caddyserver.com/docs/caddyfile/directives/tls
+- Candidate verifier source and configuration: https://github.com/Gr33nbl00d/caddy-revocation-validator
+- Candidate tagged module metadata: https://pkg.go.dev/github.com/gr33nbl00d/caddy-revocation-validator
+
+This investigation narrows the implementation choice but does not close the revocation gate.
