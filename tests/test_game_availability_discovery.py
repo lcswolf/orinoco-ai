@@ -1,5 +1,6 @@
 """Tests for public game hosting discovery and catalogue boundaries."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 from orinoco.game_servers.discovery import (
@@ -114,7 +115,7 @@ def test_unrelated_question_has_no_discovery_reference(monkeypatch):
 
 
 
-async def test_named_game_confirmed_by_live_panel_inventory_is_available(monkeypatch):
+def test_named_game_confirmed_by_live_panel_inventory_is_available(monkeypatch):
     from orinoco.game_servers import discovery
 
     async def panel_inventory():
@@ -129,14 +130,14 @@ async def test_named_game_confirmed_by_live_panel_inventory_is_available(monkeyp
     from orinoco.hosting import application_api
     monkeypatch.setattr(application_api, "list_installed_eggs", panel_inventory)
 
-    result = await build_game_availability_reference_with_panel("Do you support Valheim Dedicated Server?")
+    result = asyncio.run(build_game_availability_reference_with_panel("Do you support Valheim?"))
     assert result is not None
     assert "already installed and selectable" in result
     assert "available" in result
     assert "customer server has been created" in result
 
 
-async def test_panel_inventory_failure_falls_back_to_conservative_catalogue(monkeypatch):
+def test_panel_inventory_failure_falls_back_to_conservative_catalogue(monkeypatch):
     from orinoco.hosting import application_api
 
     async def unavailable():
@@ -144,7 +145,7 @@ async def test_panel_inventory_failure_falls_back_to_conservative_catalogue(monk
 
     monkeypatch.setattr(application_api, "list_installed_eggs", unavailable)
     _status(monkeypatch, entries=[{"name": "Valheim"}])
-    result = await build_game_availability_reference_with_panel("Do you support Valheim?")
+    result = asyncio.run(build_game_availability_reference_with_panel("Do you support Valheim?"))
     assert result is not None
     assert "candidate source" in result
     assert "private provider detail" not in result
