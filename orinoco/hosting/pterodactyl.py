@@ -725,7 +725,7 @@ async def create_server_backup(
     payload = await _request_backup_api(
         origin, token, identifier, method="POST", name=name
     )
-    backup = _validated_backup_attributes(payload.get("attributes"))
+    backup = _validated_backup_attributes(payload.get("attributes", payload.get("data")))
     if backup is None:
         raise PterodactylError("The Game Panel did not return a valid backup record.")
     return backup
