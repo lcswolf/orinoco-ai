@@ -46,7 +46,10 @@ from orinoco.hosting.manual_minecraft import (
     format_manual_minecraft_reply,
     parse_manual_minecraft_target,
 )
-from orinoco.game_servers.discovery import build_game_availability_reference
+from orinoco.game_servers.discovery import (
+    build_game_availability_reference,
+    format_broad_game_availability_reply,
+)
 from orinoco.db import (
     claim_discord_hosting_notification,
     acquire_hosting_monitoring_capacity_lease,
@@ -2101,6 +2104,11 @@ class OrinocoDiscordClient(discord.Client):
                 message,
                 format_manual_minecraft_reply(manual_minecraft_reference, content),
             )
+            return
+
+        broad_game_reply = format_broad_game_availability_reply(content)
+        if broad_game_reply is not None:
+            await self._send_ack(message, broad_game_reply)
             return
 
         game_availability_reference = build_game_availability_reference(

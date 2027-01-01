@@ -2,7 +2,10 @@
 
 from datetime import UTC, datetime, timedelta
 
-from orinoco.game_servers.discovery import build_game_availability_reference
+from orinoco.game_servers.discovery import (
+    build_game_availability_reference,
+    format_broad_game_availability_reply,
+)
 
 
 def _status(monkeypatch, *, status="current", entries=None, fetched_at=None):
@@ -28,6 +31,28 @@ def test_broad_game_question_offers_popular_choices_and_asks_follow_up(monkeypat
     assert "Palworld" in result
     assert "Did you have a particular game in mind?" in result
     assert "not a promise" in result
+
+
+def test_broad_game_availability_reply_is_deterministic_and_sets_expectations():
+    result = format_broad_game_availability_reply("What game servers are available?")
+    assert result is not None
+    assert "Minecraft" in result
+    assert "Rust" in result
+    assert "Valheim" in result
+    assert "not a promise" in result
+    assert "Did you have a particular game in mind?" in result
+
+
+def test_welsh_broad_game_availability_reply_is_deterministic():
+    result = format_broad_game_availability_reply("Pa gemau sydd ar gael?")
+    assert result is not None
+    assert "gweinyddion gemau" in result
+    assert "Rhestr gychwynnol" in result
+    assert "Oedd gêm benodol mewn golwg?" in result
+
+
+def test_unrelated_question_does_not_get_deterministic_game_reply():
+    assert format_broad_game_availability_reply("How do I change my password?") is None
 
 
 def test_welsh_broad_game_question_is_recognised(monkeypatch):
