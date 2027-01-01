@@ -1,3 +1,5 @@
+> **Console snapshot transport handoff (31 December 2026):** Console snapshot transport current-main handoff: branch `feat/console-snapshot-transport-current-main` is based on main after PR #532 merge. Ported the exact six-file transport/test/API-audit slice from PR #433 to avoid the old branch's one-commit divergence. Prior source head `261028f629784954d19a2051ffd9992358f1af6c` passed Python tests, CodeQL, container build/smoke and Ubuntu 24.04 install/recovery/rollback. The new branch requires fresh exact-head CI. Do not claim Discord integration or customer-ready collection; explicit per-request consent, active owner approval and private DM flow remain outstanding.
+
 ## PR #532 validation handoff — 31 December 2026
 
 - Initial Python CI on head `e4dc320fe077b72770846df740ab5b01f00b7f85`: 2,239 passed, 1 failed.

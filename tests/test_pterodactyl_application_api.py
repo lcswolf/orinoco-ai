@@ -262,7 +262,7 @@ def test_server_list_owner_flag_in_attributes_grants_only_supported_power_permis
     assert server is not None
     assert server["is_server_owner"] is True
     assert server["permissions"] == [
-        "control.restart", "control.start", "control.stop"
+        "control.restart", "control.start", "control.stop", "websocket.connect"
     ]
 
 
