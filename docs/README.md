@@ -29,7 +29,8 @@ This page is the documentation starting point. If you are new to Orinoco, begin 
 | Configure freshness and source verification for shared support answers | [Support Knowledge Freshness](SUPPORT_KNOWLEDGE_FRESHNESS.md) |
 | Evaluate Welsh and English model quality | [Language Support](LANGUAGE_SUPPORT.md) |
 | Configure and test the optional Discord text worker | [Discord Integration](DISCORD_INTEGRATION.md) and [Discord Staging Runbook](DISCORD_STAGING.md) |
-| Review the planned admin Host Worker test centre and its security/acceptance contract | [Host Worker Test Centre](HOST_WORKER_TEST_CENTRE.md) |
+| Review the admin Host Worker test centre and its security/acceptance contract | [Host Worker Test Centre](HOST_WORKER_TEST_CENTRE.md) |
+| Review dated Host Worker CI and disposable-host acceptance evidence | [Host Worker Acceptance Log](HOST_WORKER_ACCEPTANCE_LOG.md) |
 | Review Host Worker CA key custody, rotation, revocation and recovery gates | [Host Worker CA key custody](HOST_WORKER_CA_KEY_CUSTODY.md) |
 | Develop and test locally | [Development](DEVELOPMENT.md) |
 | Update an image or recover/roll back | [Updating and Rollback](UPDATING.md) |
