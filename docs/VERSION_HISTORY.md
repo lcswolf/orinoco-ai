@@ -7,6 +7,7 @@ This file records user-visible additions, fixes, operational changes and known l
 ### Added
 - **Support knowledge administration beyond 200 entries** (#536): the admin catalogue can load the full supported knowledge-store capacity of 1,000 entries, and save/read-back works for older entries beyond the former 200-entry window.
 - **Guarded Pterodactyl backup primitives** (#537): added allowlisted backup inventory and creation operations, plus deletion that requires explicit confirmation for the exact backup UUID.
+- **Preserve public Host Worker trust identity in application backups** ([PR #538](https://github.com/lcswolf/orinoco-ai/pull/538)): new manifests record the validated public offline-root certificate and SHA-256 fingerprint when the isolated signer is available, or an explicit unavailable state otherwise. Signer private keys, revocation ledger and CRL remain outside application backups; this metadata does not activate trust or make Host Worker production-ready.
 
 ### Safety and limitations
 - Backup creation is asynchronous: callers must poll and verify completion before relying on a backup.
@@ -17,6 +18,7 @@ This file records user-visible additions, fixes, operational changes and known l
 ### Verification
 - PR #536 exact-head Python tests passed; container and Ubuntu 24.04 Host Worker install/recovery/rollback checks passed.
 - PR #537 exact-head Python tests passed; container and Ubuntu 24.04 Host Worker install/recovery/rollback checks passed.
+- PR #538 exact-head Python tests and dependency audits passed; container build/smoke and Ubuntu 24.04 Host Worker install/recovery/rollback checks passed. Merged to main as `0eba4963433ef94b5885462de5757ba743b7b3b0`.
 - Post-merge main Python tests and CodeQL analyses passed for main commit `d6398162c56b81a97f920b6eb4253d10f062a86e`.
 - Post-merge main container build was still running when this entry was written. No next-beta image is claimed here.
 
