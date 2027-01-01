@@ -1866,7 +1866,7 @@ async def list_support_knowledge(
     category: str | None = None,
     language: str | None = None,
     search: str = Query(default="", max_length=120),
-    limit: int = Query(default=100, ge=1, le=200),
+    limit: int = Query(default=100, ge=1, le=1000),
 ) -> dict[str, object]:
     """List bounded shared support knowledge for administrators only."""
     _require_admin(request)
