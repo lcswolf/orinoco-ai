@@ -425,7 +425,7 @@ def test_schema_v34_upgrade_adds_host_worker_test_centre_and_reboot_evidence(tmp
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )
         }
-    assert version == CURRENT_SCHEMA_VERSION == 38
+    assert version == CURRENT_SCHEMA_VERSION == 39
     assert {
         "last_heartbeat_worker_version",
         "last_heartbeat_service_state",
@@ -464,7 +464,7 @@ def test_schema_v36_upgrade_adds_append_only_reboot_test_events(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type='trigger'"
             )
         }
-    assert version == CURRENT_SCHEMA_VERSION == 38
+    assert version == CURRENT_SCHEMA_VERSION == 39
     assert table is not None
     assert {
         "host_worker_reboot_test_events_no_update",
@@ -511,7 +511,7 @@ def test_schema_v37_upgrade_adds_idempotent_host_worker_certificate_renewals(tmp
     with sqlite3.connect(database) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         columns = {row[1] for row in connection.execute("PRAGMA table_info(host_worker_certificate_renewals)")}
-    assert version == 38
+    assert version == 39
     assert columns == {
         "current_certificate_fingerprint_sha256",
         "csr_sha256",
