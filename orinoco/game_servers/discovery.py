@@ -86,6 +86,67 @@ def format_broad_game_availability_reply(message: str) -> str | None:
     )
 
 
+
+async def build_game_availability_reference_with_panel(
+    message: str, *, database_path=None
+) -> str | None:
+    """Check the live Panel inventory before treating an upstream source as available.
+
+    This is a read-only Application API lookup. It never imports definitions or
+    creates customer servers. If the Panel cannot be checked, retain the
+    conservative cached-catalogue response rather than guessing.
+    """
+    if (
+        not isinstance(message, str)
+        or not message.strip()
+        or _BROAD_INTENT.search(message)
+        or not _GAME_QUESTION.search(message)
+    ):
+        return build_game_availability_reference(message, database_path=database_path)
+
+    try:
+        from orinoco.hosting.application_api import list_installed_eggs
+
+        panel_inventory = await list_installed_eggs()
+    except Exception:
+        # A missing credential, unsupported Panel, timeout or provider failure
+        # must not turn an unknown result into a positive availability claim.
+        return build_game_availability_reference(message, database_path=database_path)
+
+    if (
+        not isinstance(panel_inventory, dict)
+        or panel_inventory.get("panel_version_family") != "1.x"
+        or not isinstance(panel_inventory.get("eggs"), list)
+    ):
+        return build_game_availability_reference(message, database_path=database_path)
+
+    normalised_message = " " + _normalise(message) + " "
+    installed_names: set[str] = set()
+    for egg in panel_inventory["eggs"]:
+        if not isinstance(egg, dict):
+            continue
+        name = egg.get("name")
+        if not isinstance(name, str) or not name.strip():
+            continue
+        candidate = _normalise(name)
+        if len(candidate) >= 4 and f" {candidate} " in normalised_message:
+            installed_names.add(name.strip())
+
+    if len(installed_names) == 1:
+        installed_name = next(iter(installed_names))
+        return (
+            "GAME HOSTING DISCOVERY (internal guidance; do not mention internal "
+            "Panel APIs or implementation terms): A fresh read-only check of the "
+            "Cymru Hosting Game Panel confirms that a setup option named "
+            + installed_name
+            + " is already installed and selectable. You may tell the customer "
+            "this game server setup is available. Do not imply that a customer "
+            "server has been created, ordered or started; provisioning is a "
+            "separate customer-authorised workflow."
+        )
+
+    return build_game_availability_reference(message, database_path=database_path)
+
 def build_game_availability_reference(message: str, *, database_path=None) -> str | None:
     """Return a public, non-customer-specific discovery reference when relevant.
 
