@@ -39,7 +39,7 @@ from orinoco.hosting.context import (
     build_hosting_reference_section,
 )
 from orinoco.hosting.manual_minecraft import build_manual_minecraft_reference
-from orinoco.game_servers.discovery import build_game_availability_reference
+from orinoco.game_servers.discovery import build_game_availability_reference_with_panel
 from orinoco.knowledge_sources import build_knowledge_reference
 from orinoco.game_release_context import build_minecraft_release_context
 from orinoco.rust_release_context import build_rust_release_context
@@ -238,7 +238,7 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, object]:
                 database_path=database_path,
             )
         )
-        game_availability_reference = build_game_availability_reference(
+        game_availability_reference = await build_game_availability_reference_with_panel(
             payload.message, database_path=database_path
         )
         knowledge_reference = build_knowledge_reference(payload.message, database_path=database_path)
