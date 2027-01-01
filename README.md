@@ -4,7 +4,7 @@
 
 Orinoco is designed for individuals, communities and hosting teams who want an assistant they can run and manage themselves. It uses Ollama for local language-model inference and a custom web interface built for Orinoco.
 
-> **Project status: active development / community beta.** Main now includes verified game-availability discovery across web chat and Discord, Welsh-aware broad game questions, audited administrator setup-definition linking, and refreshed SHA-256 hash-locked dependencies. Post-merge CI is being verified. Beta.48 remains the last published release recorded; beta.49 is not yet published. Host Worker pairing and enhanced diagnostics remain security-gated. Orinoco is not production-ready.
+> **Project status: community beta — 1 January 2027.** Beta `0.1.0-beta.50` has been published from mainline commit `0bc20d36cf91769027b14b2f2987b57251fe2d61`; the immutable image digest is `sha256:22ee936932afdd89d8e3a6721d9d8925003e14de10d06c469c0d4ea07343b81b`. Mainline Python tests, container build/smoke, Host Worker Ubuntu 24.04 install/recovery/rollback and CodeQL analyses passed. Live Pterodactyl installation/update and Host Worker disposable-VM acceptance remain outstanding. Host Worker is integrated into the application but its separately versioned worker/signer release assets are not yet published or enabled for installation. Enhanced diagnostics remain gated. Orinoco is not production-ready.
 
 ## What Orinoco provides
 
