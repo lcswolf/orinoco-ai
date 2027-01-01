@@ -2111,7 +2111,7 @@ class OrinocoDiscordClient(discord.Client):
             await self._send_ack(message, broad_game_reply)
             return
 
-        game_availability_reference = build_game_availability_reference(
+        game_availability_reference = await build_game_availability_reference_with_panel(
             content, database_path=get_database_path()
         )
         game_version_reference, game_version_guidance = (
