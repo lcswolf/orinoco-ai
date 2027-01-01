@@ -149,3 +149,21 @@ def test_panel_inventory_failure_falls_back_to_conservative_catalogue(monkeypatc
     assert result is not None
     assert "candidate source" in result
     assert "private provider detail" not in result
+
+
+
+def test_generic_support_word_does_not_match_unrelated_installed_setup(monkeypatch):
+    from orinoco.hosting import application_api
+
+    async def panel_inventory():
+        return {
+            "panel_version_family": "1.x",
+            "eggs": [{"name": "Support Tool"}],
+        }
+
+    monkeypatch.setattr(application_api, "list_installed_eggs", panel_inventory)
+    _status(monkeypatch, entries=[{"name": "Valheim"}])
+    result = asyncio.run(build_game_availability_reference_with_panel("Do you support Valheim?"))
+    assert result is not None
+    assert "already installed and selectable" not in result
+    assert "candidate source" in result
