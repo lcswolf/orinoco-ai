@@ -120,13 +120,14 @@ def build_game_availability_reference(message: str, *, database_path=None) -> st
         names = sorted({str(item["name"]) for item in matches})[:5]
         return (
             "GAME HOSTING DISCOVERY (internal guidance; never mention eggs, installation definitions, "
-            "catalogues or Admin actions to customers): The verified catalogue contains a "
-            "suitable installation definition for "
+            "catalogues or Admin actions to customers): The official upstream catalogue lists a "
+            "candidate source for "
             + ", ".join(names)
-            + ". This confirms a technical installation option only; it does not prove that "
-            "the game is enabled in this customer's panel, commercially offered, provisioned, "
-            "or ready for immediate setup. Do not claim 'yes, we host it' or promise availability. "
-            "Explain that the team can confirm the service and setup options before the customer "
+            + ". A catalogue listing alone does not prove the definition has been fetched, "
+            "security-reviewed, approved, imported into the Cymru Hosting Game Panel, or tested. "
+            "Treat this as 'source found; awaiting administrator review', not as available now. "
+            "Do not claim 'yes, we host it', 'ready to set up' or promise availability. "
+            "Explain that the team needs to review and confirm the setup option before the customer "
             "commits. Do not expose internal preparation steps or promise an exact turnaround."
         )
 
