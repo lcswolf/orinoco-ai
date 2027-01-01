@@ -15,6 +15,9 @@ on:
       - "requirements.lock"
       - ".dockerignore"
       - "compose.yaml"
+      - "compose.host-worker-signer.yaml"
+      - "docs/DOCKER_COMPOSE.md"
+      - "docs/HOST_WORKER_SIGNER_IMPLEMENTATION.md"
       - ".env.example"
       - "egg/**"
       - ".github/workflows/container.yml"
@@ -27,6 +30,9 @@ on:
       - "requirements.lock"
       - ".dockerignore"
       - "compose.yaml"
+      - "compose.host-worker-signer.yaml"
+      - "docs/DOCKER_COMPOSE.md"
+      - "docs/HOST_WORKER_SIGNER_IMPLEMENTATION.md"
       - ".env.example"
       - "egg/**"
       - ".github/workflows/container.yml"
@@ -51,7 +57,10 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Validate Docker Compose configuration
-        run: docker compose --env-file .env.example config --quiet
+        run: |
+          docker compose --env-file .env.example config --quiet
+          ORINOCO_HOST_WORKER_SIGNER_GID=20001 docker compose --env-file .env.example \
+            -f compose.yaml -f compose.host-worker-signer.yaml config --quiet
 
       - name: Validate shell scripts
         run: for script in docker/*.sh; do sh -n "$script"; done
@@ -65,6 +74,39 @@ jobs:
           set -euo pipefail
           caddy_log="$RUNNER_TEMP/caddy-validation.log"
           nginx_log="$RUNNER_TEMP/nginx-validation.log"
+          proxy_pki="$RUNNER_TEMP/orinoco-host-worker-proxy"
+          mkdir -m 0700 "$proxy_pki"
+
+          # Generate throwaway local-hop credentials for config validation.
+          openssl genpkey -algorithm ED25519 -out "$proxy_pki/ca.key"
+          openssl req -x509 -new -key "$proxy_pki/ca.key" -out "$proxy_pki/ca.crt" -days 2 \
+            -subj "/CN=CI Orinoco Host Worker Proxy CA" \
+            -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
+            -addext "keyUsage=critical,keyCertSign,cRLSign"
+          openssl genpkey -algorithm ED25519 -out "$proxy_pki/server.key"
+          openssl req -new -key "$proxy_pki/server.key" -out "$proxy_pki/server.csr" \
+            -subj "/CN=orinoco-host-worker-proxy.internal"
+          cat > "$proxy_pki/server.ext" <<'EOF'
+          basicConstraints=critical,CA:FALSE
+          keyUsage=critical,digitalSignature
+          extendedKeyUsage=serverAuth
+          subjectAltName=DNS:orinoco-host-worker-proxy.internal
+          EOF
+          openssl x509 -req -in "$proxy_pki/server.csr" -CA "$proxy_pki/ca.crt" \
+            -CAkey "$proxy_pki/ca.key" -CAcreateserial -out "$proxy_pki/server.crt" \
+            -days 2 -extfile "$proxy_pki/server.ext"
+          openssl genpkey -algorithm ED25519 -out "$proxy_pki/client.key"
+          openssl req -new -key "$proxy_pki/client.key" -out "$proxy_pki/client.csr" \
+            -subj "/CN=orinoco-caddy-proxy"
+          cat > "$proxy_pki/client.ext" <<'EOF'
+          basicConstraints=critical,CA:FALSE
+          keyUsage=critical,digitalSignature
+          extendedKeyUsage=clientAuth
+          subjectAltName=URI:urn:orinoco:proxy:caddy
+          EOF
+          openssl x509 -req -in "$proxy_pki/client.csr" -CA "$proxy_pki/ca.crt" \
+            -CAkey "$proxy_pki/ca.key" -CAserial "$proxy_pki/ca.srl" \
+            -out "$proxy_pki/client.crt" -days 2 -extfile "$proxy_pki/client.ext"
 
           set +e
           docker run --rm \
@@ -77,8 +119,14 @@ jobs:
           caddy_status=$?
           cat "$caddy_log"
 
+          # The dedicated host-worker-caddy.yml workflow builds the pinned custom
+          # Caddy module and validates the optional Host Worker site. Do not parse
+          # that site with stock Caddy here; it intentionally rejects the custom
+          # revocation verifier directive.
           docker run --rm \
             --volume "$PWD/deploy/nginx/orinoco.conf.example:/etc/nginx/conf.d/orinoco.conf:ro" \
+            --volume "$PWD/deploy/nginx/host-worker.conf.example:/etc/nginx/conf.d/zz-host-worker.conf:ro" \
+            --volume "$proxy_pki:/etc/orinoco-host-worker-proxy:ro" \
             nginx:1.28-alpine nginx -t >"$nginx_log" 2>&1
           nginx_status=$?
           cat "$nginx_log"
@@ -88,6 +136,59 @@ jobs:
             echo "One or more reverse-proxy templates failed validation."
             exit 1
           fi
+
+          # Exercise the local proxy authentication boundary, not just syntax:
+          # no certificate and the wrong certificate must be rejected; the
+          # dedicated Caddy client identity must reach the Nginx 404 catch-all.
+          nginx_test_container="orinoco-host-worker-proxy-mtls-test"
+          docker run --detach --name "$nginx_test_container" \
+            --volume "$PWD/deploy/nginx/orinoco.conf.example:/etc/nginx/conf.d/orinoco.conf:ro" \
+            --volume "$PWD/deploy/nginx/host-worker.conf.example:/etc/nginx/conf.d/zz-host-worker.conf:ro" \
+            --volume "$proxy_pki:/etc/orinoco-host-worker-proxy:ro" \
+            nginx:1.28-alpine >/dev/null
+          trap 'docker rm -f "$nginx_test_container" >/dev/null 2>&1 || true' EXIT
+
+          docker run --rm --network "container:$nginx_test_container" \
+            --volume "$proxy_pki:/pki:ro" python:3.12-alpine python - <<'PY'
+          import socket
+          import ssl
+
+          HOST = "127.0.0.1"
+          PORT = 8082
+          SERVER_NAME = "orinoco-host-worker-proxy.internal"
+
+          def connect(cert=None, key=None):
+              context = ssl.create_default_context(cafile="/pki/ca.crt")
+              if cert and key:
+                  context.load_cert_chain(cert, key)
+              raw = socket.create_connection((HOST, PORT), timeout=4)
+              return context.wrap_socket(raw, server_hostname=SERVER_NAME)
+
+          try:
+              connect()
+          except (ssl.SSLError, OSError):
+              pass
+          else:
+              raise SystemExit("Nginx accepted a local connection without Caddy's client certificate")
+
+          try:
+              wrong = connect("/pki/server.crt", "/pki/server.key")
+              wrong.sendall(b"GET / HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n")
+              wrong_response = wrong.recv(4096)
+              wrong.close()
+              if not wrong_response.startswith(b"HTTP/1.1 403"):
+                  raise SystemExit("Nginx accepted a non-Caddy client identity")
+          except (ssl.SSLError, OSError):
+              pass
+
+          accepted = connect("/pki/client.crt", "/pki/client.key")
+          accepted.sendall(b"GET / HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n")
+          response = accepted.recv(4096)
+          accepted.close()
+          if not response.startswith(b"HTTP/1.1 404"):
+              raise SystemExit(f"Expected authenticated Caddy identity to reach the 404 catch-all, got {response[:80]!r}")
+          print("Local proxy mTLS acceptance passed: unauthenticated and wrong identities rejected; Caddy identity accepted.")
+          PY
 
       - name: Upload proxy validation logs
         if: always()
@@ -220,11 +321,15 @@ jobs:
           sudo bash scripts/install-host-worker.sh
           sudo systemctl is-enabled --quiet orinoco-host-worker.timer
           sudo systemctl is-active --quiet orinoco-host-worker.timer
-          sudo systemctl start orinoco-host-worker.service
+          if ! sudo systemctl start orinoco-host-worker.service; then
+            sudo systemctl status orinoco-host-worker.service --no-pager || true
+            sudo journalctl -u orinoco-host-worker.service -n 100 --no-pager || true
+            exit 1
+          fi
           sudo test -f /var/lib/orinoco-host-worker/heartbeat.json
           test "$(sudo stat -c '%a' /var/lib/orinoco-host-worker/heartbeat.json)" = "600"
           test "$(sudo stat -c '%U:%G' /var/lib/orinoco-host-worker/heartbeat.json)" = "orinoco-worker:orinoco-worker"
-          sudo python3 -c "import json; p='/var/lib/orinoco-host-worker/heartbeat.json'; d=json.load(open(p)); assert d['schema_version']==1 and d['worker_version']=='0.1.0'"
+          sudo python3 -c "import json; p='/var/lib/orinoco-host-worker/heartbeat.json'; d=json.load(open(p)); assert d['schema_version']==1 and d['worker_version']=='0.3.0'"
 
       - name: Verify a failed run can recover cleanly
         if: steps.detect.outputs.present == 'true'
