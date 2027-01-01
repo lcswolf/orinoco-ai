@@ -1,3 +1,10 @@
+# 2027-01-01 — Mainline integration rebuild
+
+- Rebased the 68-file Host Worker implementation slice onto current main in `feat/host-worker-mainline-integration`.
+- Mainline changes retained: diagnostic evidence schema, backup alert component and support-knowledge timing panel.
+- Database schema advanced to v39 to include both mainline diagnostic evidence and Host Worker certificate-renewal/Test Centre records.
+- Prior PR #520 exact-head automated evidence remains historical only; this new integrated head requires fresh CI. No live disposable-host/Game Panel acceptance is claimed by this port.
+
 # Host Worker acceptance log
 
 This is the chronological evidence log for Host Worker installation and integration acceptance. Keep it factual: a green CI run is not a live-host acceptance result, and an implementation milestone is not a release approval.
