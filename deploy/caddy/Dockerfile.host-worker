@@ -1,0 +1,8 @@
+# Reproducible Caddy build with the pinned Host Worker CRL verifier.
+# Build with: docker build -f deploy/caddy/Dockerfile.host-worker -t orinoco-caddy-host-worker:2.11.9 .
+FROM caddy:2.11.9-builder AS builder
+RUN xcaddy build v2.11.9 \
+    --with github.com/gr33nbl00d/caddy-revocation-validator@v1.1.0
+
+FROM caddy:2.11.9-alpine
+COPY --from=builder /usr/bin/caddy /usr/bin/caddy
