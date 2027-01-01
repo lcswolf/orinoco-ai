@@ -2311,7 +2311,7 @@ async function loadAdminSupportKnowledge() {
     const category = document.getElementById("support-knowledge-category-filter").value.trim();
     const language = document.getElementById("support-knowledge-language-filter").value;
     const search = document.getElementById("support-knowledge-search").value.trim();
-    const params = new URLSearchParams({ status: filter, limit: "200" });
+    const params = new URLSearchParams({ status: filter, limit: "1000" });
     if (category) params.set("category", category);
     if (language) params.set("language", language);
     if (search) params.set("search", search);

@@ -623,8 +623,8 @@ def list_entries(
     """Return bounded administrator-facing knowledge records and their variants."""
     if status not in {"all", "pending", "approved", "disabled", "expired", "review"}:
         raise ValueError("Invalid knowledge status filter.")
-    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 200:
-        raise ValueError("Knowledge list limit must be between 1 and 200.")
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
+        raise ValueError("Knowledge list limit must be between 1 and 1000.")
     if category is not None and not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,39}", category):
         raise ValueError("Invalid knowledge category.")
     if language is not None and language not in {"en", "cy", "both"}:

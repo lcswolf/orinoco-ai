@@ -510,7 +510,7 @@ async def revoke_host_worker(
 @router.get("/diagnostic-approvals")
 async def get_diagnostic_approvals(
     request: Request,
-    limit: int = Query(default=100, ge=1, le=200),
+    limit: int = Query(default=100, ge=1, le=1000),
 ) -> dict[str, object]:
     """Return scoped diagnostic-consent metadata to authorised staff only."""
     _require_admin(request)
@@ -1866,7 +1866,7 @@ async def list_support_knowledge(
     category: str | None = None,
     language: str | None = None,
     search: str = Query(default="", max_length=120),
-    limit: int = Query(default=100, ge=1, le=200),
+    limit: int = Query(default=100, ge=1, le=1000),
 ) -> dict[str, object]:
     """List bounded shared support knowledge for administrators only."""
     _require_admin(request)
@@ -1933,7 +1933,7 @@ async def save_support_knowledge(
             freshness_class=payload.freshness_class,
             database_path=get_database_path(),
         )
-        entries = list_entries(database_path=get_database_path(), limit=200)
+        entries = list_entries(database_path=get_database_path(), limit=1000)
         saved = next((item for item in entries if item["entry_id"] == entry_id), None)
         if saved is None:
             raise HTTPException(status_code=500, detail="Saved support knowledge could not be read back.")
