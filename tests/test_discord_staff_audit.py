@@ -38,7 +38,7 @@ def test_staff_access_audit_records_actor_guild_capability_target_and_outcome(tm
     assert events[0]["server_identifier"] == "server-abc"
     assert events[0]["outcome"] == "allowed"
     assert events[0]["reason_code"] == "live_grant_and_owner_match"
-    assert CURRENT_SCHEMA_VERSION == 35
+    assert CURRENT_SCHEMA_VERSION == 39
 
 
 @pytest.mark.parametrize(

@@ -141,18 +141,6 @@ def test_every_form_control_has_an_accessible_name() -> None:
     assert not missing, f"Form controls without accessible names: {missing}"
 
 
-def test_host_worker_ui_never_equates_pairing_with_verified_health() -> None:
-    """Host inventory distinguishes pairing from authenticated heartbeat evidence."""
-    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
-    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
-
-    assert "Paired — awaiting Test Centre verification" in script
-    assert "No authenticated heartbeat received — this host is not yet verified." in script
-    assert "Last authenticated heartbeat received:" in script
-    assert "Heartbeat evidence is missing from the inventory response" in script
-    assert "Paired is not the same as connected" in html
-
-
 def test_private_memories_navigation_prompts_for_sign_in() -> None:
     """Unauthenticated users should receive a clear sign-in prompt, not a dead link."""
     script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
@@ -184,3 +172,97 @@ def test_backup_key_is_generated_locally_and_cleared_when_settings_close() -> No
     assert "value.select();" in script
     assert 'settingsDialog.addEventListener("close"' in script
     assert 'adminRecoveryDialog.addEventListener("close"' in script
+
+
+
+def test_host_worker_pairing_requires_separate_mtls_hostname_and_keeps_token_out_of_command() -> None:
+    """The admin flow must prepare a dedicated mTLS endpoint and never put tokens in argv."""
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="host-worker-heartbeat-url"' in html
+    assert 'for="host-worker-heartbeat-url"' in html
+    assert "dedicated HTTPS hostname" in html
+    assert "function getHostWorkerHeartbeatOrigin()" in script
+    assert 'url.protocol !== "https:"' in script
+    assert 'url.hostname.toLowerCase() === window.location.hostname.toLowerCase()' in script
+    assert "pairButton.disabled = !hostWorkerCAFingerprint || window.location.protocol !== \"https:\" || !heartbeatOrigin" in script
+
+    start = script.index("commandArea.value =")
+    end = script.index("const copyCommand", start)
+    command_builder = script[start:end]
+    assert "sudo -u orinoco-worker" in command_builder
+    assert '" --heartbeat-url " + heartbeatOrigin' in command_builder
+    assert "result.token" not in command_builder
+    assert " --ca-fingerprint " in command_builder
+    assert "Paired — awaiting Test Centre verification" in script
+    assert "Last authenticated heartbeat received:" in script
+    assert "No authenticated heartbeat received — this host is not yet verified." in script
+    assert "Paired is not the same as connected." in html
+
+
+def test_public_caddy_sites_cannot_forward_spoofed_worker_identity_headers() -> None:
+    """Only the dedicated mTLS site may set worker identity headers."""
+    caddy = (ROOT / "deploy" / "caddy" / "Caddyfile.example").read_text(encoding="utf-8")
+    worker = (ROOT / "deploy" / "caddy" / "host-worker.Caddyfile.example").read_text(encoding="utf-8")
+
+    assert caddy.count("header_up -X-Orinoco-Worker-Client-Verify") == 2
+    assert caddy.count("header_up -X-Orinoco-Worker-Cert-Fingerprint") == 2
+    assert caddy.count("header_up -X-Orinoco-Worker-Cert-URI") == 2
+    assert "mode require_and_verify" in worker
+    assert 'header_up X-Orinoco-Worker-Client-Verify "SUCCESS"' in worker
+    assert "http.request.tls.client.fingerprint" in worker
+    assert "http.request.tls.client.san.uris.0" in worker
+
+
+
+def test_host_worker_test_centre_evaluates_evidence_without_remote_commands() -> None:
+    """The Test Centre button must evaluate stored evidence and remain non-mutating."""
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "function renderHostWorkerTestRun(" in script
+    assert "Verify latest heartbeat evidence" in script
+    assert "heartbeatStateLabels = { fresh: \"Fresh\", stale: \"Stale\", unavailable: \"Unavailable\", unknown: \"Unknown\" }" in script
+    assert "/test-centre/verify" in script
+    assert "No remote shell, restart or extra log collection." in script
+    assert "feedback.textContent = result.verified" in script
+    assert "Test Centre checks failed. The host remains Paired" in script
+
+
+
+def test_reboot_acceptance_is_explicitly_limited_to_disposable_test_hosts():
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="host-worker-disposable-test" type="checkbox"' in html
+    assert "Never select this for a customer production host." in html
+    assert "is_disposable_test: disposableTest" in script
+    assert 'host.is_disposable_test' in script
+    assert "/test-centre/reboot/start" in script
+    assert "/test-centre/reboot/verify" in script
+    assert "Orinoco will not reboot it." in script
+    assert "Reboot this disposable VM manually using its provider or host console" in script
+
+
+
+def test_test_centre_and_reboot_evidence_are_downloadable_as_bounded_json():
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+    assert 'downloadButton.textContent = "Download evidence"' in script
+    assert 'evidence_type: "orinoco_host_worker_test_centre"' in script
+    assert 'rebootDownload.textContent = "Download reboot evidence"' in script
+    assert 'evidence_type: "orinoco_host_worker_reboot_acceptance"' in script
+    assert "new Blob([JSON.stringify(evidence, null, 2)]" in script
+    assert "URL.revokeObjectURL(objectUrl)" in script
+
+
+
+def test_host_worker_ca_ui_explains_isolated_signer_and_offline_root_boundary():
+    html = (ROOT / "orinoco" / "static" / "index.html").read_text(encoding="utf-8")
+    script = (ROOT / "orinoco" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "separately versioned, least-privilege signer" in html
+    assert "offline root private key stays on a disconnected operator workstation" in html
+    assert "Orinoco's web process never stores or reads either CA private key" in html
+    assert "Provisioning is an operator-run host task" in html
+    assert "Copy public root certificate" in html
+    assert "Isolated signer ready" in script
+    assert "host-worker-ca-initialize" not in html
+    assert "Isolated signer ready" in script

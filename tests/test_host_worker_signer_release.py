@@ -3,13 +3,14 @@ from __future__ import annotations
 import pytest
 
 from orinoco import host_worker_signer_release as release
+from orinoco_host_worker_signer import __version__ as signer_version
 
 
 def test_signer_release_manifest_fails_closed_until_digest_is_pinned(monkeypatch):
     monkeypatch.setattr(release, "_ARCHIVE_SHA256", None)
     manifest = release.host_worker_signer_release_manifest()
     assert manifest["component_id"] == "host-worker-signer"
-    assert manifest["version"] == "0.1.0"
+    assert manifest["version"] == signer_version == "0.1.0"
     assert manifest["available"] is False
     assert manifest["sha256"] is None
     assert release.build_host_worker_signer_install_script(app_uid=1000, app_gid=2000) is None

@@ -467,7 +467,7 @@ def test_host_worker_install_script_endpoint_returns_only_generated_text_for_adm
     assert response.status_code == 200
     payload = response.json()
     assert payload["component_id"] == "host-worker"
-    assert payload["version"] == "0.1.0"
+    assert payload["version"] == "0.3.0"
     assert payload["sha256"] == "b" * 64
     assert payload["execution_boundary"] == "copy-and-run-explicitly-on-target-host"
     assert "sha256sum --check" in payload["script"]
@@ -570,3 +570,83 @@ def test_host_worker_admin_routes_are_csrf_protected_and_return_token_once(tmp_p
     assert rows[first_hash] is not None
     assert rows[second_hash] is not None
     assert state == "revoked"
+
+
+
+def test_host_worker_ca_is_admin_only_and_local_initialization_is_disabled(tmp_path, monkeypatch):
+    database = tmp_path / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("caadmin", "a-long-admin-password-123", role="admin", database_path=database)
+    create_user("causer", "a-long-user-password-456", database_path=database)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        anonymous = client.get("/api/admin/host-worker/ca/status")
+        sign_in(client, "causer", "a-long-user-password-456")
+        standard_user = client.get("/api/admin/host-worker/ca/status")
+        denied_init = client.post(
+            "/api/admin/host-worker/ca/initialize",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        sign_in(client, "caadmin", "a-long-admin-password-123")
+        before = client.get("/api/admin/host-worker/ca/status")
+        initialized = client.post(
+            "/api/admin/host-worker/ca/initialize",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        initialized_again = client.post(
+            "/api/admin/host-worker/ca/initialize",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        status = client.get("/api/admin/host-worker/ca/status")
+        certificate = client.get("/api/admin/host-worker/ca/certificate")
+
+    assert anonymous.status_code in {401, 403}
+    assert standard_user.status_code == 403
+    assert denied_init.status_code == 403
+    assert before.status_code == 200
+    assert before.json()["initialized"] is False
+    assert initialized.status_code == 410
+    assert initialized_again.status_code == 410
+    assert status.json()["initialized"] is False
+    assert certificate.status_code == 409
+    assert not (tmp_path / "host-worker-ca" / "host-worker-ca-key.pem").exists()
+
+
+
+def test_host_worker_test_centre_route_is_admin_csrf_protected_and_records_failure(tmp_path, monkeypatch):
+    database = tmp_path / "orinoco.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    admin = create_user("testcentreadminapi", "a-long-admin-password-123", role="admin", database_path=database)
+    owner = create_user("testcentreownerapi", "a-long-owner-password-456", database_path=database)
+    from orinoco.host_worker.store import create_host_record
+    host = create_host_record(
+        owner_user_id=owner.id,
+        display_name="Not yet paired",
+        created_by_user_id=admin.id,
+        database_path=database,
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        sign_in(client, "testcentreadminapi", "a-long-admin-password-123")
+        missing_csrf = client.post(
+            f"/api/admin/host-workers/{host['host_id']}/test-centre/verify"
+        )
+        verified = client.post(
+            f"/api/admin/host-workers/{host['host_id']}/test-centre/verify",
+            headers={"X-CSRF-Token": csrf(client)},
+        )
+        listed = client.get("/api/admin/host-workers")
+
+    assert missing_csrf.status_code == 403
+    assert verified.status_code == 200
+    assert verified.json()["status"] == "failed"
+    assert verified.json()["verified"] is False
+    assert any(check["check_id"] == "host_pairing" and check["status"] == "failed" for check in verified.json()["checks"])
+    assert verified.headers["cache-control"] == "no-store, private"
+    assert listed.json()["hosts"][0]["last_test_run_status"] == "failed"
+    assert listed.json()["hosts"][0]["last_test_run_id"] == verified.json()["run_id"]
+    assert listed.json()["hosts"][0]["last_test_run_correlation_id"] == verified.json()["correlation_id"]
+    assert listed.json()["hosts"][0]["status"] == "pending_pairing"
+    assert listed.json()["hosts"][0]["heartbeat_state"] == "unknown"

@@ -19,6 +19,8 @@ for protected_path in \
   /var/lib \
   "$STATE_DIR" \
   "$STATE_DIR/heartbeat.json" \
+  "$STATE_DIR/pairing" \
+  "$STATE_DIR/worker-identity-ed25519.pem" \
   /etc \
   /etc/systemd \
   /etc/systemd/system \
@@ -32,6 +34,14 @@ if id "$SERVICE_USER" >/dev/null 2>&1; then
   [[ "$service_uid" =~ ^[0-9]+$ && "$service_uid" -lt 1000 ]] || fail "existing worker account is not a system account."
   [[ "$service_home" == "/nonexistent" && "$service_shell" == "/usr/sbin/nologin" ]] || fail "existing worker account has unexpected home or shell settings."
   [[ "$(id -gn "$SERVICE_USER")" == "$SERVICE_GROUP" ]] || fail "existing worker account has an unexpected primary group."
+fi
+
+# Preserve the unprivileged service account when it owns a prepared or paired
+# identity. Removing that account would orphan the private key and make a
+# safe reinstall impossible. A deliberate purge removes both state and account.
+has_identity_state=false
+if [[ -d "$STATE_DIR/pairing" || -f "$STATE_DIR/worker-identity-ed25519.pem" ]]; then
+  has_identity_state=true
 fi
 
 systemctl disable --now orinoco-host-worker.timer >/dev/null 2>&1 || true
@@ -52,7 +62,11 @@ elif [[ -d "$STATE_DIR" ]]; then
 fi
 
 if id "$SERVICE_USER" >/dev/null 2>&1; then
-  userdel "$SERVICE_USER"
+  if [[ "${1:-}" == "--purge-state" || "$has_identity_state" != true ]]; then
+    userdel "$SERVICE_USER"
+  else
+    printf 'Preserving locked service account %s because it owns the retained Host Worker identity.\\n' "$SERVICE_USER"
+  fi
 fi
 
 if [[ "${1:-}" == "--purge-state" ]]; then
