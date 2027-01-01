@@ -58,6 +58,34 @@ def _catalogue_freshness(status: dict[str, object]) -> tuple[bool, str]:
     return True, fetched.isoformat()
 
 
+def format_broad_game_availability_reply(message: str) -> str | None:
+    """Answer broad game-hosting discovery questions without spending model inference.
+
+    The shortlist is exploratory only: it does not claim that every title is
+    installed, reviewed, commercially offered or immediately deployable.
+    """
+    if not isinstance(message, str) or not message.strip() or not _BROAD_INTENT.search(message):
+        return None
+    welsh = bool(re.search(r"\\b(?:pa|gemau|ar gael|gweinyddion)\\b", message, re.IGNORECASE))
+    shortlist = ", ".join(POPULAR_GAME_CHOICES)
+    if welsh:
+        return (
+            "Gallwn edrych ar amrywiaeth o opsiynau gweinyddion gemau, gan gynnwys: "
+            + shortlist
+            + ". Rhestr gychwynnol yw hon yn unig; nid yw'n golygu bod pob gêm eisoes "
+            "wedi'i gosod na'i chymeradwyo ar gyfer gosod ar unwaith. "
+            "Byddwn yn gwirio'r opsiwn penodol cyn cadarnhau argaeledd. "
+            "Oedd gêm benodol mewn golwg?"
+        )
+    return (
+        "We can look at a range of game-server options, including: "
+        + shortlist
+        + ". This is a starting shortlist, not a promise that every title is already "
+        "installed, reviewed or ready for immediate setup. We'll check the specific "
+        "game before confirming availability. Did you have a particular game in mind?"
+    )
+
+
 def build_game_availability_reference(message: str, *, database_path=None) -> str | None:
     """Return a public, non-customer-specific discovery reference when relevant.
 
