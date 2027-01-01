@@ -52,8 +52,6 @@ def test_backup_is_encrypted_and_verifiable(tmp_path, monkeypatch) -> None:
 
 
 def test_application_backup_records_only_public_host_worker_root_trust(tmp_path, monkeypatch) -> None:
-    from orinoco.host_worker_signer_client import HostWorkerSignerClient
-
     root_pem = "-----BEGIN CERTIFICATE-----\\npublic-root-certificate\\n-----END CERTIFICATE-----"
 
     class AvailableSigner:
