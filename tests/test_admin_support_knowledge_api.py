@@ -3,7 +3,7 @@
 from fastapi.testclient import TestClient
 
 from orinoco.db import create_user, initialise_database
-from orinoco.game_knowledge.knowledge_base import lookup_approved_answer
+from orinoco.game_knowledge.knowledge_base import lookup_approved_answer, upsert_entry
 from orinoco.main import app
 
 
@@ -340,3 +340,55 @@ def test_support_knowledge_admin_search_filters_all_entry_fields(tmp_path, monke
     assert matches.status_code == 200
     assert [item["entry_id"] for item in matches.json()["entries"]] == ["rust"]
     assert invalid.status_code == 422
+
+
+def test_support_knowledge_admin_lists_and_edits_entries_beyond_legacy_200_limit(tmp_path, monkeypatch):
+    database = tmp_path / "support-knowledge-large-list.sqlite3"
+    monkeypatch.setenv("ORINOCO_DATABASE_PATH", str(database))
+    initialise_database(database)
+    create_user("knowledgeadmin", "a-long-admin-password-123", role="admin", database_path=database)
+
+    # Put the target entry first so it falls outside the former newest-200
+    # read-back window after 205 newer records are added.
+    upsert_entry(
+        "older-entry",
+        question_variants=["How do I find the older support entry?"],
+        answer="Original answer.",
+        category="game_panel",
+        language="en",
+        source_url="https://docs.cymru-hosting.example/older",
+        source_title="Older guide",
+        approved=False,
+        enabled=True,
+        database_path=database,
+    )
+    for index in range(205):
+        upsert_entry(
+            f"newer-{index:03d}",
+            question_variants=[f"What is support topic number {index}?"],
+            answer=f"Answer {index}.",
+            category="game_panel",
+            language="en",
+            source_url="https://docs.cymru-hosting.example/topic",
+            source_title="Support guide",
+            approved=False,
+            enabled=True,
+            database_path=database,
+        )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        _sign_in(client, "knowledgeadmin", "a-long-admin-password-123")
+        full_list = client.get("/api/admin/knowledge?limit=1000")
+        updated_payload = _entry("older-entry", "How do I find the older support entry?")
+        updated_payload["answer"] = "Updated answer for the older entry."
+        updated = client.put(
+            "/api/admin/knowledge/older-entry",
+            headers={"X-CSRF-Token": _csrf(client)},
+            json=updated_payload,
+        )
+
+    assert full_list.status_code == 200
+    assert len(full_list.json()["entries"]) == 206
+    assert updated.status_code == 200
+    assert updated.json()["entry"]["entry_id"] == "older-entry"
+    assert updated.json()["entry"]["answer"] == "Updated answer for the older entry."
