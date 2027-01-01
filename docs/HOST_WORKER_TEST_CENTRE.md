@@ -1,105 +1,105 @@
 # Host Worker Test Centre
 
-## Status
+## Current implementation status
 
-This document defines the first integration stage tracked by [issue #473](https://github.com/lcswolf/orinoco-ai/issues/473). It is an implementation contract, not a claim that remote worker pairing or UI controls are already available.
+The administrator Host Worker inventory, secure pairing workflow, evidence-based Test Centre verification and disposable-VM reboot acceptance controls are implemented in the current Host Worker integration (PR #520).
 
-The local-only Ubuntu 24.04 worker foundation is tracked in [PR #472](https://github.com/lcswolf/orinoco-ai/pull/472). Secure remote pairing and authorised host diagnostics remain tracked separately in [issue #470](https://github.com/lcswolf/orinoco-ai/issues/470). Consent-gated enhanced diagnostics remain in [issue #469](https://github.com/lcswolf/orinoco-ai/issues/469).
+This is not a remote shell or a host automation console. The web process never receives root credentials and cannot run the privileged worker installer, reboot a host, restart systemd services, restart Wings, change Panel allocations or retrieve customer logs.
 
-## Placement in Orinoco
+The worker and isolated signer remain separately versioned host components. The application installer bootstrap stays disabled until the exact release archive has been published, independently verified and its SHA-256 digest pinned in the application manifest. Do not bypass that gate with a moving URL or an unverified artifact.
 
-Add a **Host Worker** group to the existing administrator-only System diagnostics / test area. Keep it alongside the existing Orinoco application diagnostics, but visually distinguish host-level observations from container-level metrics.
+## Where to find it
 
-The panel must clearly label its target environment and show one of these states:
+Open **Admin dashboard → System diagnostics → Host Worker installation & fleet**.
 
-- **Not configured** — no worker endpoint/pairing has been configured.
-- **Not paired** — configuration exists but authenticated pairing has not completed.
-- **Connected** — authenticated worker status was received recently.
-- **Stale** — the last authenticated heartbeat is older than the configured freshness threshold.
-- **Unavailable** — a request failed or the worker is unreachable.
-- **Unknown** — there is insufficient evidence to classify the state.
+The section provides:
+- a version-pinned installer status and copy-only installer preparation when a verified release is configured;
+- an isolated signer status check and public root-certificate export;
+- customer-bound host registration, disposable-test-VM designation and host inventory;
+- one-time pairing-token generation and a pairing command that does not contain the token;
+- authenticated heartbeat inventory and certificate revocation;
+- evidence-based Test Centre verification;
+- a separate reboot acceptance workflow for hosts explicitly registered as disposable test VMs.
 
-Never treat a saved configuration, successful previous request, or process existence as proof of current worker health.
+A host record is not proof of installation. A generated or copied installer is not proof of installation. A successful pairing is not proof of health. Only fresh authenticated evidence and a successful Test Centre verification can move a paired host to Verified.
 
-## Initial read-only checks
+## Evidence-based verification
 
-Once secure pairing is implemented, expose only a fixed response schema containing:
+The Test Centre verification endpoint evaluates the latest stored authenticated evidence. It checks the host and installation binding, active/revoked/expired certificate state, certificate fingerprint, heartbeat freshness and sequence, expected worker version, worker service and timer state, self-check result and clock skew.
 
-- Worker protocol and installed version.
-- Host operating-system identity and supported platform check.
-- systemd oneshot service and timer state.
-- Heartbeat observation time, age, owner and file-mode validation result.
-- Last successful worker run and last failure category, where available.
-- Advisory capacity snapshot with explicit limitations and observation timestamp.
+The run records:
+- a stable run identifier and correlation identifier;
+- start and completion timestamps;
+- each bounded check and its pass/fail state;
+- a safe failure category and concise result;
+- the resulting host lifecycle state.
 
-Do not expose raw environment variables, command output, file paths beyond an approved display label, credentials, customer content or arbitrary log text. Host RAM, CPU and filesystem figures must be labelled advisory and must not be presented as Panel allocations, dedicated capacity or verified game-storage capacity.
+A successful run can mark a paired host Verified. A failed run leaves it Paired and records the failure; it does not hide the failure by reusing a previous successful result. A heartbeat alone does not mark a host Verified.
 
-## Test actions
+This is an evaluation of evidence already received. It does not issue remote commands or request additional diagnostics. Heartbeat data remains a fixed bounded schema; enhanced diagnostics require a separate owner-consent workflow.
 
-Keep checks separated by risk:
+## Disposable VM reboot acceptance
 
-1. **Refresh status** — fetch the latest bounded status snapshot.
-2. **Run self-check** — non-mutating worker protocol, configuration and local prerequisites check.
-3. **Failure/recovery acceptance** — a controlled, self-restoring test that may deliberately exercise the worker's recovery path. Permit only on a disposable staging host.
-4. **Rollback/reinstall acceptance** — destructive to the worker installation; permit only on a disposable staging host and require a second explicit confirmation.
+A host must be explicitly marked **Disposable test VM** when its record is created. The designation is not inferred from its name, owner or heartbeat. Production-labelled records do not receive the reboot acceptance controls.
 
-The UI must never provide a free-form command box, arbitrary path field, script upload, or generic remote terminal.
+The reboot test is a two-stage evidence check:
 
-Every run should show queued/running/completed/failed state, start and completion timestamps, a stable test identifier, concise structured results, and a safe failure category. Repeated clicks must not create overlapping executions. Apply bounded timeouts and concurrency limits on the server as well as disabling duplicate UI submissions.
+1. Select **Start reboot acceptance** for the disposable VM. Orinoco records the current boot UUID, heartbeat sequence and a time-bounded pending test.
+2. Reboot the VM manually through its cloud-provider console or host console. Orinoco does not issue the reboot.
+3. After the VM has returned and the worker timer has sent a new authenticated heartbeat, select **Check post-reboot heartbeat**.
+4. The Test Centre verifies that the boot UUID changed, the heartbeat sequence advanced, the heartbeat is fresh, and the expected worker version, service, timer and self-check remain healthy.
+5. The result and correlated evidence are recorded in the host event history. A privacy-filtered JSON evidence report can be downloaded from the UI.
 
-## Authorisation and execution boundary
+If the VM has not rebooted, the heartbeat has not advanced, the new boot UUID is missing, or the post-boot checks fail, acceptance does not pass. The pending run expires; start a new run only when the disposable VM is ready.
 
-- All routes are administrator-only and require the normal authenticated session and CSRF protection for state-changing requests.
-- Pairing uses a dedicated least-privilege identity and authenticated protocol with replay protection and explicit host identity binding.
-- The Orinoco web process must not run as root and must not receive general sudo or systemd access.
-- A small privileged host-side component may expose only named, versioned, allowlisted operations. Validate every request against a strict schema and reject unknown fields and operation identifiers.
-- Do not let the worker become a general command runner or file browser.
-- Audit who initiated each test, target environment, test ID, outcome and timestamps. Do not record secrets or customer content.
-- Keep the host-worker channel and the existing customer Pterodactyl Client API integration separate.
-- Do not restart Wings, alter Panel allocations, power customer servers, retrieve customer logs or change customer data as part of this test centre.
+The reboot acceptance does not itself mark the host Verified. Run ordinary Test Centre verification separately after the reboot acceptance passes.
 
-## Evidence and privacy
+## Deployment and trust boundaries
 
-Provide a downloadable, privacy-filtered evidence report containing only the approved structured fields above, software/protocol versions, timestamps, test IDs, outcomes and safe failure categories. Do not bundle raw host logs by default. Any future log collection must be a separate consent-gated workflow and must satisfy issue #469 before it can be enabled.
+The required deployment has two distinct TLS trust paths:
+- Host Worker client mTLS from the worker to the dedicated worker-only Caddy hostname, validated against the offline-root trust chain.
+- Local Caddy-to-Nginx proxy mTLS, using a separate proxy-only client certificate. Loopback by itself is not treated as authentication.
 
-## Acceptance checklist
+The normal browser/admin listener returns 404 for worker heartbeat and renewal routes. The optional worker Nginx listener accepts only those fixed routes and requires the exact Caddy proxy identity. The application independently checks the worker certificate fingerprint, worker URI identity, active host binding and current signer revocation state.
 
-- [ ] Non-admin users cannot see, call or infer the existence of admin worker controls through API responses.
-- [ ] Missing, invalid, expired and revoked pairing credentials fail closed.
-- [ ] Missing, malformed, stale and future-dated heartbeat values render as unknown/stale rather than healthy.
-- [ ] UI distinguishes configuration, connectivity, freshness and test outcome.
-- [ ] Every endpoint validates strict request and response schemas.
-- [ ] CSRF, audit, timeout, concurrency and duplicate-submission protections are tested.
-- [ ] No arbitrary command, path, script or raw log retrieval is possible.
-- [ ] Recovery and rollback actions are unavailable on production-labelled targets and require explicit disposable-host confirmation.
-- [ ] Failure paths do not expose secrets, customer identifiers or raw exception details.
-- [ ] Frontend tests cover loading, empty, stale, unavailable, malformed and completed states.
-- [ ] Operator documentation explains setup, pairing, staging-only destructive tests and recovery.
-- [ ] Exact-head CI passes and a disposable Ubuntu 24.04 VM reboot/timer acceptance is recorded before beta enablement.
+The signer is a separately versioned host service. Orinoco receives access only to its restricted Unix socket, not its state directory or private keys. The default Compose stack does not mount the signer socket. An optional Compose overlay requires a measured socket GID; host-visible UID/GID and peer-credential behaviour still require disposable-host acceptance. Pterodactyl/Wings needs a separate measured mount and permission test; do not assume Compose settings apply to Panel-managed containers.
 
-## Delivery sequence
+## Available and deliberately unavailable actions
 
-1. Merge and validate the isolated local worker foundation independently.
-2. Implement secure pairing and a narrow authenticated read-only status protocol under #470.
-3. Add the admin UI and read-only API integration under #473.
-4. Add the self-check action and structured evidence report.
-5. Add disposable-host recovery and rollback acceptance actions only after their host-side allowlists and environment guard are verified.
-6. Update the release checklist only after exact-head CI and staging evidence exist.
+Available in the current UI:
+- register/list/revoke a host record;
+- generate a short-lived, single-use pairing token;
+- prepare a copy-only pairing command;
+- refresh stored host evidence;
+- run Test Centre evidence verification;
+- start/check disposable VM reboot acceptance and export its structured evidence.
 
-## Managed installation workflow
+Not exposed as remote actions:
+- arbitrary shell or command execution;
+- arbitrary file or log retrieval;
+- worker installation, upgrade or uninstallation by the Orinoco web process;
+- systemd service restart or repair;
+- VM reboot;
+- Wings or customer-server actions;
+- enhanced diagnostics without a separate consent and authorisation design.
 
-Treat the Host Worker as a separately installed and versioned component. Do not bundle its privileged service, installer or lifecycle into the Orinoco web application container.
+Installer and recovery scripts remain explicit administrator-run host operations. The installer bootstrap is unavailable until the independently published archive digest is pinned and verified.
 
-The administrator UI is the guided installer and acceptance-test entry point:
+## Remaining acceptance gates
 
-1. **Preflight:** check the target OS/version, architecture, required system facilities, available disk space and existing worker state. Show blockers before offering installation.
-2. **Install package:** present a version-pinned, integrity-verified installer from the project release artifacts. The UI may offer a copyable command or downloadable script, but must show the exact target, version, permissions and changes first. Never fetch and execute an unpinned `latest` script.
-3. **Privilege boundary:** installation requiring elevated privileges must be run by the administrator on the host through an explicit, visible action. Do not pass root credentials to Orinoco or execute the installer as the web process. The installer must be idempotent, narrowly scoped, and support a documented uninstall/rollback path.
-4. **Pairing:** after installation, guide the administrator through short-lived, single-use pairing. Display only the minimum required pairing state; never expose reusable secrets in logs, browser storage or support bundles.
-5. **Validation:** run the non-mutating self-check and verify the installed version, service/timer, heartbeat permissions and protocol compatibility. Show each result with timestamps and actionable explanations.
-6. **Upgrade/recovery:** detect version drift and offer an explicit versioned upgrade or repair flow. Preserve configuration and evidence where safe; require confirmation for removal or destructive recovery. Never silently upgrade the host worker.
-7. **Completion:** show a clear pass/fail summary and export a privacy-filtered test report. A failed or incomplete install must remain visibly unpaired/unavailable, not be reported as healthy.
+- [ ] Publish and pin exact worker and signer release archives with verified SHA-256 digests; verify the UI install preparation against those immutable releases.
+- [ ] Complete an actual disposable Ubuntu 24.04 host installation, signer provisioning, socket permission and peer-credential acceptance.
+- [ ] Complete live worker pairing, Caddy → Nginx → Orinoco mTLS heartbeat and renewal tests on the disposable host.
+- [ ] Demonstrate that direct local requests without the Caddy proxy client certificate fail, and that revoked/expired/untrusted worker certificates are rejected.
+- [ ] Complete worker certificate revocation enforcement at the TLS verifier and test stale/unavailable CRL fail-closed behaviour.
+- [ ] Complete intermediate certificate rotation and overlap acceptance.
+- [ ] Complete reboot acceptance from the admin UI and retain its structured evidence.
+- [ ] Complete signer backup/restore activation and rollback rehearsal on the disposable host.
+- [ ] Verify Pterodactyl/Wings socket mount and UID/GID mapping separately; leave signer access disabled if mapping cannot be proven.
+- [ ] Keep Host Worker production enrolment and fleet enablement disabled until these gates pass.
 
-The UI must distinguish **installer preparation**, **installation performed by the administrator**, **pairing**, and **post-install tests**. It must not imply it has installed anything until the host-side result has been authenticated and verified.
+## Operator safety
 
-Keep install scripts and packages separate from application releases, with checksums/signatures, supported OS/architecture metadata, a version compatibility policy, and a documented rollback. Test installer success, interrupted install, rerun/idempotency, upgrade, uninstall/rollback, insufficient privileges, unsupported OS, tampered artifact and service/timer failure on disposable Ubuntu staging hosts before enabling the workflow in a beta.
+Use only a disposable Ubuntu 24.04 VM for the first full integration acceptance. Never run installation, recovery, rollback or reboot tests against a production Game Panel/Wings node. Keep the worker and signer independent of the Orinoco application container. No root credential, private CA key or signer private key may be exposed to the Orinoco web process.
+
+Do not collect raw host logs by default. The heartbeat and Test Centre evidence are bounded and structured. Any future log or detailed diagnostic collection must be a separate owner-consent workflow, with scope, expiry, redaction and collector-side authorisation enforced before collection.
