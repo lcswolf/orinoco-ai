@@ -128,8 +128,12 @@ async def build_game_availability_reference_with_panel(
         name = egg.get("name")
         if not isinstance(name, str) or not name.strip():
             continue
-        candidate = _normalise(name)
-        if len(candidate) >= 4 and f" {candidate} " in normalised_message:
+        candidate_tokens = {
+            token for token in _normalise(name).split()
+            if len(token) >= 4 and token not in {"server", "dedicated", "game", "hosting"}
+        }
+        message_tokens = set(normalised_message.split())
+        if candidate_tokens and candidate_tokens.intersection(message_tokens):
             installed_names.add(name.strip())
 
     if len(installed_names) == 1:
