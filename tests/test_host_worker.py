@@ -6,14 +6,23 @@ from pathlib import Path
 
 import pytest
 
+from orinoco_host_worker import __version__
 from orinoco_host_worker.worker import (
     MAX_RECORD_BYTES,
+    _boot_id,
     _memory_bytes,
     _read_os_release,
+    collect_snapshot,
     write_snapshot,
 )
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
+
+
+
+def test_snapshot_worker_version_matches_independent_package_version():
+    assert __version__ == "0.3.0"
+    assert collect_snapshot()["worker_version"] == __version__
 
 
 def test_os_release_parser_reads_only_identity_fields(tmp_path: Path):
@@ -65,7 +74,7 @@ def test_snapshot_refuses_symlink_target(tmp_path: Path, monkeypatch):
 def test_installer_copies_all_worker_runtime_modules():
     installer = Path(__file__).resolve().parents[1] / "scripts" / "install-host-worker.sh"
     content = installer.read_text(encoding="utf-8")
-    for module in ("__init__.py", "worker.py", "resources.py"):
+    for module in ("__init__.py", "worker.py", "resources.py", "identity.py", "pairing.py", "heartbeat.py"):
         assert f'"$WORKER_SOURCE/{module}"' in content
 
 
@@ -108,9 +117,10 @@ def test_systemd_worker_is_unprivileged_and_network_restricted():
         "RestrictSUIDSGID=true",
         "LockPersonality=true",
         "MemoryDenyWriteExecute=true",
-        "RestrictAddressFamilies=AF_UNIX",
+        "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
         "ReadWritePaths=/var/lib/orinoco-host-worker",
         "UMask=0077",
+        "TimeoutStartSec=25",
     ):
         assert directive in service
     assert "OnBootSec=30s" in timer
@@ -141,3 +151,16 @@ def test_uninstaller_preserves_state_by_default_and_requires_explicit_purge():
     assert 'rm -rf -- "$STATE_DIR"' in content
     assert 'chown root:root "$STATE_DIR/heartbeat.json"' in content
     assert 'chown root:root "$STATE_DIR"' in content
+    assert 'has_identity_state=false' in content
+    assert '[[ -d "$STATE_DIR/pairing" || -f "$STATE_DIR/worker-identity-ed25519.pem" ]]' in content
+    assert 'Preserving locked service account' in content
+    assert 'if [[ "${1:-}" == "--purge-state" || "$has_identity_state" != true ]]; then' in content
+
+
+
+def test_boot_identity_is_read_as_canonical_uuid_only(tmp_path: Path):
+    source = tmp_path / "boot_id"
+    source.write_text("11111111-1111-4111-8111-111111111111\n", encoding="ascii")
+    assert _boot_id(source) == "11111111-1111-4111-8111-111111111111"
+    source.write_text("not-a-boot-id", encoding="ascii")
+    assert _boot_id(source) is None
