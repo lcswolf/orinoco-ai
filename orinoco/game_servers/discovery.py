@@ -66,7 +66,7 @@ def format_broad_game_availability_reply(message: str) -> str | None:
     """
     if not isinstance(message, str) or not message.strip() or not _BROAD_INTENT.search(message):
         return None
-    welsh = bool(re.search(r"\\b(?:pa|gemau|ar gael|gweinyddion)\\b", message, re.IGNORECASE))
+    welsh = bool(re.search(r"\b(?:pa|gemau|ar gael|gweinyddion)\b", message, re.IGNORECASE))
     shortlist = ", ".join(POPULAR_GAME_CHOICES)
     if welsh:
         return (
