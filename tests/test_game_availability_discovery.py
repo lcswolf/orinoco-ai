@@ -39,13 +39,14 @@ def test_welsh_broad_game_question_is_recognised(monkeypatch):
     assert "ask naturally in Welsh" in result
 
 
-def test_named_game_with_install_definition_does_not_claim_commercial_availability(monkeypatch):
+def test_upstream_catalogue_candidate_requires_admin_review_before_availability(monkeypatch):
     _status(monkeypatch, entries=[{"name": "Valheim"}])
     result = build_game_availability_reference("Do you support Valheim?")
     assert result is not None
     assert "Valheim" in result
-    assert "technical installation option only" in result
-    assert "does not prove" in result
+    assert "candidate source" in result
+    assert "fetched, security-reviewed, approved, imported" in result
+    assert "source found; awaiting administrator review" in result
     assert "Do not claim 'yes, we host it'" in result
     assert "promise availability" in result
     assert "Do not expose internal preparation steps" in result
