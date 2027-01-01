@@ -120,7 +120,13 @@ async def build_game_availability_reference_with_panel(
     ):
         return build_game_availability_reference(message, database_path=database_path)
 
-    normalised_message = " " + _normalise(message) + " "
+    intent_words = {
+        "can", "do", "you", "your", "we", "i", "is", "the", "a", "an",
+        "support", "host", "hosting", "available", "have", "got", "get",
+        "setup", "set", "up", "install", "installed", "game", "games",
+        "server", "servers",
+    }
+    message_tokens = set(_normalise(message).split()) - intent_words
     installed_names: set[str] = set()
     for egg in panel_inventory["eggs"]:
         if not isinstance(egg, dict):
@@ -132,7 +138,6 @@ async def build_game_availability_reference_with_panel(
             token for token in _normalise(name).split()
             if len(token) >= 4 and token not in {"server", "dedicated", "game", "hosting"}
         }
-        message_tokens = set(normalised_message.split())
         if candidate_tokens and candidate_tokens.intersection(message_tokens):
             installed_names.add(name.strip())
 
