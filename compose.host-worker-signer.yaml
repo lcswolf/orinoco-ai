@@ -1,0 +1,12 @@
+# Optional overlay for the separately installed Host Worker signer.
+# Use only after measuring the host-visible app UID and signer socket GID.
+# The default Compose stack intentionally does not mount the signer socket.
+services:
+  orinoco:
+    group_add:
+      - "${ORINOCO_HOST_WORKER_SIGNER_GID:?Set the measured host signer socket GID}"
+    volumes:
+      - type: bind
+        source: /run/orinoco-host-worker-signer
+        target: /run/orinoco-host-worker-signer
+        read_only: true

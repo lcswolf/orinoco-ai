@@ -44,10 +44,15 @@ Tailnet browser
 Caddy is the public TLS endpoint. Nginx is deliberately placed behind it because stock Caddy does not provide the Nginx-style per-client HTTP request limiting used in this plan. Nginx listens on loopback only; it must not be reachable directly from the internet. Tailscale Serve is a separate tailnet-only ingress to that same local Nginx listener.
 
 Ready-to-edit examples are committed at `deploy/caddy/Caddyfile.example`
-and `deploy/nginx/orinoco.conf.example`. The Nginx file belongs in
+and `deploy/nginx/orinoco.conf.example`. The base Nginx file belongs in
 `/etc/nginx/conf.d/` (inside the `http` context); replace its example
-Pterodactyl port before validating it. These are templates, not a script that
-automatically changes the host.
+Pterodactyl port before validating it. The optional Host Worker listener is a
+separate file, `deploy/nginx/host-worker.conf.example`, and must not be
+installed until its local Caddy→Nginx mTLS certificates have been provisioned.
+Install it as `/etc/nginx/conf.d/zz-host-worker.conf` so the `orinoco_app`
+upstream is defined first. The base browser configuration remains usable
+without Host Worker certificates or signer installation. These are templates,
+not a script that automatically changes the host.
 
 ## 1. Nginx edge limits
 
@@ -184,6 +189,73 @@ The subdomain uses Caddy's normal automatic HTTPS. The IP listener uses a Let's 
 
 Do not assume IP certificate issuance has succeeded just because Caddy starts. Check Caddy's logs and verify the certificate from an external device with a normal browser or `curl`. If the certificate cannot be issued, do not silently fall back to HTTP or disable Secure cookies; use the subdomain or Tailscale path until the IP certificate issue is resolved.
 
+
+## 2.1 Optional Host Worker mTLS ingress and revocation
+
+The Host Worker endpoint uses a separate hostname and a custom Caddy binary.
+The optional site at `deploy/caddy/host-worker.Caddyfile.example` now
+requires the pinned `caddy-revocation-validator v1.1.0` module. **Do not
+activate this site with stock Caddy**: stock Caddy does not contain the
+`tls.client_auth.verifier.revocation` module and will reject the verifier
+configuration.
+
+Build the pinned image from the repository root:
+
+```bash
+docker build --pull -f deploy/caddy/Dockerfile.host-worker \
+  -t orinoco-caddy-host-worker:2.11.9 .
+docker run --rm orinoco-caddy-host-worker:2.11.9 caddy list-modules \
+  | grep -Fx 'tls.client_auth.verifier.revocation'
+```
+
+The build definition pins Caddy 2.11.9 and verifier v1.1.0. It produces a
+custom Caddy image; it does not replace or restart the host's Caddy service.
+The workflow `.github/workflows/host-worker-caddy.yml` builds this image and
+checks that the module is present and the dedicated Caddyfile parses. A host
+deployment still needs an operator-reviewed binary/image rollout and a
+rollback copy of the previous Caddy binary.
+
+The isolated signer installer creates
+`/var/lib/orinoco-host-worker-signer-public` as a separate public-material
+directory (mode 0750, owned by the signer and the `orinoco-host-worker`
+group). Only the signed CRL is published there, as a mode-0640 file. The
+private CA key, signer ledger and signer state directory remain elsewhere and
+must never be mounted into Caddy. Give the Caddy process read access to the
+`orinoco-host-worker` group using the service's explicit supplementary-group
+configuration (or the equivalent numeric group mapping if Caddy is
+containerised). Mount/copy only the public root certificate, intermediate
+certificate and CRL file. Do not make the signer state directory group-readable.
+
+Set these variables in the Caddy service environment and point them at those
+public files:
+
+- `ORINOCO_HOST_WORKER_DOMAIN`: dedicated worker-only DNS name.
+- `ORINOCO_HOST_WORKER_CA_CERT`: offline root public certificate.
+- `ORINOCO_HOST_WORKER_INTERMEDIATE_CERT`: public intermediate certificate
+  used to verify the CRL signature.
+- `ORINOCO_HOST_WORKER_PUBLIC_CRL`:
+  `/var/lib/orinoco-host-worker-signer-public/worker-intermediate.crl.pem`.
+
+The verifier uses CRL-only checking, validates the CRL signature against the
+public intermediate certificate, refreshes the local file every minute, and
+sets `predefined_crl_strict true`. A missing, unreadable, invalid or expired
+predefined CRL therefore denies new client TLS handshakes rather than silently
+allowing them. The signer publishes a new CRL immediately on revocation and
+refreshes its 30-minute CRL before the final 10 minutes of validity when its
+status is queried. If the signer stops refreshing, the cached CRL expires and
+the ingress fails closed. This bounds stale-CRL acceptance by the CRL
+`nextUpdate` period; it does not prove instantaneous revocation across an
+already-established TLS connection. Existing connections and the application
+heartbeat/renewal checks remain separate controls.
+
+Before production use, test at the actual TLS listener that (1) an active
+certificate is accepted, (2) a revoked certificate is rejected on a new TLS
+handshake after the CRL refresh, (3) a missing/invalid/expired CRL rejects new
+handshakes, (4) the Caddy process can read the public CRL but cannot read
+signer state, and (5) a signer outage results in fail-closed behaviour when
+the CRL expires. The automated Caddy build/config workflow is not a substitute
+for these live host tests.
+
 ## 3. Private Tailscale access
 
 Install and authenticate Tailscale on the VPS, enable HTTPS certificates for the tailnet, and apply tailnet access-control rules so only approved devices/users can reach Orinoco.
@@ -209,7 +281,8 @@ The intended public inbound ports are:
 | TCP 8443 | HTTPS by public IP address | Yes |
 | TCP 22 | SSH administration | Restricted source addresses or tailnet |
 | UDP 41641 | Optional direct Tailscale connectivity | Only if required by the Tailscale setup |
-| TCP 8081 | Local Nginx reverse-proxy listener | Loopback only |
+| TCP 8081 | Local Nginx browser/admin reverse-proxy listener | Loopback only |
+| TCP 8082 | Dedicated Host Worker mTLS heartbeat listener | Loopback only |
 | Pterodactyl allocation | Orinoco container web process | Host-local proxy access only; block direct public access |
 | TCP 11434 | Ollama API | Container loopback only; never public |
 
@@ -251,3 +324,70 @@ Do not use `*`, broad private ranges or a client-editable allowlist. Test both a
 - [Tailscale Serve CLI reference](https://tailscale.com/docs/reference/tailscale-cli/serve)
 
 No public deployment should proceed until these checks are completed on the actual Leaseweb/Pterodactyl host.
+
+
+## Host Worker enrolment and mTLS heartbeat ingress
+
+The worker heartbeat uses a separate DNS name; never enable client-certificate
+authentication on the browser/admin hostname. Set these host-side Caddy
+environment values only after the CA has been explicitly initialized and its
+**public certificate** has been exported from Orinoco:
+
+- `ORINOCO_HOST_WORKER_DOMAIN`: dedicated worker-only DNS name.
+- `ORINOCO_HOST_WORKER_CA_CERT`: absolute host path to the exported public CA
+  certificate (for example, `/etc/caddy/host-worker-ca.pem`). Never copy the CA
+  private key to Caddy or to a worker host.
+
+Use the optional site block in `deploy/caddy/host-worker.Caddyfile.example`
+and add it to the active Caddyfile only after the CA is ready. Caddy's dedicated
+site uses `require_and_verify` against that CA and overwrites the three
+`X-Orinoco-Worker-*` headers with values from the verified TLS client
+certificate. The ordinary browser/admin and IP sites explicitly strip those
+headers and overwrite `X-Forwarded-Proto`; a browser request must never be
+able to impersonate the worker ingress. Nginx's listener must remain bound to
+loopback; it passes the Caddy-authenticated headers to Orinoco and rate-limits
+the heartbeat endpoint. Do not expose Nginx or the Orinoco allocation directly.
+
+For the mTLS worker site, Caddy proxies over authenticated HTTPS to Nginx
+loopback port 8082, not the ordinary browser/admin listener on 8081. The 8081
+listener returns 404 for both heartbeat and certificate-renewal paths. Nginx 8082 requires Caddy's local
+client certificate before it can forward the worker-verification headers; a
+local process without that credential is rejected during TLS negotiation.
+The worker listener accepts only heartbeat and renewal paths, resolves the
+real worker address from the authenticated Caddy connection and rate-limits
+per worker. Both listeners remain loopback-only; never publish 8082.
+
+The application independently checks the certificate fingerprint and worker
+URI identity against the active, unrevoked certificate record. It also requires
+the immediate TCP peer address to exactly match
+`ORINOCO_HOST_WORKER_TRUSTED_PROXY_IPS`. Configure that variable in the
+Orinoco container environment with the **exact Nginx peer IP as seen from
+inside the Orinoco container**, not the public client IP and not a broad subnet.
+It is empty by default, which intentionally rejects every heartbeat. Measure
+the peer from the actual deployment before setting it. Do not enable general
+Uvicorn forwarded-header processing to make this work.
+
+The heartbeat stores only a fixed, bounded status snapshot (worker version,
+service/timer state and self-check result), sequence and timestamps. It does not
+collect console output, customer files, process arguments, credentials or
+arbitrary logs. Sequence and request-ID replay claims are atomic. Receipt does
+not mark the host Verified; Test Centre acceptance remains a separate step.
+
+The enrolment endpoint itself remains token-bound HTTPS and is not the mTLS
+heartbeat endpoint. The application currently checks the reverse proxy's
+`X-Forwarded-Proto: https` evidence for enrolment. That check is not a
+substitute for firewalling the application allocation or authenticating the
+proxy peer.
+
+## Host Worker enrolment ingress
+
+The one-time Host Worker enrolment endpoint (`/api/host-worker/v1/enrol`) is
+available only through the HTTPS reverse-proxy path. The application rejects
+requests that do not carry the proxy's `X-Forwarded-Proto: https` evidence.
+Keep the Orinoco application/Pterodactyl allocation private behind the proxy;
+do not expose the application port directly to the internet. The Nginx example
+applies a dedicated low request rate to token redemption. Caddy must terminate
+public TLS and overwrite forwarded-protocol headers before proxying to Nginx.
+This header check is defence in depth, not a substitute for firewalling the
+application allocation.
+

@@ -12,7 +12,7 @@ UMask=0007
 EnvironmentFile=/etc/orinoco-host-worker-signer.conf
 RuntimeDirectory=orinoco-host-worker-signer
 RuntimeDirectoryMode=0750
-ExecStart=/opt/orinoco-host-worker-signer/venv/bin/python -m orinoco_host_worker_signer --allowed-app-uid=${ORINOCO_APP_UID}
+ExecStart=/opt/orinoco-host-worker-signer/venv/bin/python -m orinoco_host_worker_signer --allowed-app-uid=${ORINOCO_APP_UID} --public-crl=${ORINOCO_HOST_WORKER_PUBLIC_CRL}
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=true
@@ -26,7 +26,7 @@ RestrictSUIDSGID=true
 LockPersonality=true
 MemoryDenyWriteExecute=true
 RestrictAddressFamilies=AF_UNIX
-ReadWritePaths=/run/orinoco-host-worker-signer /var/log/orinoco-host-worker-signer /var/lib/orinoco-host-worker-signer
+ReadWritePaths=/run/orinoco-host-worker-signer /var/log/orinoco-host-worker-signer /var/lib/orinoco-host-worker-signer /var/lib/orinoco-host-worker-signer-public
 CapabilityBoundingSet=
 AmbientCapabilities=
 

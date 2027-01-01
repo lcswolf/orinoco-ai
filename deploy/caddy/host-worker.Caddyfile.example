@@ -1,0 +1,56 @@
+# Optional dedicated Host Worker site.
+# Add this site block to the active Caddyfile only after:
+# 1. The separately versioned signer is provisioned and its status is healthy.
+# 2. The offline root public certificate has been exported and copied to the host.
+# 3. ORINOCO_HOST_WORKER_DOMAIN and ORINOCO_HOST_WORKER_CA_CERT are set.
+# 4. The separate local Caddy→Nginx proxy mTLS certificates are provisioned
+#    under /etc/orinoco-host-worker-proxy as documented in the deployment guide.
+# Never copy the CA private key to Caddy or to any worker host.
+#
+# This hostname is worker-only. Do not add client_auth to the browser/admin site.
+
+# Dedicated Host Worker endpoint. This configuration REQUIRES the custom Caddy
+# binary built with github.com/gr33nbl00d/caddy-revocation-validator v1.1.0.
+# Stock Caddy does not recognise the revocation verifier below. Build and validate
+# the pinned image before activating this site.
+# Mount only the public root/intermediate certificates and the signed CRL file.
+# Never mount the signer state directory or its private key.
+{$ORINOCO_HOST_WORKER_DOMAIN} {
+    tls {
+        client_auth {
+            mode require_and_verify
+            trusted_ca_cert_file {$ORINOCO_HOST_WORKER_CA_CERT}
+            verifier revocation {
+                mode crl_only
+                crl_config {
+                    work_dir /var/lib/caddy/orinoco-host-worker-crl
+                    storage_type memory
+                    update_interval 1m
+                    signature_validation_mode verify
+                    trusted_signature_cert_file {$ORINOCO_HOST_WORKER_INTERMEDIATE_CERT}
+                    crl_file {$ORINOCO_HOST_WORKER_PUBLIC_CRL}
+                    predefined_crl_strict true
+                    predefined_crl_retry_interval 10s
+                }
+            }
+        }
+    }
+
+    # Loopback is not an authentication boundary: authenticate Caddy to Nginx
+    # as well, so local processes cannot forge the worker-verification headers.
+    reverse_proxy https://127.0.0.1:8082 {
+        header_up X-Orinoco-Worker-Client-Verify "SUCCESS"
+        header_up X-Orinoco-Worker-Cert-Fingerprint {http.request.tls.client.fingerprint}
+        header_up X-Orinoco-Worker-Cert-URI {http.request.tls.client.san.uris.0}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto "https"
+
+        transport http {
+            tls_server_name orinoco-host-worker-proxy.internal
+            tls_trust_pool file {
+                pem_file /etc/orinoco-host-worker-proxy/ca.crt
+            }
+            tls_client_auth /etc/orinoco-host-worker-proxy/client.crt /etc/orinoco-host-worker-proxy/client.key
+        }
+    }
+}

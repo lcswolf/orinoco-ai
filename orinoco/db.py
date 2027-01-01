@@ -28,7 +28,7 @@ def get_database_path() -> Path:
 
 
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
-CURRENT_SCHEMA_VERSION = 35
+CURRENT_SCHEMA_VERSION = 39
 
 
 class MemoryLimitExceeded(ValueError):
@@ -781,6 +781,350 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             "CREATE INDEX IF NOT EXISTS idx_operational_alerts_status "
             "ON operational_alerts(status, last_seen_at DESC)"
         )
+        # v32 introduces Orinoco-side Host Worker inventory and one-time enrolment state.
+        # These records belong in the application database, not the separately installed
+        # worker package. Only token hashes are stored; raw enrolment secrets are returned
+        # once to the explicitly authorised administrator and are never persisted.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_installation (
+                singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
+                installation_id TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_hosts (
+                host_id TEXT PRIMARY KEY,
+                owner_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                display_name TEXT NOT NULL CHECK (length(display_name) BETWEEN 1 AND 80),
+                status TEXT NOT NULL CHECK (status IN ('pending_pairing', 'paired', 'verified', 'revoked')),
+                worker_id TEXT UNIQUE,
+                protocol_version INTEGER,
+                created_at TEXT NOT NULL,
+                created_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                paired_at TEXT,
+                verified_at TEXT,
+                revoked_at TEXT,
+                last_heartbeat_received_at TEXT,
+                last_heartbeat_observed_at TEXT,
+                last_heartbeat_sequence INTEGER NOT NULL DEFAULT 0 CHECK (last_heartbeat_sequence >= 0)
+            )
+            """
+        )
+        host_heartbeat_columns = {
+            str(row["name"])
+            for row in connection.execute("PRAGMA table_info(host_worker_hosts)").fetchall()
+        }
+        for column_name, declaration in (
+            ("last_heartbeat_worker_version", "TEXT"),
+            ("last_heartbeat_service_state", "TEXT"),
+            ("last_heartbeat_timer_state", "TEXT"),
+            ("last_heartbeat_self_check", "TEXT"),
+            ("last_heartbeat_boot_id", "TEXT"),
+            ("is_disposable_test", "INTEGER NOT NULL DEFAULT 0 CHECK (is_disposable_test IN (0, 1))"),
+        ):
+            if column_name not in host_heartbeat_columns:
+                connection.execute(f"ALTER TABLE host_worker_hosts ADD COLUMN {column_name} {declaration}")
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_hosts_owner "
+            "ON host_worker_hosts(owner_user_id, created_at DESC)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_hosts_status "
+            "ON host_worker_hosts(status, last_heartbeat_received_at DESC)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_enrolments (
+                token_hash TEXT PRIMARY KEY CHECK (length(token_hash) = 64),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                installation_id TEXT NOT NULL,
+                expires_at INTEGER NOT NULL CHECK (expires_at > 0),
+                created_at TEXT NOT NULL,
+                created_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                consumed_at INTEGER,
+                revoked_at INTEGER
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_certificates (
+                serial_number TEXT PRIMARY KEY CHECK (length(serial_number) BETWEEN 1 AND 50),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                worker_id TEXT NOT NULL CHECK (length(worker_id) = 32),
+                fingerprint_sha256 TEXT NOT NULL UNIQUE CHECK (length(fingerprint_sha256) = 64),
+                ca_fingerprint_sha256 TEXT NOT NULL CHECK (length(ca_fingerprint_sha256) = 64),
+                issued_at INTEGER NOT NULL CHECK (issued_at > 0),
+                expires_at INTEGER NOT NULL CHECK (expires_at > issued_at),
+                revoked_at INTEGER,
+                created_by_user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT,
+                csr_sha256 TEXT,
+                certificate_pem TEXT,
+                ca_certificate_pem TEXT
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_certificates_host "
+            "ON host_worker_certificates(host_id, issued_at DESC)"
+        )
+        certificate_columns = {
+            str(row["name"])
+            for row in connection.execute("PRAGMA table_info(host_worker_certificates)").fetchall()
+        }
+        for column_name in ("csr_sha256", "certificate_pem", "ca_certificate_pem"):
+            if column_name not in certificate_columns:
+                connection.execute(f"ALTER TABLE host_worker_certificates ADD COLUMN {column_name} TEXT")
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_certificates_csr "
+            "ON host_worker_certificates(csr_sha256)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_enrolments_host "
+            "ON host_worker_enrolments(host_id, expires_at DESC)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_heartbeat_replays (
+                request_id TEXT PRIMARY KEY CHECK (length(request_id) = 32),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                sequence INTEGER NOT NULL CHECK (sequence > 0),
+                received_at INTEGER NOT NULL CHECK (received_at > 0),
+                UNIQUE(host_id, sequence)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_heartbeat_replays_time "
+            "ON host_worker_heartbeat_replays(received_at)"
+        )
+        # v35 stores bounded heartbeat health fields and correlated Test Centre evidence.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_test_runs (
+                run_id TEXT PRIMARY KEY CHECK (length(run_id) = 36),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                actor_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                correlation_id TEXT NOT NULL UNIQUE CHECK (length(correlation_id) = 36),
+                status TEXT NOT NULL CHECK (status IN ('passed', 'failed')),
+                started_at TEXT NOT NULL,
+                completed_at TEXT NOT NULL,
+                results_json TEXT NOT NULL CHECK (length(results_json) <= 16384)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_test_runs_host "
+            "ON host_worker_test_runs(host_id, completed_at DESC)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_reboot_tests (
+                test_id TEXT PRIMARY KEY CHECK (length(test_id) = 36),
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                actor_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                baseline_boot_id TEXT NOT NULL CHECK (length(baseline_boot_id) = 36),
+                baseline_sequence INTEGER NOT NULL CHECK (baseline_sequence > 0),
+                started_at TEXT NOT NULL,
+                expires_at INTEGER NOT NULL CHECK (expires_at > 0),
+                completed_at TEXT,
+                status TEXT NOT NULL CHECK (status IN ('pending', 'passed', 'failed', 'expired')),
+                result_json TEXT CHECK (result_json IS NULL OR length(result_json) <= 4096)
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_reboot_test_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                test_id TEXT NOT NULL REFERENCES host_worker_reboot_tests(test_id) ON DELETE RESTRICT,
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                actor_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                event_type TEXT NOT NULL CHECK (event_type IN ('started', 'passed', 'failed', 'expired')),
+                occurred_at TEXT NOT NULL,
+                details_json TEXT CHECK (details_json IS NULL OR length(details_json) <= 4096)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_reboot_test_events_test "
+            "ON host_worker_reboot_test_events(test_id, event_id)"
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS host_worker_reboot_test_events_no_update
+            BEFORE UPDATE ON host_worker_reboot_test_events
+            BEGIN
+                SELECT RAISE(ABORT, 'Host Worker reboot test events are append-only');
+            END
+            """
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS host_worker_reboot_test_events_no_delete
+            BEFORE DELETE ON host_worker_reboot_test_events
+            BEGIN
+                SELECT RAISE(ABORT, 'Host Worker reboot test events are append-only');
+            END
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_reboot_tests_host "
+            "ON host_worker_reboot_tests(host_id, started_at DESC)"
+        )
+        connection.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_host_worker_reboot_tests_pending "
+            "ON host_worker_reboot_tests(host_id) WHERE status='pending'"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                host_id TEXT NOT NULL REFERENCES host_worker_hosts(host_id) ON DELETE RESTRICT,
+                actor_user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT,
+                actor_type TEXT NOT NULL CHECK (actor_type IN ('admin', 'worker', 'system')),
+                event_type TEXT NOT NULL CHECK (event_type IN (
+                    'host_created', 'pairing_token_issued', 'pairing_token_revoked',
+                    'host_revoked', 'worker_paired', 'worker_verified', 'heartbeat_received',
+                    'certificate_issued', 'certificate_rotated', 'certificate_revoked'
+                )),
+                occurred_at TEXT NOT NULL,
+                request_id TEXT,
+                reason_code TEXT
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_host_worker_events_host "
+            "ON host_worker_events(host_id, event_id DESC)"
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS host_worker_events_no_update
+            BEFORE UPDATE ON host_worker_events
+            BEGIN
+                SELECT RAISE(ABORT, 'Host Worker events are append-only');
+            END
+            """
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS host_worker_events_no_delete
+            BEFORE DELETE ON host_worker_events
+            BEGIN
+                SELECT RAISE(ABORT, 'Host Worker events are append-only');
+            END
+            """
+        )
+        # v27 shares bounded, privacy-safe inference measurements between workers.
+        # v29 adds the selected generation budget without storing prompts or replies.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS performance_samples (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL, model TEXT, prompt_tokens INTEGER,
+                reply_tokens INTEGER, prompt_eval_ms REAL, generation_ms REAL,
+                total_model_ms REAL, wall_time_ms REAL, tokens_per_second REAL,
+                inference_threads INTEGER, cpu_percent REAL, cpu_count INTEGER,
+                effort TEXT, effort_reason TEXT, effort_downgraded INTEGER,
+                generation_token_budget INTEGER
+            )
+            """
+        )
+        performance_columns = {
+            row["name"] for row in connection.execute("PRAGMA table_info(performance_samples)")
+        }
+        for column, declaration in (
+            ("effort", "TEXT"),
+            ("effort_reason", "TEXT"),
+            ("effort_downgraded", "INTEGER"),
+            ("generation_token_budget", "INTEGER"),
+        ):
+            if column not in performance_columns:
+                connection.execute(f"ALTER TABLE performance_samples ADD COLUMN {column} {declaration}")
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_performance_samples_time "
+            "ON performance_samples(timestamp DESC, id DESC)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS discord_server_status_subscriptions (
+                subscription_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                guild_id TEXT NOT NULL CHECK (length(guild_id) BETWEEN 17 AND 20),
+                channel_id TEXT NOT NULL CHECK (length(channel_id) BETWEEN 17 AND 20),
+                discord_user_id TEXT NOT NULL
+                    REFERENCES discord_account_links(discord_user_id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                panel_account_id TEXT NOT NULL CHECK (length(panel_account_id) BETWEEN 1 AND 20),
+                server_identifier TEXT NOT NULL CHECK (length(server_identifier) BETWEEN 1 AND 64),
+                server_name TEXT NOT NULL DEFAULT '' CHECK (length(server_name) <= 100),
+                message_id TEXT CHECK (message_id IS NULL OR length(message_id) BETWEEN 17 AND 20),
+                enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+                interval_seconds INTEGER NOT NULL DEFAULT 300 CHECK (interval_seconds = 300),
+                effective_interval_seconds INTEGER NOT NULL DEFAULT 300
+                    CHECK (effective_interval_seconds BETWEEN 300 AND 3600),
+                next_due_at TEXT NOT NULL,
+                last_checked_at TEXT,
+                last_claimed_at TEXT,
+                last_success_at TEXT,
+                last_success_state TEXT NOT NULL DEFAULT 'unknown'
+                    CHECK (last_success_state IN ('unknown', 'online', 'offline')),
+                last_state TEXT NOT NULL DEFAULT 'unknown'
+                    CHECK (last_state IN ('unknown', 'online', 'offline', 'inconclusive')),
+                failure_count INTEGER NOT NULL DEFAULT 0 CHECK (failure_count BETWEEN 0 AND 1000),
+                stable_successes INTEGER NOT NULL DEFAULT 0 CHECK (stable_successes BETWEEN 0 AND 1000),
+                lease_token TEXT,
+                lease_until TEXT,
+                last_latency_ms INTEGER CHECK (last_latency_ms IS NULL OR last_latency_ms BETWEEN 0 AND 3600000),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(guild_id, channel_id, discord_user_id, panel_account_id, server_identifier)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_server_status_due "
+            "ON discord_server_status_subscriptions(enabled, next_due_at, lease_until)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_server_status_guild "
+            "ON discord_server_status_subscriptions(guild_id, channel_id, enabled)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_discord_server_status_owner "
+            "ON discord_server_status_subscriptions(discord_user_id, user_id, guild_id)"
+        )
+        # v31 stores scoped, revocable approvals for enhanced diagnostics.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS hosting_diagnostic_approvals (
+                approval_id TEXT PRIMARY KEY CHECK (length(approval_id) BETWEEN 16 AND 128),
+                tenant_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                server_identifier TEXT NOT NULL CHECK (length(server_identifier) BETWEEN 1 AND 64),
+                actor_type TEXT NOT NULL CHECK (actor_type IN ('owner', 'staff')),
+                approver_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 500),
+                categories_json TEXT NOT NULL,
+                approved_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT,
+                created_at TEXT NOT NULL,
+                CHECK (expires_at > approved_at)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_hosting_diagnostic_approvals_scope "
+            "ON hosting_diagnostic_approvals(tenant_user_id, server_identifier, expires_at, revoked_at)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_hosting_diagnostic_approvals_approver "
+            "ON hosting_diagnostic_approvals(approver_user_id, created_at DESC)"
+        )
         # v33-v34 add explicit tenant-scoped Discord staff grants and content-free audit.
         connection.execute(
             """
@@ -1087,7 +1431,7 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
             "CREATE INDEX IF NOT EXISTS idx_hosting_diagnostic_approvals_approver "
             "ON hosting_diagnostic_approvals(approver_user_id, created_at DESC)"
         )
-        # v35 stores only bounded, tenant-scoped diagnostic evidence envelopes.
+        # v35 on the mainline stores only bounded, tenant-scoped diagnostic evidence envelopes.
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS diagnostic_evidence_bundles (
@@ -1111,6 +1455,22 @@ def initialise_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_diagnostic_evidence_expiry "
             "ON diagnostic_evidence_bundles(expires_at)"
+        )
+        # v38 stores idempotent mTLS certificate renewal requests separately
+        # from initial enrolment CSRs. A worker may retry a renewal after losing
+        # the response; the current certificate fingerprint scopes that retry.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS host_worker_certificate_renewals (
+                current_certificate_fingerprint_sha256 TEXT NOT NULL,
+                csr_sha256 TEXT NOT NULL,
+                new_certificate_serial_number TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY (current_certificate_fingerprint_sha256, csr_sha256),
+                FOREIGN KEY (new_certificate_serial_number)
+                    REFERENCES host_worker_certificates(serial_number) ON DELETE RESTRICT
+            )
+            """
         )
         if schema_version < CURRENT_SCHEMA_VERSION:
             connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
@@ -5382,6 +5742,7 @@ def list_operational_alerts(
             item["acknowledged_by_user_id"] = int(ack["acknowledged_by_user_id"]) if ack else None
             item["acknowledged_at"] = str(ack["acknowledged_at"]) if ack else None
         return results
+
 
 def create_discord_staff_grant(
     *,

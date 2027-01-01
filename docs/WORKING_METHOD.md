@@ -1,5 +1,7 @@
 > **Game availability review boundary (1 January 2027):** do not equate an official upstream catalogue entry with an approved or installable Cymru Hosting game definition. The catalogue is an untrusted source index; candidate source discovery is only the first step. Customer-facing wording must say source found / awaiting administrator review until the definition has been fetched, security-reviewed, explicitly approved, imported into the Game Panel and tested. This branch tightens that boundary and adds a regression test. It does not implement upstream research, trusted-source policy or an approval/import workflow.
 
+> **Host Worker mainline integration handoff (1 January 2027):** PR #520's 68 changed files have been ported onto current main in `feat/host-worker-mainline-integration`. Mainline-only work was preserved: diagnostic evidence storage is merged with Host Worker migration tables and schema version is now 39; the `backup` alert component and support-knowledge direct-lookup timing UI are retained. The CA custody document was identical on both branches. The two project handoff docs contain both the current mainline and Host Worker status notes. The original PR #520 remains untouched until the integrated branch passes fresh exact-head CI. Verify Python tests, container smoke, CodeQL, dedicated custom Caddy workflow, independent release checks and disposable Ubuntu install/recovery/rollback. Do not claim live Game Panel acceptance or production readiness.
+
 > **Console snapshot transport handoff (31 December 2026):** Console snapshot transport current-main handoff: branch `feat/console-snapshot-transport-current-main` is based on main after PR #532 merge. Ported the exact six-file transport/test/API-audit slice from PR #433 to avoid the old branch's one-commit divergence. Prior source head `261028f629784954d19a2051ffd9992358f1af6c` passed Python tests, CodeQL, container build/smoke and Ubuntu 24.04 install/recovery/rollback. The new branch requires fresh exact-head CI. Do not claim Discord integration or customer-ready collection; explicit per-request consent, active owner approval and private DM flow remain outstanding.
 
 ## PR #532 validation handoff — 31 December 2026
@@ -19,6 +21,13 @@
 - Exact-head CI has not yet been observed. Keep PR draft until Python tests, CodeQL and container build/service smoke pass.
 - PR #433 and PR #520 remain separate parallel workstreams. Do not restart or duplicate their implementation while working on other issues.
 - Next action: inspect exact-head checks for #532, fix any confirmed failures, then continue the next independent issue from the 43-open-issue audit. Keep this file and `PROJECT_STATUS.md` aligned at each handoff.
+## Host Worker CI correction — 31 December 2026
+
+- PR #520's previous exact-head container build failed because the main workflow parsed the optional Host Worker Caddy site with stock Caddy, which does not include the required CRL revocation verifier.
+- The dedicated `host-worker-caddy.yml` workflow builds the pinned custom Caddy binary and validates the Host Worker site. The main container workflow now leaves that site to the dedicated workflow and continues validating the default Caddy and Nginx/local mTLS configuration.
+- Correction commit: `134b584198bdf1d0277b91e0831f59b6fa348849`; Project Status log update: `462b50669abc62ee21a34b60ff0eeca0509d2783`.
+- Fresh exact-head CI is pending/unverified. No merge, release, or beta inclusion is authorised by this correction.
+- Next: verify the corrected PR #520 head across container, Python, CodeQL, custom Caddy and disposable Ubuntu host tests; preserve all security/recovery gates.
 
 ---
 

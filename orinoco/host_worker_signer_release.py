@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import re
 
-_SIGNER_VERSION = "0.1.0"
+from orinoco_host_worker_signer import __version__ as _SIGNER_PACKAGE_VERSION
+
+_SIGNER_VERSION = _SIGNER_PACKAGE_VERSION
 _SIGNER_TAG = f"host-worker-signer-v{_SIGNER_VERSION}"
 _ARCHIVE_NAME = f"orinoco-host-worker-signer-v{_SIGNER_VERSION}.tar.gz"
 _ARCHIVE_URL = (

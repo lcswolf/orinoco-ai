@@ -248,7 +248,68 @@ The example binds the web port to `127.0.0.1` intentionally. For remote use, put
 - Keep Docker Engine, the host OS and the reverse proxy updated.
 - Use a firewall and test access from outside the host.
 
-## 12. Troubleshooting
+
+## 12. Optional isolated Host Worker signer socket
+
+The normal Compose file deliberately does **not** mount the Host Worker signer
+socket. Only enable this optional overlay after the separately versioned signer
+has been installed and provisioned on the host, and after the Orinoco process's
+host-visible UID and the signer's socket group GID have been measured on that
+same machine.
+
+For a standard rootful Docker installation without user-namespace remapping,
+inspect the Orinoco process UID:
+
+```sh
+docker compose exec -T orinoco id -u
+docker info --format '{{json .SecurityOptions}}'
+```
+
+Do not assume the container UID is also the host-visible UID if Docker is
+rootless or user-namespace remapping is enabled. In those configurations, stop
+and measure the actual `SO_PEERCRED` UID on the host; if it cannot be
+established safely, leave signer access disabled.
+
+Choose an unused numeric GID for the dedicated `orinoco-host-worker` socket
+group and confirm it is not already assigned:
+
+```sh
+getent group 20001
+```
+
+If that returns no group, use the selected UID and GID with the pinned,
+independently released signer installer and follow its offline-root provisioning
+runbook. The installer creates the dedicated socket group using that GID and
+configures the signer to accept only the measured application UID. Do not
+change the signer to allow a broad UID range.
+
+After the signer service is provisioned and running, add the measured group ID
+to the private `.env` file:
+
+```dotenv
+ORINOCO_HOST_WORKER_SIGNER_GID=20001
+```
+
+Validate and start Compose with the optional overlay:
+
+```sh
+docker compose -f compose.yaml -f compose.host-worker-signer.yaml config --quiet
+docker compose -f compose.yaml -f compose.host-worker-signer.yaml up -d
+```
+
+The overlay adds only the signer's runtime socket directory as a read-only
+bind mount and adds its numeric group as a supplementary container group. It
+does not mount signer state, private keys, audit files or the offline root key.
+After startup, verify the signer status through Orinoco's own signer client
+before attempting any pairing. If the socket is missing, the UID/GID mapping
+does not match, or signer status is unhealthy, pairing must remain disabled.
+
+This Compose overlay is **not** a Pterodactyl configuration. Pterodactyl/Wings
+requires its own explicitly allowed host mount and measured container
+UID/GID/peer-credential acceptance. Do not assume the Compose settings apply
+to a Panel-managed container.
+
+## 13. Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
@@ -260,7 +321,7 @@ The example binds the web port to `127.0.0.1` intentionally. For remote use, put
 | Web search is unavailable | It is disabled in the example. Enable it only after configuring a reachable SearXNG service and `SEARXNG_URL`. |
 | Remote access fails | Check the reverse proxy, TLS certificate, firewall and that the proxy can reach the loopback-published host port. |
 
-## Current limitations
+## 14. Current limitations
 
 - Standalone Docker Compose has not yet been validated in a live staging environment.
 - The published image's anonymous GHCR pull access remains a separate release check.

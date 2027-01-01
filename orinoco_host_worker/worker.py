@@ -6,6 +6,8 @@ It does not communicate remotely, run repair actions, or collect arbitrary logs.
 from __future__ import annotations
 
 import argparse
+import getpass
+import sys
 import json
 import os
 import platform
@@ -14,10 +16,12 @@ import socket
 import stat
 import subprocess
 import tempfile
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .resources import recommend_capacity
 
 DEFAULT_STATE_DIR = Path("/var/lib/orinoco-host-worker")
@@ -91,6 +95,15 @@ def _wings_state() -> str:
     return state if state in {"active", "inactive", "failed", "activating", "deactivating"} else "unknown"
 
 
+def _boot_id(path: Path = Path("/proc/sys/kernel/random/boot_id")) -> str | None:
+    """Read the kernel boot UUID used only to prove a disposable VM reboot."""
+    try:
+        value = path.read_text(encoding="ascii").strip().lower()
+        return str(uuid.UUID(value)) if len(value) <= 64 else None
+    except (OSError, ValueError, UnicodeError):
+        return None
+
+
 def collect_snapshot(*, now: datetime | None = None) -> dict[str, Any]:
     current = now or datetime.now(timezone.utc)
     if current.tzinfo is None or current.utcoffset() is None:
@@ -103,7 +116,7 @@ def collect_snapshot(*, now: datetime | None = None) -> dict[str, Any]:
     load_1m = _load_1m()
     record: dict[str, Any] = {
         "schema_version": 1,
-        "worker_version": "0.1.0",
+        "worker_version": __version__,
         "observed_at": current.astimezone(timezone.utc).isoformat(),
         "hostname": socket.gethostname()[:128],
         "os_id": os_id,
@@ -111,6 +124,7 @@ def collect_snapshot(*, now: datetime | None = None) -> dict[str, Any]:
         "architecture": platform.machine()[:64],
         "python_version": platform.python_version()[:32],
         "uptime_seconds": _uptime_seconds(),
+        "boot_id": _boot_id(),
         "cpu_count": cpu_count,
         "cpu_load_1m": load_1m,
         "memory_total_bytes": memory_total,
@@ -172,8 +186,62 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="create/reuse a host-local identity key and print its public CSR for enrolment",
     )
+    parser.add_argument(
+        "--pair",
+        action="store_true",
+        help="redeem a one-time Orinoco enrolment token and store the returned client certificate",
+    )
+    parser.add_argument(
+        "--orinoco-url",
+        type=str,
+        help="HTTPS Orinoco origin URL used with --pair",
+    )
+    parser.add_argument(
+        "--ca-fingerprint",
+        type=str,
+        help="expected SHA-256 fingerprint of the Orinoco CA shown in the admin UI",
+    )
+    parser.add_argument(
+        "--heartbeat-url",
+        type=str,
+        help="separate HTTPS worker-only hostname used for authenticated heartbeats",
+    )
     args = parser.parse_args(argv)
+    if args.pair and args.prepare_pairing:
+        parser.error("--pair and --prepare-pairing cannot be used together.")
+    if args.pair and not args.orinoco_url:
+        parser.error("--orinoco-url is required with --pair.")
+    if args.orinoco_url and not args.pair:
+        parser.error("--orinoco-url can only be used with --pair.")
+    if args.pair and not args.ca_fingerprint:
+        parser.error("--ca-fingerprint is required with --pair.")
+    if args.ca_fingerprint and not args.pair:
+        parser.error("--ca-fingerprint can only be used with --pair.")
+    if args.heartbeat_url and not args.pair:
+        parser.error("--heartbeat-url can only be used with --pair.")
     try:
+        if args.pair:
+            if not sys.stdin.isatty():
+                raise RuntimeError("Pairing token must be entered interactively; do not pass it as a command-line argument.")
+            from .pairing import pair_worker
+            token = getpass.getpass("One-time Orinoco enrolment token: ")
+            result = pair_worker(
+                orinoco_url=args.orinoco_url,
+                token=token,
+                state_dir=args.state_dir,
+                expected_ca_fingerprint_sha256=args.ca_fingerprint,
+                heartbeat_url=args.heartbeat_url,
+            )
+            print(f"Host Worker paired: {result.host_id}")
+            print(f"Worker ID: {result.worker_id}")
+            print(f"Client certificate expires: {result.not_after}")
+            print("Client certificate and public CA certificate stored in the private worker state directory.")
+            if args.heartbeat_url:
+                print("Dedicated mTLS heartbeat endpoint configured; the worker timer will begin sending bounded status heartbeats.")
+            else:
+                print("No heartbeat endpoint configured; the worker remains local-only until an administrator supplies the dedicated worker URL.")
+            print("Pairing is complete; the worker is not Verified until Test Centre checks pass.")
+            return 0
         if args.prepare_pairing:
             from .identity import WorkerIdentityError, prepare_worker_identity
             identity = prepare_worker_identity(args.state_dir)
@@ -181,10 +249,31 @@ def main(argv: list[str] | None = None) -> int:
             print(identity.csr_pem.decode("ascii"), end="")
             return 0
         target = write_snapshot(args.state_dir)
+        try:
+            snapshot = json.loads(target.read_text(encoding="utf-8"))
+            from .heartbeat import WorkerHeartbeatError, renew_worker_certificate_if_due, send_authenticated_heartbeat
+            try:
+                if renew_worker_certificate_if_due(state_dir=args.state_dir):
+                    print("Worker client certificate renewed successfully.")
+            except WorkerHeartbeatError:
+                # Renewal failures are retried with a bounded cooldown. The
+                # current certificate remains usable until its expiry.
+                print("Worker certificate renewal deferred; retry will occur after the local cooldown.", file=sys.stderr)
+            delivered = send_authenticated_heartbeat(state_dir=args.state_dir, snapshot=snapshot)
+        except RuntimeError:
+            raise
+        except (OSError, ValueError, TypeError) as exc:
+            raise RuntimeError("Heartbeat delivery failed safely.") from exc
+        if delivered is not None:
+            print(f"Authenticated heartbeat delivered: sequence {delivered.sequence}")
+            return 0
     except (OSError, ValueError, RuntimeError) as exc:
         # Do not print environment values or collected diagnostic contents.
-        operation = "identity preparation" if args.prepare_pairing else "heartbeat"
-        print(f"Host worker {operation} failed: {type(exc).__name__}")
+        operation = "pairing" if args.pair else "identity preparation" if args.prepare_pairing else "heartbeat"
+        if args.pair and str(exc) == "Pairing token must be entered interactively; do not pass it as a command-line argument.":
+            print("Pairing token must be entered interactively; do not pass it as a command-line argument.", file=sys.stderr)
+        else:
+            print(f"Host worker {operation} failed: {type(exc).__name__}", file=sys.stderr)
         return 1
     print(f"Host worker heartbeat written: {target}")
     return 0

@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import re
 
-_RELEASE_VERSION = "0.1.0"
+from orinoco_host_worker import __version__ as _WORKER_VERSION
+
+_RELEASE_VERSION = _WORKER_VERSION
 _RELEASE_TAG = f"host-worker-v{_RELEASE_VERSION}"
 _ARCHIVE_NAME = f"orinoco-host-worker-v{_RELEASE_VERSION}.tar.gz"
 _ARCHIVE_URL = (
