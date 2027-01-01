@@ -25,6 +25,8 @@ Do not add signer paths or private trust material to the application backup allo
 
 The application database snapshot preserves Host Worker records and audit history. It does not itself prove that the external signer is available or that its CA/CRL state matches the restored records. After restoring an application backup, treat Host Worker service as unavailable until the signer is reachable and its public trust status, chain and revocation state have been checked. Never infer a healthy or usable pairing solely from a restored database status field.
 
+New application backups also record the validated public offline-root certificate and SHA-256 fingerprint returned by the isolated signer status interface. If the signer is unavailable at backup time, the manifest records `status: unavailable`; it does not invent or reuse a trust identity. This public material supports later reconciliation but does not activate trust or replace the independent signer backup. Legacy backups without this field remain ordinary application backups and must leave Host Worker unavailable until trust is explicitly re-established.
+
 Older application backups remain valid for ordinary Orinoco restore. They do not recreate a signer or trust root. Host Worker must remain unavailable/unpaired until its external trust state has been explicitly reconciled.
 
 ## Separate signer backup

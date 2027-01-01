@@ -192,6 +192,41 @@ def _copy_database_snapshot(destination: Path) -> None:
     destination.chmod(0o600)
 
 
+def _host_worker_public_trust_metadata() -> dict[str, object]:
+    """Capture only the signer's validated public root identity for recovery.
+
+    The signer client exposes public status over its fixed Unix socket. No
+    signer state, intermediate private key or offline-root private material is
+    accessible to this process. A missing signer is recorded explicitly so a
+    backup never implies that trust metadata was captured.
+    """
+    from orinoco.host_worker_signer_client import (
+        HostWorkerSignerClient,
+        HostWorkerSignerClientError,
+    )
+
+    try:
+        status = HostWorkerSignerClient().status()
+    except HostWorkerSignerClientError:
+        return {"status": "unavailable"}
+    certificate = status.get("root_certificate_pem")
+    fingerprint = status.get("root_fingerprint_sha256")
+    if (
+        not isinstance(certificate, str)
+        or not certificate.startswith("-----BEGIN CERTIFICATE-----")
+        or not isinstance(fingerprint, str)
+        or not re.fullmatch(r"[0-9a-f]{64}", fingerprint)
+    ):
+        # status() validates these fields, but keep the backup boundary
+        # defensive if the client contract changes in a future release.
+        return {"status": "unavailable"}
+    return {
+        "status": "available",
+        "root_fingerprint_sha256": fingerprint,
+        "root_certificate_pem": certificate,
+    }
+
+
 def _build_archive(staging: Path, archive: Path) -> dict[str, object]:
     """Stage a consistent database, document tree, session secret and manifest."""
     from orinoco.documents.storage import document_storage_lock
@@ -248,6 +283,7 @@ def _build_archive(staging: Path, archive: Path) -> dict[str, object]:
         "document_file_count": document_count,
         "session_secret_included": (staging / "session_secret").exists(),
         "credential_encryption_key_included": (staging / "credential_encryption_key").exists(),
+        "host_worker_public_trust": _host_worker_public_trust_metadata(),
         "external_session_secret_configured": bool(os.environ.get("ORINOCO_SECRET_KEY")),
         "selected_model": str(get_runtime_setting("ai.model")),
         "model_weights_included": False,
