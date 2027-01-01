@@ -51,6 +51,57 @@ def test_backup_is_encrypted_and_verifiable(tmp_path, monkeypatch) -> None:
     assert manifest["session_secret_included"] is True
 
 
+def test_application_backup_records_only_public_host_worker_root_trust(tmp_path, monkeypatch) -> None:
+    from orinoco.host_worker_signer_client import HostWorkerSignerClient
+
+    root_pem = "-----BEGIN CERTIFICATE-----\\npublic-root-certificate\\n-----END CERTIFICATE-----"
+
+    class AvailableSigner:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def status(self):
+            return {
+                "root_certificate_pem": root_pem,
+                "root_fingerprint_sha256": "a" * 64,
+            }
+
+    monkeypatch.setattr(
+        "orinoco.host_worker_signer_client.HostWorkerSignerClient",
+        AvailableSigner,
+    )
+    configure_backup_paths(monkeypatch, tmp_path)
+    manifest = backups.verify_backup(backups.create_backup())
+
+    assert manifest["host_worker_public_trust"] == {
+        "status": "available",
+        "root_fingerprint_sha256": "a" * 64,
+        "root_certificate_pem": root_pem,
+    }
+    assert "intermediate-key.pem" not in str(manifest)
+    assert "offline-root-key.pem" not in str(manifest)
+
+
+def test_application_backup_marks_public_host_worker_trust_unavailable(tmp_path, monkeypatch) -> None:
+    from orinoco.host_worker_signer_client import HostWorkerSignerClientError
+
+    class UnavailableSigner:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def status(self):
+            raise HostWorkerSignerClientError("signer unavailable")
+
+    monkeypatch.setattr(
+        "orinoco.host_worker_signer_client.HostWorkerSignerClient",
+        UnavailableSigner,
+    )
+    configure_backup_paths(monkeypatch, tmp_path)
+    manifest = backups.verify_backup(backups.create_backup())
+
+    assert manifest["host_worker_public_trust"] == {"status": "unavailable"}
+
+
 def test_application_backup_excludes_isolated_host_worker_signer_state(tmp_path, monkeypatch) -> None:
     """The app backup must never absorb signer or offline-root private material."""
     import tarfile
