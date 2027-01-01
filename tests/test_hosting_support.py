@@ -1241,3 +1241,60 @@ def test_pterodactyl_console_credentials_reject_non_client_token(monkeypatch):
         asyncio.run(adapter.get_server_websocket_credentials(
             "https://panel.example.test", "application-token", "owned123"
         ))
+
+
+def test_pterodactyl_backup_delete_requires_explicit_customer_confirmation():
+    import asyncio
+    from orinoco.hosting.pterodactyl import PterodactylError, delete_server_backup
+
+    with pytest.raises(PterodactylError, match="Customer confirmation"):
+        asyncio.run(delete_server_backup(
+            "https://panel.example.test", "customer-token", "owned123",
+            "12345678-1234-1234-1234-123456789abc", customer_confirmed=False,
+        ))
+
+
+def test_pterodactyl_backup_inventory_validates_and_orders_oldest_first(monkeypatch):
+    import asyncio
+    import orinoco.hosting.pterodactyl as adapter
+
+    async def request(_origin, _token, _identifier, **kwargs):
+        assert kwargs == {"method": "GET"}
+        return {"data": [
+            {"attributes": {
+                "uuid": "22345678-1234-1234-1234-123456789abc",
+                "name": "newer", "created_at": "2026-12-31T12:00:00Z",
+                "bytes": 20, "status": "completed", "is_successful": True,
+            }},
+            {"attributes": {
+                "uuid": "12345678-1234-1234-1234-123456789abc",
+                "name": "older", "created_at": "2026-12-30T12:00:00Z",
+                "bytes": 10, "status": "completed", "is_successful": True,
+            }},
+        ]}
+
+    monkeypatch.setattr(adapter, "_request_backup_api", request)
+    backups = asyncio.run(adapter.list_server_backups(
+        "https://panel.example.test", "customer-token", "owned123"
+    ))
+    assert [item["name"] for item in backups] == ["older", "newer"]
+
+
+def test_pterodactyl_backup_delete_calls_only_exact_confirmed_backup(monkeypatch):
+    import asyncio
+    import orinoco.hosting.pterodactyl as adapter
+    calls = []
+
+    async def request(_origin, _token, _identifier, **kwargs):
+        calls.append(kwargs)
+        return {}
+
+    monkeypatch.setattr(adapter, "_request_backup_api", request)
+    asyncio.run(adapter.delete_server_backup(
+        "https://panel.example.test", "customer-token", "owned123",
+        "12345678-1234-1234-1234-123456789abc", customer_confirmed=True,
+    ))
+    assert calls == [{
+        "method": "DELETE",
+        "backup_uuid": "12345678-1234-1234-1234-123456789abc",
+    }]

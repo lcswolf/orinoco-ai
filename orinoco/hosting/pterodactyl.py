@@ -589,6 +589,166 @@ async def get_server_allocations(
     return result
 
 
+
+async def _request_backup_api(
+    origin: str,
+    token: str,
+    identifier: str,
+    *,
+    method: str,
+    backup_uuid: str | None = None,
+    name: str | None = None,
+) -> dict:
+    """Call only the fixed Pterodactyl backup endpoints with bounded responses."""
+    if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", identifier):
+        raise PterodactylError("That server identifier is invalid.")
+    if not isinstance(token, str) or not token or len(token) > 512:
+        raise PterodactylError("The Game Panel Client API key is invalid.")
+    parsed = urlsplit(origin) if isinstance(origin, str) else None
+    if (
+        parsed is None or parsed.scheme != "https" or not parsed.hostname
+        or parsed.username is not None or parsed.password is not None
+        or parsed.query or parsed.fragment
+    ):
+        raise PterodactylError("The configured Game Panel URL must use HTTPS.")
+    if method not in {"GET", "POST", "DELETE"}:
+        raise PterodactylError("That Game Panel backup operation is not available.")
+    if method == "DELETE":
+        if not isinstance(backup_uuid, str) or not re.fullmatch(
+            r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+            backup_uuid,
+        ):
+            raise PterodactylError("That backup identifier is invalid.")
+    elif backup_uuid is not None:
+        raise PterodactylError("That Game Panel backup operation is not available.")
+    if method == "POST" and (
+        not isinstance(name, str) or not name.strip() or len(name.strip()) > 80
+        or any(ord(char) < 32 for char in name)
+    ):
+        raise PterodactylError("The backup name is invalid.")
+    if method != "POST" and name is not None:
+        raise PterodactylError("That Game Panel backup operation is not available.")
+
+    endpoint = f"/api/client/servers/{identifier}/backups"
+    if method == "DELETE":
+        endpoint += f"/{backup_uuid}"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "Application/vnd.pterodactyl.v1+json",
+        "Content-Type": "application/json",
+    }
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(20.0, connect=4.0),
+            trust_env=False,
+            follow_redirects=False,
+        ) as client:
+            async with client.stream(
+                method, origin + endpoint, headers=headers,
+                json={"name": name.strip()} if method == "POST" else None,
+            ) as response:
+                if response.is_redirect:
+                    raise PterodactylError("The Game Panel redirected the backup request; check the configured Game Panel URL.")
+                if response.status_code in {401, 403}:
+                    raise PterodactylAuthenticationError("The Game Panel Client API key lacks backup permission for this server.")
+                if response.status_code == 429:
+                    raise PterodactylRateLimitError(_retry_after_seconds(response.headers.get("Retry-After")))
+                expected = {"GET": {200}, "POST": {200, 201, 202}, "DELETE": {200, 202, 204}}[method]
+                if response.status_code not in expected:
+                    raise PterodactylError("The Game Panel rejected the backup operation. Check backup limits and Client API permissions.")
+                body = bytearray()
+                async for chunk in response.aiter_bytes():
+                    if len(body) + len(chunk) > MAX_API_RESPONSE_BYTES:
+                        raise PterodactylError("The Game Panel backup response was too large to process safely.")
+                    body.extend(chunk)
+    except PterodactylError:
+        raise
+    except (httpx.HTTPError, OSError):
+        raise PterodactylError("Orinoco could not reach the configured Game Panel.") from None
+    if method == "DELETE" and not body:
+        return {}
+    try:
+        payload = httpx.Response(200, content=bytes(body)).json()
+    except ValueError:
+        raise PterodactylError("The Game Panel returned an invalid backup response.") from None
+    if not isinstance(payload, dict):
+        raise PterodactylError("The Game Panel returned an invalid backup response.")
+    return payload
+
+
+def _validated_backup_attributes(item: object) -> dict[str, object] | None:
+    """Return only bounded, validated backup metadata from a provider record."""
+    if not isinstance(item, dict) or not isinstance(item.get("attributes"), dict):
+        return None
+    attributes = item["attributes"]
+    backup_uuid = attributes.get("uuid")
+    name = attributes.get("name")
+    created_at = attributes.get("created_at")
+    size = attributes.get("bytes")
+    status = attributes.get("status")
+    if (
+        not isinstance(backup_uuid, str)
+        or not re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", backup_uuid)
+        or not isinstance(name, str) or len(name) > 80
+        or not isinstance(created_at, str) or len(created_at) > 40
+        or isinstance(size, bool) or not isinstance(size, int) or size < 0
+        or status not in {"in_progress", "completed", "failed"}
+    ):
+        return None
+    return {
+        "uuid": backup_uuid,
+        "name": name,
+        "created_at": created_at,
+        "bytes": size,
+        "status": status,
+        "is_successful": attributes.get("is_successful") is True,
+        "is_locked": attributes.get("is_locked") is True,
+    }
+
+
+async def list_server_backups(origin: str, token: str, identifier: str) -> list[dict[str, object]]:
+    """List validated backups for a freshly re-authorised customer server."""
+    payload = await _request_backup_api(origin, token, identifier, method="GET")
+    data = payload.get("data")
+    if not isinstance(data, list) or len(data) > 500:
+        raise PterodactylError("The Game Panel returned an invalid backup inventory.")
+    backups = [_validated_backup_attributes(item) for item in data]
+    if any(item is None for item in backups):
+        raise PterodactylError("The Game Panel returned invalid backup metadata.")
+    return sorted(backups, key=lambda item: str(item["created_at"]))
+
+
+async def create_server_backup(
+    origin: str, token: str, identifier: str, *, name: str
+) -> dict[str, object]:
+    """Request a backup; callers must poll and verify completion before proceeding."""
+    payload = await _request_backup_api(
+        origin, token, identifier, method="POST", name=name
+    )
+    backup = _validated_backup_attributes(payload.get("attributes", payload.get("data")))
+    if backup is None:
+        raise PterodactylError("The Game Panel did not return a valid backup record.")
+    return backup
+
+
+async def delete_server_backup(
+    origin: str, token: str, identifier: str, backup_uuid: str, *, customer_confirmed: bool
+) -> None:
+    """Delete one exact backup only after explicit customer confirmation.
+
+    The caller must re-list the same customer's server backups immediately
+    before deletion and confirm this UUID is still the oldest unlocked backup.
+    """
+    if customer_confirmed is not True:
+        raise PterodactylError("Customer confirmation is required before deleting a backup.")
+    payload = await _request_backup_api(
+        origin, token, identifier, method="DELETE", backup_uuid=backup_uuid
+    )
+    if payload:
+        # A provider may return metadata; it is intentionally not trusted as proof
+        # that deletion succeeded. The caller must refresh the backup inventory.
+        return
+
 async def send_server_power_signal(
     origin: str,
     token: str,
