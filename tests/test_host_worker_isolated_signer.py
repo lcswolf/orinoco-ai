@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.x509.oid import NameOID
 
-from orinoco_host_worker_signer.service import IntermediateSigner, SignerError, serve
+from orinoco_host_worker_signer.service import CRL_LIFETIME, IntermediateSigner, SignerError, serve
 from orinoco.host_worker_signer_client import HostWorkerSignerClient
 
 
@@ -116,7 +116,10 @@ def test_rejects_unprovisioned_or_incomplete_signer_state(tmp_path):
 
 
 def test_revocation_persists_and_publishes_signed_crl(tmp_path):
+    public_dir = tmp_path / "public"
+    public_dir.mkdir(mode=0o750)
     signer = _signer(tmp_path)
+    signer.public_crl_path = public_dir / "worker-intermediate.crl.pem"
     issued = signer.issue(_csr(), "a" * 32)
     revoked = signer.handle(os.geteuid(), {
         "operation": "revoke_worker_certificate", "serial_number": issued["serial_number"]
@@ -125,9 +128,13 @@ def test_revocation_persists_and_publishes_signed_crl(tmp_path):
     status = signer.status()
     crl = x509.load_pem_x509_crl(status["crl_pem"].encode("ascii"))
     assert status["crl_number"] == revoked["crl_number"]
+    assert crl.next_update_utc - crl.last_update_utc == CRL_LIFETIME
     assert any(item.serial_number == int(issued["serial_number"]) for item in crl)
     intermediate = x509.load_pem_x509_certificate(status["intermediate_certificate_pem"].encode("ascii"))
     intermediate.public_key().verify(crl.signature, crl.tbs_certlist_bytes)
+    published = signer.public_crl_path.read_bytes()
+    assert published == status["crl_pem"].encode("ascii")
+    assert signer.public_crl_path.stat().st_mode & 0o777 == 0o640
     assert signer.revoke(issued["serial_number"])["crl_number"] == revoked["crl_number"]
 
 
@@ -161,3 +168,23 @@ def test_unix_socket_server_and_orinoco_client_complete_status_handshake(tmp_pat
         thread.join(timeout=2)
     assert not thread.is_alive()
     assert not socket_path.exists()
+
+def test_public_crl_publication_fails_closed_for_unsafe_directory(tmp_path):
+    public_dir = tmp_path / "public"
+    public_dir.mkdir(mode=0o700)
+    signer = _signer(tmp_path)
+    signer.public_crl_path = public_dir / "worker-intermediate.crl.pem"
+    public_dir.chmod(0o777)
+    with pytest.raises(SignerError, match="public CRL directory"):
+        signer.status()
+
+
+def test_public_crl_publication_refuses_symlink_directory(tmp_path):
+    real_dir = tmp_path / "real-public"
+    real_dir.mkdir(mode=0o700)
+    link_dir = tmp_path / "public-link"
+    link_dir.symlink_to(real_dir, target_is_directory=True)
+    signer = _signer(tmp_path)
+    signer.public_crl_path = link_dir / "worker-intermediate.crl.pem"
+    with pytest.raises(SignerError, match="public CRL directory"):
+        signer.status()
