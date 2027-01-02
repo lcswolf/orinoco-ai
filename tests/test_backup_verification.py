@@ -50,6 +50,8 @@ def test_waits_until_exact_backup_is_successfully_completed():
         ([], "safety timeout"),
         ([{"uuid": UUID, "status": "unknown"}], "unknown backup state"),
         ([_backup(), _backup()], "duplicate backup records"),
+        ([None], "invalid record"),
+        ([{"uuid": "bad"}], "invalid identifier"),
     ],
 )
 def test_unverified_backup_never_passes(records, message):
@@ -71,6 +73,18 @@ def test_rejects_invalid_backup_identifier_before_polling():
         asyncio.run(wait_for_verified_backup(
             "https://panel.example.test", "token", "server123", "not-a-uuid",
             list_backups=inventory,
+        ))
+
+
+@pytest.mark.parametrize("interval", [float("nan"), float("inf"), float("-inf")])
+def test_rejects_non_finite_poll_interval(interval):
+    async def inventory(*_args):
+        raise AssertionError("must not query provider")
+
+    with pytest.raises(BackupVerificationError, match="timing is invalid"):
+        asyncio.run(wait_for_verified_backup(
+            "https://panel.example.test", "token", "server123", UUID,
+            poll_interval_seconds=interval, list_backups=inventory,
         ))
 
 
@@ -102,12 +116,31 @@ def test_create_and_verify_uses_exact_uuid_returned_by_provider():
         create_backup=create,
         list_backups=inventory,
     ))
-    assert created_calls == [(
-        "https://panel.example.test", "server123", "orinoco-pre-change"
-    )]
+    assert created_calls == [
+        ("https://panel.example.test", "server123", "orinoco-pre-change")
+    ]
     assert listed_ids == ["server123"]
     assert result["uuid"] == UUID
     assert result["is_successful"] is True
+
+
+@pytest.mark.parametrize("created", [None, [], "not-a-record"])
+def test_create_and_verify_rejects_malformed_provider_response(created):
+    from orinoco.hosting.backup_verification import create_and_verify_server_backup
+
+    async def create(*_args, **_kwargs):
+        return created
+
+    async def inventory(*_args):
+        raise AssertionError("must not poll without a provider UUID")
+
+    with pytest.raises(BackupVerificationError, match="invalid new-backup record"):
+        asyncio.run(create_and_verify_server_backup(
+            "https://panel.example.test", "token", "server123",
+            name="orinoco-pre-change",
+            create_backup=create,
+            list_backups=inventory,
+        ))
 
 
 def test_create_and_verify_rejects_provider_response_without_uuid():
