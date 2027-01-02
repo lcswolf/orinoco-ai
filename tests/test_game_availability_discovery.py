@@ -1,9 +1,11 @@
 """Tests for public game hosting discovery and catalogue boundaries."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 from orinoco.game_servers.discovery import (
     build_game_availability_reference,
+    build_game_availability_reference_with_panel,
     format_broad_game_availability_reply,
 )
 
@@ -110,3 +112,58 @@ def test_future_catalogue_timestamp_is_not_treated_as_fresh(monkeypatch):
 def test_unrelated_question_has_no_discovery_reference(monkeypatch):
     _status(monkeypatch)
     assert build_game_availability_reference("How do I change my password?") is None
+
+
+
+def test_named_game_confirmed_by_live_panel_inventory_is_available(monkeypatch):
+    from orinoco.game_servers import discovery
+
+    async def panel_inventory():
+        return {
+            "panel_version_family": "1.x",
+            "eggs": [{"name": "Valheim Dedicated Server"}],
+        }
+
+    monkeypatch.setattr(discovery, "list_installed_eggs", panel_inventory, raising=False)
+    # The lazy import inside the helper resolves the actual adapter module;
+    # patch it there to avoid any network or credential access.
+    from orinoco.hosting import application_api
+    monkeypatch.setattr(application_api, "list_installed_eggs", panel_inventory)
+
+    result = asyncio.run(build_game_availability_reference_with_panel("Do you support Valheim?"))
+    assert result is not None
+    assert "already installed and selectable" in result
+    assert "available" in result
+    assert "customer server has been created" in result
+
+
+def test_panel_inventory_failure_falls_back_to_conservative_catalogue(monkeypatch):
+    from orinoco.hosting import application_api
+
+    async def unavailable():
+        raise RuntimeError("private provider detail must not leak")
+
+    monkeypatch.setattr(application_api, "list_installed_eggs", unavailable)
+    _status(monkeypatch, entries=[{"name": "Valheim"}])
+    result = asyncio.run(build_game_availability_reference_with_panel("Do you support Valheim?"))
+    assert result is not None
+    assert "candidate source" in result
+    assert "private provider detail" not in result
+
+
+
+def test_generic_support_word_does_not_match_unrelated_installed_setup(monkeypatch):
+    from orinoco.hosting import application_api
+
+    async def panel_inventory():
+        return {
+            "panel_version_family": "1.x",
+            "eggs": [{"name": "Support Tool"}],
+        }
+
+    monkeypatch.setattr(application_api, "list_installed_eggs", panel_inventory)
+    _status(monkeypatch, entries=[{"name": "Valheim"}])
+    result = asyncio.run(build_game_availability_reference_with_panel("Do you support Valheim?"))
+    assert result is not None
+    assert "already installed and selectable" not in result
+    assert "candidate source" in result
