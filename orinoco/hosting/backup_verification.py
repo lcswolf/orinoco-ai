@@ -102,10 +102,12 @@ async def create_and_verify_server_backup(
     name: str,
     timeout_seconds: int = 600,
     poll_interval_seconds: float = 5.0,
+    create_backup: Callable[..., Awaitable[dict[str, object]]] = create_server_backup,
+    list_backups: Callable[..., Awaitable[list[dict[str, object]]]] = list_server_backups,
 ) -> dict[str, object]:
     """Create a backup and return only after the same UUID is verified successful."""
     try:
-        created = await create_server_backup(origin, token, identifier, name=name)
+        created = await create_backup(origin, token, identifier, name=name)
     except PterodactylError as exc:
         raise BackupVerificationError(
             "The Game Panel could not start a fresh server backup."
@@ -120,4 +122,5 @@ async def create_and_verify_server_backup(
         backup_uuid,
         timeout_seconds=timeout_seconds,
         poll_interval_seconds=poll_interval_seconds,
+        list_backups=list_backups,
     )
