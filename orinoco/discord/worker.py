@@ -47,7 +47,7 @@ from orinoco.hosting.manual_minecraft import (
     parse_manual_minecraft_target,
 )
 from orinoco.game_servers.discovery import (
-    build_game_availability_reference,
+    build_game_availability_reference_with_panel,
     format_broad_game_availability_reply,
 )
 from orinoco.db import (
