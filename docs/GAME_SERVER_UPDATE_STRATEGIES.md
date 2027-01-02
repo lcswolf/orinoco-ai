@@ -2,10 +2,14 @@
 
 ## Status
 
-The first implementation is a read-only, fail-closed strategy contract in
-`orinoco.game_servers.update_strategy`. It does not execute updates, call the
-Game Panel, read customer files, or publish strategies to customers. The
-registry is currently empty: no automated game-server update is enabled.
+The strategy contract in `orinoco.game_servers.update_strategy` remains
+read-only and the registry is currently empty: no automated game-server update
+is enabled. A separate backup-verification primitive now exists in
+`orinoco.hosting.backup_verification`. It can create a fresh customer backup,
+then poll the exact returned UUID until the Game Panel reports `completed` and
+`is_successful=true`. Failed, unknown, missing, duplicate, or timed-out records
+fail closed. This primitive is not yet wired into a customer approval/execution
+workflow, and it does not make any update or reinstall strategy executable.
 
 ## Matching requirements
 
@@ -48,8 +52,10 @@ The contract currently names four possible strategy kinds:
 
 Naming a kind does not implement its execution mechanism. No strategy can
 execute from this module; it returns only a typed match or a reason why no
-strategy can be offered. Execution requires a separate, future approval,
-backup, idempotency, audit and post-update verification workflow.
+strategy can be offered. Execution still requires a complete approval, backup, idempotency, audit and
+post-update verification workflow. The backup-verification primitive is one
+component only; it does not consume approval, delete old backups, execute an
+update, or perform rollback.
 
 ## Privacy and isolation
 
