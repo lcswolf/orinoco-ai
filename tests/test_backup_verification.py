@@ -80,3 +80,49 @@ def test_rejects_unbounded_verification_timeout():
             "https://panel.example.test", "token", "server123", UUID,
             timeout_seconds=999999,
         ))
+
+
+def test_create_and_verify_uses_exact_uuid_returned_by_provider():
+    from orinoco.hosting.backup_verification import create_and_verify_server_backup
+
+    created_calls = []
+    listed_ids = []
+
+    async def create(origin, token, identifier, *, name):
+        created_calls.append((origin, identifier, name))
+        return _backup("in_progress", False)
+
+    async def inventory(origin, token, identifier):
+        listed_ids.append(identifier)
+        return [_backup()]
+
+    result = asyncio.run(create_and_verify_server_backup(
+        "https://panel.example.test", "token", "server123",
+        name="orinoco-pre-change",
+        create_backup=create,
+        list_backups=inventory,
+    ))
+    assert created_calls == [(
+        "https://panel.example.test", "server123", "orinoco-pre-change"
+    )]
+    assert listed_ids == ["server123"]
+    assert result["uuid"] == UUID
+    assert result["is_successful"] is True
+
+
+def test_create_and_verify_rejects_provider_response_without_uuid():
+    from orinoco.hosting.backup_verification import create_and_verify_server_backup
+
+    async def create(*_args, **_kwargs):
+        return {"status": "completed", "is_successful": True}
+
+    async def inventory(*_args):
+        raise AssertionError("must not poll without a provider UUID")
+
+    with pytest.raises(BackupVerificationError, match="did not identify"):
+        asyncio.run(create_and_verify_server_backup(
+            "https://panel.example.test", "token", "server123",
+            name="orinoco-pre-change",
+            create_backup=create,
+            list_backups=inventory,
+        ))
